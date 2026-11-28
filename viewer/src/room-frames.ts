@@ -899,6 +899,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (local) {
         const w = window as unknown as Record<string, unknown>;
         w.__synergonLoseContext = () => next.loseContext();
+        w.__synergonBench = (n: number, opts?: Parameters<RoomOrbit["bench"]>[1]) => next.bench(n, opts);
         w.__synergonRenders = () => ({ ...next.counts(), ticks, uploads: uploadsDone, uploadMs });
         w.__synergonLiveAt = (x: number, y: number) => { const any = next.pickAny(x, y); return { screen: screenAt(x, y), any: any ? String(any.object.userData.roomInstance) + "/" + String(any.object.userData.roomMember) + ":" + any.object.name : null }; };
       }

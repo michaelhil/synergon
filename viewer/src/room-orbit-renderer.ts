@@ -139,7 +139,7 @@ export class RoomOrbit {
     this.controls.maxPolarAngle = Math.PI*.48;
     this.controls.minPolarAngle = .015;
     this.controls.zoomToCursor = true;
-    this.controls.addEventListener("change", this.invalidate);
+    this.controls.addEventListener("change", this.invalidateView);
     this.camera.position.set(-5,6,7);
     this.controls.update();
     this.renderer.domElement.addEventListener("pointerdown", e => { if (e.isPrimary && e.button === 0) this.down = [e.clientX,e.clientY]; });
@@ -227,10 +227,44 @@ export class RoomOrbit {
     if (this.lost || !this.drawing) return;
     cancelAnimationFrame(this.frame); this.frame = 0;
     this.fullPending = false;
+    // a picture is always taken sharp
+    const moving = this.moving; this.moving = false;
     this.draw(false);
+    this.moving = moving;
   }
   /** Renders so far: all, and those only for live pictures (test hook and measurements). */
   counts() { return { renders: this.renders, content: this.contentRenders, renderMs: this.renderMs }; }
+  /** Measurement hook (local installations): `n` renders, each waited for on the GPU (a one-pixel read), with the
+   *  given pixel ratio and shadow-map updates on or off; ms per render and the last render's counts. */
+  bench(n: number, o: { pixelRatio?: number; shadows?: boolean; hide?: string[]; antialias?: boolean } = {}) {
+    if (!this.drawing) return null;
+    const hidden: THREE.Object3D[] = [];
+    if (o.hide) this.scene.traverseVisible(l => { if ((l as THREE.Light).isLight && o.hide!.includes(l.type)) hidden.push(l); });
+    for (const l of hidden) l.visible = false;
+    const gl = this.renderer.getContext(), px = new Uint8Array(4), ratio = this.renderer.getPixelRatio();
+    if (o.pixelRatio) this.renderer.setPixelRatio(o.pixelRatio), this.renderer.setSize(this.width, this.height, true);
+    const camera = this.currentCamera();
+    this.renderer.info.autoReset = false;
+    const one = () => {
+      this.renderer.info.reset();
+      this.renderer.shadowMap.autoUpdate = o.shadows ?? true;
+      this.renderer.render(this.scene, camera);
+      this.renderer.shadowMap.autoUpdate = true;
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    };
+    one();
+    const t0 = performance.now();
+    for (let i = 0; i < n; i++) one();
+    const ms = (performance.now() - t0) / n, { calls, triangles } = this.renderer.info.render;
+    this.renderer.info.autoReset = true;
+    for (const l of hidden) l.visible = true;
+    if (o.pixelRatio) this.renderer.setPixelRatio(ratio), this.renderer.setSize(this.width, this.height, true);
+    this.invalidate();
+    const lights: Record<string, number> = {};
+    this.scene.traverseVisible(l => { if ((l as THREE.Light).isLight) { const k = l.type + ((l as THREE.Light).castShadow ? "+shadow" : ""); lights[k] = (lights[k] ?? 0) + 1; } });
+    return { ms: +ms.toFixed(2), calls, triangles, programs: this.renderer.info.programs?.length ?? 0, lights,
+      buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight] };
+  }
   /** While a live screen is used: no orbit, no direct grab, no eye drag. */
   setUse(on: boolean) {
     if (on) this.finishGrab(false);
@@ -263,7 +297,7 @@ export class RoomOrbit {
       this.camera.up.set(0, 1, 0); this.camera.lookAt(this.controls.target);
       if (k >= 1) { atEnd(); finish?.(); }
       this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld();
-      this.invalidate();
+      this.invalidateView();
       if (k < 1) this.glide = requestAnimationFrame(step); else this.glide = 0;
     };
     step();
@@ -401,7 +435,7 @@ export class RoomOrbit {
     const pitch=Math.max(-Math.PI/2+.001,Math.min(Math.PI/2-.001,Math.asin(THREE.MathUtils.clamp(direction.y,-1,1))+this.eyeLook.pitch));
     const delta=new THREE.Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
     this.eyeCamera.up.set(0,1,0);this.eyeCamera.lookAt(this.eyeCamera.position.clone().add(delta));
-    this.eyeCamera.fov=this.eyeLook.fov;this.eyeCamera.updateProjectionMatrix();this.eyeCamera.updateMatrixWorld();this.invalidate();
+    this.eyeCamera.fov=this.eyeLook.fov;this.eyeCamera.updateProjectionMatrix();this.eyeCamera.updateMatrixWorld();this.invalidateView();
   }
   eye(from:RoomPoint,to:RoomPoint) {
     this.finishGrab(false);
@@ -587,10 +621,27 @@ export class RoomOrbit {
     Object.assign(this.shadow.shadow.camera,{left:-longest,right:longest,top:longest,bottom:-longest,near:.01,far:longest*5});
     this.shadow.shadow.camera.updateProjectionMatrix();
   }
-  invalidate = () => { this.fullPending = true; this.schedule(); };
+  /** Something in the scene changed: the next render also redraws the shadow maps. */
+  invalidate = () => { this.fullPending = true; this.shadowsDirty = true; this.schedule(); };
+  /** Only the camera moved (orbit, zoom, the eye's look, a glide): the next render keeps the shadow maps (no light and
+   *  no shadow caster moved, and the shadow cameras do not follow the view) and, while the camera keeps moving, draws
+   *  at a lower pixel ratio; the view is drawn sharp again once it has been still for `settleMs`. */
+  invalidateView = () => {
+    this.fullPending = true; this.moving = true;
+    clearTimeout(this.settle);
+    this.settle = setTimeout(() => { this.moving = false; this.fullPending = true; this.schedule(); }, RoomOrbit.settleMs);
+    this.schedule();
+  };
   /** Only live pictures changed: one render at the next frame, without the shadow update and the label rebuild
    *  (merged into a full render if one is due). */
   invalidateContent = () => { this.schedule(); };
+  /** The pixel ratio of a still view, and the one while the camera moves (at most 1: a quarter of the pixels at DPR 2). */
+  private readonly sharpRatio = Math.min(devicePixelRatio, 2);
+  private readonly movingRatio = Math.min(this.sharpRatio, 1);
+  static settleMs = 160;
+  private moving = false;
+  private settle: ReturnType<typeof setTimeout> | undefined;
+  private shadowsDirty = true;
   private schedule() {
     if (this.frame || !this.visible || this.lost) return;
     this.frame = requestAnimationFrame(() => {
@@ -601,21 +652,30 @@ export class RoomOrbit {
       this.draw(contentOnly);
     });
   }
+  /** The drawing buffer at the pixel ratio for now (moving or still); the CSS size, and so frame placement, is unchanged. */
+  private applyRatio(moving: boolean) {
+    const ratio = moving ? this.movingRatio : this.sharpRatio;
+    if (this.renderer.getPixelRatio() !== ratio) { this.renderer.setPixelRatio(ratio); this.renderer.setSize(this.width, this.height, true); }
+  }
   private draw(contentOnly = false) {
     {
       if (!this.drawing) return;
       const camera=this.eyeActive?this.eyeCamera:this.camera;
       const {room:r,instances} = this.drawing.scene, cam=camera.position;
       for (const [side,g] of this.wallGroups) {
-        g.visible = side === "south" ? cam.z < 0 : side === "north" ? cam.z > -r.depth : side === "west" ? cam.x > 0 : cam.x < r.width;
+        const visible = side === "south" ? cam.z < 0 : side === "north" ? cam.z > -r.depth : side === "west" ? cam.x > 0 : cam.x < r.width;
+        if (g.visible !== visible) { g.visible = visible; this.shadowsDirty = true; }
       }
+      this.applyRatio(this.moving);
       this.renders++;
       const t0 = performance.now();
+      // the shadow maps are redrawn only when the scene changed (invalidate), never for a camera move or a picture
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.needsUpdate = this.shadowsDirty && !contentOnly;
+      if (!contentOnly) this.shadowsDirty = false;
       if (contentOnly) {
-        // nothing that casts or receives a shadow moved: the shadow maps of the last full render stand
         this.contentRenders++;
-        this.renderer.shadowMap.autoUpdate = false;
-        try { this.renderer.render(this.scene,camera); } finally { this.renderer.shadowMap.autoUpdate = true; }
+        this.renderer.render(this.scene,camera);
         this.afterRender?.(camera,this.width,this.height);
         this.renderMs += performance.now() - t0;
         return;
@@ -640,7 +700,7 @@ export class RoomOrbit {
   }
   dispose() {
     this.finishGrab(false);
-    this.visible=false; cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide);
+    this.visible=false; cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide); clearTimeout(this.settle);
     this.controls.dispose(); clearObjects(this.room); clearObjects(this.overlay);
     this.shadow.shadow.dispose(); this.environment.dispose(); this.renderer.dispose();
     this.renderer.domElement.remove(); this.tags.remove();
