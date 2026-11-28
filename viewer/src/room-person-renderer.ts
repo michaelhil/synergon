@@ -5,6 +5,7 @@ import { rigBinding, rigViewFromNodes } from "./person/rig-binding.ts";
 import { section } from "./person/params.ts";
 import type { RoomInstance, RoomPerson } from "../../shared/room.ts";
 import type { PlacedAsset } from "./room-assets-renderer.ts";
+import { personPackageUrl, TRANSCODER } from "./room-person-prefetch.ts";
 
 const timing = section("runtime");
 
@@ -16,10 +17,9 @@ export class RoomAvatar {
   constructor(private renderer: WebGLRenderer) {}
 
   async seat(station: PlacedAsset, instance: RoomInstance, person: RoomPerson, current: () => boolean) {
-    const state = person.state, name = (state.style === "clay" ? "clay" : "operator") + (state.sex === "female" ? "-f" : "-m");
-    const url = new URL("manikin/" + name + "/" + name + ".avatar.json",new URL(station.release.modelUrl,location.href)).href;
+    const state = person.state, url = personPackageUrl(station.release, person);
     if (url !== this.url || !this.avatar) {
-      const next = new Avatar(this.renderer, "/libs/basis/");
+      const next = new Avatar(this.renderer, TRANSCODER);
       try { await next.loadPackage(url); }
       catch (err) { if (next.root) next.dispose(); throw err; }
       if (this.retired || !current()) { next.dispose(); return; }

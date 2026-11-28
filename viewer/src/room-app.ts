@@ -1,5 +1,6 @@
 // The scene editor. The same command endpoint and event stream serve the UI and remote clients.
 import { API, apiRoot, publicSite, sceneURL } from './room-paths.ts';
+import { earlyFetch } from './room-early.ts';
 import { h, link } from './dom.ts';
 import { action, brand, displayNumber, field, icon, iconAction, section, select, wirePanel, type Glyph } from './room-controls.ts';
 import { sliderRow, type SliderSpec, type Drag } from "./room-slider.ts";
@@ -31,7 +32,7 @@ class RoomApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 async function request<T>(url: string, body?: Args): Promise<T> {
-  const response = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Synergon': '1', 'X-Synergon-Client': 'person' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+  const response = await (body ? fetch : earlyFetch)(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Synergon': '1', 'X-Synergon-Client': 'person' }, body: JSON.stringify(body) } : { cache: 'no-store' });
   const json = await response.json().catch(() => null);
   if (!response.ok || json?.ok === false || json === null) {
     const error = json?.error;

@@ -7,6 +7,11 @@
   <link rel="service-desc" type="application/json" href="/api/commands" title="Command catalogue">
   <link rel="icon" href="data:,">
   <title>Synergon · Room layout</title>
+  <script>/* A scene page asks for its data, and for the scripts named in data-preload (the release adds them), while its
+   scripts load; viewer/src/room-early.ts takes the data's answers. */
+(()=>{const m=/^\/workspaces\/([^/]+)\/?$/.exec(location.pathname);if(!m)return;
+for(const href of(document.currentScript?.dataset.preload??"").split(" ").filter(Boolean)){const l=document.createElement("link");l.rel="modulepreload";l.href=href;document.head.append(l);}let id;try{id=encodeURIComponent(decodeURIComponent(m[1]));}catch{return;}
+const e=window.__synergonEarly=new Map(),s="/api/scenes/"+id;for(const u of[s+"/state",s+"/meta",s+"/content","/api/catalog","/api/health"]){const r=fetch(u,{cache:"no-store"});r.catch(()=>{});e.set(u,r);}})();</script>
   <style>
     .room-home{margin:0;background:#f3f4f0;color:#243338;font:16px/1.5 system-ui,sans-serif;min-height:100svh}
     .home-bar{border-bottom:1px solid #dde3d9;background:#f8f9f5}.home-bar>div{width:min(92%,1180px);margin:0 auto;height:52px;display:flex;align-items:center;justify-content:space-between}

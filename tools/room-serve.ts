@@ -10,6 +10,7 @@ import { loadLiveApps } from "../server/live-apps.ts";
 import type { LiveApp } from "../shared/room-content.ts";
 import { LOCAL_HOSTS } from "../server/http-guards.ts";
 import { runtimeParams } from "./bundle.ts";
+import { chooseEncoding, compress, compressAnswer } from "../server/compress.ts";
 import { ROOT } from "./timeline.ts";
 
 /** Pages of the local installation may frame any https page and loopback http (live screen content, §3.12). */
@@ -36,12 +37,13 @@ export async function serveRoom({ port, dataDir, emptyLibrary = false, apps }: {
     ["/standards/workstation-screening.md", join(ROOT, "wiki", "85-standards", "workstation-screening.md")],
     ...["basis_transcoder.wasm","basis_transcoder.js"].map(f => ["/libs/basis/" + f, join(ROOT, "node_modules", "three", "examples", "jsm", "libs", "basis", f)] as [string,string]),
   ]);
+  const encoded = new Map<string, Uint8Array<ArrayBuffer> | null>();
   const mime: Record<string,string> = { ".glb": "model/gltf-binary", ".json": "application/json", ".ktx2": "image/ktx2", ".png": "image/png", ".jpg":"image/jpeg" };
   const server = Bun.serve({ port, development: false, maxRequestBodySize: PROJECT_BODY_BYTES, hostname: "127.0.0.1", idleTimeout: 0,
     async fetch(request) {
       const { pathname, origin } = new URL(request.url);
       if (!LOCAL_HOSTS.test(request.headers.get("host") ?? "") || (request.headers.has("origin") && request.headers.get("origin") !== origin)) return new Response("Local access only", { status: 403 });
-      if (pathname.startsWith("/api/") || pathname === "/mcp") return api.fetch(request);
+      if (pathname.startsWith("/api/") || pathname === "/mcp") return pathname.endsWith("/live") ? api.fetch(request) : compressAnswer(request, await api.fetch(request));
       if (!["GET","HEAD"].includes(request.method)) return new Response(null, { status: 405 });
       if (pathname === "/" || /^\/(?:workspaces(?:\/room)?|projects)(?:\/[^/]+)?\/?$/.test(pathname)) {
         return new Response(html, { headers: { "Link": '</llms.txt>; rel="help", </api/commands>; rel="service-desc"', "Cache-Control": "no-cache", "Content-Security-Policy": LOCAL_FRAME_POLICY } });
@@ -63,10 +65,19 @@ export async function serveRoom({ port, dataDir, emptyLibrary = false, apps }: {
         return await page.exists() ? new Response(page) : new Response("Page not found", {status:404});
       }
       const script = scripts.get(pathname), path = staticFiles.get(pathname);
-      if (script) return new Response(script, { headers: { "Content-Type":"text/javascript", "Cache-Control":"no-cache" } });
-      if (path) return new Response(Bun.file(path));
+      // compressed as the public site sends them (Caddy for the scripts and styles, the server for the library)
+      const encoding = chooseEncoding(request.headers.get("accept-encoding"));
+      const packed = async (key: string, raw: () => Promise<Uint8Array<ArrayBuffer>>) => {
+        if (!encoding) return null;
+        const k = encoding + "\0" + key;
+        if (!encoded.has(k)) { const r = await raw(), p = compress(r, encoding); encoded.set(k, p.byteLength <= r.byteLength * 7 / 8 ? p : null); }
+        return encoded.get(k)!;
+      };
+      const zipped = (p: Uint8Array<ArrayBuffer> | null): Record<string, string> => p ? { "Content-Encoding": encoding!, "Vary": "Accept-Encoding" } : { "Vary": "Accept-Encoding" };
+      if (script) { const p = await packed(pathname, async () => new Uint8Array(await script.arrayBuffer())); return new Response(p ?? script, { headers: { "Content-Type":"text/javascript", "Cache-Control":"no-cache", ...zipped(p) } }); }
+      if (path) { const p = await packed(pathname, async () => new Uint8Array(await Bun.file(path).arrayBuffer())); return new Response(p ?? Bun.file(path), { headers: { "Content-Type": Bun.file(path).type, ...zipped(p) } }); }
       const bytes = library.files.get(pathname);
-      if (bytes) return new Response(new Uint8Array(bytes), { headers: { "Content-Type": mime[extname(pathname)] ?? "application/octet-stream", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox", "Cache-Control": "public,max-age=31536000,immutable" } });
+      if (bytes) { const p = await packed(pathname, async () => new Uint8Array(bytes)); return new Response(p ?? new Uint8Array(bytes), { headers: { "Content-Type": mime[extname(pathname)] ?? "application/octet-stream", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox", "Cache-Control": "public,max-age=31536000,immutable", ...zipped(p) } }); }
       return new Response("Not found", { status: 404 });
     },
   });
