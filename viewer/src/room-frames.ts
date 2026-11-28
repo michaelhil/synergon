@@ -221,6 +221,8 @@ interface Entry {
   point?: [number, number] | null;
   /** its four corners (top-left first, as the operator sees it) in layer px at the last render, when in view */
   corners?: [number, number][] | null;
+  /** a picture screen's projected box (layer px, x0 y0 x1 y1) at the last render, when in view */
+  bounds?: [number, number, number, number] | null;
   plate?: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; key: string };
 }
 
@@ -611,6 +613,19 @@ export function mountLiveContent(o: LiveContentOptions) {
       }
       entry.point = visible ? [points.reduce((a, p) => a + p[0], 0) / 4, points.reduce((a, p) => a + p[1], 0) / 4] : null;
       entry.corners = visible ? points : null;
+      // a picture screen's whole box in layer px (a curved sheet's arc can reach past its corners): what a picture redraws
+      entry.bounds = null;
+      if (visible && s && inside) {
+        const b = [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number];
+        for (let k = 0; k < 8; k++) {
+          corner.set(k & 1 ? s.box.max.x : s.box.min.x, k & 2 ? s.box.max.y : s.box.min.y, k & 4 ? s.box.max.z : s.box.min.z).applyMatrix4(s.mesh.matrixWorld);
+          v4.set(corner.x, corner.y, corner.z, 1).applyMatrix4(projView);
+          if (v4.w <= 1e-6) { b[0] = -Infinity; break; }
+          const x = (v4.x / v4.w + 1) / 2 * w, y = (1 - v4.y / v4.w) / 2 * h;
+          b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y);
+        }
+        entry.bounds = Number.isFinite(b[0]) ? b : null;
+      }
       entry.pictureRate = large ? Math.max(pictureFps, FRAMES.pictureFpsLarge) : pictureFps;
       if (!entry.el) continue;
       if (s) fitSize(entry, s.size);
@@ -675,17 +690,24 @@ export function mountLiveContent(o: LiveContentOptions) {
   }
   function contentTick() {
     tickTimer = undefined; lastTick = performance.now(); ticks++;
-    let redraw = false, relook = false;
+    let redraw = false, relook = false, whole = false;
+    const rect = [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number];
     for (const entry of entries.values()) {
       const p = entry.el ? pictures.get(entry.el) : undefined;
       if (!p?.pending) continue;
       const before = p.texture;
       if (!upload(entry, p)) { relook = true; continue; }
       if (!p.shown || p.texture !== before) { p.shown = true; relook = true; }
-      else if (entry.point && usingKey !== entry.key && entry.status?.hole) redraw = true;
+      else if (entry.point && usingKey !== entry.key && entry.status?.hole) {
+        redraw = true;
+        // only the part of the view the picture screens cover is drawn again (their boxes at the last render)
+        const b = entry.bounds;
+        if (!b) whole = true;
+        else { rect[0] = Math.min(rect[0], b[0]); rect[1] = Math.min(rect[1], b[1]); rect[2] = Math.max(rect[2], b[2]); rect[3] = Math.max(rect[3], b[3]); }
+      }
     }
     if (relook) applyLooks();
-    else if (redraw) orbit?.invalidateContent();
+    else if (redraw) orbit?.invalidateContent(whole ? undefined : rect);
   }
   /** Screen light from the pictures' mean colours: smoothed, at most twice a second, only when it moved, and a full
    *  redraw only when a screen light is on (the lamps view). No read-back: the colour is the page's own estimate. */
@@ -904,6 +926,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (local) {
         const w = window as unknown as Record<string, unknown>;
         w.__synergonLoseContext = () => next.loseContext();
+        w.__synergonContent = (rect?: [number, number, number, number]) => next.invalidateContent(rect);
         w.__synergonBench = (n: number, opts?: Parameters<RoomOrbit["bench"]>[1]) => next.bench(n, opts);
         w.__synergonRenders = () => ({ ...next.counts(), ticks, uploads: uploadsDone, uploadMs });
         w.__synergonLiveAt = (x: number, y: number) => { const any = next.pickAny(x, y); return { screen: screenAt(x, y), any: any ? String(any.object.userData.roomInstance) + "/" + String(any.object.userData.roomMember) + ":" + any.object.name : null }; };

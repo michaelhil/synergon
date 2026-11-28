@@ -228,6 +228,16 @@ try {
       for (const [name, o] of [["full", {}], ["noShadowUpdate", { shadows: false }], ["dpr1", { pixelRatio: 1 }], ["dpr1NoShadow", { pixelRatio: 1, shadows: false }],
         ["noArea", { hide: ["RectAreaLight"] }], ["noSpot", { hide: ["SpotLight"] }], ["noAreaNoSpot", { hide: ["RectAreaLight", "SpotLight"] }], ["full2", {}]] as const)
         bench[name] = await p.evaluate(`window.__synergonBench(30, ${JSON.stringify(o)})`);
+      // a picture-only render of a part of the view leaves the same pixels as the full render (the kept buffer)
+      bench.partVsFull = await p.evaluate(`(async () => {
+        const c = document.querySelector('.rv-orbit canvas'), gl = c.getContext('webgl2');
+        const raf = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const read = () => { const a = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4); gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
+        await raf(); const A = read(), cw = c.clientWidth, ch = c.clientHeight;
+        window.__synergonContent([cw * 0.3 + 0.37, ch * 0.25 + 0.61, cw * 0.62 + 0.2, ch * 0.7 + 0.45]); await raf(); const B = read();
+        let n = 0; for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) n++;
+        return { differing: n, of: A.length };
+      })()`);
       for (const [k, v] of Object.entries(bench)) console.log(`${variant.padEnd(9)} bench ${k.padEnd(14)} ${JSON.stringify(v)}`);
       (results as any)[variant + ":bench"] = bench;
     }

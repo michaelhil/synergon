@@ -89,6 +89,7 @@ export class RoomOrbit {
   private fullPending = false;
   private renders = 0;
   private contentRenders = 0;
+  private partRenders = 0;
   private renderMs = 0;
 
   constructor(private host: HTMLElement, private callbacks: RoomViewCallbacks) {
@@ -117,7 +118,7 @@ export class RoomOrbit {
       e.preventDefault(); this.lost = true; cancelAnimationFrame(this.frame); this.frame = 0;
     });
     this.renderer.domElement.addEventListener("webglcontextrestored", () => {
-      this.lost = false;
+      this.lost = false; this.bufferValid = false;
       // the renderer's own state starts again: an opaque background, then the environment
       this.renderer.setClearColor(this.clearColour, 1);
       this.environment.dispose(); this.environment = this.buildEnvironment();
@@ -235,7 +236,7 @@ export class RoomOrbit {
     this.moving = moving;
   }
   /** Renders so far: all, and those only for live pictures (test hook and measurements). */
-  counts() { return { renders: this.renders, content: this.contentRenders, renderMs: this.renderMs }; }
+  counts() { return { renders: this.renders, content: this.contentRenders, part: this.partRenders, renderMs: this.renderMs }; }
   /** Measurement hook (local installations): `n` renders, each waited for on the GPU (a one-pixel read), with the
    *  given pixel ratio and shadow-map updates on or off; ms per render and the last render's counts. */
   bench(n: number, o: { pixelRatio?: number; shadows?: boolean; hide?: string[]; antialias?: boolean } = {}) {
@@ -272,9 +273,9 @@ export class RoomOrbit {
     this.renderer.shadowMap.autoUpdate = o.shadows ?? true; this.renderer.render(this.scene, camera); this.renderer.shadowMap.autoUpdate = true;
     cpuMs = +(performance.now() - cpuMs).toFixed(2);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    this.renderer.info.autoReset = true;
+    this.renderer.info.autoReset = true; this.bufferValid = false;
     for (const l of hidden) l.visible = true;
-    if (o.pixelRatio) this.renderer.setPixelRatio(ratio), this.renderer.setSize(this.width, this.height, true);
+    if (o.pixelRatio) this.renderer.setPixelRatio(ratio), this.renderer.setSize(this.width, this.height, true), this.bufferValid = false;
     this.invalidate();
     const lights: Record<string, number> = {};
     this.scene.traverseVisible(l => { if ((l as THREE.Light).isLight) { const k = l.type + ((l as THREE.Light).castShadow ? "+shadow" : ""); lights[k] = (lights[k] ?? 0) + 1; } });
@@ -411,7 +412,7 @@ export class RoomOrbit {
   }
   resize(w: number,h: number) {
     if (w!==this.width || h!==this.height) this.finishGrab(false);
-    this.width=w; this.height=h;
+    this.width=w; this.height=h; this.bufferValid = false;
     // the canvas's CSS size is the renderer's own integer size, so live frames placed in it register with the picture
     this.renderer.setSize(w,h,true);
     this.eyeCamera.aspect=w/h; this.eyeCamera.updateProjectionMatrix();
@@ -640,23 +641,46 @@ export class RoomOrbit {
   /** Something in the scene changed: the next render also redraws the shadow maps. */
   invalidate = () => { this.fullPending = true; this.shadowsDirty = true; this.schedule(); };
   /** Only the camera moved (orbit, zoom, the eye's look, a glide): the next render keeps the shadow maps (no light and
-   *  no shadow caster moved, and the shadow cameras do not follow the view) and, while the camera keeps moving, draws
-   *  at a lower pixel ratio; the view is drawn sharp again once it has been still for `settleMs`. */
+   *  no shadow caster moved, and the shadow cameras do not follow the view). A camera that keeps moving (a second
+   *  move within `settleMs`) is drawn at a lower pixel ratio, and sharp again once it has been still for `settleMs`;
+   *  one step (a preset, a fit) stays sharp. Live pages are paused once the movement has lasted `pauseMs`. */
   invalidateView = () => {
     this.fullPending = true;
-    if (!this.moving) { this.moving = true; this.onMotion?.(true); }
+    const now = performance.now();
+    if (now - this.lastView < RoomOrbit.settleMs) {
+      if (!this.moving) { this.moving = true; this.movingSince = now; }
+      if (!this.paused && now - this.movingSince >= RoomOrbit.pauseMs) { this.paused = true; this.onMotion?.(true); }
+    }
+    this.lastView = now;
     clearTimeout(this.settle);
-    this.settle = setTimeout(() => { this.moving = false; this.fullPending = true; this.schedule(); this.onMotion?.(false); }, RoomOrbit.settleMs);
+    this.settle = setTimeout(() => {
+      this.moving = false; this.fullPending = true; this.schedule();
+      if (this.paused) { this.paused = false; this.onMotion?.(false); }
+    }, RoomOrbit.settleMs);
     this.schedule();
   };
   /** Only live pictures changed: one render at the next frame, without the shadow update and the label rebuild
    *  (merged into a full render if one is due). */
-  invalidateContent = () => { this.schedule(); };
+  invalidateContent = (rect?: [number, number, number, number]) => {
+    if (!rect) this.contentWhole = true;
+    else { const r = this.contentRect; this.contentRect = r ? [Math.min(r[0], rect[0]), Math.min(r[1], rect[1]), Math.max(r[2], rect[2]), Math.max(r[3], rect[3])] : rect; }
+    this.schedule();
+  };
+  /** A picture-only render redraws only this part of the view (CSS px, x0 y0 x1 y1 from the top left), the rest of the
+   *  kept drawing buffer (preserveDrawingBuffer) stands: the same camera draws the same pixels there. */
+  private contentRect: [number, number, number, number] | null = null;
+  private contentWhole = false;
+  /** The drawing buffer holds the last full render at the current size (false after a resize or a lost context). */
+  private bufferValid = false;
   /** The pixel ratio of a still view, and the one while the camera moves (at most 1: a quarter of the pixels at DPR 2). */
   private readonly sharpRatio = Math.min(devicePixelRatio, 2);
   private readonly movingRatio = Math.min(this.sharpRatio, 1);
   static settleMs = 160;
+  static pauseMs = 250;
   private moving = false;
+  private paused = false;
+  private lastView = -Infinity;
+  private movingSince = 0;
   private settle: ReturnType<typeof setTimeout> | undefined;
   private shadowsDirty = true;
   private schedule() {
@@ -664,17 +688,17 @@ export class RoomOrbit {
     this.frame = requestAnimationFrame(() => {
       this.frame=0;
       if (!this.visible || !this.drawing) return;
-      const contentOnly = !this.fullPending;
-      this.fullPending = false;
-      this.draw(contentOnly);
+      const contentOnly = !this.fullPending, rect = contentOnly && !this.contentWhole ? this.contentRect : null;
+      this.fullPending = false; this.contentRect = null; this.contentWhole = false;
+      this.draw(contentOnly, rect);
     });
   }
   /** The drawing buffer at the pixel ratio for now (moving or still); the CSS size, and so frame placement, is unchanged. */
   private applyRatio(moving: boolean) {
     const ratio = moving ? this.movingRatio : this.sharpRatio;
-    if (this.renderer.getPixelRatio() !== ratio) { this.renderer.setPixelRatio(ratio); this.renderer.setSize(this.width, this.height, true); }
+    if (this.renderer.getPixelRatio() !== ratio) { this.renderer.setPixelRatio(ratio); this.renderer.setSize(this.width, this.height, true); this.bufferValid = false; }
   }
-  private draw(contentOnly = false) {
+  private draw(contentOnly = false, rect: [number, number, number, number] | null = null) {
     {
       if (!this.drawing) return;
       const camera=this.eyeActive?this.eyeCamera:this.camera;
@@ -692,12 +716,17 @@ export class RoomOrbit {
       if (!contentOnly) this.shadowsDirty = false;
       if (contentOnly) {
         this.contentRenders++;
-        this.renderer.render(this.scene,camera);
+        const m = 2, x0 = Math.max(0, Math.floor(rect?.[0] ?? 0) - m), y0 = Math.max(0, Math.floor(rect?.[1] ?? 0) - m);
+        const x1 = Math.min(this.width, Math.ceil(rect?.[2] ?? 0) + m), y1 = Math.min(this.height, Math.ceil(rect?.[3] ?? 0) + m);
+        const part = !!rect && this.bufferValid && x1 > x0 && y1 > y0 && (x1 - x0) * (y1 - y0) < this.width * this.height * .6;
+        if (part) { this.renderer.setScissor(x0, this.height - y1, x1 - x0, y1 - y0); this.renderer.setScissorTest(true); this.partRenders++; }
+        try { this.renderer.render(this.scene,camera); } finally { if (part) this.renderer.setScissorTest(false); }
         this.afterRender?.(camera,this.width,this.height);
         this.renderMs += performance.now() - t0;
         return;
       }
       this.renderer.render(this.scene,camera);
+      this.bufferValid = true;
       this.afterRender?.(camera,this.width,this.height);
       this.renderMs += performance.now() - t0;
       const labels = document.createDocumentFragment();
