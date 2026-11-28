@@ -152,6 +152,8 @@ interface Entry {
   idle?: "awaiting_click" | "not_allowed" | "capped" | "off";
   W: number; H: number; transform: string; displayed: boolean; rate: number | null; filter: string;
   oversize: boolean; loads: number;
+  /** Out of sight but not yet settled: laid out at full size, invisible, under the 3D view, so the app can start. */
+  parked?: boolean;
   /** the sheet's centre in layer px at the last render, when in view (checks aim with it) */
   point?: [number, number] | null;
   plate?: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; key: string };
@@ -308,7 +310,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     }
   }
   function changed(entry: Entry) {
-    if (entry.el) { entry.el.dataset.state = stateOf(entry); setRate(entry, wantRate(entry, entry.displayed)); }
+    if (entry.el) { entry.el.dataset.state = stateOf(entry); if (entry.parked && entry.status?.settled) hide(entry); setRate(entry, wantRate(entry, entry.displayed)); }
     applyLooks(); report(); notify();
   }
 
@@ -390,9 +392,19 @@ export function mountLiveContent(o: LiveContentOptions) {
     entry.rate = fps;
     if (greeted) post(entry, { type: "rate", fps });
   }
+  /** Out of sight. A frame whose app has not yet said live, ended or refused is parked rather than hidden: an app
+   *  lays out and draws only in a frame that has a size and is in the page (a map in a 0 × 0 frame never becomes
+   *  ready, and a display never draws), so display:none before that would leave it Starting… or refused for good.
+   *  Parked frames sit at the stage origin, fully transparent and inert, under the opaque canvas. */
   function hide(entry: Entry) {
-    if (entry.el && entry.displayed) { entry.el.style.display = "none"; entry.displayed = false; }
-    if (entry.el) setRate(entry, wantRate(entry, false));
+    if (!entry.el) return;
+    if (entry.displayed) entry.displayed = false;
+    if (!entry.status?.settled) {
+      if (!entry.parked) { entry.el.style.display = ""; entry.el.style.opacity = "0"; entry.el.style.transform = "translate(0px, 0px)"; entry.transform = ""; entry.parked = true; }
+    } else if (entry.parked || entry.el.style.display !== "none") {
+      entry.el.style.display = "none"; entry.el.style.opacity = ""; entry.parked = false;
+    }
+    setRate(entry, wantRate(entry, false));
   }
   function hideAll() { for (const e of entries.values()) hide(e); }
   function place(camera: THREE.Camera, w: number, h: number) {
@@ -438,6 +450,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       const filter = `brightness(${+(FRAMES.brightness * level).toFixed(3)})`;
       if (filter !== entry.filter) { entry.el.style.filter = filter; entry.filter = filter; }
       if (!entry.displayed) { entry.el.style.display = ""; entry.displayed = true; }
+      if (entry.parked) { entry.el.style.opacity = ""; entry.parked = false; }
       setRate(entry, FRAMES.fps);
     }
     if (looksChanged) applyLooks();
