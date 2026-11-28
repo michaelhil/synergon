@@ -362,7 +362,9 @@ if (!fast) {
     ["room workspace tools", "room-workspace-tools-check.ts"],
     ["live screen content", "room-live-content-check.ts"],
   ]) {
-    const run = spawnSync("bun", [join(ROOT,"tools",script)], {encoding:"utf8",cwd:ROOT,timeout:process.env.CI ? 240_000 : 120_000});
+    // on a CI runner the live content check spends minutes waiting out shader builds in software WebGL (F-33): 8 to
+    // 15 min in a local reproduction of the runner
+    const run = spawnSync("bun", [join(ROOT,"tools",script)], {encoding:"utf8",cwd:ROOT,timeout:process.env.CI ? 1_080_000 : 120_000});
     const log=(run.stdout + run.stderr).trim().split("\n");
     report(run.status===0,name,run.status===0 ? log.at(-1) ?? name : "Browser acceptance failed",run.status===0 ? [] : log.slice(-18));
   }

@@ -5,6 +5,9 @@
 // the Settings switch, Save picture without tab capture, and a lost graphics context. Prints `ok <step>` or
 // `FAIL <step>: …`; exit code 1 on any failure.
 //   bun tools/room-live-content-check.ts
+// As on the CI runner (software WebGL; 8 to 15 min): CI=1 SYNERGON_CHROME_FLAGS="--use-angle=swiftshader
+// --enable-unsafe-swiftshader" bun tools/room-live-content-check.ts. THROTTLE=<n> slows the browsers' CPU n times;
+// TIMES=1 adds the elapsed time to every line.
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,7 +31,7 @@ const browsers = [await Browser.launch(), await Browser.launch()];
 let failures = 0;
 const step = (ok: boolean, what: string, detail = "") => {
   if (!ok) failures++;
-  console.log(`${ok ? "ok  " : "FAIL"} ${what}${detail ? `: ${detail}` : ""}`);
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}${detail ? `: ${detail}` : ""}${process.env.TIMES ? ` [${((performance.now() - t0) / 1000).toFixed(0)} s]` : ""}`);
   return ok;
 };
 /** CI runners draw WebGL in software, several times slower than a desktop: every wait stretches there. */
@@ -87,7 +90,7 @@ const view = async (p: Page, name: string) => {
   await press(p, `document.querySelector('[aria-label="Views"]')`);
   await until(p, `[...document.querySelectorAll('.rw-choice')].some(b => b.textContent.startsWith('${name}'))`, 3000);
   await press(p, `[...document.querySelectorAll('.rw-choice')].find(b => b.textContent.startsWith('${name}'))`);
-  await Bun.sleep(500);
+  await steady(p);
 };
 const mouse = (p: Page, type: string, x: number, y: number, extra: object = {}) =>
   p.call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...extra });
@@ -108,17 +111,40 @@ const key = async (p: Page, k: string, code: number) => {
 const events = async () => (await (await fetch(provider.url.origin + "/events")).json() as { events: { type: string; page: string; view: string; target?: string }[] }).events;
 const clearEvents = () => fetch(provider.url.origin + "/events", { method: "DELETE" });
 const transforms = (p: Page) => p.evaluate("JSON.stringify([...document.querySelectorAll('.rv-frames iframe')].map(f => f.style.transform))") as Promise<string>;
-/** Waits until the frames stop moving (the view turn has finished): two reads a beat apart agree. */
+/** Where every live screen is drawn: the frames' transforms and the screens' centres (also of screens out of sight). */
+const placement = (p: Page) => p.evaluate("JSON.stringify([[...document.querySelectorAll('.rv-frames iframe')].map(f => f.style.transform), Object.values(window.__synergonLive()).map(e => e.point)])") as Promise<string>;
+/** Waits until the view stops moving (a view turn has finished): two reads a beat apart agree. Returns the transforms. */
 async function steady(p: Page): Promise<string> {
   const end = Date.now() + 8000 * SLOW;
-  let last = await transforms(p);
+  let last = await placement(p);
   while (Date.now() < end) {
     await Bun.sleep(250 * SLOW);
-    const now = await transforms(p);
-    if (now === last) return now;
+    const now = await placement(p);
+    if (now === last) break;
     last = now;
   }
-  return last;
+  return transforms(p);
+}
+/** Resolves after the page has drawn `n` more frames, however long they take. The first frame that draws something
+ *  new (the seated operator, the first hole a live screen cuts) builds its shaders on the page's main thread when the
+ *  browser cannot build them in the background (no KHR_parallel_shader_compile: software WebGL on a CI runner). There
+ *  that stalls the page, and the frames it hosts, for 20 s to over a minute: longer than any of the waits below. */
+const frames = (p: Page, n = 2) => p.evaluate(`new Promise(r => { let k = ${n}; const f = () => --k > 0 ? requestAnimationFrame(f) : r(true); requestAnimationFrame(f); })`);
+/** The opened scene is fully drawn: the seated operator (when the scene has one) is bound and has been drawn. */
+async function drawn(p: Page, person: boolean) {
+  if (person && !await until(p, `!!document.querySelector('.rv-stage').dataset.seatedHost`, 60_000)) throw new Error("the operator was not seated");
+  await frames(p);
+}
+/** Records every text the notice shows from now on: a notice hides itself after 12 s, which one stalled frame on a
+ *  slow runner can outlast between two polls. */
+const watchNotices = (p: Page) => p.evaluate(`(() => { window.__notices = []; const n = document.querySelector('.rm-notice');
+  new MutationObserver(() => { if (!n.hidden && n.innerText) __notices.push(n.innerText); }).observe(n, { childList: true, subtree: true, characterData: true, attributes: true }); })()`);
+/** The latest notice text matching `re` since watchNotices, waiting for it. */
+const noticed = (p: Page, re: RegExp, ms = 8000) => until<string>(p, `window.__notices.findLast(t => ${re}.test(t)) || null`, ms);
+/** One of these screens shows its page and the page has drawn its hole since (see frames). */
+async function holesDrawn(p: Page, keys: string[]) {
+  await until(p, `(() => { const d = window.__synergonLive(); return ${JSON.stringify(keys)}.some(k => d[k]?.hole); })()`, 10_000);
+  await frames(p);
 }
 const using = (p: Page) => p.evaluate("document.querySelector('.rv-stage').dataset.liveUse || null") as Promise<string | null>;
 const loads = async (p: Page) => Object.values(await debug(p)).reduce((n, e) => n + e.loads, 0);
@@ -135,6 +161,9 @@ try {
   if (process.env.THROTTLE) await A.call("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
   const ready = "!!document.querySelector('.rv-orbit canvas') && document.querySelectorAll('.rv-orbit-tag').length >= 5 && !!window.__synergonLive";
   if (!await until(A, ready, 30_000)) throw new Error("the scene did not open in 3D");
+  const seated = !!(await command("state", {})).result.scene.person;
+  await drawn(A, seated);
+  await watchNotices(A);
   await A.evaluate("window.__keys = []; addEventListener('keydown', e => __keys.push(e.key))");
 
   // 1. Operator desk › Screens › Fake › Demo item: five frames, Starting…, then holes; the keyboard panel keeps its picture
@@ -142,26 +171,28 @@ try {
   await until(A, `[...document.querySelectorAll('summary')].some(s => s.textContent.startsWith('Screens'))`);
   await A.evaluate(`(() => { const s = [...document.querySelectorAll('summary')].find(s => s.textContent.startsWith('Screens')); s.parentElement.open = true;
     const pick = document.querySelector('select[aria-label="Screens"]'); pick.value = 'item:fake/demo'; pick.dispatchEvent(new Event('change')); })()`);
-  const [noticeText, starting] = await Promise.all([until<string>(A, `(() => { const t = document.querySelector('.rm-notice:not([hidden])')?.innerText || ''; return /on 5 screens/.test(t) ? t : null; })()`, 6000),
-    until<Record<string, { state: string }>>(A, `(() => { const d = window.__synergonLive(); const k = Object.keys(d).filter(k => k.startsWith('desk-a/')); return k.length === 5 && k.some(x => d[x].state === 'starting') ? d : null; })()`, 6000)]);
-  const notice = noticeText ?? "";
+  const starting = await until<Record<string, { state: string }>>(A, `(() => { const d = window.__synergonLive(); const k = Object.keys(d).filter(k => k.startsWith('desk-a/')); return k.length === 5 && k.some(x => d[x].state === 'starting') ? d : null; })()`, 6000);
   const desk = ["S_big_screen_L", "S_big_screen_R", "S_small_screen_1", "S_small_screen_2", "S_small_screen_3"].map(s => "desk-a/" + s);
+  await holesDrawn(A, desk);
   const live = await until(A, `(() => { const d = window.__synergonLive(); return ${JSON.stringify(desk)}.every(k => d[k]?.state === 'showing' && d[k].hole) && !d['desk-a/S_keyboard_touch']; })()`, 10_000);
+  await frames(A, 4);   // the notice comes a few frames after the distribution
+  const notice = await noticed(A, /on 5 screens/) ?? "";
   step(!!starting && !!live && (await A.evaluate("document.querySelectorAll('.rv-frames iframe').length")) === 5 && /Demo item on 5 screens of Operator desk/.test(notice) && /Undo/.test(notice),
-    "Screens › Demo item: five frames, Starting… then live holes, keyboard panel kept, notice with Undo", notice.replace(/\s+/g, " "));
+    "Screens › Demo item: five frames, Starting… then live holes, keyboard panel kept, notice with Undo", notice.replace(/\s+/g, " ") + `; starting ${!!starting}, live ${!!live}; ${JSON.stringify(Object.fromEntries(Object.entries(await debug(A)).map(([k, d]) => [k, d.state + (d.hole ? " hole" : "")])))}`);
   // D1: the desk faces away in the opening view, so these screens went live out of sight (the fake app, like Leitbild,
   // says live only after drawing, which rate 0 stops); only after that were they told rate 0
   const unseen = await A.evaluate(`(() => { const d = window.__synergonLive(); return ${JSON.stringify(desk)}.every(k => !d[k].displayed); })()`);
   const rates = (await events()).filter(e => e.type === "message:rate").map(e => (e as unknown as { fps: number }).fps);
-  step(!!live && unseen && rates.includes(0), "screens out of sight still go live, and are told rate 0 only afterwards", `rates ${rates.join(",")}`);
+  step(!!live && unseen && rates.includes(0), "screens out of sight still go live, and are told rate 0 only afterwards", `rates ${rates.join(",")}; live ${!!live}, unseen ${unseen}`);
   // D2: the notice's Undo undoes the edit it announced, by its recorded version; another edit hides the notice
   await A.evaluate(`window.__sent = []; const f0 = window.fetch; window.fetch = (u, o) => { if (o?.body) __sent.push(String(o.body)); return f0(u, o); }`);
   await press(A, `[...document.querySelectorAll('.rm-notice button')].find(b => b.textContent === 'Undo')`);
   const undone = await until(A, `Object.keys(window.__synergonLive()).filter(k => k.startsWith('desk-a/')).length === 0`, 4000);
   const undoBody = JSON.parse((await A.evaluate(`__sent.find(b => b.includes('"undo"')) || 'null'`)) as string) as { args?: { version?: unknown } } | null;
+  await A.evaluate("window.__notices = []");
   await A.evaluate(`(() => { const s = [...document.querySelectorAll('summary')].find(s => s.textContent.startsWith('Screens')); s.parentElement.open = true;
     const pick = document.querySelector('select[aria-label="Screens"]'); pick.value = 'item:fake/demo'; pick.dispatchEvent(new Event('change')); })()`);
-  const again = await until<string>(A, `(() => { const t = document.querySelector('.rm-notice:not([hidden])')?.innerText || ''; return /on 5 screens/.test(t) ? t : null; })()`, 6000);
+  const again = await noticed(A, /on 5 screens/);
   // the desk faces away in this view: the notice says so and offers Look, which turns the view to the desk
   await press(A, `[...document.querySelectorAll('.rm-notice button')].find(b => b.textContent === 'Look')`);
   const looked = await until(A, `document.querySelector('.rv-stage').dataset.focusedAsset === 'desk-a' && (() => { const d = window.__synergonLive(); return ${JSON.stringify(desk)}.some(k => d[k]?.displayed); })()`, 6000);
@@ -284,8 +315,10 @@ try {
   if (process.env.THROTTLE) await B.call("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
   await B.viewport(1280, 860);
   if (!await until(B, ready, 30_000)) throw new Error("the second browser did not open the scene");
+  await drawn(B, seated);
   // the west view shows all five desk screens
   await view(A, "Left"); await view(B, "Left");
+  await holesDrawn(B, desk);   // before B is timed
   await until(B, `(() => { const d = window.__synergonLive(); return ${JSON.stringify(desk)}.every(k => d[k]?.state === 'showing'); })()`, 10_000);
   const loadsA = await loads(A), loadsB = await loads(B), hrefs = await debug(B);
   const t6 = Date.now();
@@ -310,7 +343,7 @@ try {
   if (!await until(A, `!!${restart}`, 4000)) throw new Error("no Restart in Operator desk › Screens: " + await A.evaluate("document.querySelector('.rm-scroll').innerText.slice(0, 600)"));
   await press(A, `${restart}`);
   const restarted = await until<string>(A, `(() => { const r = window.__synergonLive()['${bigL}']?.run; return r && r !== ${JSON.stringify(runBefore)} ? r : null; })()`, 6000);
-  const told = await until<string>(A, `(() => { const t = document.querySelector('.rm-notice:not([hidden])')?.innerText || ''; return /Restarted Demo item/.test(t) ? t : null; })()`, 4000);
+  const told = await noticed(A, /Restarted Demo item/);
   await press(A, `[...document.querySelectorAll('.rm-notice button')].find(b => b.textContent === 'Undo')`);
   const back = await until(A, `window.__synergonLive()['${bigL}']?.run === ${JSON.stringify(runBefore)}`, 6000);
   step(!!restarted && !!told && !!back, "Restart: a new run on every screen and a notice; its Undo: the old run again", `${runBefore} → ${restarted}; ${(told ?? "").replace(/\s+/g, " ")}`);
@@ -327,11 +360,13 @@ try {
   const shown = await until(A, `window.__synergonLive()['${wall}']?.state === 'showing'`, 6000);
   await A.call("Page.reload");
   await until(A, ready, 30_000);
+  await drawn(A, seated);
   const atOnce = await until(A, `window.__synergonLive()['${wall}']?.framed && window.__synergonLive()['${wall}'].state !== 'awaiting_click'`, 6000);
+  await holesDrawn(A, [wall, ...desk]);   // before the silent page's timeout is waited for
   await command("content.show", { instance: "display-a", item: "silent", app: "fake" });
   const silent = await until(A, `window.__synergonLive()['display-a/S_screen']?.state === 'not_answering'`, 8000);
   step(!!waits && /Content from localhost/.test(plate ?? "") && !!shown && !!atOnce && !!silent,
-    "another site waits with Content from … and Show, then loads at once after a reload; a silent app page is Not answering", plate ?? "");
+    "another site waits with Content from … and Show, then loads at once after a reload; a silent app page is Not answering", (plate ?? "") + `; waits ${!!waits}, shown ${!!shown}, at once ${!!atOnce}, silent ${!!silent}; ${JSON.stringify(Object.fromEntries(Object.entries(await debug(A)).filter(([k]) => !k.startsWith("desk-a")).map(([k, d]) => [k, d.state + (d.framed ? " framed" : "")])))}`);
   // a refused view: Synergon's own sentence (never the app's raw error text), Retry reloads that screen, Restart stays
   await command("content.show", { instance: "station-b", screen: "S_ts_screen", item: "broken", app: "fake" });
   await until(A, `window.__synergonLive()['station-b/S_ts_screen']?.state === 'refused'`, 6000);
@@ -405,7 +440,7 @@ try {
   await view(A, "Front");
   const silentKey = "display-a/S_screen";
   await until(A, `(() => { const d = window.__synergonLive()['${silentKey}']; return d && d.state === 'not_answering' && d.point; })()`, 8000);
-  await sleep(300);
+  await frames(A);
   const sample = () => A.evaluate(`(() => { const c = document.querySelector('.rv-orbit canvas'), x = document.createElement('canvas'); x.width = c.width; x.height = c.height;
     const g = x.getContext('2d'); g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, x.width, x.height).data; let lit = 0;
     for (let i = 0; i < d.length; i += 4 * 97) if (d[i + 3] > 0 && (d[i] + d[i + 1] + d[i + 2]) > 30) lit++;

@@ -32,8 +32,9 @@ export const FRAMES = {
   plateWidth: 1024, plateBackground: "#10161d",
   /** how often the content list is read again, and how long after a change of the scene's content */
   listEveryMs: 60_000, listDebounceMs: 300,
-  /** reports are repeated this often while anything is reported */
-  reportEveryMs: 30_000,
+  /** reports are repeated this often while anything is reported, and at most this often: the server takes one a
+   *  second per viewer (LIVE.seenEveryMs, measured on arrival), so the margin keeps network delay from a refusal */
+  reportEveryMs: 30_000, reportGapMs: LIVE.seenEveryMs * 1.5,
   /** the state machine's clock */
   tickMs: 250,
 } as const;
@@ -566,7 +567,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     void fetch(o.api + "/seen", { method: "POST", headers: { "Content-Type": "application/json", "X-Synergon": "1" },
       body: JSON.stringify(reportBody(viewer, screens)) }).catch(() => {});
     return true;
-  }, LIVE.seenEveryMs, FRAMES.reportEveryMs);
+  }, FRAMES.reportGapMs, FRAMES.reportEveryMs);
   function report() {
     const screens: Reports = {};
     for (const entry of entries.values()) {
