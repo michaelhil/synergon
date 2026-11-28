@@ -1,5 +1,6 @@
 // Live screen content, the part without three.js: which address each screen's frame loads, what state it is in, the
-// greeting with the framed page (live-surfaces/1), the loading rule, and the reports a viewer sends back. The frame
+// greeting with the framed page (live-surfaces/1, with pictures since step 2), the loading rule, and the reports a
+// viewer sends back. The frame
 // layer (room-frames.ts) owns the DOM and the 3D side and drives these pieces.
 import {
   appPage, appRunId, frameAddress, LIVE, LIVE_PATTERNS,
@@ -121,6 +122,10 @@ export class ScreenStatus {
   run?: string;
   ready = false;
   loaded = false;
+  /** when the frame fired `load` (performance.now()), 0 before */
+  loadedAt = 0;
+  /** The page said `ready {pixels: true}`: it sends pictures, and its screen is drawn by the picture path. */
+  pixels = false;
   /** The app has said `live`, `ended` or `refused` once: from then on an out-of-sight frame may be told `rate 0`
    *  (an app may report `live` only after it has drawn, which a paused page never does). */
   settled = false;
@@ -134,17 +139,22 @@ export class ScreenStatus {
     this.state = state; this.text = text; return true;
   }
   /** The frame fired `load`. */
-  onLoad(): boolean {
-    this.loaded = true;
+  onLoad(now = performance.now()): boolean {
+    this.loaded = true; this.loadedAt = now;
     if (this.kind === "page") { this.shown = true; return this.set("showing"); }
     return false;
   }
-  /** `ready {operable}` from the page. */
-  onReady(operable: boolean): boolean {
-    const was = this.operable;
-    this.ready = true; this.operable = this.kind === "page" || operable;
+  /** `ready {operable, pixels}` from the page. */
+  onReady(operable: boolean, pixels = false): boolean {
+    const was = this.operable, wasPixels = this.pixels;
+    this.ready = true; this.operable = this.kind === "page" || operable; this.pixels = pixels;
     if (this.state === "not_answering") return this.set(this.kind === "page" && this.loaded ? "showing" : "starting") || true;
-    return was !== this.operable;
+    return was !== this.operable || wasPixels !== this.pixels;
+  }
+  /** A picture arrived: a picture page says `live` once it sends frames, so from now on it may be told `rate 0`. */
+  onFrame(): boolean {
+    if (this.settled) return false;
+    this.settled = true; return true;
   }
   /** `status` from an app page. */
   onStatus(state: "starting" | "live" | "waiting" | "ended" | "refused", run?: string, text?: string): boolean {
@@ -175,7 +185,8 @@ export class ScreenStatus {
 
 export const PROTOCOL = "live-surfaces/1";
 export type LiveMessage =
-  | { type: "ready"; operable: boolean }
+  | { type: "ready"; operable: boolean; pixels: boolean }
+  | { type: "frame"; bitmap: ImageBitmap; avg?: [number, number, number] }
   | { type: "status"; state: "starting" | "live" | "waiting" | "ended" | "refused"; run?: string; view?: string; text?: string }
   | { type: "leave" };
 const STATUS = ["starting", "live", "waiting", "ended", "refused"] as const;
@@ -189,10 +200,25 @@ export function cleanText(s: unknown): string | undefined {
   return line ? line.slice(0, 140) : undefined;
 }
 
+/** The ImageBitmap a message carries, if any (whoever receives one owns it and must close it). */
+export function bitmapOf(data: unknown): ImageBitmap | null {
+  return typeof ImageBitmap !== "undefined" && plain(data) && data.bitmap instanceof ImageBitmap ? data.bitmap : null;
+}
+/** `avg`: three numbers 0–255, clamped; otherwise undefined. */
+function readAvg(x: unknown): [number, number, number] | undefined {
+  if (!Array.isArray(x) || x.length !== 3 || !x.every(v => typeof v === "number" && Number.isFinite(v))) return undefined;
+  return x.map(v => Math.max(0, Math.min(255, v))) as [number, number, number];
+}
 /** A message from a framed page, or null when it is not one Synergon understands. */
 export function readMessage(data: unknown): LiveMessage | null {
   if (!plain(data) || data.protocol !== PROTOCOL) return null;
-  if (data.type === "ready") return { type: "ready", operable: data.operable === true };
+  if (data.type === "ready") return { type: "ready", operable: data.operable === true, pixels: data.pixels === true };
+  if (data.type === "frame") {
+    const bitmap = bitmapOf(data);
+    if (!bitmap) return null;
+    const avg = readAvg(data.avg);
+    return { type: "frame", bitmap, ...(avg ? { avg } : {}) };
+  }
   if (data.type === "leave") return { type: "leave" };
   if (data.type !== "status" || !STATUS.includes(data.state as never)) return null;
   if (data.run !== undefined && (typeof data.run !== "string" || !LIVE_PATTERNS.run.test(data.run))) return null;

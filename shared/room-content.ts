@@ -1,4 +1,4 @@
-// Live content on a scene's flat screens: which page or app view each screen shows (`scene.content`, beside
+// Live content on a scene's screens: which page or app view each screen shows (`scene.content`, beside
 // `lighting`). Lenient scene, strict commands: a malformed stored block only makes its screens wait
 // (`contentShapeOk`); a command's block is checked strictly (`validateContent`). Everything here is pure and runs
 // unchanged in the server and the viewer.
@@ -47,9 +47,10 @@ export interface LiveApp  { id: string; label: string; origin: string; list?: st
 export interface LiveItem { id: string; label: string; page: string; views: { id: string; label: string }[] }
 
 export type SeenState = "starting" | "showing" | "waiting" | "ended" | "refused" | "not_answering"
-  | "awaiting_click" | "not_allowed" | "off";
+  | "awaiting_click" | "not_allowed" | "off" | "flat_only";
+/** `flat_only`: a curved screen whose page sends no pictures (it shows a plate; such a page needs a flat screen). */
 export const SEEN_STATES: readonly SeenState[] = ["starting", "showing", "waiting", "ended", "refused", "not_answering",
-  "awaiting_click", "not_allowed", "off"];
+  "awaiting_click", "not_allowed", "off", "flat_only"];
 export interface SeenReport { state: SeenState; run?: string; view?: string }   // run ^[A-Za-z0-9_-]{1,64}$
 
 export interface SurfaceInfo {                            // from RoomCatalog.surfaces(instance)
@@ -278,12 +279,12 @@ export function validateContent(c: unknown, ctx: ContentContext): SceneContent {
 
 // ---- distribution (§3.6) ---------------------------------------------------------------------------------------
 
-export type SkipWhy = "faces up" | "curved: not in this release" | "no more views";
+export type SkipWhy = "faces up" | "no more views";
 export interface Distribution { assigned: { screen: string; view: string }[]; skipped: { screen: string; why: SkipWhy }[]; unplaced: string[] }
 
-/** Why a screen is not offered for live content, or null when it is (§3.6 Distribution 1). */
+/** Why a screen is not offered for live content, or null when it is (§3.6 Distribution 1). Curved screens are
+ *  offered: a page that sends pictures is drawn on the curve; any other page shows a plate there (step 2). */
 export function screenWhy(s: SurfaceInfo): Exclude<SkipWhy, "no more views"> | null {
-  if (!s.flat) return "curved: not in this release";
   if (s.facing[2] > LIVE.facingUpLimit) return "faces up";
   return null;
 }

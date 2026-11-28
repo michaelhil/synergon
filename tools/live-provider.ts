@@ -4,6 +4,9 @@
 //                          rate (its animation stops at 0), use (shows its controls), leave on an Esc it did not use,
 //                          a button and a "map" that pans on drag and zooms on the wheel (drags end on leave, cancel,
 //                          lost capture and blur). Every input event is recorded.
+//   /pictures?run=&item=&view=  the same page, which also sends pictures (ready {pixels: true}): after a hello with
+//                          pixels, a moving pattern (its hue turns, white bars slide) of exactly the asked size,
+//                          at most the told rate, with its mean colour; nothing at rate 0; live after its first picture
 //   /page                  a plain page that never greets
 //   /silent                an app page that loads and never greets (must become "Not answering")
 //   /refused               an app page that greets and refuses with a raw technical line
@@ -34,29 +37,52 @@ const PAGE = String.raw`<!doctype html><html lang="en"><head><meta charset="utf-
 <script>
 (() => {
   const q = new URLSearchParams(location.search), page = location.pathname, PROTOCOL = "live-surfaces/1";
-  const run = q.get("run") || "", view = q.get("view") || "", greet = page === "/app" || page === "/refused";
+  const run = q.get("run") || "", view = q.get("view") || "", pixels = page === "/pictures", greet = page === "/app" || page === "/refused" || pixels;
   document.getElementById("title").textContent = (q.get("item") || "page") + " · " + (view || page.slice(1));
   const log = (type, extra) => { try { fetch("/event", { method: "POST", body: JSON.stringify({ page, view, type, t: Date.now(), ...extra }), keepalive: true }); } catch (e) {} };
   let parent = "";
   try { const r = new URL(document.referrer); if (/^(127\.0\.0\.1|localhost|\[::1\])$/.test(r.hostname)) parent = r.origin; } catch (e) {}
-  const send = m => { if (parent && window.parent !== window) window.parent.postMessage({ protocol: PROTOCOL, ...m }, parent); };
-  let fps = 30, using = false, live = false, started = false, pending = false;
+  const send = (m, transfer) => { if (parent && window.parent !== window) window.parent.postMessage({ protocol: PROTOCOL, ...m }, parent, transfer || []); };
+  let fps = 30, using = false, live = false, started = false, pending = false, pw = 0, ph = 0, sent = 0;
   if (greet) {
     addEventListener("message", e => {
       if (e.origin !== parent || e.source !== window.parent || !e.data || e.data.protocol !== PROTOCOL) return;
       const m = e.data; log("message:" + m.type, { fps: m.fps, active: m.active, width: m.width, height: m.height });
       // like Leitbild: "live" is said only once the page has drawn, and a page told rate 0 does not draw
       if (m.type === "hello" || m.type === "rate") fps = typeof m.fps === "number" ? m.fps : fps;
+      if (pixels && m.type === "hello") { pw = m.pixels === true ? m.width : 0; ph = m.pixels === true ? m.height : 0; }
       // /refused: an app page whose view cannot start, with the kind of raw text a real app may send
       if (page === "/refused" && m.type === "hello") { send({ type: "status", state: "refused", run: "run-ext-" + run, view, text: "AJAXError: Service Unavailable (503): /map/tiles/current/9/272/150.mvt" }); return; }
       const goLive = () => { if (live) return; if (fps > 0) { live = true; document.getElementById("state").textContent = "Live"; send({ type: "status", state: "live", run: "run-ext-" + run, view }); } else pending = true; };
-      if (m.type === "hello" && !live && !started) { started = true; send({ type: "status", state: "starting", run: "run-ext-" + run, view }); setTimeout(goLive, 300); }
+      if (m.type === "hello" && !live && !started) { started = true; send({ type: "status", state: "starting", run: "run-ext-" + run, view }); if (!pixels) setTimeout(goLive, 300); }
       else if (m.type === "hello" && live) send({ type: "status", state: "live", run: "run-ext-" + run, view });
       if (m.type === "rate" && fps > 0 && pending) { pending = false; goLive(); }
       if (m.type === "use") { using = !!m.active; document.body.classList.toggle("use", using); }
     });
-    send({ type: "ready", v: 1, pixels: false, operable: true });
+    send({ type: "ready", v: 1, pixels, operable: true });
   }
+  // pictures: drawn and sent after the page's own frame, at most fps a second, exactly pw × ph, with the mean colour
+  const pic = document.createElement("canvas"), pctx = pic.getContext("2d");
+  const hsl = (h, s, l) => { const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)); return [f(0) * 255, f(8) * 255, f(4) * 255]; };
+  let lastPicture = 0;
+  const picture = t => {
+    requestAnimationFrame(picture);
+    if (!pixels || !pw || !ph || fps <= 0 || t - lastPicture < 1000 / fps - 2) return;
+    lastPicture = t;
+    if (pic.width !== pw || pic.height !== ph) { pic.width = pw; pic.height = ph; }
+    const hue = (t / 20) % 360, bars = 6;
+    pctx.fillStyle = "hsl(" + hue + ",70%,45%)"; pctx.fillRect(0, 0, pw, ph);
+    pctx.fillStyle = "rgba(255,255,255,0.85)";
+    for (let i = 0; i < bars; i++) pctx.fillRect(((t * 0.15 + i * pw / bars) % (pw + pw / 24)) - pw / 24, 0, pw / 48, ph);
+    pctx.fillStyle = "#fff"; pctx.font = "700 " + Math.round(ph * 0.3) + "px system-ui"; pctx.fillText(String(sent), pw * 0.04, ph * 0.6);
+    const c = hsl(hue, 0.7, 0.45), avg = c.map((v, i) => v * 0.86 + 255 * 0.14);
+    createImageBitmap(pic).then(bitmap => {
+      if (fps <= 0) { bitmap.close(); return; }
+      send({ type: "frame", bitmap, avg }, [bitmap]); sent++;
+      if (!live) { live = true; document.getElementById("state").textContent = "Live"; send({ type: "status", state: "live", run: "run-ext-" + run, view }); }
+    });
+  };
+  if (pixels) requestAnimationFrame(picture);
   let count = 0;
   document.getElementById("ack").addEventListener("click", e => { count++; document.getElementById("count").textContent = count; log("click", { target: "ack", x: e.clientX, y: e.clientY }); });
   document.getElementById("fit").addEventListener("click", () => { zoom = 1; pan = [0, 0]; draw(); log("click", { target: "fit" }); });
@@ -88,7 +114,7 @@ const PAGE = String.raw`<!doctype html><html lang="en"><head><meta charset="utf-
   let angle = 0, last = 0, frames = 0;
   const tick = t => { if (fps > 0 && t - last >= 1000 / fps) { last = t; angle += .05; frames++; document.getElementById("needle").style.transform = "rotate(" + Math.sin(angle) * 40 + "deg)"; } requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
-  setInterval(() => log("frames", { frames, fps }), 1000);
+  setInterval(() => log("frames", { frames, fps, sent }), 1000);
 })();
 </script></body></html>`;
 
@@ -110,7 +136,7 @@ export function startLiveProvider({ port = 0 }: { port?: number } = {}) {
         if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...cors, "Access-Control-Allow-Methods": "GET, DELETE" } });
         return Response.json({ events, frames: Object.fromEntries(latest) }, { headers: cors });
       }
-      if (path === "/app" || path === "/page" || path === "/silent" || path === "/refused") return html(path === "/silent" ? PAGE.replace('greet = page === "/app"', "greet = false") : PAGE);
+      if (path === "/app" || path === "/page" || path === "/silent" || path === "/refused" || path === "/pictures") return html(path === "/silent" ? PAGE.replace('greet = page === "/app"', "greet = false") : PAGE);
       if (path === "/refuse") return html(PAGE, { "X-Frame-Options": "DENY" });
       if (path === "/slow") {
         let timer: ReturnType<typeof setTimeout>;

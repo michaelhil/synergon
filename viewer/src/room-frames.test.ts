@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { frameAddress, type AddressPolicy, type LiveApp, type SceneContent } from "../../shared/room-content.ts";
 import { runName } from "../../shared/run-name.ts";
-import { homography, mapPoint } from "./room-frames.ts";
+import { homography, mapPoint, PictureBudget, pictureSize } from "./room-frames.ts";
 import {
   acceptMessage, cleanText, MessageGate, readableDetail, readMessage, reportBody, ReportSchedule, resolveShows, ScreenStatus, siteLabel,
   type ContentListResult,
@@ -108,6 +108,13 @@ describe("the state of a screen", () => {
     s.onStatus("live"); expect(s.state).toBe("showing");
     s.onStatus("ended", undefined, "Run over"); expect(s.state).toBe("ended"); expect(s.text).toBe("Run over"); expect(s.hole).toBe(false);
   });
+  test("pictures: ready with pixels marks the page; its first picture settles it (a page too)", () => {
+    const s = new ScreenStatus("page", 0, t);
+    expect(s.onReady(false, true)).toBe(true); expect(s.pixels).toBe(true); expect(s.settled).toBe(false);
+    expect(s.onFrame()).toBe(true); expect(s.settled).toBe(true); expect(s.onFrame()).toBe(false);
+    const a = new ScreenStatus("app", 0, t); a.onLoad(1234);
+    expect(a.loadedAt).toBe(1234); expect(a.onReady(true)).toBe(true); expect(a.pixels).toBe(false);
+  });
   test("app: settled (rate 0 allowed out of sight) only after its first live, ended or refused", () => {
     const s = new ScreenStatus("app", 0, t);
     s.onReady(true); s.onStatus("starting"); s.onStatus("waiting");
@@ -141,10 +148,10 @@ describe("messages from a framed page", () => {
   const ok = (data: object) => ({ source: win, origin: "http://localhost:43100", data: { protocol: "live-surfaces/1", ...data } });
   const frame = { window: win, origin: "http://localhost:43100" };
   test("only from the frame's own window and its expected origin", () => {
-    expect(acceptMessage(ok({ type: "ready", operable: true }), frame, new MessageGate(), 0)).toEqual({ type: "ready", operable: true });
+    expect(acceptMessage(ok({ type: "ready", operable: true }), frame, new MessageGate(), 0)).toEqual({ type: "ready", operable: true, pixels: false });
     expect(acceptMessage({ ...ok({ type: "ready" }), source: other }, frame, new MessageGate(), 0)).toBeNull();
     expect(acceptMessage({ ...ok({ type: "ready" }), origin: "http://localhost:43101" }, frame, new MessageGate(), 0)).toBeNull();
-    expect(acceptMessage({ ...ok({ type: "ready" }), origin: "null" }, { window: win, origin: "null" }, new MessageGate(), 0)).toEqual({ type: "ready", operable: false });
+    expect(acceptMessage({ ...ok({ type: "ready" }), origin: "null" }, { window: win, origin: "null" }, new MessageGate(), 0)).toEqual({ type: "ready", operable: false, pixels: false });
     expect(acceptMessage(ok({ type: "ready" }), { window: null, origin: "http://localhost:43100" }, new MessageGate(), 0)).toBeNull();
   });
   test("at most 60 a second per frame", () => {
@@ -153,6 +160,34 @@ describe("messages from a framed page", () => {
     expect(results.filter(Boolean).length).toBe(60);
     expect(results.at(-1)).toBeNull();
     expect(acceptMessage(ok({ type: "leave" }), frame, gate, 1000)).toEqual({ type: "leave" });
+  });
+  test("pictures: ready says pixels; a frame carries an ImageBitmap and a clamped avg, or is dropped", () => {
+    expect(readMessage({ protocol: "live-surfaces/1", type: "ready", v: 1, pixels: true, operable: false })).toEqual({ type: "ready", operable: false, pixels: true });
+    expect(readMessage({ protocol: "live-surfaces/1", type: "ready", pixels: "yes" })).toEqual({ type: "ready", operable: false, pixels: false });
+    const had = (globalThis as { ImageBitmap?: unknown }).ImageBitmap;
+    class FakeBitmap { width = 4; height = 2; close() {} }
+    (globalThis as { ImageBitmap?: unknown }).ImageBitmap = FakeBitmap;
+    try {
+      const bitmap = new FakeBitmap();
+      expect(readMessage({ protocol: "live-surfaces/1", type: "frame", bitmap, avg: [300, -2, 40.5] })).toEqual({ type: "frame", bitmap: bitmap as never, avg: [255, 0, 40.5] });
+      expect(readMessage({ protocol: "live-surfaces/1", type: "frame", bitmap, avg: [1, 2] })).toEqual({ type: "frame", bitmap: bitmap as never });
+      expect(readMessage({ protocol: "live-surfaces/1", type: "frame", bitmap: { width: 4, height: 2 } })).toBeNull();
+      expect(readMessage({ protocol: "live-surfaces/1", type: "frame" })).toBeNull();
+    } finally { (globalThis as { ImageBitmap?: unknown }).ImageBitmap = had; }
+  });
+  test("picture size: about 1,600 px per metre, at most 2,048 wide, at the sheet's aspect", () => {
+    // the rig's 49-inch curved monitor: 1.197 m along its arc, 0.336 m high
+    expect(pictureSize(1.197, 0.336)).toEqual([1915, 538]);
+    expect(pictureSize(1.6, 0.9)).toEqual([2048, 1152]);
+    expect(pictureSize(0.3, 0.2)).toEqual([480, 320]);
+    expect(pictureSize(0, 1)).toEqual([1280, 720]);
+  });
+  test("pictures: at most fps + 2 in any second", () => {
+    const b = new PictureBudget();
+    expect(Array.from({ length: 15 }, (_, i) => b.allow(i * 50, 10)).filter(Boolean).length).toBe(12);
+    expect(b.allow(1000, 10)).toBe(true);
+    const zero = new PictureBudget();
+    expect([0, 1, 2].map(t => zero.allow(t, 0))).toEqual([true, true, false]);
   });
   test("unknown shapes, protocols, states and patterns are dropped", () => {
     expect(readMessage({ type: "ready" })).toBeNull();

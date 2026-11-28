@@ -323,7 +323,7 @@ function screenOf(i: RoomInstance, r: RoomRelease, name: string) {
   throw new RoomError("unknown_screen", "No screen of " + i.label + " matches " + name + ".", items.length ? "Read content.list {\"instance\": \"" + i.id + "\"} for its screens." : i.label + " has no screens.");
 }
 function notOffered(i: RoomInstance, screen: string, why: string) {
-  return new RoomError("not_offered", screen + " on " + i.label + " cannot show content: " + why + ".", "Choose a flat screen that faces the operator; content.list says which screens are offered.");
+  return new RoomError("not_offered", screen + " on " + i.label + " cannot show content: " + why + ".", "Choose a screen that faces the operator; content.list says which screens are offered.");
 }
 /** A named screen that can show content, or a refusal with its reason. */
 function offeredScreen(scene: RoomScene, catalog: RoomCatalog, ref: { instance: string; screen: string }) {
@@ -407,7 +407,7 @@ function contentEdit(draft: RoomScene, catalog: RoomCatalog, wire: RoomWire, ctx
       const i = getInstance(draft, catalog, a.instance!), screens = surfacesOf(catalog, i);
       const target = a.screen !== undefined ? offeredScreen(draft, catalog, { instance: i.id, screen: a.screen }).screen : undefined;
       if (!orderScreens(screens).length)
-        throw new RoomError("no_screens", i.label + " has no screen that can show content (only flat screens facing the operator can in this release).", "Choose another asset; content.list lists the offered screens.");
+        throw new RoomError("no_screens", i.label + " has no screen that can show content (only screens facing the operator can).", "Choose another asset; content.list lists the offered screens.");
       let id: string;
       if (a.item !== undefined) {
         const apps = ctx.content.apps.apps.filter(x => a.app === undefined || x.id === a.app);
@@ -465,7 +465,10 @@ function contentEdit(draft: RoomScene, catalog: RoomCatalog, wire: RoomWire, ctx
         }
       } else if (source.kind === "page") {
         if (a.view !== undefined) throw invalid("A web page takes no view.");
-        put(target ?? orderScreens(screens)[0].screen);
+        // a page without a named screen goes to the largest flat screen (most pages send no pictures, which a curved
+        // screen needs), else the largest
+        const order = orderScreens(screens);
+        put(target ?? (order.find(s => s.flat) ?? order[0]).screen);
       } else throw new RoomError("unsupported_source", "The source " + id + " is of a kind this installation cannot show.", "Clear it with content.clear, or replace the block with content.set.");
       pruneSources(c); store(draft, c);
       const run = runIdOf(draft, ctx, source);

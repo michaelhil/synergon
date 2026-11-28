@@ -9,7 +9,8 @@ import type { RoomInstance, RoomLighting, RoomRelease } from "../../shared/room.
 
 export interface RoomAsset { source: THREE.Group; manifest: Manifest; nodes: KNode[] }
 /** What a screen sheet draws: its built-in picture, a depth-correct hole for the live page under the canvas, or a
- *  status plate (the sheet's own material with the plate as its glowing picture, so the screen glow and lamps apply). */
+ *  texture in the sheet's own material as its glowing picture (a status plate, or a live page's picture), so the
+ *  screen glow, the lamps view and tone mapping apply, the curve is followed and nearer things hide it. */
 export type ScreenLook = "builtin" | "hole" | { plate: THREE.Texture };
 /** One hole material for every live screen: colour 0, alpha 0, written without blending, with depth (Appendix D). */
 const HOLE = new THREE.MeshBasicMaterial({ color: 0, opacity: 0, transparent: false, blending: THREE.NoBlending, depthTest: true, depthWrite: true });
@@ -268,7 +269,18 @@ export class PlacedAsset {
     const meshes = this.parts.filter(m => m.userData.roomMember === member);
     return meshes.find(m => ownList(m).some(x => x instanceof THREE.MeshStandardMaterial && x.emissiveMap)) ?? meshes[0] ?? null;
   }
-  /** Draw an S_ member's sheet as its built-in picture, a hole or a plate. */
+  /** The colour of an S_ member's screen light: a picture's mean colour (sRGB 0–255), or null for the default.
+   *  Returns whether the light is on now (only then does the change show). */
+  setScreenLight(member: string, rgb: [number, number, number] | null): boolean {
+    const mesh = this.screenMesh(member);
+    const light = mesh?.children.find((c): c is THREE.RectAreaLight => c instanceof THREE.RectAreaLight && this.screenLights.includes(c));
+    if (!light) return false;
+    light.userData.colour ??= light.color.clone();
+    if (rgb) light.color.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
+    else light.color.copy(light.userData.colour as THREE.Color);
+    return light.visible;
+  }
+  /** Draw an S_ member's sheet as its built-in picture, a hole or a picture (plate or live). */
   setScreenLook(member: string, look: ScreenLook) {
     const mesh = this.screenMesh(member), original = mesh && own(mesh);
     if (!mesh || !original || Array.isArray(original)) return;

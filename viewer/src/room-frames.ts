@@ -1,13 +1,17 @@
-// Live screen content, the frame layer: one cross-origin page per live flat screen, laid exactly over its screen with
-// its own matrix3d (from the four projected corners), under the 3D canvas, seen through a depth-correct hole that the
-// screen cuts once its page shows. Outside *Use* every frame is inert and under the canvas, so the room orbits, zooms
-// and selects exactly as before; *Use* raises one frame above the canvas and gives it the pointer and keyboard.
-// The address, state, greeting and report logic is in room-content.ts; this file owns the DOM and the 3D side.
+// Live screen content, the frame layer: one cross-origin page per live screen, under the 3D canvas. Two ways to draw
+// it: the frame path, for flat screens, lays the page exactly over its screen with its own matrix3d (from the four
+// projected corners), seen through a depth-correct hole that the screen cuts once its page shows; the picture path,
+// for pages that send pictures (`ready {pixels: true}`), on flat and curved screens, uploads each picture into the
+// screen's own material, so it follows the curve, is lit, hidden behind nearer things and in saved pictures, while its
+// frame stays parked (full size, transparent, inert) under the canvas. A curved screen never shows a flat frame: a page
+// there that sends no pictures gets a plate. Outside *Use* every frame is inert and under the canvas, so the room
+// orbits, zooms and selects exactly as before; *Use* raises one frame above the canvas and gives it the pointer and
+// keyboard. The address, state, greeting and report logic is in room-content.ts; this file owns the DOM and the 3D side.
 import * as THREE from "three";
 import { LIVE, type SeenState } from "../../shared/room-content.ts";
 import type { RoomScene } from "../../shared/room.ts";
 import {
-  acceptMessage, FAST_TIMEOUTS, readableDetail, isPhone, liveStorage, MessageGate, PROTOCOL, reportBody, ReportSchedule, resolveShows,
+  acceptMessage, bitmapOf, FAST_TIMEOUTS, readableDetail, isPhone, liveStorage, MessageGate, PROTOCOL, reportBody, ReportSchedule, resolveShows,
   ScreenStatus, TIMEOUTS, type ContentListResult, type Reports, type ResolvedShow,
 } from "./room-content.ts";
 import type { PlacedAsset, ScreenLook } from "./room-assets-renderer.ts";
@@ -37,6 +41,14 @@ export const FRAMES = {
   reportEveryMs: 30_000, reportGapMs: LIVE.seenEveryMs * 1.5,
   /** the state machine's clock */
   tickMs: 250,
+  /** pictures: about this many device px per metre of screen width, at most this wide; the rate of a picture screen
+   *  in sight, and of a large one (at least this share of the view's height) in the operator's-eye view */
+  pictureDensity: 1600, pictureMaxWidth: 2048, pictureFps: 10, pictureFpsLarge: 30, pictureLargeShare: 1 / 3,
+  /** screen light from a picture's mean colour: applied this often, smoothed by this factor per step, and only when it
+   *  moved more than this (0–255 per channel, Euclidean) */
+  lightTickMs: 500, lightSmoothing: 0.5, lightThreshold: 4,
+  /** a plain page on a curved screen that has loaded and not said it sends pictures within this time gets the plate */
+  curvedGraceMs: 3_000,
 } as const;
 const LOOPBACK = ["127.0.0.1", "localhost", "[::1]"];
 const SANDBOX = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox";
@@ -82,11 +94,54 @@ export function mapPoint(matrix: string, u: number, v: number): [number, number]
   return [x / w, y / w];
 }
 /** The sheet's corners in its mesh's frame, top-left first as the operator sees it: the sheet lies in the node's
- *  y–z plane facing −x, so +y is the operator's left and +z up. */
-function sheetCorners(box: THREE.Box3): THREE.Vector3[] {
-  const x = (box.min.x + box.max.x) / 2;
+ *  y–z plane facing −x, so +y is the operator's left and +z up. A curved sheet bends towards the viewer (−x) at its
+ *  ends: its corners, and the chord through them, lie at the box's −x side. */
+function sheetCorners(box: THREE.Box3, curved = false): THREE.Vector3[] {
+  const x = curved ? box.min.x : (box.min.x + box.max.x) / 2;
   return [[box.max.y, box.max.z], [box.min.y, box.max.z], [box.min.y, box.min.z], [box.max.y, box.min.z]]
     .map(([y, z]) => new THREE.Vector3(x, y, z));
+}
+
+/** The picture size Synergon asks for: about `density` device px per metre of the sheet's width (along its surface),
+ *  at most `maxWidth` wide, at the sheet's aspect. */
+export function pictureSize(width: number, height: number, density: number = FRAMES.pictureDensity, maxWidth: number = FRAMES.pictureMaxWidth): [number, number] {
+  if (!(width > 0 && height > 0)) return [LIVE.layoutWidth, Math.round(LIVE.layoutWidth * 9 / 16)];
+  const w = Math.max(16, Math.min(maxWidth, Math.round(width * density)));
+  return [w, Math.max(1, Math.min(maxWidth, Math.round(w * height / width)))];
+}
+/** At most `fps + 2` pictures in any second (the margin lets in-flight pictures land after a rate change). */
+export class PictureBudget {
+  private times: number[] = [];
+  allow(now: number, fps: number) {
+    while (this.times.length && now - this.times[0]! >= 1000) this.times.shift();
+    if (this.times.length >= Math.max(0, fps) + 2) return false;
+    this.times.push(now); return true;
+  }
+}
+/** A sheet's shape: its local box, width (along its surface: area over height, so a curved sheet's arc) and height. */
+interface SheetShape { box: THREE.Box3; size: [number, number]; curved: boolean }
+const shapes = new WeakMap<THREE.BufferGeometry, SheetShape>();
+function shapeOf(geometry: THREE.BufferGeometry): SheetShape {
+  const known = shapes.get(geometry);
+  if (known) return known;
+  const box = (geometry.boundingBox ?? (geometry.computeBoundingBox(), geometry.boundingBox))!.clone();
+  const height = box.max.z - box.min.z, curved = box.max.x - box.min.x >= LIVE.flatDepth;
+  let width = box.max.y - box.min.y;
+  const pos = geometry.attributes.position, index = geometry.index;
+  if (curved && pos && height > 0) {
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    let area = 0;
+    const n = index ? index.count : pos.count;
+    for (let i = 0; i + 2 < n; i += 3) {
+      a.fromBufferAttribute(pos, index ? index.getX(i) : i); b.fromBufferAttribute(pos, index ? index.getX(i + 1) : i + 1);
+      c.fromBufferAttribute(pos, index ? index.getX(i + 2) : i + 2);
+      area += b.sub(a).cross(c.sub(a)).length() / 2;
+    }
+    if (area > 0) width = area / height;
+  }
+  const shape: SheetShape = { box, size: [width, height], curved };
+  shapes.set(geometry, shape);
+  return shape;
 }
 
 // ---- plates ------------------------------------------------------------------------------------------------------
@@ -118,6 +173,7 @@ function drawPlate(canvas: HTMLCanvasElement, t: PlateText) {
 export const SENTENCES = {
   starting: "Starting…", startingApp: "Starting… (up to 30 s)", notAnswering: "Not answering", notAllowed: "Not allowed here",
   refused: "This view could not start.", ended: "The scenario has ended.", awaiting: "Select it, then press Show",
+  curved: "This page cannot be shown on a curved screen",
 } as const;
 
 // ---- the layer -----------------------------------------------------------------------------------------------------
@@ -150,14 +206,37 @@ interface Entry {
   /** the frame, while the show loads or shows */
   el?: HTMLIFrameElement; status?: ScreenStatus; gate?: MessageGate; href?: string;
   /** no frame: why */
-  idle?: "awaiting_click" | "not_allowed" | "capped" | "off";
+  idle?: "awaiting_click" | "not_allowed" | "capped" | "off" | "flat_only";
+  /** this address, on this curved screen, sends no pictures: it keeps the plate (and no frame) */
+  flatOnly?: string;
+  /** the picture rate while in sight (10, or 30 for a large screen in the operator's-eye view) */
+  pictureRate: number;
+  /** the screen light's colour from the picture's mean colour: smoothed, and the one last applied (0–255) */
+  light?: number[]; lightApplied?: number[];
   W: number; H: number; transform: string; displayed: boolean; rate: number | null; filter: string;
   oversize: boolean; loads: number;
   /** Out of sight but not yet settled: laid out at full size, invisible, under the 3D view, so the app can start. */
   parked?: boolean;
   /** the sheet's centre in layer px at the last render, when in view (checks aim with it) */
   point?: [number, number] | null;
+  /** its four corners (top-left first, as the operator sees it) in layer px at the last render, when in view */
+  corners?: [number, number][] | null;
   plate?: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; key: string };
+}
+
+/** The picture path's state of one frame (it moves with the frame when its show moves to another screen). */
+interface Picture {
+  /** the size agreed in the last hello with pixels (0 before) */
+  width: number; height: number;
+  texture?: THREE.Texture;
+  /** the picture uploaded last (kept open: a restored graphics context uploads it again) and the one waiting */
+  bitmap?: ImageBitmap; pending?: ImageBitmap;
+  avg?: [number, number, number];
+  /** the first picture has been uploaded: the screen draws pictures from now on */
+  shown: boolean;
+  /** the upload failed (a tainted picture): this frame's pictures are not used */
+  failed: boolean;
+  budget: PictureBudget; received: number; uploads: number; dropped: number;
 }
 
 export interface LiveContentOptions {
@@ -180,6 +259,9 @@ export function mountLiveContent(o: LiveContentOptions) {
   bar.append(barText, doneButton);
   const local = LOOPBACK.includes(location.hostname);
   const timeouts = local && new URLSearchParams(location.search).get("liveTimeouts") === "fast" ? FAST_TIMEOUTS : TIMEOUTS;
+  // `?livePictureFps=<1–30>`: the picture rate in sight, on a local installation only (measurements)
+  const askedFps = local ? Number(new URLSearchParams(location.search).get("livePictureFps")) : NaN;
+  const pictureFps = Number.isInteger(askedFps) && askedFps >= 1 && askedFps <= 30 ? askedFps : FRAMES.pictureFps;
   const framed = (() => { try { return window.top !== window; } catch { return true; } })();
   const entries = new Map<string, Entry>(), listeners = new Set<() => void>();
   let scene: RoomScene | undefined, list: ContentListResult | null = null, orbit: RoomOrbit | undefined;
@@ -188,6 +270,8 @@ export function mountLiveContent(o: LiveContentOptions) {
   let viewer: string | undefined, lastContent = "", lastInstances = "", listTimer: ReturnType<typeof setTimeout> | undefined;
   let listEpoch = 0, hoverFrame = 0, swallow: number | null = null, hiddenTimer: ReturnType<typeof setTimeout> | undefined;
   const lastLooks = new Map<string, string>();
+  const pictures = new Map<HTMLIFrameElement, Picture>();
+  let tickTimer: ReturnType<typeof setTimeout> | undefined, lastTick = -Infinity, ticks = 0, uploadMs = 0, uploadsDone = 0;
 
   const notify = () => { for (const cb of [...listeners]) { try { cb(); } catch { /* a listener's own problem */ } } };
 
@@ -217,8 +301,28 @@ export function mountLiveContent(o: LiveContentOptions) {
   function sheet(entry: Entry) {
     const mesh = o.model(entry.instance)?.screenMesh(entry.screen);
     if (!mesh) return null;
-    const box = (mesh.geometry.boundingBox ?? (mesh.geometry.computeBoundingBox(), mesh.geometry.boundingBox))!;
-    return { mesh, box, size: [box.max.y - box.min.y, box.max.z - box.min.z] as [number, number] };
+    return { mesh, ...shapeOf(mesh.geometry) };
+  }
+  /** The page sends pictures: its screen is drawn by the picture path (the frame stays parked outside *Use*). */
+  const isPicture = (entry: Entry) => !!entry.status?.pixels && !!entry.el && !pictures.get(entry.el)?.failed;
+  const curved = (entry: Entry) => !!sheet(entry)?.curved;
+  function pictureOf(entry: Entry): Picture | undefined {
+    if (!entry.el) return undefined;
+    let p = pictures.get(entry.el);
+    if (!p) { p = { width: 0, height: 0, shown: false, failed: false, budget: new PictureBudget(), received: 0, uploads: 0, dropped: 0 }; pictures.set(entry.el, p); }
+    return p;
+  }
+  function dropPicture(el: HTMLIFrameElement | undefined) {
+    const p = el && pictures.get(el);
+    if (!p || !el) return;
+    p.bitmap?.close(); p.pending?.close(); p.texture?.dispose();
+    pictures.delete(el);
+  }
+  function makePictureTexture() {
+    const t = new THREE.Texture();
+    // glTF sheets have v = 0 at the top and the picture's first row is its top: no flip (and ImageBitmaps ignore flipY)
+    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.name = "live-picture";
+    return t;
   }
   function layoutSize(entry: Entry) {
     const s = sheet(entry), aspect = s && s.size[1] > 0 ? s.size[0] / s.size[1] : 16 / 9;
@@ -229,8 +333,15 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (!target || !origin) return;
     try { target.postMessage({ protocol: PROTOCOL, ...message }, origin); } catch { /* the page went */ }
   }
-  const hello = (entry: Entry) => post(entry, { type: "hello", width: entry.W, height: entry.H,
-    fps: wantRate(entry, entry.displayed), use: usingKey === entry.key });
+  /** hello: the layout size, or for a page that sends pictures the picture size (device px) with `pixels: true`. */
+  function hello(entry: Entry) {
+    const fps = wantRate(entry), use = usingKey === entry.key;
+    if (entry.status?.pixels) {
+      const p = pictureOf(entry)!, s = sheet(entry);
+      [p.width, p.height] = s ? pictureSize(s.size[0], s.size[1]) : [entry.W, entry.H];
+      post(entry, { type: "hello", width: p.width, height: p.height, fps, use, pixels: true });
+    } else post(entry, { type: "hello", width: entry.W, height: entry.H, fps, use });
+  }
   function makeFrame(entry: Entry) {
     const show = entry.show, el = document.createElement("iframe");
     el.setAttribute("sandbox", SANDBOX + (show.kind === "app" ? " allow-forms" : ""));
@@ -242,7 +353,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     layoutSize(entry);
     el.style.cssText = `position:absolute;left:0;top:0;border:0;transform-origin:0 0;width:${entry.W}px;height:${entry.H}px;display:none`;
     el.dataset.key = entry.key;
-    entry.displayed = false; entry.transform = ""; entry.rate = null; entry.filter = "";
+    entry.displayed = false; entry.transform = ""; entry.rate = null; entry.filter = ""; entry.parked = false;
     entry.status = new ScreenStatus(show.kind, performance.now(), timeouts);
     entry.gate = new MessageGate();
     el.addEventListener("load", () => {
@@ -262,12 +373,14 @@ export function mountLiveContent(o: LiveContentOptions) {
   }
   function dropFrame(entry: Entry) {
     if (usingKey === entry.key) done(0);
+    dropPicture(entry.el);
     entry.el?.remove();
     entry.el = undefined; entry.status = undefined; entry.gate = undefined; entry.href = undefined; entry.displayed = false;
   }
   function stateOf(entry: Entry): SeenState {
     if (!enabled) return "off";
     if (entry.idle === "capped") return "starting";
+    if (entry.idle === "flat_only") return "flat_only";
     if (entry.idle) return entry.idle;
     return entry.status?.state ?? "starting";
   }
@@ -276,6 +389,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (entry.idle === "capped") return { title: s.label, line: "", dim: true };
     if (state === "awaiting_click") return { title: s.label, line: SENTENCES.awaiting };
     if (state === "not_allowed") return { title: s.label, line: SENTENCES.notAllowed };
+    if (state === "flat_only") return { title: s.label, line: SENTENCES.curved };
     if (state === "not_answering") return { title: s.label, line: SENTENCES.notAnswering };
     if (state === "refused") return { title: s.label, line: SENTENCES.refused, detail: readableDetail(entry.status?.text) };
     if (state === "ended") return { title: s.label, line: SENTENCES.ended, detail: readableDetail(entry.status?.text) };
@@ -295,15 +409,18 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (entry.plate.key !== key) { drawPlate(entry.plate.canvas, t); entry.plate.texture.needsUpdate = true; entry.plate.key = key; }
     return { plate: entry.plate.texture };
   }
-  /** What the entry's sheet draws now. */
+  /** What the entry's sheet draws now: its picture, a hole (flat screens only), or a plate. */
   function look(entry: Entry): ScreenLook {
     if (!enabled || entry.idle === "off") return "builtin";
-    if (entry.el && entry.status?.hole && !entry.oversize) return "hole";
+    const p = entry.el ? pictures.get(entry.el) : undefined;
+    if (p?.shown && p.texture && !p.failed && entry.status?.hole) return { plate: p.texture };
+    if (entry.el && entry.status?.hole && !entry.oversize && !isPicture(entry) && !curved(entry)) return "hole";
     return plateFor(entry, plateText(entry));
   }
+  const lookKey = (entry: Entry, l: ScreenLook) => typeof l === "string" ? l : l.plate === entry.plate?.texture ? "plate:" + entry.plate.key : "picture:" + l.plate.id;
   function applyLooks() {
     for (const entry of entries.values()) {
-      const l = look(entry), key = typeof l === "string" ? l : "plate:" + entry.plate?.key;
+      const l = look(entry), key = lookKey(entry, l);
       const model = o.model(entry.instance);
       if (!model) continue;
       model.setScreenLook(entry.screen, l);
@@ -311,8 +428,21 @@ export function mountLiveContent(o: LiveContentOptions) {
     }
   }
   function changed(entry: Entry) {
-    if (entry.el) { entry.el.dataset.state = stateOf(entry); if (entry.parked && entry.status?.settled) hide(entry); setRate(entry, wantRate(entry, entry.displayed)); }
+    if (entry.el) { entry.el.dataset.state = stateOf(entry); if (entry.parked && entry.status?.settled) hide(entry); setRate(entry, wantRate(entry)); }
     applyLooks(); report(); notify();
+  }
+  /** A curved screen whose page will send no pictures: it said so (or its pictures failed), or a plain page loaded
+   *  and did not offer pictures within the grace time. */
+  function flatOnlyNow(entry: Entry, now: number) {
+    const st = entry.status;
+    if (!entry.el || !st || isPicture(entry) || !curved(entry)) return false;
+    if (st.ready) return true;
+    return st.kind === "page" && st.loaded && now - st.loadedAt >= FRAMES.curvedGraceMs;
+  }
+  /** The screen light of a picture screen and the default colour back when it shows no picture. */
+  function forgetLight(entry: Entry) {
+    if (entry.lightApplied) o.model(entry.instance)?.setScreenLight(entry.screen, null);
+    entry.light = undefined; entry.lightApplied = undefined;
   }
 
   /** Resolve the scene's shows and bring the frames in line, replacing a frame only when its address changed. */
@@ -321,7 +451,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     const shows = scene ? resolveShows(scene.content, scene.id, list, location.origin, liveStorage.typed()) : [];
     const wanted = new Map(shows.map(s => [s.key, s]));
     for (const [key, entry] of entries) if (!wanted.has(key)) {
-      dropFrame(entry); entry.plate?.texture.dispose(); entries.delete(key);
+      dropFrame(entry); entry.plate?.texture.dispose(); entries.delete(key); forgetLight(entry);
       o.model(entry.instance)?.setScreenLook(entry.screen, "builtin"); lastLooks.delete(key); orbit?.invalidate();
     }
     // the nearest shows get frames (cap); shows of assets out of the view's scope count last
@@ -345,14 +475,14 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (entry.el && (!next || next.href !== entry.href)) { if (usingKey === key) done(0); loose(entry); }
     }
     for (const [key, entry] of entries) if (!wanted.has(key)) {
-      dropFrame(entry); entry.plate?.texture.dispose(); entries.delete(key);
+      dropFrame(entry); entry.plate?.texture.dispose(); entries.delete(key); forgetLight(entry);
       o.model(entry.instance)?.setScreenLook(entry.screen, "builtin"); lastLooks.delete(key); orbit?.invalidate();
     }
     for (const show of shows) {
       let entry = entries.get(show.key);
       if (!entry) {
         entry = { key: show.key, instance: show.instance, screen: show.screen, show, W: LIVE.layoutWidth, H: 720, transform: "",
-          displayed: false, rate: null, filter: "", oversize: false, loads: 0 };
+          displayed: false, rate: null, filter: "", oversize: false, loads: 0, pictureRate: pictureFps };
         entries.set(show.key, entry);
       }
       const previous = entry.show; entry.show = show;
@@ -360,6 +490,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (!enabled || tabGone) idle = "off";
       else if (!show.href) idle = "not_allowed";
       else if (show.kind === "page" && !accepted.includes(show.origin!) && !typed.includes(show.href)) idle = "awaiting_click";
+      else if (entry.flatOnly && entry.flatOnly === show.href) idle = "flat_only";
       else if (!framed.has(show.key)) idle = "capped";
       if (usingKey === show.key && (idle || previous.href !== show.href)) done(0);
       entry.idle = idle;
@@ -368,15 +499,17 @@ export function mountLiveContent(o: LiveContentOptions) {
       else if (moved) {
         pool.delete(show.href!);
         Object.assign(entry, { el: moved.el, status: moved.status, gate: moved.gate, href: moved.href, loads: moved.loads, W: moved.W, H: moved.H,
-          displayed: moved.displayed, transform: moved.transform, rate: moved.rate, filter: moved.filter });
+          displayed: moved.displayed, transform: moved.transform, rate: moved.rate, filter: moved.filter, parked: moved.parked });
         const s = sheet(entry), H = s && s.size[0] > 0 ? Math.max(1, Math.round(LIVE.layoutWidth * s.size[1] / s.size[0])) : entry.H;
-        if (H !== entry.H) { entry.H = H; entry.el!.style.height = H + "px"; hello(entry); }
+        const p = entry.el && pictures.get(entry.el), size = p && s ? pictureSize(s.size[0], s.size[1]) : null;
+        if (H !== entry.H) entry.el!.style.height = H + "px";
+        if (H !== entry.H || (entry.status?.pixels && size && (size[0] !== p!.width || size[1] !== p!.height))) { entry.H = H; hello(entry); }
         entry.el!.dataset.key = entry.key; entry.el!.title = show.label + (show.viewLabel ? " · " + show.viewLabel : "");
       }
       else if (!entry.el || entry.href !== show.href) { if (entry.el) dropFrame(entry); makeFrame(entry); }
       else if (entry.el && previous.viewLabel !== show.viewLabel) entry.el.title = show.label + (show.viewLabel ? " · " + show.viewLabel : "");
     }
-    for (const left of pool.values()) left.el?.remove();
+    for (const left of pool.values()) { dropPicture(left.el); left.el?.remove(); }
     if (o.mode() !== "3d") hideAll();
     applyLooks(); report(); notify(); orbit?.invalidate();
   }
@@ -384,38 +517,67 @@ export function mountLiveContent(o: LiveContentOptions) {
   // ---- placement after every render
   const v4 = new THREE.Vector4(), projView = new THREE.Matrix4(), corner = new THREE.Vector3(), normal = new THREE.Vector3();
   const centre = new THREE.Vector3(), toCamera = new THREE.Vector3();
-  /** The rate a frame is told: full while its screen is in sight, and also until the app has first said `live`
-   *  (or ended or refused), so that a page out of sight still starts; 0 only after that. */
-  function wantRate(entry: Entry, inView: boolean) { return inView || !entry.status?.settled ? FRAMES.fps : 0; }
+  /** The rate a frame is told. Frame path: full while its screen is in sight, and also until the app has first said
+   *  `live` (or ended or refused), so that a page out of sight still starts; 0 only after that. Picture path: 10 a
+   *  second in sight (30 for a large screen in the operator's-eye view, and in *Use*), 10 until the first picture
+   *  or `live`, then 0 out of sight. */
+  function wantRate(entry: Entry) {
+    if (isPicture(entry)) {
+      if (usingKey === entry.key) return FRAMES.fps;
+      return entry.point ? entry.pictureRate : entry.status?.settled ? 0 : pictureFps;
+    }
+    return entry.displayed || !entry.status?.settled ? FRAMES.fps : 0;
+  }
   function setRate(entry: Entry, fps: number) {
     if (entry.rate === fps) return;
     const greeted = entry.status?.ready;
     entry.rate = fps;
     if (greeted) post(entry, { type: "rate", fps });
   }
+  /** A frame made before its asset had loaded was laid out (and a picture page asked for pictures) at 16:9: once the
+   *  sheet is known, the layout takes the sheet's aspect and a picture page is asked again for the right size. */
+  function fitSize(entry: Entry, size: [number, number]) {
+    if (!entry.el || !(size[0] > 0 && size[1] > 0)) return;
+    const H = Math.max(1, Math.round(LIVE.layoutWidth * size[1] / size[0])), p = pictures.get(entry.el);
+    const [pw, ph] = pictureSize(size[0], size[1]);
+    const picture = !!entry.status?.pixels && !!p && p.width > 0 && (p.width !== pw || p.height !== ph);
+    if (H === entry.H && !picture) return;
+    if (H !== entry.H) { entry.H = H; entry.el.style.height = H + "px"; }
+    hello(entry);
+  }
+  /** Parked: laid out at full size at the stage origin, fully transparent and inert, under the opaque canvas, so the
+   *  page lays out, draws and (picture path) keeps sending pictures. */
+  function park(entry: Entry) {
+    if (!entry.el) return;
+    entry.displayed = false;
+    if (!entry.parked || entry.el.style.display === "none") {
+      entry.el.style.display = ""; entry.el.style.opacity = "0"; entry.el.style.transform = "translate(0px, 0px)"; entry.transform = ""; entry.parked = true;
+    }
+  }
   /** Out of sight. A frame whose app has not yet said live, ended or refused is parked rather than hidden: an app
    *  lays out and draws only in a frame that has a size and is in the page (a map in a 0 × 0 frame never becomes
    *  ready, and a display never draws), so display:none before that would leave it Starting… or refused for good.
-   *  Parked frames sit at the stage origin, fully transparent and inert, under the opaque canvas. */
+   *  A picture page and any page on a curved screen stay parked (they are drawn into the screen, never over it). */
   function hide(entry: Entry) {
     if (!entry.el) return;
     if (entry.displayed) entry.displayed = false;
-    if (!entry.status?.settled) {
-      if (!entry.parked) { entry.el.style.display = ""; entry.el.style.opacity = "0"; entry.el.style.transform = "translate(0px, 0px)"; entry.transform = ""; entry.parked = true; }
-    } else if (entry.parked || entry.el.style.display !== "none") {
+    if (isPicture(entry) || curved(entry) || !entry.status?.settled) park(entry);
+    else if (entry.parked || entry.el.style.display !== "none") {
       entry.el.style.display = "none"; entry.el.style.opacity = ""; entry.parked = false;
     }
-    setRate(entry, wantRate(entry, false));
+    setRate(entry, wantRate(entry));
   }
   function hideAll() { for (const e of entries.values()) hide(e); }
   function place(camera: THREE.Camera, w: number, h: number) {
     if (o.mode() !== "3d") { hideAll(); return; }
     camera.updateMatrixWorld();
     projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    const lamps = o.lighting() === "lamps";
+    const lamps = o.lighting() === "lamps", eye = !!orbit?.inEye();
     let looksChanged = false;
     for (const entry of entries.values()) {
       const s = sheet(entry);
+      // drawn into the screen (pictures, and anything on a curved screen), except the one in Use
+      const inside = (isPicture(entry) || !!s?.curved) && usingKey !== entry.key;
       let visible = !!s && w > 1 && h > 1;
       if (s) for (let n: THREE.Object3D | null = s.mesh; n && visible; n = n.parent) if (!n.visible) visible = false;
       const points: [number, number][] = [];
@@ -426,7 +588,7 @@ export function mountLiveContent(o: LiveContentOptions) {
         if ((camera as THREE.OrthographicCamera).isOrthographicCamera) camera.getWorldDirection(toCamera).negate();
         else toCamera.copy(camera.position).sub(centre);
         if (normal.dot(toCamera) <= 0) visible = false;
-        for (const c of sheetCorners(s.box)) {
+        for (const c of sheetCorners(s.box, s.curved)) {
           if (!visible) break;
           corner.copy(c).applyMatrix4(s.mesh.matrixWorld);
           v4.set(corner.x, corner.y, corner.z, 1).applyMatrix4(projView);
@@ -434,16 +596,21 @@ export function mountLiveContent(o: LiveContentOptions) {
           points.push([(v4.x / v4.w + 1) / 2 * w, (1 - v4.y / v4.w) / 2 * h]);
         }
       }
-      let oversize = false;
+      let oversize = false, large = false;
       if (visible) {
         const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
         const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
         if (x1 < 0 || y1 < 0 || x0 > w || y0 > h) visible = false;
-        else if (usingKey !== entry.key && (x1 - x0 > FRAMES.oversize * w || y1 - y0 > FRAMES.oversize * h)) { visible = false; oversize = true; }
+        else if (!inside && usingKey !== entry.key && (x1 - x0 > FRAMES.oversize * w || y1 - y0 > FRAMES.oversize * h)) { visible = false; oversize = true; }
+        large = eye && y1 - y0 >= FRAMES.pictureLargeShare * h;
       }
       entry.point = visible ? [points.reduce((a, p) => a + p[0], 0) / 4, points.reduce((a, p) => a + p[1], 0) / 4] : null;
+      entry.corners = visible ? points : null;
+      entry.pictureRate = large ? Math.max(pictureFps, FRAMES.pictureFpsLarge) : pictureFps;
       if (!entry.el) continue;
+      if (s) fitSize(entry, s.size);
       if (oversize !== entry.oversize) { entry.oversize = oversize; looksChanged = true; }
+      if (inside) { park(entry); setRate(entry, wantRate(entry)); continue; }
       const matrix = visible ? homography(entry.W, entry.H, points) : null;
       if (!matrix) { hide(entry); continue; }
       if (matrix !== entry.transform) { entry.el.style.transform = matrix; entry.transform = matrix; }
@@ -457,28 +624,120 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (looksChanged) applyLooks();
   }
 
+  // ---- pictures: one content tick uploads every waiting picture and redraws once, only if one of them is in sight
+  function onFrame(entry: Entry, bitmap: ImageBitmap, avg: [number, number, number] | undefined): boolean {
+    const st = entry.status, p = pictureOf(entry);
+    if (!st?.pixels || !p || p.failed || !p.width || bitmap.width !== p.width || bitmap.height !== p.height
+      || !p.budget.allow(performance.now(), entry.rate ?? 0)) { if (p) p.dropped++; return false; }
+    p.pending?.close(); p.pending = bitmap; p.received++;
+    if (avg) p.avg = avg;
+    if (st.onFrame()) changed(entry);
+    scheduleTick();
+    return true;
+  }
+  function tickHz() {
+    let hz: number = pictureFps;
+    for (const e of entries.values()) if (isPicture(e) && (e.point || usingKey === e.key)) hz = Math.max(hz, e.rate ?? 0);
+    return hz;
+  }
+  function scheduleTick() {
+    if (tickTimer !== undefined || disposed) return;
+    tickTimer = setTimeout(contentTick, Math.max(0, lastTick + 1000 / tickHz() - performance.now()));
+  }
+  function upload(entry: Entry, p: Picture): boolean {
+    const bitmap = p.pending!, previous = p.bitmap;
+    p.pending = undefined;
+    const image = p.texture?.image as ImageBitmap | undefined;
+    // a new size needs a new texture (its storage is allocated once)
+    if (p.texture && image && (image.width !== bitmap.width || image.height !== bitmap.height)) { p.texture.dispose(); p.texture = undefined; }
+    p.texture ??= makePictureTexture();
+    p.texture.image = bitmap; p.texture.needsUpdate = true; p.bitmap = bitmap;
+    const renderer = orbit?.renderer;
+    if (renderer && !renderer.getContext().isContextLost()) {
+      // uploaded here, not inside a render: a picture that cannot be used (a tainted canvas) fails this screen alone
+      const t0 = performance.now();
+      try { renderer.initTexture(p.texture); uploadMs += performance.now() - t0; uploadsDone++; }
+      catch {
+        p.failed = true; p.bitmap = undefined; bitmap.close(); previous?.close(); p.texture.dispose(); p.texture = undefined;
+        if (entry.status) entry.status.pixels = false;
+        changed(entry); hello(entry);
+        return false;
+      }
+    }
+    if (previous && previous !== bitmap) previous.close();
+    p.uploads++;
+    return true;
+  }
+  function contentTick() {
+    tickTimer = undefined; lastTick = performance.now(); ticks++;
+    let redraw = false, relook = false;
+    for (const entry of entries.values()) {
+      const p = entry.el ? pictures.get(entry.el) : undefined;
+      if (!p?.pending) continue;
+      const before = p.texture;
+      if (!upload(entry, p)) { relook = true; continue; }
+      if (!p.shown || p.texture !== before) { p.shown = true; relook = true; }
+      else if (entry.point && usingKey !== entry.key && entry.status?.hole) redraw = true;
+    }
+    if (relook) applyLooks();
+    else if (redraw) orbit?.invalidateContent();
+  }
+  /** Screen light from the pictures' mean colours: smoothed, at most twice a second, only when it moved, and a full
+   *  redraw only when a screen light is on (the lamps view). No read-back: the colour is the page's own estimate. */
+  function lightTick() {
+    let redraw = false;
+    for (const entry of entries.values()) {
+      const model = o.model(entry.instance), p = entry.el ? pictures.get(entry.el) : undefined;
+      if (!model) continue;
+      const l = look(entry), target = p?.avg && typeof l !== "string" && l.plate === p.texture ? p.avg : null;
+      if (!target) { if (entry.lightApplied) redraw = model.setScreenLight(entry.screen, null) || redraw; entry.light = entry.lightApplied = undefined; continue; }
+      const k = FRAMES.lightSmoothing;
+      entry.light = entry.light ? entry.light.map((v, i) => v + (target[i]! - v) * k) : [...target];
+      const moved = !entry.lightApplied || Math.hypot(...entry.light.map((v, i) => v - entry.lightApplied![i]!)) > FRAMES.lightThreshold;
+      if (moved) { entry.lightApplied = [...entry.light]; redraw = model.setScreenLight(entry.screen, entry.light as [number, number, number]) || redraw; }
+    }
+    if (redraw) orbit?.invalidate();
+  }
+  const lights = setInterval(lightTick, FRAMES.lightTickMs);
+
   // ---- the greeting
   function onMessage(e: MessageEvent) {
-    for (const entry of entries.values()) {
-      if (!entry.el || e.source !== entry.el.contentWindow) continue;
-      const m = acceptMessage(e, { window: entry.el.contentWindow, origin: entry.show.origin ?? "" }, entry.gate!, performance.now());
-      if (!m || !entry.status) return;
-      if (m.type === "ready") { const c = entry.status.onReady(m.operable); hello(entry); if (entry.rate !== null) post(entry, { type: "rate", fps: entry.rate }); if (c) changed(entry); }
-      else if (m.type === "status") { if (entry.status.onStatus(m.state, m.run, m.text)) changed(entry); }
-      else if (m.type === "leave" && usingKey === entry.key) done();
-      return;
-    }
+    // a transferred picture is ours: kept for upload, or closed at once
+    const bitmap = bitmapOf(e.data);
+    let kept = false;
+    try {
+      for (const entry of entries.values()) {
+        if (!entry.el || e.source !== entry.el.contentWindow) continue;
+        const m = acceptMessage(e, { window: entry.el.contentWindow, origin: entry.show.origin ?? "" }, entry.gate!, performance.now());
+        if (!m || !entry.status) return;
+        if (m.type === "ready") {
+          const c = entry.status.onReady(m.operable, m.pixels && !pictures.get(entry.el)?.failed);
+          entry.rate = wantRate(entry); hello(entry);
+          if (c) changed(entry);
+        }
+        else if (m.type === "frame") kept = onFrame(entry, m.bitmap, m.avg);
+        else if (m.type === "status") { if (entry.status.onStatus(m.state, m.run, m.text)) changed(entry); }
+        else if (m.type === "leave" && usingKey === entry.key) done();
+        return;
+      }
+    } finally { if (bitmap && !kept) bitmap.close(); }
   }
   window.addEventListener("message", onMessage);
   const clock = setInterval(() => {
     const now = performance.now();
-    for (const entry of entries.values()) if (entry.status?.tick(now)) changed(entry);
+    let flatOnly = false;
+    for (const entry of entries.values()) {
+      if (entry.status?.tick(now)) changed(entry);
+      if (flatOnlyNow(entry, now)) { entry.flatOnly = entry.href; flatOnly = true; }
+    }
+    if (flatOnly) sync();
   }, FRAMES.tickMs);
 
   // ---- Use
   function canUse(key: string) {
     const entry = entries.get(key);
-    return !framed && enabled && !!orbit && o.mode() === "3d" && !!entry?.el && !!entry.status?.hole && entry.status.operable && !!sheet(entry);
+    return !framed && enabled && !!orbit && o.mode() === "3d" && !!entry?.el && !!entry.status?.hole && entry.status.operable && !!sheet(entry)
+      && (isPicture(entry) || !curved(entry));
   }
   function use(key: string) {
     if (usingKey === key) return;
@@ -501,6 +760,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     hoveredKey = null; orbit.canvas.style.cursor = "";
     el.focus({ preventScroll: true });
     post(entry, { type: "use", active: true });
+    setRate(entry, wantRate(entry));
     notify(); orbit.invalidate();
   }
   function done(glideMs?: number) {
@@ -511,6 +771,9 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (entry && el) {
       post(entry, { type: "use", active: false });
       el.setAttribute("inert", ""); el.tabIndex = -1; el.style.zIndex = ""; el.style.pointerEvents = "";
+      // a picture screen's frame goes back under the canvas, parked; the screen draws its pictures again
+      if (isPicture(entry) || curved(entry)) park(entry);
+      setRate(entry, wantRate(entry));
     }
     bar.hidden = true; dim.hidden = true; delete o.stage.dataset.liveUse;
     orbit?.setUse(false);
@@ -523,7 +786,8 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (!orbit) return null;
     const live = new Map<THREE.Object3D, string>();
     for (const entry of entries.values()) {
-      if (!entry.displayed || !entry.status?.hole || !entry.status.operable) continue;
+      const drawn = entry.displayed || (isPicture(entry) && !!entry.el && !!pictures.get(entry.el)?.shown && !!entry.point);
+      if (!drawn || !entry.status?.hole || !entry.status.operable) continue;
       const mesh = sheet(entry)?.mesh;
       if (mesh) live.set(mesh, entry.key);
     }
@@ -602,7 +866,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     },
     onChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
     accept(origin) { if (framed) return; liveStorage.accept(origin); sync(); },
-    retry(key) { const entry = entries.get(key); if (entry?.el) { dropFrame(entry); } sync(); },
+    retry(key) { const entry = entries.get(key); if (entry) entry.flatOnly = undefined; if (entry?.el) { dropFrame(entry); } sync(); },
     use, done: () => done(), using: () => usingKey,
     enabled: () => enabled,
     setEnabled(on) { enabled = on; liveStorage.setEnabled(on); if (!on) done(0); sync(); },
@@ -624,11 +888,17 @@ export function mountLiveContent(o: LiveContentOptions) {
       canvas.after(dim); host.append(bar);
       next.afterRender = place;
       next.pointerGuard = guard;
-      next.onContextRestored = () => { for (const entry of entries.values()) if (entry.plate) { entry.plate.key = ""; } lastLooks.clear(); applyLooks(); };
+      next.onContextRestored = () => {
+        for (const entry of entries.values()) if (entry.plate) { entry.plate.key = ""; }
+        // every picture again from its last bitmap (kept open for this)
+        for (const p of pictures.values()) if (p.texture && p.bitmap) p.texture.needsUpdate = true;
+        lastLooks.clear(); applyLooks();
+      };
       canvas.addEventListener("pointerleave", () => setHovered(null));
       if (local) {
         const w = window as unknown as Record<string, unknown>;
         w.__synergonLoseContext = () => next.loseContext();
+        w.__synergonRenders = () => ({ ...next.counts(), ticks, uploads: uploadsDone, uploadMs });
         w.__synergonLiveAt = (x: number, y: number) => { const any = next.pickAny(x, y); return { screen: screenAt(x, y), any: any ? String(any.object.userData.roomInstance) + "/" + String(any.object.userData.roomMember) + ":" + any.object.name : null }; };
       }
       sync();
@@ -642,7 +912,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     /** A placed asset loaded or changed its display: draw holes and plates on it again. */
     paint() { applyLooks(); },
     setViewer(token: string) { viewer = token; schedule.resend(); report(); },
-    /** Any frame on screen now? (Save picture asks for the tab then.) */
+    /** Any frame on screen now? (Save picture asks for the tab then; pictures are in the canvas already.) */
     liveVisible: () => [...entries.values()].some(e => e.displayed && e.status?.hole),
     /** For a picture without tab capture: every hole becomes a plate "<item> · <view>", drawn at once; call the
      *  returned function after reading the canvas, within the same task. */
@@ -657,11 +927,18 @@ export function mountLiveContent(o: LiveContentOptions) {
       return () => { for (const entry of swapped) o.model(entry.instance)?.setScreenLook(entry.screen, look(entry)); lastLooks.clear(); applyLooks(); orbit?.invalidate(); };
     },
     /** Test hook: per screen, its state and how often its frame loaded. */
-    debug: () => Object.fromEntries([...entries.values()].map(e => [e.key, { state: stateOf(e), loads: e.loads, framed: !!e.el, displayed: e.displayed,
-      hole: look(e) === "hole", run: e.status?.run ?? null, href: e.href ?? null, point: e.point ?? null, operable: !!e.status?.operable }])),
+    debug: () => Object.fromEntries([...entries.values()].map(e => {
+      const p = e.el ? pictures.get(e.el) : undefined, l = look(e);
+      return [e.key, { state: stateOf(e), loads: e.loads, framed: !!e.el, displayed: e.displayed,
+        hole: l === "hole", run: e.status?.run ?? null, href: e.href ?? null, point: e.point ?? null, operable: !!e.status?.operable,
+        corners: e.corners ?? null, parked: !!e.parked, rate: e.rate, curved: curved(e), pixels: !!e.status?.pixels,
+        picture: !!p && typeof l !== "string" && l.plate === p.texture,
+        pictures: p ? { width: p.width, height: p.height, received: p.received, uploads: p.uploads, dropped: p.dropped } : null,
+        light: e.lightApplied ?? null }];
+    })),
     dispose() {
       disposed = true; done(0);
-      clearInterval(listEvery); clearInterval(clock); clearTimeout(listTimer); clearTimeout(hiddenTimer); cancelAnimationFrame(hoverFrame);
+      clearInterval(listEvery); clearInterval(clock); clearInterval(lights); clearTimeout(tickTimer); clearTimeout(listTimer); clearTimeout(hiddenTimer); cancelAnimationFrame(hoverFrame);
       schedule.stop();
       window.removeEventListener("message", onMessage); window.removeEventListener("keydown", keys, true);
       window.removeEventListener("blur", focusGuard); document.removeEventListener("visibilitychange", visibility);

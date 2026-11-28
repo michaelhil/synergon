@@ -305,17 +305,17 @@ describe("distribute", () => {
     ]);
     expect(r.unplaced).toEqual([]);
   });
-  test("the rig: a curved monitor is skipped, the touchscreen at 0.51 up is offered", () => {
+  test("the rig: the curved monitor is offered and takes the first view, the touchscreen at 0.51 up the next", () => {
     const rig = [
       s("S_mon_screen", 0.8, 0.35, [0.6, 0, 1.1], { flat: false }),
       s("S_ts_screen", 0.3, 0.2, [0.4, 0.2, 0.9], { facing: [-0.86, 0, 0.51] }),
     ];
-    expect(screenWhy(rig[0]!)).toBe("curved: not in this release");
+    expect(screenWhy(rig[0]!)).toBeNull();
     expect(screenWhy(rig[1]!)).toBeNull();
     expect(distribute(rig, VIEWS, [])).toEqual({
-      assigned: [{ screen: "S_ts_screen", view: "dashboard" }],
-      skipped: [{ screen: "S_mon_screen", why: "curved: not in this release" }],
-      unplaced: ["unit-1", "unit-2", "procedures-1", "grid", "map"],
+      assigned: [{ screen: "S_mon_screen", view: "dashboard" }, { screen: "S_ts_screen", view: "unit-1" }],
+      skipped: [],
+      unplaced: ["unit-2", "procedures-1", "grid", "map"],
     });
   });
   test("areas within 20 % count as equal; then left before right, then top before bottom", () => {
@@ -474,7 +474,8 @@ describe("content.show", () => {
     expect(at(d.run("content.show", { instance: "desk-a", screen: "S_small_screen_2", item: "process-one", view: "map" }))).toEqual([["S_small_screen_2", "map"]]);
     // Without a view: the first one not shown anywhere yet.
     expect(at(d.run("content.show", { instance: "Operator desk", screen: "Large display, left", source: "process-one" }))).toEqual([["S_big_screen_L", "dashboard"]]);
-    expect(d.refused("content.show", { instance: "station-a", screen: "S_mon_screen", item: "process-one" })).toMatchObject({ code: "not_offered", message: expect.stringContaining("curved: not in this release") });
+    // The rig's curved monitor is offered (a page that sends pictures is drawn on the curve).
+    expect(at(d.run("content.show", { instance: "station-a", screen: "S_mon_screen", item: "process-one" }))).toEqual([["S_mon_screen", "unit-1"]]);
     expect(d.refused("content.show", { instance: "desk-a", screen: "S_keyboard_touch", item: "process-one" })).toMatchObject({ code: "not_offered", message: expect.stringContaining("faces up") });
     expect(d.refused("content.show", { instance: "desk-a", screen: "S_nothing", item: "process-one" }).code).toBe("unknown_screen");
     expect(d.refused("content.show", { instance: "desk-a", screen: "S_big_screen_R", item: "process-one", view: "nope" }).code).toBe("unknown_view");
@@ -483,7 +484,7 @@ describe("content.show", () => {
     expect(d.refused("content.show", { instance: "desk-a", item: "unknown-item" }).code).toBe("unknown_item");
     expect(d.refused("content.show", { instance: "desk-a", source: "nope" }).code).toBe("unknown_source");
     expect(d.refused("content.show", { instance: "desk-a", screen: "S_big_screen_R", url: "https://example.org/", view: "map" }).code).toBe("invalid_args");
-    // The rig's touchscreen faces the operator (0.51 up): a page goes there, its curved monitor is skipped.
+    // A page without a screen goes to the largest flat screen: the rig's touchscreen (0.51 up), not its curved monitor.
     const rig = d.run("content.show", { instance: "station-a", url: "https://example.org/rig" });
     expect(at(rig)).toEqual([["S_ts_screen", undefined]]);
   });
@@ -506,8 +507,8 @@ describe("content.show", () => {
 
   test("an asset with no offered screen is refused as a whole", () => {
     const d = demo(), rig = lib.catalog.releases.find(r => r.asset === "rig-b")!;
-    // A catalog whose rig screens are all curved: nothing to offer.
-    const catalog = { ...lib.catalog, surfaces: (i: RoomInstance) => lib.catalog.surfaces!(i).map(s => ({ ...s, flat: false })) };
+    // A catalog whose rig screens all face up: nothing to offer.
+    const catalog = { ...lib.catalog, surfaces: (i: RoomInstance) => lib.catalog.surfaces!(i).map(s => ({ ...s, facing: [0, 0, 1] as [number, number, number] })) };
     expect(() => roomCommand(d.record, catalog, { id: "content.show", args: { instance: "station-a", item: "process-one" } }, 0, ctxOf())).toThrow(/no screen that can show content/);
     expect(rig.id).toBeTruthy();
   });

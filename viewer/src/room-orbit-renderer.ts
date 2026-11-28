@@ -83,6 +83,11 @@ export class RoomOrbit {
   private clearColour = 0xeeeee8;
   private lost = false;
   private glide = 0;
+  /** A full render is due (anything but live pictures changed); otherwise a pending render is content-only. */
+  private fullPending = false;
+  private renders = 0;
+  private contentRenders = 0;
+  private renderMs = 0;
 
   constructor(private host: HTMLElement, private callbacks: RoomViewCallbacks) {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -221,8 +226,11 @@ export class RoomOrbit {
   renderNow() {
     if (this.lost || !this.drawing) return;
     cancelAnimationFrame(this.frame); this.frame = 0;
-    this.draw();
+    this.fullPending = false;
+    this.draw(false);
   }
+  /** Renders so far: all, and those only for live pictures (test hook and measurements). */
+  counts() { return { renders: this.renders, content: this.contentRenders, renderMs: this.renderMs }; }
   /** While a live screen is used: no orbit, no direct grab, no eye drag. */
   setUse(on: boolean) {
     if (on) this.finishGrab(false);
@@ -579,15 +587,21 @@ export class RoomOrbit {
     Object.assign(this.shadow.shadow.camera,{left:-longest,right:longest,top:longest,bottom:-longest,near:.01,far:longest*5});
     this.shadow.shadow.camera.updateProjectionMatrix();
   }
-  invalidate = () => {
+  invalidate = () => { this.fullPending = true; this.schedule(); };
+  /** Only live pictures changed: one render at the next frame, without the shadow update and the label rebuild
+   *  (merged into a full render if one is due). */
+  invalidateContent = () => { this.schedule(); };
+  private schedule() {
     if (this.frame || !this.visible || this.lost) return;
     this.frame = requestAnimationFrame(() => {
       this.frame=0;
       if (!this.visible || !this.drawing) return;
-      this.draw();
+      const contentOnly = !this.fullPending;
+      this.fullPending = false;
+      this.draw(contentOnly);
     });
-  };
-  private draw() {
+  }
+  private draw(contentOnly = false) {
     {
       if (!this.drawing) return;
       const camera=this.eyeActive?this.eyeCamera:this.camera;
@@ -595,8 +609,20 @@ export class RoomOrbit {
       for (const [side,g] of this.wallGroups) {
         g.visible = side === "south" ? cam.z < 0 : side === "north" ? cam.z > -r.depth : side === "west" ? cam.x > 0 : cam.x < r.width;
       }
+      this.renders++;
+      const t0 = performance.now();
+      if (contentOnly) {
+        // nothing that casts or receives a shadow moved: the shadow maps of the last full render stand
+        this.contentRenders++;
+        this.renderer.shadowMap.autoUpdate = false;
+        try { this.renderer.render(this.scene,camera); } finally { this.renderer.shadowMap.autoUpdate = true; }
+        this.afterRender?.(camera,this.width,this.height);
+        this.renderMs += performance.now() - t0;
+        return;
+      }
       this.renderer.render(this.scene,camera);
       this.afterRender?.(camera,this.width,this.height);
+      this.renderMs += performance.now() - t0;
       const labels = document.createDocumentFragment();
       for (const i of instances) {
         const model = this.drawing.models.get(i.id);

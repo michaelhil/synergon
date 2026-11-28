@@ -773,6 +773,12 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
         act: { label: 'Retry', run: () => { for (const [k] of refused) content.retry(k); } }, also: card ? again : undefined };
       return { line: 'The scenario has ended.', detail: ended[0]![1].text, act: again };
     }
+    const flat = find('flat_only');
+    if (flat.length) {
+      const live = find('showing', 'waiting').length;
+      return { line: states.length === 1 ? 'This page cannot be shown on a curved screen'
+        : live ? 'Live on ' + live + ' of ' + states.length + ' screens; the curved screen cannot show this page' : 'The curved screen cannot show this page' };
+    }
     const silent = find('not_answering');
     if (silent.length) return { line: 'Not answering', act: { label: 'Retry', run: () => { for (const [k] of silent) content.retry(k); } } };
     const asking = find('awaiting_click');
