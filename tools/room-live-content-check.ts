@@ -231,14 +231,14 @@ try {
   // open the big screen's card first, so that a selecting click would be seen
   await A.evaluate(`(() => { const pick = document.querySelector('select[aria-label="Selected component"]'); if (pick) { pick.value = 'S_big_screen_L'; pick.dispatchEvent(new Event('change')); } })()`);
   await until(A, `document.querySelector('.rm-component-card[data-component="S_big_screen_L"]')`, 3000);
-  const restBefore = await transforms(A);
+  const restBefore = await steady(A);
   const t5 = (await aim(A, bigL))!;
   await click(A, t5[0], t5[1], 2);
   await until(A, `document.querySelector('.rv-stage').dataset.liveUse`, 3000); await sleep(600);
   const corner = await A.evaluate("(() => { const r = document.querySelector('.rv-orbit').getBoundingClientRect(); return [r.left + 30, r.bottom - 40]; })()") as [number, number];
   await drag(A, corner, [corner[0] + 80, corner[1] - 20]);
   const outside = await outAndKeys("a press on the 3D view");
-  await sleep(300);
+  await steady(A);
   step(outside && restBefore === await transforms(A) && !!await A.evaluate(`document.querySelector('.rm-component-card[data-component="S_big_screen_L"]')`),
     "the press that leaves Use neither orbits nor selects");
   await click(A, t5[0], t5[1], 2);
@@ -388,7 +388,7 @@ try {
   await press(B, `document.querySelector('[aria-label="Save picture"]')`);
   const saved = await until<string>(B, `(() => { const t = document.querySelector('.rm-notice')?.innerText || ''; return /Room picture saved/.test(t) ? t : null; })()`, 15_000);
   let png: string | undefined;
-  for (let n = 0; n < 50 && !png; n++) { png = readdirSync(temp).find(f => f.endsWith(".png") && !["desk.png", "oblique.png"].includes(f)); if (!png) await sleep(100); }
+  for (let n = 0; n < 50 * SLOW && !png; n++) { png = readdirSync(temp).find(f => f.endsWith(".png") && !["desk.png", "oblique.png"].includes(f)); if (!png) await sleep(100); }
   let pixel: number[] | null = null;
   if (png && wallPoint) {
     const b64 = readFileSync(join(temp, png)).toString("base64");
