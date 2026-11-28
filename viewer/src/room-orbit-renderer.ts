@@ -77,6 +77,8 @@ export class RoomOrbit {
   /** Live screen content: sees every canvas pointer, wheel and click event first (capture phase, registered before
    *  any other listener); returns true to swallow it. */
   pointerGuard?: (e: Event) => boolean;
+  /** The camera started moving (true) or has been still for a moment again (false). */
+  onMotion?: (moving: boolean) => void;
   /** Called after the graphics context came back and the scene was rebuilt. */
   onContextRestored?: () => void;
   private using = false;
@@ -641,9 +643,10 @@ export class RoomOrbit {
    *  no shadow caster moved, and the shadow cameras do not follow the view) and, while the camera keeps moving, draws
    *  at a lower pixel ratio; the view is drawn sharp again once it has been still for `settleMs`. */
   invalidateView = () => {
-    this.fullPending = true; this.moving = true;
+    this.fullPending = true;
+    if (!this.moving) { this.moving = true; this.onMotion?.(true); }
     clearTimeout(this.settle);
-    this.settle = setTimeout(() => { this.moving = false; this.fullPending = true; this.schedule(); }, RoomOrbit.settleMs);
+    this.settle = setTimeout(() => { this.moving = false; this.fullPending = true; this.schedule(); this.onMotion?.(false); }, RoomOrbit.settleMs);
     this.schedule();
   };
   /** Only live pictures changed: one render at the next frame, without the shadow update and the label rebuild

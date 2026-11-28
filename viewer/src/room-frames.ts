@@ -272,6 +272,8 @@ export function mountLiveContent(o: LiveContentOptions) {
   const lastLooks = new Map<string, string>();
   const pictures = new Map<HTMLIFrameElement, Picture>();
   let tickTimer: ReturnType<typeof setTimeout> | undefined, lastTick = -Infinity, ticks = 0, uploadMs = 0, uploadsDone = 0;
+  /** the camera is moving (orbit, zoom, a glide): pages are told rate 0 until it is still again */
+  let moving = false;
 
   const notify = () => { for (const cb of [...listeners]) { try { cb(); } catch { /* a listener's own problem */ } } };
 
@@ -523,6 +525,8 @@ export function mountLiveContent(o: LiveContentOptions) {
    *  second in sight (30 for a large screen in the operator's-eye view, and in *Use*), 10 until the first picture
    *  or `live`, then 0 out of sight. */
   function wantRate(entry: Entry) {
+    // while the camera moves, settled pages pause (the screen keeps their last picture), except the one in Use
+    if (moving && entry.status?.settled && usingKey !== entry.key) return 0;
     if (isPicture(entry)) {
       if (usingKey === entry.key) return FRAMES.fps;
       return entry.point ? entry.pictureRate : entry.status?.settled ? 0 : pictureFps;
@@ -620,7 +624,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (filter !== entry.filter) { entry.el.style.filter = filter; entry.filter = filter; }
       if (!entry.displayed) { entry.el.style.display = ""; entry.displayed = true; }
       if (entry.parked) { entry.el.style.opacity = ""; entry.parked = false; }
-      setRate(entry, FRAMES.fps);
+      setRate(entry, wantRate(entry));
     }
     if (looksChanged) applyLooks();
   }
@@ -889,6 +893,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       canvas.after(dim); host.append(bar);
       next.afterRender = place;
       next.pointerGuard = guard;
+      next.onMotion = on => { moving = on; for (const entry of entries.values()) setRate(entry, wantRate(entry)); };
       next.onContextRestored = () => {
         for (const entry of entries.values()) if (entry.plate) { entry.plate.key = ""; }
         // every picture again from its last bitmap (kept open for this)
