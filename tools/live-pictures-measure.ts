@@ -4,8 +4,10 @@
 // with every picture screen out of sight. Per case: the page's main-thread busy share, renders a second (of them
 // picture-only), the frame interval p50/p95 and the slowest render while orbiting, long tasks, the upload call per
 // picture, Chrome's CPU over all its processes (pages, GPU, the picture pages), the page's JS heap and the picture
-// memory. Prints a table and writes JSON.
-//   bun tools/live-pictures-measure.ts [--dpr 2] [--seconds 5] [--json <file>]
+// memory. Prints a table and writes JSON. With --fieldwork <origin> (a local Fieldwork, e.g. http://127.0.0.1:4396)
+// the screens show Fieldwork's single views instead (the rig monitors camera:EX-04 and camera:GC-02), as an app item
+// whose run is the Fieldwork room.
+//   bun tools/live-pictures-measure.ts [--dpr 2] [--seconds 5] [--json <file>] [--fieldwork <origin>] [--rates 10,30]
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,14 +16,18 @@ import { serveRoom } from "./room-serve.ts";
 import { startLiveProvider } from "./live-provider.ts";
 
 const arg = (name: string, fallback: string) => { const i = process.argv.indexOf("--" + name); return i >= 0 ? process.argv[i + 1]! : fallback; };
-const DPR = Number(arg("dpr", "2")), SECONDS = Number(arg("seconds", "5")), JSON_OUT = arg("json", "");
+const DPR = Number(arg("dpr", "2")), SECONDS = Number(arg("seconds", "5")), JSON_OUT = arg("json", ""), FIELDWORK = arg("fieldwork", "");
+const RATES = arg("rates", "10,30").split(",").map(Number);
 const W = 1600, H = 1000;
 
+// no demo content (it would put real pages on the other screens): only the screens measured show anything
+process.env.SYNERGON_DEMO_CONTENT = "off";
 const temp = mkdtempSync(join(tmpdir(), "synergon-pictures-"));
 const provider = startLiveProvider({ port: 0 });
-const views = ["one", "two", "three", "four", "five", "six", "seven", "eight"].map(id => ({ id, label: id }));
-const apps = [{ id: "fake", label: "Fake", origin: provider.url.origin, items: [
-  { id: "pictures", label: "Picture item", page: "/pictures?run={run}&item={item}&view={view}", views }] }];
+const views = (FIELDWORK ? ["camera:EX-04", "camera:GC-02", "camera:HT-12", "camera:SP-03", "camera:HT-21", "wall", "map", "queue"]
+  : ["one", "two", "three", "four", "five", "six", "seven", "eight"]).map(id => ({ id, label: id }));
+const apps = [{ id: "fake", label: "Fake", origin: FIELDWORK ? new URL(FIELDWORK).origin : provider.url.origin, items: [
+  { id: "pictures", label: "Picture item", page: FIELDWORK ? "/?room={run}&role=observer&view={view}&embed=1" : "/pictures?run={run}&item={item}&view={view}", views }] }];
 const service = await (serveRoom as (o: object) => ReturnType<typeof serveRoom>)({ port: 0, dataDir: temp, apps });
 const site = service.url.origin;
 const browser = await Browser.launch();
@@ -104,9 +110,9 @@ const results: Record<string, unknown>[] = [];
 try {
   // the view in which most of the eight screens are in sight
   for (const [count, set] of [[0, []], [2, RIGS], [8, EIGHT]] as const) {
-    await command("content.clear", { source: "pictures" }).catch(() => {});
+    for (const src of (await command("content.list", {})).result.sources as { id: string }[]) await command("content.clear", { source: src.id });
     for (const [n, s] of set.entries()) await command("content.show", { ...s, item: "pictures", app: "fake", view: views[n]!.id });
-    for (const fps of count ? [10, 30] : [0]) {
+    for (const fps of count ? RATES : [0]) {
       const p = await open(fps || 10);
       let best = "", most = -1;
       for (const v of ["Left", "Front", "Right", "Back", "Overview"]) {
@@ -118,7 +124,7 @@ try {
         if (!count) break;
       }
       await chooseView(p, best);
-      await sleep(3000);   // pictures flowing, shaders built
+      await sleep(FIELDWORK ? 8000 : 3000);   // pictures flowing, shaders built (Fieldwork: the room joined, cameras drawing)
       const d = await live(p);
       const shown = Object.entries(d).filter(([, e]) => e.point && e.picture).map(([k]) => k);
       const pictureMB = Object.values(d).reduce((a, e) => a + (e.pictures ? e.pictures.width * e.pictures.height * 4 * (4 / 3 + 1) / 2 ** 20 : 0), 0);
@@ -131,11 +137,14 @@ try {
         const label = (await command("state", {})).result.scene.instances.find((i: { id: string }) => i.id === "display-a").label;
         await p.evaluate(`document.querySelector('[aria-label=${JSON.stringify("Focus on " + label)}]').click()`);
         await sleep(2500);
+        const received = async () => Object.values(await live(p)).reduce((a, e) => a + (e.pictures?.received ?? 0), 0);
+        const got0 = await received();
         const sent0 = (await (await fetch(provider.url.origin + "/events")).json() as { frames: Record<string, { sent: number }> }).frames;
         away = { ...(await window_(p, SECONDS)), inSight: Object.values(await live(p)).filter(e => e.point).length,
           rates: [...new Set(Object.values(await live(p)).map(e => e.rate))] };
         const sent1 = (await (await fetch(provider.url.origin + "/events")).json() as { frames: Record<string, { sent: number }> }).frames;
         (away as Record<string, unknown>).picturesSentPerS = +(Object.keys(sent1).reduce((a, k) => a + (sent1[k]!.sent - (sent0[k]?.sent ?? 0)), 0) / SECONDS).toFixed(1);
+        (away as Record<string, unknown>).picturesReceivedPerS = +(((await received()) - got0) / SECONDS).toFixed(1);
       }
       const row = { screens: count, fps: count ? fps : 0, view: best, inSight: shown.length, pictureMB: +pictureMB.toFixed(1),
         sizes: [...new Set(Object.values(d).filter(e => e.pictures).map(e => e.pictures!.width + "x" + e.pictures!.height))], still, orbiting, away };
@@ -149,11 +158,11 @@ try {
   rmSync(temp, { recursive: true, force: true });
 }
 const fmt = (r: any, k: string) => r[k] ?? "";
-console.log(`\nDPR ${DPR}, ${W}x${H}, ${SECONDS} s windows. still: main %, renders/s (picture), Chrome CPU % | orbit: frame p50/p95/max ms, renders/s, main %, long tasks | away: renders/s, pictures sent/s`);
+console.log(`\n${FIELDWORK ? "Fieldwork " + FIELDWORK + ". " : ""}DPR ${DPR}, ${W}x${H}, ${SECONDS} s windows. still: main %, renders/s (picture), Chrome CPU % | orbit: frame p50/p95/max ms, renders/s, main %, long tasks | away: renders/s, pictures sent/s`);
 for (const r of results as any[]) {
   console.log(`${String(r.screens).padStart(2)} screens @${String(r.fps).padStart(2)} (${r.inSight} in sight, ${r.pictureMB} MB) | still ${fmt(r.still, "mainThreadPct")} %, ${r.still.rendersPerS} (${r.still.pictureRendersPerS}), CPU ${r.still.chromeCpuPct} %, upload ${r.still.uploadMsPerPicture ?? "-"} ms, render ${r.still.renderMsMean} ms`
     + ` | orbit ${r.orbiting.frameP50}/${r.orbiting.frameP95}/${r.orbiting.frameMax} ms, ${r.orbiting.rendersPerS}/s, ${r.orbiting.mainThreadPct} %, CPU ${r.orbiting.chromeCpuPct} %, long ${r.orbiting.longTasks} (${r.orbiting.longTaskMs} ms), render ${r.orbiting.renderMsMean} ms`
-    + (r.away ? ` | away ${r.away.rendersPerS}/s, sent ${r.away.picturesSentPerS}/s, main ${r.away.mainThreadPct} %, in sight ${r.away.inSight}` : ""));
+    + (r.away ? ` | away ${r.away.rendersPerS}/s, sent ${r.away.picturesSentPerS}/s, received ${r.away.picturesReceivedPerS}/s, main ${r.away.mainThreadPct} %, CPU ${r.away.chromeCpuPct} %, in sight ${r.away.inSight}` : ""));
 }
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ dpr: DPR, width: W, height: H, seconds: SECONDS, results }, null, 2));
 process.exit(0);

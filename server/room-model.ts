@@ -377,7 +377,7 @@ type ContentArgs = { instance?: string; screen?: string; item?: string; app?: st
 /** The live content a furnished demo scene starts with: the settings' demo list (live-apps.json `demo`), each entry
  *  applied in order as content.show would, in the scene from the start, with fresh run keys (one per app item, so
  *  the desk and the wall share one run). An entry the scene refuses (an asset it lacks, a screen not offered here,
- *  such as a curved monitor in this release, an item or address the installation does not offer) is skipped and the
+ *  such as a panel that faces up, an item or address the installation does not offer) is skipped and the
  *  rest still apply. None when the settings have no list or nothing could be placed. */
 export function demoContent(scene: RoomScene, catalog: RoomCatalog, apps: LiveApps): SceneContent | undefined {
   if (!apps.demo?.length) return undefined;

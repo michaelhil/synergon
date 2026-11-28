@@ -885,18 +885,18 @@ describe("the demo's default content", () => {
   test("a furnished demo starts with the settings' list applied in order, as content.show places it, the refused entries skipped", () => {
     const r = newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo);
     const placed = demo(ctxOf({}));
-    for (const args of list) { try { placed.run("content.show", args); } catch { /* the curved monitor */ } }
+    for (const args of list) placed.run("content.show", args);
     expect(r.scene.content!.shows).toEqual(placed.content!.shows);
-    expect(Object.keys(r.scene.content!.shows).sort()).toEqual(["desk-a", "display-a", "wall-display"]);
+    expect(Object.keys(r.scene.content!.shows).sort()).toEqual(["desk-a", "display-a", "station-a", "wall-display"]);
     const views = Object.fromEntries(Object.entries(r.scene.content!.shows["desk-a"]!).map(([k, v]) => [k, v.view]));
     expect(views).toEqual({ S_big_screen_L: "map", S_big_screen_R: "dashboard", S_small_screen_1: "unit-1", S_small_screen_2: "unit-2", S_small_screen_3: "procedures-1" });
     // One app source for the desk and the wall: one run.
     expect(r.scene.content!.shows["wall-display"]).toEqual({ S_screen: { source: item, view: "map" } });
     expect(Object.values(r.scene.content!.sources).filter(s => s.kind === "app").length).toBe(1);
     expect(r.scene.content!.sources[r.scene.content!.shows["display-a"]!.S_screen!.source]).toMatchObject({ kind: "page", url: PAGE });
-    // The curved monitor is not offered in this release: skipped silently, and nothing of it is kept.
-    expect(r.scene.content!.shows["station-a"]).toBeUndefined();
-    expect(Object.keys(r.scene.content!.sources).length).toBe(2);
+    // The curved monitor is offered: its page goes there (it is drawn on the curve if it sends pictures).
+    expect(r.scene.content!.sources[r.scene.content!.shows["station-a"]!.S_mon_screen!.source]).toMatchObject({ kind: "page", url: "https://example.org/camera" });
+    expect(Object.keys(r.scene.content!.sources).length).toBe(3);
     expect(r.history).toEqual([]);
   });
   test("an entry the scene or the installation cannot take is skipped; the rest still apply", () => {
@@ -916,7 +916,7 @@ describe("the demo's default content", () => {
     expect(newRoom(SCENE, "Demo", lib.catalog, "empty", withDemo).scene.content).toBeUndefined();
     expect(newRoom(SCENE, "Demo", lib.catalog, "demo").scene.content).toBeUndefined();
   });
-  test("the committed list: Leitbild on the desk and the wall in one run, the freestanding display's page, the rigs' monitors waiting for curved screens; SYNERGON_DEMO_CONTENT=off removes it", () => {
+  test("the committed list: Leitbild on the desk and the wall in one run, the freestanding display's page, Fieldwork cameras on the rigs' curved monitors; SYNERGON_DEMO_CONTENT=off removes it", () => {
     const before = process.env.SYNERGON_DEMO_CONTENT;
     try {
       delete process.env.SYNERGON_DEMO_CONTENT;
@@ -932,9 +932,10 @@ describe("the demo's default content", () => {
       expect(c.shows["desk-a"]!.S_big_screen_L).toEqual({ source: "offsite-power", view: "map" });
       expect(c.shows["wall-display"]).toEqual({ S_screen: { source: "offsite-power", view: "map" } });
       expect(c.sources[c.shows["display-a"]!.S_screen!.source]).toMatchObject({ kind: "page", url: "https://ife.no/en/front-page/" });
-      // Curved monitors are not offered in this release, so the rigs' Fieldwork pages wait for them; they apply as soon as they are.
+      // The rigs' curved monitors show Fieldwork camera views (pages that send pictures).
       expect(committed.demo!.filter(e => e.screen === "S_mon_screen").map(e => e.instance)).toEqual(["station-a", "station-b"]);
-      expect(c.shows["station-a"]).toBeUndefined();
+      for (const [id, cam] of [["station-a", "EX-04"], ["station-b", "GC-02"]] as const)
+        expect(c.sources[c.shows[id]!.S_mon_screen!.source]).toMatchObject({ kind: "page", url: expect.stringContaining("view=camera:" + cam) });
       process.env.SYNERGON_DEMO_CONTENT = "off";
       expect(loadLiveApps({ public: true }).demo).toBeUndefined();
     } finally { if (before === undefined) delete process.env.SYNERGON_DEMO_CONTENT; else process.env.SYNERGON_DEMO_CONTENT = before; }
