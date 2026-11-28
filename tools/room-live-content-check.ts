@@ -103,6 +103,18 @@ const key = async (p: Page, k: string, code: number) => {
 const events = async () => (await (await fetch(provider.url.origin + "/events")).json() as { events: { type: string; page: string; view: string; target?: string }[] }).events;
 const clearEvents = () => fetch(provider.url.origin + "/events", { method: "DELETE" });
 const transforms = (p: Page) => p.evaluate("JSON.stringify([...document.querySelectorAll('.rv-frames iframe')].map(f => f.style.transform))") as Promise<string>;
+/** Waits until the frames stop moving (the view turn has finished): two reads a beat apart agree. */
+async function steady(p: Page): Promise<string> {
+  const end = Date.now() + 8000 * SLOW;
+  let last = await transforms(p);
+  while (Date.now() < end) {
+    await Bun.sleep(250 * SLOW);
+    const now = await transforms(p);
+    if (now === last) return now;
+    last = now;
+  }
+  return last;
+}
 const using = (p: Page) => p.evaluate("document.querySelector('.rv-stage').dataset.liveUse || null") as Promise<string | null>;
 const loads = async (p: Page) => Object.values(await debug(p)).reduce((n, e) => n + e.loads, 0);
 
@@ -182,8 +194,7 @@ try {
   const target = (await aim(A, bigL))!;
   await click(A, target[0], target[1], 2);
   const entered = await until(A, `document.querySelector('.rv-stage').dataset.liveUse === '${bigL}'`, 3000);
-  await sleep(700);
-  const settled = await transforms(A);
+  const settled = await steady(A);
   await clearEvents();
   const button = (await framePoint(A, bigL, 140, 144))!;
   await sleep(350);
