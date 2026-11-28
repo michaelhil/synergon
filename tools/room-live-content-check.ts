@@ -61,6 +61,11 @@ const sheetPoint = async (p: Page, key: string) => {
 };
 /** A point on a live screen that nothing stands in front of (a grid over the frame, tested by the page's own pick). */
 async function aim(p: Page, key: string, u0 = 0.5, v0 = 0.5): Promise<[number, number] | null> {
+  const end = Date.now() + 6000 * SLOW;
+  do { const q = await aimOnce(p, key, u0, v0); if (q) return q; await Bun.sleep(200); } while (Date.now() < end);
+  return null;
+}
+async function aimOnce(p: Page, key: string, u0: number, v0: number): Promise<[number, number] | null> {
   const size = await p.evaluate(`(() => { const f = document.querySelector('.rv-frames iframe[data-key="${key}"]'); return f ? [parseFloat(f.style.width), parseFloat(f.style.height)] : null; })()`) as [number, number] | null;
   if (!size) return null;
   const tries: [number, number][] = [[u0, v0]];
@@ -127,6 +132,7 @@ try {
   const contentList = async () => await (await fetch(api + "/content")).json() as { screens: { instance: string; screen: string; seen: { viewer: string; state: string; run?: string }[] }[] };
   const A = await browsers[0]!.page(site + "/workspaces/" + sceneId + "?liveTimeouts=fast");
   await A.viewport(1280, 860);
+  if (process.env.THROTTLE) await A.call("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
   const ready = "!!document.querySelector('.rv-orbit canvas') && document.querySelectorAll('.rv-orbit-tag').length >= 5 && !!window.__synergonLive";
   if (!await until(A, ready, 30_000)) throw new Error("the scene did not open in 3D");
   await A.evaluate("window.__keys = []; addEventListener('keydown', e => __keys.push(e.key))");
@@ -136,10 +142,11 @@ try {
   await until(A, `[...document.querySelectorAll('summary')].some(s => s.textContent.startsWith('Screens'))`);
   await A.evaluate(`(() => { const s = [...document.querySelectorAll('summary')].find(s => s.textContent.startsWith('Screens')); s.parentElement.open = true;
     const pick = document.querySelector('select[aria-label="Screens"]'); pick.value = 'item:fake/demo'; pick.dispatchEvent(new Event('change')); })()`);
-  const starting = await until<Record<string, { state: string }>>(A, `(() => { const d = window.__synergonLive(); const k = Object.keys(d).filter(k => k.startsWith('desk-a/')); return k.length === 5 && k.some(x => d[x].state === 'starting') ? d : null; })()`, 6000);
+  const [noticeText, starting] = await Promise.all([until<string>(A, `(() => { const t = document.querySelector('.rm-notice:not([hidden])')?.innerText || ''; return /on 5 screens/.test(t) ? t : null; })()`, 6000),
+    until<Record<string, { state: string }>>(A, `(() => { const d = window.__synergonLive(); const k = Object.keys(d).filter(k => k.startsWith('desk-a/')); return k.length === 5 && k.some(x => d[x].state === 'starting') ? d : null; })()`, 6000)]);
+  const notice = noticeText ?? "";
   const desk = ["S_big_screen_L", "S_big_screen_R", "S_small_screen_1", "S_small_screen_2", "S_small_screen_3"].map(s => "desk-a/" + s);
   const live = await until(A, `(() => { const d = window.__synergonLive(); return ${JSON.stringify(desk)}.every(k => d[k]?.state === 'showing' && d[k].hole) && !d['desk-a/S_keyboard_touch']; })()`, 10_000);
-  const notice = await A.evaluate("document.querySelector('.rm-notice')?.innerText || ''") as string;
   step(!!starting && !!live && (await A.evaluate("document.querySelectorAll('.rv-frames iframe').length")) === 5 && /Demo item on 5 screens of Operator desk/.test(notice) && /Undo/.test(notice),
     "Screens › Demo item: five frames, Starting… then live holes, keyboard panel kept, notice with Undo", notice.replace(/\s+/g, " "));
   // D1: the desk faces away in the opening view, so these screens went live out of sight (the fake app, like Leitbild,
@@ -274,6 +281,7 @@ try {
 
   // 6. a second browser follows content.move and instances.move within 2 s; no frame reloads in either
   const B = await browsers[1]!.page(site + "/workspaces/" + sceneId);
+  if (process.env.THROTTLE) await B.call("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
   await B.viewport(1280, 860);
   if (!await until(B, ready, 30_000)) throw new Error("the second browser did not open the scene");
   // the west view shows all five desk screens
