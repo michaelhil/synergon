@@ -26,6 +26,8 @@ const URL_ = arg("url"), HOME = arg("home"), RUNS = Number(arg("runs", "3")), HE
 const JSON_OUT = arg("json"), TRACE = arg("trace"), TIMEOUT = Number(arg("timeout", "90000")), SCREENS = Number(arg("screens", "-1"));
 const WARM = Number(arg("warm", "1"));
 const NOSCREENS = process.argv.includes("--no-screens");
+/** --throttle <rtt ms>,<Mbit/s>: the page's own requests (not the framed apps) as over a slower link. */
+const THROTTLE = arg("throttle").split(",").filter(Boolean).map(Number);
 if (!URL_ && !HOME) { console.error("--url <scene link> or --home <origin>"); process.exit(2); }
 const sleep = (ms: number) => Bun.sleep(ms);
 
@@ -132,7 +134,8 @@ async function run(cdp: Cdp, label: string, trace?: string) {
       const r = reqs.get(p.requestId); if (r) { r.bytes = p.encodedDataLength; r.end = wallBase + (p.timestamp - tsBase) * 1000; }
     }
   });
-  await cdp.call("Network.enable", {}, sessionId); await cdp.call("Page.enable", {}, sessionId); await cdp.call("Runtime.enable", {}, sessionId);
+  await cdp.call("Network.enable", {}, sessionId); await cdp.call("Page.enable", {}, sessionId);
+  if (THROTTLE.length === 2) await cdp.call("Network.emulateNetworkConditions", { offline: false, latency: THROTTLE[0], downloadThroughput: THROTTLE[1]! * 125000, uploadThroughput: 20 * 125000 }, sessionId); await cdp.call("Runtime.enable", {}, sessionId);
   await cdp.call("Page.addScriptToEvaluateOnNewDocument", { source: PROBE }, sessionId);
   if (trace) await cdp.call("Tracing.start", { transferMode: "ReportEvents", traceConfig: { includedCategories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "v8.execute", "blink.user_timing", "loading", "gpu", "disabled-by-default-v8.cpu_profiler"], recordMode: "recordContinuously" } });
   const evaluate = async (expression: string) => (await cdp.call("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId)).result?.value;
