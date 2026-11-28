@@ -173,7 +173,7 @@ same pipeline (second release; the script switched releases and re-checked the l
 `/srv/synergon`; a new key stored as a GitHub secret; the server's host key pinned; a GitHub Actions
 workflow running `bun run deploy --no-images` on every push to `main`. A manual deploy through the new
 account worked (release `ac78fc6`). [D-37](20-decisions/decision-log.md#d-37),
-[deployment](50-implementation/deployment.md#continuous-deployment-from-github).
+[deployment](50-implementation/deployment.md#continuous-deployment-from-github-retired-2026-11-28).
 
 **About 23:31** — The first automatic run refused to deploy: the check failed on the runner (favicon 404
 in full Chrome; a two-minute software-rendered benchmark). Fixed and pushed.
@@ -185,7 +185,7 @@ runner. Start-up limit raised to 30 s; pushed again. [F-32](60-lessons/failures-
 **23:35** — The third automatic run deployed: every check passed on the runner, release
 `20261123T223434Z-66c7bbd` went live in 70.1 s, all nine live checks passed, and the server's gate
 allowed each of its commands. From now on every push to `main` deploys.
-[Deployment](50-implementation/deployment.md#continuous-deployment-from-github).
+[Deployment](50-implementation/deployment.md#continuous-deployment-from-github-retired-2026-11-28).
 
 ## 2026-11-24
 
@@ -615,7 +615,11 @@ Step 1 of live content on the flat screens, written down for agents and readers.
 
 After the viewer package and its UX fixes were merged, the words and behaviour on [live screen content](50-implementation/live-screen-content.md), the [scene editor](50-implementation/room-layout.md#live-screen-content), the glossary, the agent guide `/llms.txt` and the operating Skill were checked against `viewer/src/room-app.ts` and `room-frames.ts` and corrected: **Screens** comes first and open under *Placement*; *Built-in pictures* in its menu removes the content (the separate Remove is gone); addresses are loaded with *Load*, and a note names the screen a page went to; the distribution note offers *Look* and says when the screens face away; *Restart* gives the note "A fresh run starts within 30 s."; status lines say *Live*, *This view could not start.* (with *Retry*) and *The scenario has ended.* (with *Restart*), and an app's own reason appears only when it reads as a plain sentence; a page from another site shows "Select it, then press Show" on the screen and *Content from <host>* with *Show* on its card; a screen card offers *Spread over all N screens of <asset>*; *Use* is left by *Done*, a click outside or Esc; screens out of view go live first and pause only afterwards. The guide gained a short "What the user sees" paragraph so an agent can tell the user which button to press. The browser check's 22 steps are listed. The local frame policy no longer lists `[::1]` (Chrome rejects it).
 
-## 2026-11-28 · The live content browser check passes on GitHub's runner
+## 2026-11-28 · The live content browser check passes in a local reproduction of GitHub's runner
 
 The browser check for live screen content failed on the CI runner, a different step each run. The cause was found with a CPU profile in a local reproduction of the runner (software WebGL): the first draw of something new builds its shaders on the page's main thread, and in software that stalls the page and its framed app pages for about 70 s (the seated operator) or 20 s (the first hole of a live screen), longer than the waits around it. The check now waits for those draws to finish, and records notice texts as they appear rather than racing their 12-second hide; it also waits for view turns to stop instead of a fixed pause. Nothing it asserts was loosened or skipped. One viewer fix came out of it: the viewer sent its screen reports exactly at the server's limit of one a second, so a delay on the way got a 429 and lost the report; it now sends at most one every 1.5 s ([F-33](60-lessons/failures-and-fixes.md#f-33)).
 
+
+## 2026-11-28 · Releases are made locally; GitHub runs quick checks only
+
+At the owner's choice ([D-62](20-decisions/decision-log.md#d-62)) a push no longer deploys. `.github/workflows/deploy.yml` is removed and `check.yml` runs `bun run build` and `bun run check --fast` on every push, `main` included. Releases B (`ff83c72`), the out-of-sight fix (`711d9a4`) and the report-timing fix (`73db14b`) were all deployed with `bun run deploy` from a clean worktree of `main`, each after the full check passed on the development machine. [Deployment](50-implementation/deployment.md#github-quick-checks-only) says how to release now; the GitHub secret `SYNERGON_DEPLOY_SSH_KEY` is no longer read.

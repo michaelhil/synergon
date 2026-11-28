@@ -1,13 +1,17 @@
-# Every push to a branch other than main: every local step of a deploy (checks, build, dist and its verify in
-# Chromium), as the deploy workflow runs them before it uploads, so a branch shows on GitHub's own runner whether
-# main would deploy. No environment, no secret, no key, no upload: this workflow cannot reach the server.
-# The actions are pinned to the same commits as in deploy.yml (see there how to update them).
+# Every push, to any branch including main: the quick checks (types, unit and server tests, the model's checks, wiki
+# lint, banned names) without the headless-browser checks (`bun run check --fast`). GitHub's runner has no GPU and
+# draws WebGL in software, many times slower than a desktop, so the browser checks are run where releases are made:
+# `bun run deploy` runs the full check locally before it uploads (decision D-62, wiki/50-implementation/deployment.md).
+# No environment, no secret, no key: this workflow cannot reach the server and deploys nothing.
+#
+# Each action is pinned to the commit its tag pointed to on 2026-11-24 (the tag kept as a comment). To update:
+# `git ls-remote https://github.com/<action> 'refs/tags/<tag>' 'refs/tags/<tag>^{}'` (the ^{} line is the commit
+# of an annotated tag).
 
 name: Check
 
 on:
   push:
-    branches-ignore: [main]
   workflow_dispatch:
 
 permissions:
@@ -20,10 +24,9 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40   # the live content browser check alone can take 15 min in software WebGL (F-33)
+    timeout-minutes: 20
     env:
       SYNERGON_AGENT: github-actions
-      SYNERGON_CHROME: /usr/bin/google-chrome
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -39,5 +42,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Check and build
-        run: bun run deploy --dry-run --no-images
+      - name: Build the model
+        run: bun run build
+
+      - name: Quick checks
+        run: bun run check --fast

@@ -218,7 +218,7 @@ ISO 15536-1 and -2 (requirements and verification for computer manikins, for the
 push to `main` runs every check and deploys; the key GitHub holds can only run the deploy script's own
 commands inside `/srv/synergon` through the unprivileged account `synergon-deploy`. After a model change,
 regenerate the wiki's images locally (`bun run render --set wiki`) and commit them: the runner has no
-private photo cameras. Details: [deployment](../50-implementation/deployment.md#continuous-deployment-from-github).
+private photo cameras. Details: [deployment](../50-implementation/deployment.md#continuous-deployment-from-github-retired-2026-11-28).
 
 ## 9. Maintenance: how to change the model and redeploy
 
@@ -237,8 +237,7 @@ private photo cameras. Details: [deployment](../50-implementation/deployment.md#
 5. **Update the wiki:** the model card, the gallery if pictures changed (`bun run render --set wiki`),
    a dated line in the [log](../log.md); then `bun run wiki index` and `bun run wiki lint` until no
    error.
-6. **Commit and push:** a push to `main` deploys automatically (GitHub Actions); watch the run in the
-   repository's Actions tab. To deploy by hand instead: `bun run deploy --dry-run`, read what it prints,
-   then `bun run deploy`. Either way the deploy refuses to publish failing checks, lint errors or
+6. **Commit, push, deploy:** push to `main` (GitHub runs the quick checks), then from a clean checkout of
+   `main`: `bun run deploy --dry-run`, read what it prints, then `bun run deploy`. Either way the deploy refuses to publish failing checks, lint errors or
    uncommitted changes, and switches back if the live check fails
    ([deployment](../50-implementation/deployment.md#updating-production-after-a-change)).

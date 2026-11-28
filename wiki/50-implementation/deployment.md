@@ -14,7 +14,7 @@ tags: [deployment, implementation, wiki, viewer, server]
 - It refuses to publish when `bun run check` fails, when `bun run wiki lint` finds an error, or when the git working tree has uncommitted changes. What goes live is therefore always a commit that passed every check.
 - Each deployment is a **complete new folder** on the server; the live site is a symbolic link switched in one step. A failed check after the switch puts the link back automatically; **`bun run deploy --rollback`** goes back one release by hand.
 - The distribution is about **21.3 MB in 151 files** (*measured* on 2026-11-24 with 37 wiki pages; 17 MB in 129 files on 2026-11-23): viewer 0.75 MB, server 65 kB, model 0.94 MB with its description, wiki 19.6 MB, almost all of it images. No file under `private/` or `work/` is ever copied, and every photograph in it is a masked copy.
-- **Every push to `main` deploys automatically** (GitHub Actions, [workflow](#continuous-deployment-from-github)). The key GitHub holds can log in only as the unprivileged account `synergon-deploy` and run only the deploy script's own commands inside `/srv/synergon`; the owner approved this design on 2026-11-23, and the new account with the move of 2026-11-25. Since step 1 the workflow first runs every local step without the key, and the key is written only for the upload ([details](#continuous-deployment-from-github)).
+- **Releases are made locally** ([D-62](../20-decisions/decision-log.md#d-62), 2026-11-28): `bun run deploy` from a clean checkout of `main` on a machine with the deploy key. It runs the full check there, including the headless-browser checks, then uploads, switches and verifies the live site. A push no longer deploys: GitHub runs only the quick checks (`bun run check --fast`) on every push ([GitHub](#github-quick-checks-only)). The deploy key can log in only as the unprivileged account `synergon-deploy` and run only the deploy script's own commands inside `/srv/synergon`.
 - **The server** is part of the release: `server/server.js`, the live channel and the commands behind `synergon.mightwork.ai/api/` ([the platform plan](../30-plan/platform-plan.md)). On the host it is one service, `synergon-server`, on `127.0.0.1:4191`, reached through one Caddy route; its own code is never served ([the server and its host setup](server-and-host-setup.md)). The release keeps today's layout: no split into a served and an unserved folder ([D-42](../20-decisions/decision-log.md#d-42)).
 - **Order of the first rollout:** the host's setup (`deploy/setup-server.sh --apply`) must run **before** the first release reaches `main`; the deploy refuses otherwise. **Status on 2026-11-25: prepared, not yet run.** The files, the setup script and its tests are in the repository; the owner approves the commands as one batch ([order and status](server-and-host-setup.md#order-of-the-first-rollout)).
 - **The address.** Synergon is served at `synergon.mightwork.ai` (the viewer at `/`, the wiki at `/wiki/`, the server at `/api/`). The bare domain `mightwork.ai` serves nothing: it answers 404 for every address.
@@ -291,17 +291,19 @@ After changing the model or the wiki:
 1. Model: `bun run build` and `bun run check`; then `bun run render --set wiki` so the wiki's images
    show the new model (images that did not change are left as they were).
 2. Wiki: `bun run wiki index` and `bun run wiki lint` until it reports no error.
-3. Commit everything and push to `main`: GitHub Actions deploys it.
-4. Or by hand: `bun run deploy --dry-run`, read what it prints, then `bun run deploy`.
+3. Commit everything and push to `main` (GitHub runs the quick checks).
+4. Deploy from a clean checkout of `main`: `bun run deploy --dry-run`, read what it prints, then `bun run deploy`. A separate worktree (`git worktree add ../synergon-release main`, then `bun install` and `bun run build` there) keeps untracked files of the working checkout out of the release.
 
 Doing 1 to 3 before deploying means the deploy's own rebuild changes nothing and it does not stop to ask
 for a commit. To publish a wiki fix without regenerating the images, add `--no-images`.
 
-## Continuous deployment from GitHub
+## GitHub: quick checks only
 
-A second workflow, `.github/workflows/check.yml` (2026-11-25), runs step 3 below on every push to any other branch: the same checks and build, with no environment, no secret and no upload, so a branch shows on GitHub's own machine whether `main` would deploy.
+Since 2026-11-28 ([D-62](../20-decisions/decision-log.md#d-62)) `.github/workflows/check.yml` runs `bun run build` and `bun run check --fast` on every push to any branch, `main` included: types, tests, the model's checks, wiki lint and the name scan, without the headless-browser checks. It has no environment, no secret and no key, and deploys nothing. Why: the runner has no GPU and draws WebGL in software, many times slower than a desktop; the live screen content check took 7 to 15 minutes there and failed on timing in a different step each run ([F-33](../60-lessons/failures-and-fixes.md)), while every release made from the development machine passed it in under a minute. The secret `SYNERGON_DEPLOY_SSH_KEY` in the GitHub environment `production` is no longer read by anything; the owner may delete it there and remove its public half from the server's deploy keys at the next admin run.
 
-Workflow `.github/workflows/deploy.yml`, first set up on 2026-11-23 at the owner's request and moved to the new account for Synergon.
+## Continuous deployment from GitHub (retired 2026-11-28)
+
+What follows describes the retired workflow `.github/workflows/deploy.yml` (2026-11-23 to 2026-11-28), kept for the record.
 
 1. **Trigger**: every push to `main`, or by hand from the repository's Actions tab. Runs never overlap
    (one deploy at a time) and a run that is already deploying is never cancelled.
