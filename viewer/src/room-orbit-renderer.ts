@@ -7,6 +7,8 @@ import { cctColour } from "../../shared/light-colour.ts";
 const CEILING_CANDELA = 9;
 /** The most real light sources a ceiling grid uses; a denser grid is approximated (see buildCeiling). */
 const MAX_CEILING_LIGHTS = 12;
+/** How long models that have arrived wait for the scene's other models before their shaders are built (warmUp). */
+const HOLD_MS = 1200;
 /** The marker of a ceiling light in the lighting view: a disc 0.3 m across. */
 const fixture = new THREE.CylinderGeometry(.15, .15, .02, 24);
 import { doorClearance } from "../../shared/room-geometry.ts";
@@ -331,12 +333,14 @@ export class RoomOrbit {
     const key = JSON.stringify(d.scene.room), first = !this.lastRoom;
     if (this.lastRoom !== key) { this.lastRoom = key; this.buildRoom(d.scene.room); }
     this.buildCeiling(d);
+    const arrived: THREE.Object3D[] = [];
     for (const model of d.models.values()) {
-      if (model.holder.parent !== this.furniture) this.furniture.add(model.holder);
-      model.holder.visible=!d.focused || model.id===d.focused;
+      if (model.holder.parent !== this.furniture) { this.furniture.add(model.holder); arrived.push(model.holder); }
+      model.holder.visible=(!d.focused || model.id===d.focused) && !this.warming.has(model.holder);
       model.select(model.id === d.selected ? d.member : null);
       model.applyLighting(effectiveLighting(d.scene), this.litShown);
     }
+    this.warmUp(arrived);
     const row = d.scene.instances.find(i => i.id === d.selected), rel = d.releases.find(r => r.id === row?.release);
     clearObjects(this.overlay);
     if (!d.focused && row && rel) {
@@ -540,6 +544,34 @@ export class RoomOrbit {
       if (this.drawing) this.update(this.drawing);
     });
   }
+  /** Models that have just arrived are drawn once their shaders are built in the background (with their lamps lit, as
+   *  the lamps change every material's shaders); until then the view keeps drawing without them and does not stall.
+   *  While the scene's other models are still loading, arrivals wait for them (at most HOLD_MS), so the shaders are built
+   *  once for the final set of lights instead of once per arrival. */
+  private readonly warming = new Set<THREE.Object3D>();
+  private held: THREE.Object3D[] = [];
+  private holdTimer = 0;
+  private warmUp(arrived: THREE.Object3D[]) {
+    const d = this.drawing;
+    if (!d || !this.renderer.extensions.has("KHR_parallel_shader_compile")) return;
+    for (const h of arrived) { h.visible = false; this.warming.add(h); this.held.push(h); }
+    if (!this.held.length) return;
+    const loading = d.scene.instances.some(i => !d.models.has(i.id) && (!d.focused || i.id === d.focused) && d.releases.some(r => r.id === i.release));
+    if (loading && !this.holdTimer) this.holdTimer = window.setTimeout(() => { this.holdTimer = 0; this.flushWarm(); }, HOLD_MS);
+    if (!loading) this.flushWarm();
+  }
+  private flushWarm() {
+    clearTimeout(this.holdTimer); this.holdTimer = 0;
+    const batch = this.held; this.held = [];
+    if (!batch.length) return;
+    for (const h of batch) h.visible = true;
+    const ready = this.background(this.scene);
+    for (const h of batch) h.visible = false;
+    void (ready ?? Promise.resolve()).catch(() => {}).finally(() => {
+      for (const h of batch) this.warming.delete(h);
+      if (this.drawing) this.update(this.drawing);
+    });
+  }
   /** Build an object's shaders in the background before it is first drawn (the seated operator). */
   async prepare(object: THREE.Object3D) {
     const was = object.visible;
@@ -640,7 +672,7 @@ export class RoomOrbit {
   }
   dispose() {
     this.finishGrab(false);
-    this.visible=false; cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide);
+    this.visible=false; cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide); clearTimeout(this.holdTimer);
     this.controls.dispose(); clearObjects(this.room); clearObjects(this.overlay);
     this.shadow.shadow.dispose(); this.environment.dispose(); this.renderer.dispose();
     this.renderer.domElement.remove(); this.tags.remove();

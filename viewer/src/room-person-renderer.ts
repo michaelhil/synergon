@@ -1,6 +1,6 @@
 // This chunk is requested only for an occupied station in 3D. The solver receives host-local frames and targets.
 import type { WebGLRenderer } from "three";
-import { Avatar } from "./person/avatar.ts";
+import { Avatar, warmLoaders } from "./person/avatar.ts";
 import { rigBinding, rigViewFromNodes } from "./person/rig-binding.ts";
 import { section } from "./person/params.ts";
 import type { RoomInstance, RoomPerson } from "../../shared/room.ts";
@@ -8,6 +8,8 @@ import type { PlacedAsset } from "./room-assets-renderer.ts";
 import { personPackageUrl, TRANSCODER } from "./room-person-prefetch.ts";
 
 const timing = section("runtime");
+/** The person's decoders made and their workers started ahead of the first person (room-person-prefetch.ts). */
+export function warmPersonLoaders(renderer: WebGLRenderer) { warmLoaders(renderer, TRANSCODER); }
 
 export class RoomAvatar {
   private avatar?: Avatar;

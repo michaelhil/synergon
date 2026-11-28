@@ -40,9 +40,22 @@ const manager = new THREE.LoadingManager(); manager.setURLModifier(withRevision)
 let ktx2: KTX2Loader | null = null;
 /** The loaders, made once per page: three's own decoders (the KTX2 transcoder is served at `transcoder`, the meshopt decoder is in this chunk). */
 export function makeLoaders(renderer: THREE.WebGLRenderer, transcoder: string) {
+  if (!ktx2) MeshoptDecoder.useWorkers(Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) >> 1)));   // geometry decoded off the main thread (GLTFLoader and loadBakes use the async decode)
   ktx2 ??= new KTX2Loader(manager).setTranscoderPath(transcoder).detectSupport(renderer);
   const gltf = new GLTFLoader(manager); gltf.setMeshoptDecoder(MeshoptDecoder); gltf.setKTX2Loader(ktx2);
   return { gltf, ktx2 };
+}
+
+/** Start the KTX2 transcoder's workers before the first texture needs them (each compiles the transcoder's WebAssembly,
+ *  some hundred milliseconds), e.g. while the person's files are still downloading. Once per page. */
+let warmed = false;
+export function warmLoaders(renderer: THREE.WebGLRenderer, transcoder: string) {
+  if (warmed) return; warmed = true;
+  const { ktx2: loader } = makeLoaders(renderer, transcoder);
+  void loader.init().then(() => {
+    const pool = (loader as unknown as { workerPool?: { pool?: number; _initWorker?: (id: number) => void } }).workerPool;
+    for (let i = 0; i < (pool?.pool ?? 0); i++) pool?._initWorker?.(i);
+  }).catch(() => {});
 }
 
 /** Eight influences per vertex (lab dqs.ts loadSecondInfluences): a package keeps a complete four-influence set in JOINTS_0 /
@@ -210,8 +223,8 @@ export class Avatar {
       let base: Float32Array, deltas: Int16Array;
       if (b.encoding === "meshopt") {
         const D: any = MeshoptDecoder, src = (v: any) => new Uint8Array(buf, v.byteOffset, v.byteLength);
-        const B = new Uint8Array(N * 12); D.decodeGltfBuffer(B, N, 12, src(b.base), "ATTRIBUTES"); base = new Float32Array(B.buffer).slice();
-        const T = new Uint8Array(K * N * 8); D.decodeGltfBuffer(T, K * N, 8, src(b.deltas), "ATTRIBUTES"); const t4 = new Int16Array(T.buffer);
+        const [B, T]: Uint8Array[] = await Promise.all([D.decodeGltfBufferAsync(N, 12, src(b.base), "ATTRIBUTES"), D.decodeGltfBufferAsync(K * N, 8, src(b.deltas), "ATTRIBUTES")]);
+        base = new Float32Array(B!.buffer, B!.byteOffset, N * 3).slice(); const t4 = new Int16Array(T!.buffer, T!.byteOffset, K * N * 4);
         deltas = new Int16Array(K * N * 3); for (let i = 0, j = 0; i < K * N; i++, j += 4) { deltas[i * 3] = t4[j]; deltas[i * 3 + 1] = t4[j + 1]; deltas[i * 3 + 2] = t4[j + 2]; }
       } else {
         if (buf.byteLength < N * 12 + K * N * 6) throw new Error(`${b.file}: too short for ${N} vertices and ${K} targets`);

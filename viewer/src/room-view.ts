@@ -114,7 +114,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   function warmPerson() {
     const seated=scene?.person, host=seated && scene?.instances.find(i=>i.id===seated.host), release=host && releases.find(r=>r.id===host.release);
     if (mode!=="3d" || disposed || !seated || !release || (focused && host.id!==focused)) return;
-    void import("./room-person-renderer.ts").catch(()=>{});
+    void import("./room-person-renderer.ts").then(m=>{ if (orbit && !disposed) m.warmPersonLoaders(orbit.renderer); }).catch(()=>{});
     prefetchPerson(personPackageUrl(release,seated),seated.state.tone);
   }
   async function syncPerson() {
