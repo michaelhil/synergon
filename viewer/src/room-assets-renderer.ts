@@ -316,6 +316,17 @@ export class PlacedAsset {
 interface LampSpec { kind: "spot" | "strip"; at: [number, number, number]; dir: [number, number, number]; colour: [number, number, number]; intensity: number; angle?: number; penumbra?: number; length?: number; width?: number }
 const SPOT_CANDELA = 24, STRIP_NITS = 70;
 let areaLightsReady = false;
+/** Area lights shine from one side only: three's LTC_Evaluate already returns nothing for a point behind the light's
+ *  plane, but only after the light's two table look-ups and its set-up. The same test first skips all of it there
+ *  (the same picture; in the lighting view most of the room lies behind most screens). */
+function areaLightsInit() {
+  if (areaLightsReady) return;
+  RectAreaLightUniformsLib.init(); areaLightsReady = true;
+  const chunk = THREE.ShaderChunk.lights_physical_pars_fragment, anchor = "vec2 uv = LTC_Uv( normal, viewDir, roughness );";
+  if (chunk.includes(anchor) && !chunk.includes("synergon: behind the light"))
+    THREE.ShaderChunk.lights_physical_pars_fragment = chunk.replace(anchor,
+      "if ( dot( cross( rectCoords[ 1 ] - rectCoords[ 0 ], rectCoords[ 3 ] - rectCoords[ 0 ] ), position - rectCoords[ 0 ] ) < 0.0 ) return; // synergon: behind the light\n\t\t" + anchor);
+}
 function makeLamp(spec: LampSpec): THREE.Light | null {
   // A black body of the lamp's colour temperature reads far warmer on screen than an LED of that rating looks to the eye
   // (which adapts): keep a third of the tint.
@@ -333,7 +344,7 @@ function makeLamp(spec: LampSpec): THREE.Light | null {
     return light;
   }
   if (spec.kind === "strip" && spec.length && spec.width) {
-    if (!areaLightsReady) { RectAreaLightUniformsLib.init(); areaLightsReady = true; }
+    areaLightsInit();
     const light = new THREE.RectAreaLight(colour, spec.intensity * STRIP_NITS, spec.width, spec.length);
     light.position.copy(at);
     light.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
@@ -349,7 +360,7 @@ function screenLight(mesh: THREE.Mesh): THREE.RectAreaLight | null {
   const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
   // A screen sheet is flat in the node's y–z plane and faces -x (generator kit.sheet; curved sheets come close).
   if (!(size.y > 0.05 && size.z > 0.03)) return null;
-  if (!areaLightsReady) { RectAreaLightUniformsLib.init(); areaLightsReady = true; }
+  areaLightsInit();
   const light = new THREE.RectAreaLight(new THREE.Color(0xa8c4e6), SCREEN_NITS, size.z, size.y);
   light.position.copy(centre).add(new THREE.Vector3(-0.01, 0, 0));
   light.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0));

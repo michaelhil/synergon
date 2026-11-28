@@ -256,13 +256,27 @@ export class RoomOrbit {
     const t0 = performance.now();
     for (let i = 0; i < n; i++) one();
     const ms = (performance.now() - t0) / n, { calls, triangles } = this.renderer.info.render;
+    // GPU time alone, where the browser offers timer queries
+    let gpuMs: number | null = null;
+    const timer = (gl as WebGL2RenderingContext).getExtension?.("EXT_disjoint_timer_query_webgl2");
+    if (timer) {
+      const g = gl as WebGL2RenderingContext, q = g.createQuery()!;
+      g.beginQuery(timer.TIME_ELAPSED_EXT, q); this.renderer.shadowMap.autoUpdate = o.shadows ?? true; this.renderer.render(this.scene, camera); this.renderer.shadowMap.autoUpdate = true; g.endQuery(timer.TIME_ELAPSED_EXT);
+      g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+      if (g.getQueryParameter(q, g.QUERY_RESULT_AVAILABLE) && !g.getParameter(timer.GPU_DISJOINT_EXT)) gpuMs = +(g.getQueryParameter(q, g.QUERY_RESULT) / 1e6).toFixed(2);
+      g.deleteQuery(q);
+    }
+    let cpuMs = performance.now();
+    this.renderer.shadowMap.autoUpdate = o.shadows ?? true; this.renderer.render(this.scene, camera); this.renderer.shadowMap.autoUpdate = true;
+    cpuMs = +(performance.now() - cpuMs).toFixed(2);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     this.renderer.info.autoReset = true;
     for (const l of hidden) l.visible = true;
     if (o.pixelRatio) this.renderer.setPixelRatio(ratio), this.renderer.setSize(this.width, this.height, true);
     this.invalidate();
     const lights: Record<string, number> = {};
     this.scene.traverseVisible(l => { if ((l as THREE.Light).isLight) { const k = l.type + ((l as THREE.Light).castShadow ? "+shadow" : ""); lights[k] = (lights[k] ?? 0) + 1; } });
-    return { ms: +ms.toFixed(2), calls, triangles, programs: this.renderer.info.programs?.length ?? 0, lights,
+    return { ms: +ms.toFixed(2), gpuMs, cpuMs, timer: !!timer, calls, triangles, programs: this.renderer.info.programs?.length ?? 0, lights,
       buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight] };
   }
   /** While a live screen is used: no orbit, no direct grab, no eye drag. */
