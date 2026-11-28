@@ -38,7 +38,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     environment: production
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40   # the live content browser check alone can take 15 min in software WebGL (F-33)
     env:
       SYNERGON_AGENT: github-actions
       SYNERGON_CHROME: /usr/bin/google-chrome

@@ -1,8 +1,8 @@
 ---
 title: Failures and fixes
-tldr: Every failure of the project as a numbered incident (F-01 to F-32), each with what happened, who found it, the cause, the fix, the guard that now prevents it and its status. Starts with the missing left joystick.
+tldr: Every failure of the project as a numbered incident (F-01 to F-33), each with what happened, who found it, the cause, the fix, the guard that now prevents it and its status. Starts with the missing left joystick.
 status: living
-updated: 2026-11-23
+updated: 2026-11-28
 tags: [lessons, failures, checks, review, planning, viewer]
 ---
 
@@ -10,8 +10,8 @@ tags: [lessons, failures, checks, review, planning, viewer]
 
 ## TL;DR
 
-- 32 entries: 12 from planning (two of them from the trial builds), 5 from measuring and building, 6 from the model reviews, 3 from the viewer, 4 from project hygiene and record keeping, 1 from running many agents at once (the usage-limit interruption), and 1 from the first automatic deployment.
-- The owner found 4 of them by looking (F-01, F-23, F-24, F-25). Fresh reviewing agents found 14. Scripted checks found 5. The builders, the coordinator and the documentation writers found the rest.
+- 33 entries: 12 from planning (two of them from the trial builds), 5 from measuring and building, 6 from the model reviews, 3 from the viewer, 4 from project hygiene and record keeping, 1 from running many agents at once (the usage-limit interruption), and 2 from GitHub's runner (the first automatic deployment, the live content browser check).
+- The owner found 4 of them by looking (F-01, F-23, F-24, F-25). Fresh reviewing agents found 14. Scripted checks found 6. The builders, the coordinator and the documentation writers found the rest.
 - Almost every failure has the same shape: **something was left unstated or unchecked, and the result still looked finished.** A model without its left side, a "verified" accuracy figure, a slider that did nothing.
 - Every fix is paired with a guard: a check that runs on every build, a rule in the briefs, or a reviewer step. Guards that were planned and **not** exercised in this run are named as open (F-09).
 - For the short version of what to do differently, read [lessons-learned.md](lessons-learned.md). Reusable procedures are in [patterns.md](patterns.md).
@@ -62,6 +62,7 @@ IDs are stable. Check names refer to the list printed by `bun run check` (see [.
 | F-30 | Seven agents stopped by a usage limit | harness | process | recovered |
 | F-31 | Banned-word check false positive on images | check | hygiene | fixed |
 | F-32 | First automatic deploy refused: favicon 404 and a two-minute benchmark on the runner | check | deployment | fixed |
+| F-33 | Live content browser check failed different steps on each runner run: shader builds stall software WebGL for up to a minute; reports at the server's exact rate limit | check | deployment | fixed |
 
 ---
 
@@ -417,3 +418,13 @@ IDs are stable. Check names refer to the list printed by `bun run check` (see [.
 - **Guard.** The deploy refuses on any failed check, wherever it runs. Lesson [L-55](lessons-learned.md#l-55).
 - **Second refusal.** The next run (commit `d21bd59`) was refused for a third reason: Chrome did not open its debugging port within the tool's 5-second start-up limit on a cold runner. The limit was raised to 30 seconds (a warm start takes well under one) and the usual Linux flag against shared-memory stalls added.
 - **Status.** Fixed in the following commits; production was never touched by a refused run.
+
+<a id="f-33"></a>
+### F-33 — The live content browser check failed on the GitHub runner, a different step each run
+
+- **What happened.** `tools/room-live-content-check.ts` passed on the development machine (about 20 s) but failed on the runner, where WebGL runs in software (SwiftShader), with different steps failing each run. Three rounds of longer waits and retries did not fix it.
+- **Found by.** The check on the runner; reproduced locally with `CI=1 SYNERGON_CHROME_FLAGS="--use-angle=swiftshader --enable-unsafe-swiftshader"`.
+- **Cause.** Without `KHR_parallel_shader_compile` the browser builds a shader on the page's main thread the first time something new is drawn. In software that one build stalls the page, and the app pages in its frames, for a long time: about 70 s for the seated operator's materials after the scene opens (again after a reload and in the second browser), about 20 s for the first hole a live screen cuts. Every wait that happened to span a stall ran out (the fake app's 300 ms timer fired after 72 s; the distribution notice appeared after its wait and hid itself 12 s later). Longer waits only moved the failure.
+- **Fix.** The check waits for the right condition instead: after opening or reloading a scene, until the operator is seated and two frames have been drawn; after the first screen shows its page, until two frames have been drawn; after a view turn, until the screens stop moving; and it records every notice text as it appears (a MutationObserver), so a notice that hides itself is not raced. No assertion was loosened or skipped. One viewer fix: it sent its screen reports exactly one second apart, the server's limit measured on arrival, so any network delay over 0.1 s got a 429 (a console error, and the report was lost until the next change); it now sends at most one every 1.5 s. The check takes 8 to 15 minutes in a local reproduction of the runner, so on CI `bun run check` allows it 18 minutes (was 4) and both workflows 40 minutes (was 20).
+- **Guard.** The comment on `frames()` in the check explains the stall. Lesson: on a slow runner, find what the page is doing during a timeout (a CPU profile showed `getProgramInfoLog`) before stretching it.
+- **Status.** Fixed: three software-WebGL runs in a row and a normal run pass.

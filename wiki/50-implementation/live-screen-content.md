@@ -173,7 +173,7 @@ Accepted risk for a sandbox: an unpleasant video from YouTube or Vimeo on a shar
 | Page layout width | 1,280 CSS px at the screen's aspect |
 | App greeting timeout | 30 s; a plain page's load timeout 20 s |
 | Hidden tab | frames removed after 2 minutes, back through *Starting…* |
-| Viewer reports | at most one a second per viewer (refused under 0.9 s), whole report each time, kept 60 s, at most 64 screens |
+| Viewer reports | at most one a second per viewer (refused under 0.9 s on arrival; the viewer sends at most one every 1.5 s, so network delay does not meet the refusal), whole report each time, kept 60 s, at most 64 screens |
 | Messages from a page | 60 a second per frame |
 
 The constants live in `shared/room-content.ts` (`LIVE`) and at the top of `viewer/src/room-frames.ts`.
@@ -182,7 +182,7 @@ The constants live in `shared/room-content.ts` (`LIVE`) and at the top of `viewe
 
 - `server/live-content.test.ts`: the address check against hostile input, the YouTube and Vimeo rewrite, the run name's test vectors, distribution on the real desk and rig, every command with undo, reports, routes and the public budget.
 - `server/no-outbound.test.ts`: no network calls in the server's code.
-- The browser check *live screen content* in `bun run check` (`tools/room-live-content-check.ts`, 22 steps in about 18 s): a fake app page on another origin (`tools/live-provider.ts`); five frames on the desk with the notice; screens out of sight go live and pause only afterwards; *Look* and the face-away note; Undo by version; stacking and inert frames; an orbit drag over a live screen; *Use* straight on and at an oblique angle in the operator's eye, left by *Done*, a click outside and the page's leave; a second browser following `content.move` without reloads; Restart and its Undo; the click for another site; a refused view's sentence with Retry; `seen` from both browsers; the switch; Save picture's fallback; a lost graphics context; no errors in either browser.
+- The browser check *live screen content* in `bun run check` (`tools/room-live-content-check.ts`, 22 steps in about 20 s; on software WebGL, as on the CI runner, it waits for the stalls of the first shader builds ([F-33](../60-lessons/failures-and-fixes.md#f-33))): a fake app page on another origin (`tools/live-provider.ts`); five frames on the desk with the notice; screens out of sight go live and pause only afterwards; *Look* and the face-away note; Undo by version; stacking and inert frames; an orbit drag over a live screen; *Use* straight on and at an oblique angle in the operator's eye, left by *Done*, a click outside and the page's leave; a second browser following `content.move` without reloads; Restart and its Undo; the click for another site; a refused view's sentence with Retry; `seen` from both browsers; the switch; Save picture's fallback; a lost graphics context; no errors in either browser.
 - The deploy's live check of the meta tag (above).
 
 ## Deferred
