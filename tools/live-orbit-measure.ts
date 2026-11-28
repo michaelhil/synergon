@@ -121,7 +121,7 @@ async function lighting(p: Page, lamps: boolean) {
   if ((pressed === "true") !== lamps && pressed !== null) { await p.evaluate("document.querySelector('.rw-lighting').click()"); await sleep(2500); }
 }
 const metrics = async (p: Page) => Object.fromEntries(((await p.call("Performance.getMetrics")).metrics as { name: string; value: number }[]).map(m => [m.name, m.value]));
-const renders = (p: Page) => p.evaluate("window.__synergonRenders ? window.__synergonRenders() : {renders:0,content:0,renderMs:0,uploads:0}") as Promise<{ renders: number; content: number; renderMs: number; uploads: number }>;
+const renders = (p: Page) => p.evaluate("window.__synergonRenders ? window.__synergonRenders() : {renders:0,content:0,renderMs:0,uploads:0}") as Promise<{ renders: number; content: number; part?: number; renderMs: number; uploads: number; movingRatio?: number }>;
 
 async function orbit(p: Page, seconds: number) {
   const r = await p.evaluate("(() => { const b = document.querySelector('.rv-orbit canvas').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()") as [number, number];
@@ -167,7 +167,8 @@ async function measure(p: Page, seconds: number, during?: () => Promise<void>, t
     seconds: +wall.toFixed(1), fps: +(frames.length / wall).toFixed(1), frameP50: q(0.5), frameP95: q(0.95), frameMax: frames.length ? +frames.at(-1)!.toFixed(1) : null,
     longTasks: long.length, longTaskMax: Math.round(Math.max(0, ...long)), mainThreadPct: +(100 * (m1.TaskDuration! - m0.TaskDuration!) / wall).toFixed(1),
     rendersPerS: +(n / wall).toFixed(1), renderMsMean: n ? +((c1.renderMs - c0.renderMs) / n).toFixed(2) : 0,
-    uploadsPerS: +(((c1.uploads ?? 0) - (c0.uploads ?? 0)) / wall).toFixed(1), cpuPct: cpu, trace,
+    uploadsPerS: +(((c1.uploads ?? 0) - (c0.uploads ?? 0)) / wall).toFixed(1), partRendersPerS: +(((c1.part ?? 0) - (c0.part ?? 0)) / wall).toFixed(1),
+    movingRatio: c1.movingRatio ?? null, cpuPct: cpu, trace,
   };
 }
 
@@ -245,7 +246,7 @@ try {
     const orbiting = await measure(p, SECONDS, () => orbit(p, SECONDS), TRACE ? join(TRACE, `${HEADED ? "headed" : "headless"}-${variant}.json`) : undefined);
     results[variant] = { states, still, orbiting };
     const o = orbiting, s = still;
-    console.log(`${variant.padEnd(9)} still ${s.fps} fps, ${s.rendersPerS} r/s, main ${s.mainThreadPct} %, long ${s.longTasks} | orbit ${o.fps} fps, p50/p95/max ${o.frameP50}/${o.frameP95}/${o.frameMax} ms, long ${o.longTasks} (max ${o.longTaskMax}), main ${o.mainThreadPct} %, render ${o.renderMsMean} ms | CPU ${JSON.stringify(o.cpuPct)}`);
+    console.log(`${variant.padEnd(9)} still ${s.fps} fps, ${s.rendersPerS} r/s (${s.partRendersPerS} part), main ${s.mainThreadPct} %, long ${s.longTasks} | orbit ${o.fps} fps, p50/p95/max ${o.frameP50}/${o.frameP95}/${o.frameMax} ms, long ${o.longTasks} (max ${o.longTaskMax}), main ${o.mainThreadPct} %, render ${o.renderMsMean} ms, moving ratio ${o.movingRatio} | CPU ${JSON.stringify(o.cpuPct)}`);
     if (o.trace) for (const t of o.trace.slice(0, 10)) console.log(`    ${String(t.busyPct).padStart(5)} %  ${t.name}: ${t.top.slice(0, 5).map(([n, v]: [string, number]) => n + " " + v).join(", ")}`);
     await p.close();
   }
