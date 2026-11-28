@@ -366,34 +366,28 @@ function contentList(scene: RoomScene, catalog: RoomCatalog, ctx: ContentCtx, in
     return { id, kind: String((s as { kind?: unknown }).kind), label: String((s as { label?: unknown }).label ?? id), screens: n };
   });
   const waiting = waitingShows(scene, catalog, c).filter(w => only === undefined || w.instance === only);
-  const { apps, publicSites } = ctx.content.apps;
+  const { apps, publicSites, trustedSites = [] } = ctx.content.apps;
   return { version: scene.version, mode: ctx.content.mode, viewers: ctx.seen.size,
-    apps: apps.map(({ id, label, origin, items }) => ({ id, label, origin, items })), publicSites, sources, screens, waiting };
+    apps: apps.map(({ id, label, origin, items }) => ({ id, label, origin, items })), publicSites, trustedSites, sources, screens, waiting };
 }
 
 type ContentArgs = { instance?: string; screen?: string; item?: string; app?: string; url?: string; source?: string; view?: string;
   from: { instance: string; screen: string }; to: { instance: string; screen: string }; content: unknown };
 
-/** The live content a furnished demo scene starts with: the settings' demo item (live-apps.json `demo`) spread over
- *  the screens of every desk in the scene, as content.show would place it, with a fresh run key. None when the
- *  settings name no demo item, the installation does not offer it, or the scene has no desk with offered screens. */
+/** The live content a furnished demo scene starts with: the settings' demo list (live-apps.json `demo`), each entry
+ *  applied in order as content.show would, in the scene from the start, with fresh run keys (one per app item, so
+ *  the desk and the wall share one run). An entry the scene refuses (an asset it lacks, a screen not offered here,
+ *  such as a curved monitor in this release, an item or address the installation does not offer) is skipped and the
+ *  rest still apply. None when the settings have no list or nothing could be placed. */
 export function demoContent(scene: RoomScene, catalog: RoomCatalog, apps: LiveApps): SceneContent | undefined {
-  const demo = apps.demo;
-  if (!demo || !apps.apps.some(a => a.id === demo.app && a.items.some(i => i.id === demo.item))) return undefined;
+  if (!apps.demo?.length) return undefined;
   const draft = structuredClone(scene);
   const ctx: ContentCtx = { content: { apps, mode: "local", self: "" }, seen: new Map() as unknown as SeenStore, publicExample: false };
-  let placed = false;
-  for (const i of scene.instances) {
-    if (catalog.releases.find(r => r.id === i.release)?.kind !== "desk") continue;
-    try { contentEdit(draft, catalog, { id: "content.show", args: { instance: i.id, app: demo.app, item: demo.item } }, ctx); placed = true; }
-    catch { continue; /* a desk without offered screens keeps its built-in pictures */ }
-    // The settings' own view order, when given: the views the item offers, in that order, over the screens in their order.
-    const offered = apps.apps.find(a => a.id === demo.app)!.items.find(it => it.id === demo.item)!.views.map(v => v.id);
-    const views = (demo.views ?? []).filter(v => offered.includes(v));
-    const shows = draft.content?.shows[i.id];
-    if (views.length && shows) orderScreens(surfacesOf(catalog, i)).forEach((s, n) => { if (shows[s.screen] && views[n]) shows[s.screen]!.view = views[n]; });
+  for (const args of apps.demo) {
+    // content.show works on a copy of the block and stores it only at the end, so a refused entry changes nothing.
+    try { contentEdit(draft, catalog, { id: "content.show", args: { ...args } }, ctx); } catch { /* skipped */ }
   }
-  return placed && draft.content && Object.keys(draft.content.shows).length ? draft.content : undefined;
+  return draft.content && Object.keys(draft.content.shows).length ? draft.content : undefined;
 }
 
 /** The content edits. Returns the reply; the caller records draft.content against scene.content under key "content". */

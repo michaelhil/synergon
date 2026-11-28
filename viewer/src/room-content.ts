@@ -16,6 +16,8 @@ export interface ContentListScreen {
 export interface ContentListSource { id: string; kind: "app" | "page"; app?: string; item?: string; label: string; run?: string; url?: string; screens: number }
 export interface ContentListResult {
   version: number; mode: "public" | "local"; viewers: number; apps: LiveApp[]; publicSites: string[];
+  /** public sites whose pages load at once, without the click (absent from an older server) */
+  trustedSites?: string[];
   sources: ContentListSource[]; screens: ContentListScreen[];
   waiting: { instance: string; screen: string; source: string }[];
 }
@@ -251,9 +253,13 @@ export const liveStorage = {
   setEnabled(on: boolean) { try { localStorage.setItem(KEYS.on, on ? "1" : "0"); } catch { /* this page only */ } },
 };
 
-/** Phones start with live content off (§5.9). */
-export function isPhone() {
-  try { return matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches; } catch { return false; }
+/** Phones start with live content off (§5.9): a touch-only device with a small screen (shorter side under 600 CSS px).
+ *  Tablets (an iPad's shorter side is 744 px or more) start with it on. */
+export function isPhone(screenSize: { width: number; height: number } = screen) {
+  try {
+    return matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches &&
+      Math.min(screenSize.width, screenSize.height) < 600;
+  } catch { return false; }
 }
 
 // ---- reports (§3.8) ---------------------------------------------------------------------------------------------

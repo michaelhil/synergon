@@ -19,7 +19,7 @@ Synergon is a work environment layout, design and evaluation tool. All paths bel
 
 ## Create a workspace, project or scene
 POST /api/projects/command with Content-Type: application/json and X-Synergon: 1, body {"id":"<command>","args":{...}}. GET /api/projects/commands lists the schemas.
-- {"id":"demo.open","args":{}} gives a demo scene (a furnished control room) of its own and returns {scene}; pass that scene again ({"scene":"<id>"}) to reset it to the default first. A demo starts with a Leitbild scenario on the operator desk's screens (map, dashboard, unit overviews, procedures), with a fresh run on every reset. Use it when the user wants to try something without touching their own scenes. Demo scenes are never listed.
+- {"id":"demo.open","args":{}} gives a demo scene (a furnished control room) of its own and returns {scene}; pass that scene again ({"scene":"<id>"}) to reset it to the default first. A demo opens in the lighting view and starts with content already on its screens: one Leitbild scenario run on the operator desk (map and dashboard on the big screens, unit overviews and procedures on the small ones) and its map on the wall display, the IFE homepage on the freestanding display, and (once curved screens can show content) a Fieldwork camera view on each rig's curved monitor. Every reset starts a fresh run. Use it when the user wants to try something without touching their own scenes. Demo scenes are never listed.
 - {"id":"workspace.create","args":{"name":"Study"}} creates a workspace with a first project and an empty scene and returns {workspace, project, scene}. Add "template":"demo" for a furnished control room.
 - {"id":"project.create","args":{"workspace":"<id>","name":"Phase 2"}} adds a project with a first scene; the answer's scene is its ID.
 - {"id":"project.scene","args":{"project":"<id>","name":"Option B"}} adds a scene to a project.
@@ -45,7 +45,8 @@ What a screen is. A screen is an S_ member of a placed asset (a desk's displays,
 
 Read first: content.list {} (or {"instance": "<id>"}), also GET /api/scenes/{id}/content[?instance=<id>]. It returns:
 - apps [{id, label, origin, items [{id, label, page, views [{id, label}]}]}]: what this installation can show;
-- publicSites: the only web sites allowed on the public site (YouTube's privacy-enhanced player and Vimeo's player);
+- publicSites: the only web sites allowed on the public site (YouTube's privacy-enhanced player, Vimeo's player, ife.no and fieldwork.mightwork.ai);
+- trustedSites: the public sites whose pages load at once in every browser (ife.no and fieldwork.mightwork.ai); pages from the other sites wait for one click per site per browser;
 - sources [{id, kind "app"|"page", label, app, item, run, url, screens}]: what the scene already uses; run is the app's run id (for Leitbild run-ext-...), screens how many screens show it;
 - screens [{instance, screen, label, size [w, h] metres, flat, facing "operator"|"up", offered, why, shows {source, view} | null, seen [...]}];
 - viewers (browsers that have the scene open now) and waiting (shows of a removed asset or screen, which come back with Undo).
@@ -68,7 +69,7 @@ Check what the screens really show. A stored show is not proof that it displays.
 - refused: the app could not start this view (the screen says "This view could not start."; the user can press Retry, or you restart the source);
 - ended: the app's run ended ("The scenario has ended."; offer content.restart);
 - not_answering: no answer from the page (the user can press Retry on the screen's card);
-- awaiting_click: a web page from another site waits for the user: the screen says "Select it, then press Show"; they click the screen and press Show on its card (once per site per browser); tell the user;
+- awaiting_click: a web page from a site that is not in trustedSites waits for the user: the screen says "Select it, then press Show"; they click the screen and press Show on its card (once per site per browser); tell the user;
 - not_allowed: this installation does not allow that address;
 - off: that viewer switched live content off in Settings.
 Screens out of a viewer's sight still load and go live; they pause only after going live, so seen covers them too. After a change, allow a few seconds (an app item may take up to 30 s), read content.list again and report seen per screen. Say what no viewer has confirmed. With viewers 0 nothing can be confirmed. Anyone with the scene's link can send reports, so say "the open viewers report", not "it is proven".
@@ -84,7 +85,7 @@ Rules.
 Examples (each POST /api/scenes/{id}/command with {"id", "args", "expectedVersion"}; MCP names use underscores: content_show).
 1. A Leitbild scenario on the operator desk: content.list {"instance": "desk-a"} -> content.show {"instance": "desk-a", "item": "offsite-power"} -> assigned: dashboard on S_big_screen_L, unit-1 on S_big_screen_R, then the three small screens; skipped: S_keyboard_touch (faces up); unplaced: map. Tell the user which view went where and what was skipped.
 2. The map on the wall display, continuing the same run: content.show {"instance": "wall-display", "item": "offsite-power"} -> assigned: map on S_screen.
-   A YouTube clip there instead: content.show {"instance": "wall-display", "url": "https://www.youtube.com/watch?v=<11-character id>"} -> source page, assigned S_screen. A page an agent adds waits in every browser: the screen shows "YouTube video" with "Select it, then press Show", and its card says "Content from www.youtube-nocookie.com" with Show (seen: awaiting_click), once per site per browser.
+   A YouTube clip there instead: content.show {"instance": "wall-display", "url": "https://www.youtube.com/watch?v=<11-character id>"} -> source page, assigned S_screen. A page an agent adds from a site not in trustedSites (YouTube and Vimeo included) waits in every browser: the screen shows "YouTube video" with "Select it, then press Show", and its card says "Content from www.youtube-nocookie.com" with Show (seen: awaiting_click), once per site per browser.
 3. Swap the two big screens: content.move {"from": {"instance": "desk-a", "screen": "S_big_screen_L"}, "to": {"instance": "desk-a", "screen": "S_big_screen_R"}}. Move the grid view to the wall: content.move {"from": {"instance": "desk-a", "screen": "S_small_screen_3"}, "to": {"instance": "wall-display", "screen": "S_screen"}} (the wall's map goes to that desk screen in exchange).
 4. The next participant: content.restart {"source": "offsite-power"} -> run run-ext-<new>, previous run-ext-<old>. Every screen of that source starts the new run.
 5. Back to the built-in pictures: content.clear {"instance": "desk-a"}, or content.clear {"source": "offsite-power"} for every screen that shows it.

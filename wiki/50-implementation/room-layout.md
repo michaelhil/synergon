@@ -95,7 +95,7 @@ The flat screens of the placed assets can show a live web page instead of their 
 | An object's panel › **Screens** (first and open, under *Placement*, for an asset with offered screens) | *Shows*: *Built-in pictures* (also how content is removed), an app's items, or *Web address…* with *Load*; an item's views go to the asset's screens, largest first, and a note offers *Look* and *Undo*. Then *Restart* and one status line (*Starting…*, *Live on 5 screens*, …) |
 | A screen's card (*Screen*) | *Shows* (one screen), *View* (for an app item), one status line with at most one action (*Retry*, *Restart*, *Show*), *Use* (*Done* while in use), and *Spread over all N screens of <asset>* when one view of a larger item shows there |
 | The screen itself | the page, laid over the screen; a status plate (*Starting…*, *Not answering*, *This view could not start.*, *The scenario has ended.*, "Select it, then press Show", *Not allowed here*) when it is not showing; double-click to **use** it (operate the page); *Done*, a click outside or Esc to leave |
-| Settings | **Live screen content**: off for this browser only; phones start with it off |
+| Settings | **Live screen content**: off for this browser only; phones start with it off, tablets such as an iPad with it on |
 
 Agents use `content.list`, `content.show`, `content.move`, `content.clear`, `content.restart` and `content.set` ([remote commands](../80-reference/remote-commands.md#live-screen-content)). Curved screens (the rig's monitors) and panels that face up keep their built-in picture in this release.
 

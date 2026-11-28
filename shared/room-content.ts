@@ -38,11 +38,14 @@ export interface Show { source: string; view?: string }  // view ^[A-Za-z0-9._:-
 
 export interface LiveApps {
   format: "live-surfaces/1"; apps: LiveApp[]; publicSites: string[];
-  /** The item a furnished demo scene starts with, spread over its desks' screens; none when absent or not offered.
-   *  `views`, when given, are the views in the order the desk's screens take them (largest first, then from the
-   *  operator's left); otherwise the item's own order. */
-  demo?: { app: string; item: string; views?: string[] };
+  /** Public sites whose pages load at once, without the one click per site per browser (a subset of publicSites). */
+  trustedSites?: string[];
+  /** What a furnished demo scene starts with: content.show arguments, applied in order; an entry the scene or the
+   *  installation cannot take (an asset it lacks, a screen not offered, an item not offered) is skipped. */
+  demo?: DemoShow[];
 }
+/** One content.show of the demo's default content. */
+export interface DemoShow { instance: string; screen?: string; app?: string; item?: string; url?: string; source?: string; view?: string }
 export interface LiveApp  { id: string; label: string; origin: string; list?: string; items: LiveItem[] }
 export interface LiveItem { id: string; label: string; page: string; views: { id: string; label: string }[] }
 

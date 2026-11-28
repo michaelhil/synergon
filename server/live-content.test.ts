@@ -636,7 +636,7 @@ describe("content.list", () => {
     const d = demo(ctxOf({ seen }));
     d.run("content.show", { instance: "desk-a", item: "process-one" });
     const list = d.run("content.list", { instance: "desk-a" });
-    expect(Object.keys(list)).toEqual(["version", "mode", "viewers", "apps", "publicSites", "sources", "screens", "waiting"]);
+    expect(Object.keys(list)).toEqual(["version", "mode", "viewers", "apps", "publicSites", "trustedSites", "sources", "screens", "waiting"]);
     expect(list).toMatchObject({ version: 1, mode: "local", viewers: 2, publicSites: [NOCOOKIE, VIMEO] });
     expect(list.apps[0]).toEqual({ id: app.id, label: app.label, origin: app.origin, items: app.items });
     expect(list.sources).toEqual([{ id: "process-one", kind: "app", app: app.id, item: "process-one", label: "Process one",
@@ -673,6 +673,11 @@ describe("the shared example on the public site", () => {
 describe("live apps settings", () => {
   test("the committed file loads, on the public site too, and makes the meta tag", () => {
     const committed = loadLiveApps({ public: true });
+    // Trusted sites load without the click; YouTube and Vimeo keep it.
+    expect(committed.trustedSites).toEqual(["https://ife.no", "https://fieldwork.mightwork.ai"]);
+    expect(committed.trustedSites!.every(t => committed.publicSites.includes(t))).toBe(true);
+    expect(frameSrcMeta(committed)).toContain(" https://fieldwork.mightwork.ai ");
+    expect(frameSrcMeta(committed)).toContain(" https://ife.no ");
     expect(committed.format).toBe("live-surfaces/1");
     expect(committed.apps.every(a => a.origin.startsWith("https://"))).toBe(true);
     expect(frameSrcMeta(committed)).toBe('<meta http-equiv="Content-Security-Policy" content="frame-src ' +
@@ -690,6 +695,9 @@ describe("live apps settings", () => {
     expect(bad({ apps: [{ ...app, items: [{ ...app.items[0], views: [] }] }] })).toThrow(/views/);
     expect(bad({ apps: [{ ...app, extra: 1 }] })).toThrow(/unknown field/);
     expect(bad({ publicSites: ["http://www.youtube-nocookie.com"] })).toThrow(/not https/);
+    expect(bad({ trustedSites: ["https://player.vimeo.com"] })).toThrow(/not in publicSites/);
+    expect(bad({ trustedSites: "https://www.youtube-nocookie.com" })).toThrow(/trustedSites must be a list/);
+    expect(checkLiveApps({ ...base, trustedSites: [NOCOOKIE] }, true).trustedSites).toEqual([NOCOOKIE]);
     expect(bad({ format: "x" })).toThrow(/format/);
   });
   test("SYNERGON_APPS replaces the apps on a local installation only", () => {
@@ -866,48 +874,77 @@ describe("the public server's report budget", () => {
 });
 
 describe("the demo's default content", () => {
-  const withDemo: LiveApps = { ...apps, demo: { app: apps.apps[0]!.id, item: apps.apps[0]!.items[0]!.id } };
-  const desk = (r: RoomRecord) => r.scene.content?.shows["desk-a"] ?? {};
-  test("a furnished demo starts with the settings' demo item spread over the desk's screens, as content.show places it", () => {
+  const item = apps.apps[0]!.items[0]!.id, PAGE = "https://example.org/front-page/";
+  const show = (instance: string, screen: string, view: string) => ({ instance, screen, app: apps.apps[0]!.id, item, view });
+  const list = [show("desk-a", "S_big_screen_L", "map"), show("desk-a", "S_big_screen_R", "dashboard"),
+    show("desk-a", "S_small_screen_1", "unit-1"), show("desk-a", "S_small_screen_2", "unit-2"), show("desk-a", "S_small_screen_3", "procedures-1"),
+    show("wall-display", "S_screen", "map"), { instance: "display-a", screen: "S_screen", url: PAGE },
+    { instance: "station-a", screen: "S_mon_screen", url: "https://example.org/camera" }];
+  const withDemo: LiveApps = { ...apps, demo: list };
+  test("a furnished demo starts with the settings' list applied in order, as content.show places it, the refused entries skipped", () => {
     const r = newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo);
     const placed = demo(ctxOf({}));
-    placed.run("content.show", { instance: "desk-a", item: withDemo.demo!.item });
-    expect(desk(r)).toEqual(desk(placed.record));
-    expect(Object.keys(desk(r)).length).toBeGreaterThan(0);
-    expect(desk(r)["S_keyboard_touch"]).toBeUndefined();
+    for (const args of list) { try { placed.run("content.show", args); } catch { /* the curved monitor */ } }
+    expect(r.scene.content!.shows).toEqual(placed.content!.shows);
+    expect(Object.keys(r.scene.content!.shows).sort()).toEqual(["desk-a", "display-a", "wall-display"]);
+    const views = Object.fromEntries(Object.entries(r.scene.content!.shows["desk-a"]!).map(([k, v]) => [k, v.view]));
+    expect(views).toEqual({ S_big_screen_L: "map", S_big_screen_R: "dashboard", S_small_screen_1: "unit-1", S_small_screen_2: "unit-2", S_small_screen_3: "procedures-1" });
+    // One app source for the desk and the wall: one run.
+    expect(r.scene.content!.shows["wall-display"]).toEqual({ S_screen: { source: item, view: "map" } });
+    expect(Object.values(r.scene.content!.sources).filter(s => s.kind === "app").length).toBe(1);
+    expect(r.scene.content!.sources[r.scene.content!.shows["display-a"]!.S_screen!.source]).toMatchObject({ kind: "page", url: PAGE });
+    // The curved monitor is not offered in this release: skipped silently, and nothing of it is kept.
+    expect(r.scene.content!.shows["station-a"]).toBeUndefined();
+    expect(Object.keys(r.scene.content!.sources).length).toBe(2);
     expect(r.history).toEqual([]);
-    expect(Object.keys(r.scene.content!.shows)).toEqual(["desk-a"]);
   });
-  test("the settings' demo views set the order the desk's screens take, the largest first", () => {
-    const own = apps.apps[0]!.items[0]!.views.map(v => v.id).reverse();
-    const r = newRoom(SCENE, "Demo", lib.catalog, "demo", { ...withDemo, demo: { ...withDemo.demo!, views: ["no-such-view", ...own] } });
-    const order = ["S_big_screen_L", "S_big_screen_R", "S_small_screen_1", "S_small_screen_2", "S_small_screen_3"].filter(s => desk(r)[s]);
-    expect(order.length).toBeGreaterThan(1);
-    expect(order.map(s => desk(r)[s]!.view)).toEqual(own.slice(0, order.length));
+  test("an entry the scene or the installation cannot take is skipped; the rest still apply", () => {
+    const r = newRoom(SCENE, "Demo", lib.catalog, "demo", { ...apps, demo: [{ instance: "no-such-asset", url: PAGE }, { instance: "desk-a", item: "not-offered" },
+      { instance: "desk-a", screen: "S_keyboard_touch", url: PAGE }, { instance: "desk-a", screen: "S_big_screen_L", item, view: "no-such-view" },
+      { instance: "wall-display", url: "javascript:alert(1)" }, show("desk-a", "S_big_screen_R", "grid")] });
+    expect(r.scene.content!.shows).toEqual({ "desk-a": { S_big_screen_R: { source: item, view: "grid" } } });
   });
   test("each new or reset demo gets its own run key, so it starts a fresh run", () => {
-    const key = (r: RoomRecord) => (Object.values(r.scene.content!.sources)[0] as { run: { key: string } }).run.key;
+    const key = (r: RoomRecord) => (r.scene.content!.sources[item] as { run: { key: string } }).run.key;
     expect(key(newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo))).not.toBe(key(newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo)));
   });
-  test("no content without a demo setting, for an item the installation does not offer, or for an empty scene", () => {
+  test("no content without a demo list, an empty list, nothing the scene can take, or for an empty scene", () => {
     expect(newRoom(SCENE, "Demo", lib.catalog, "demo", apps).scene.content).toBeUndefined();
-    expect(newRoom(SCENE, "Demo", lib.catalog, "demo", { ...apps, demo: { app: "leitbild", item: "not-offered" } }).scene.content).toBeUndefined();
+    expect(newRoom(SCENE, "Demo", lib.catalog, "demo", { ...apps, demo: [] }).scene.content).toBeUndefined();
+    expect(newRoom(SCENE, "Demo", lib.catalog, "demo", { ...apps, demo: [{ instance: "desk-a", app: "leitbild", item: "not-offered" }] }).scene.content).toBeUndefined();
     expect(newRoom(SCENE, "Demo", lib.catalog, "empty", withDemo).scene.content).toBeUndefined();
     expect(newRoom(SCENE, "Demo", lib.catalog, "demo").scene.content).toBeUndefined();
   });
-  test("the committed settings name a demo item they offer; SYNERGON_DEMO_CONTENT=off removes it", () => {
+  test("the committed list: Leitbild on the desk and the wall in one run, the freestanding display's page, the rigs' monitors waiting for curved screens; SYNERGON_DEMO_CONTENT=off removes it", () => {
     const before = process.env.SYNERGON_DEMO_CONTENT;
     try {
       delete process.env.SYNERGON_DEMO_CONTENT;
       const committed = loadLiveApps({ public: true });
-      expect(committed.demo).toBeDefined();
-      expect(committed.apps.some(a => a.id === committed.demo!.app && a.items.some(i => i.id === committed.demo!.item))).toBe(true);
+      expect(committed.demo?.length).toBeGreaterThan(0);
+      // Every app entry names an item and view the committed apps offer; every page passes the public site's check.
+      for (const e of committed.demo!) {
+        if (e.item !== undefined) expect(committed.apps.find(a => a.id === e.app)?.items.find(i => i.id === e.item)?.views.some(v => v.id === e.view)).toBe(true);
+        if (e.url !== undefined) expect(frameAddress(e.url, { mode: "public", self: SELF, apps: committed.apps, publicSites: committed.publicSites }).ok).toBe(true);
+      }
+      const r = newRoom(SCENE, "Demo", lib.catalog, "demo", committed), c = r.scene.content!;
+      expect(Object.keys(c.shows["desk-a"]!).sort()).toEqual(["S_big_screen_L", "S_big_screen_R", "S_small_screen_1", "S_small_screen_2", "S_small_screen_3"]);
+      expect(c.shows["desk-a"]!.S_big_screen_L).toEqual({ source: "offsite-power", view: "map" });
+      expect(c.shows["wall-display"]).toEqual({ S_screen: { source: "offsite-power", view: "map" } });
+      expect(c.sources[c.shows["display-a"]!.S_screen!.source]).toMatchObject({ kind: "page", url: "https://ife.no/en/front-page/" });
+      // Curved monitors are not offered in this release, so the rigs' Fieldwork pages wait for them; they apply as soon as they are.
+      expect(committed.demo!.filter(e => e.screen === "S_mon_screen").map(e => e.instance)).toEqual(["station-a", "station-b"]);
+      expect(c.shows["station-a"]).toBeUndefined();
       process.env.SYNERGON_DEMO_CONTENT = "off";
       expect(loadLiveApps({ public: true }).demo).toBeUndefined();
     } finally { if (before === undefined) delete process.env.SYNERGON_DEMO_CONTENT; else process.env.SYNERGON_DEMO_CONTENT = before; }
   });
-  test("settings refuse a malformed demo entry", () => {
-    expect(() => checkLiveApps({ format: "live-surfaces/1", apps: [], publicSites: [], demo: "leitbild" }, true)).toThrow(/demo/);
-    expect(() => checkLiveApps({ format: "live-surfaces/1", apps: [], publicSites: [], demo: { app: "x", item: "y", extra: 1 } }, true)).toThrow(/demo/);
+  test("settings refuse a malformed demo list", () => {
+    const bad = (demo: unknown) => () => checkLiveApps({ format: "live-surfaces/1", apps: [], publicSites: [], demo }, true);
+    expect(bad("leitbild")).toThrow(/demo/);
+    expect(bad({ app: "x", item: "y" })).toThrow(/demo must be a list/);
+    expect(bad([{ item: "y" }])).toThrow(/missing instance/);
+    expect(bad([{ instance: "desk-a", item: "y", extra: 1 }])).toThrow(/unknown field extra/);
+    expect(bad([{ instance: "desk-a", item: "y", url: "https://x.org" }])).toThrow(/one of item, url or source/);
+    expect(bad([{ instance: "desk-a", item: 3 }])).toThrow(/non-empty string/);
   });
 });

@@ -241,9 +241,13 @@ try {
   await home.evaluate("document.querySelector('#home-demo').click()");
   await wait(home, "/^\\/workspaces\\/[0-9a-f-]{36}$/.test(location.pathname) && document.querySelector('.rv-stage')?.dataset.view==='3d' && document.querySelector('.rv-orbit canvas')");
   await wait(home, "document.querySelector('.rm-notice span')?.textContent==='This demo resets each time you open it from the homepage. Your changes here are not kept.'");
-  // The lighting view: the lamp button in the view controls dims the daylight so the scene's lighting shows, and back.
+  // The lighting view: a demo opens in it (daylight dimmed so the scene's lighting shows); the lamp button in the view
+  // controls turns it off and on again.
   const lampButton = "document.querySelector('.rw-lighting')";
   await wait(home, `${lampButton} && !${lampButton}.hidden`);
+  await wait(home, `${lampButton}.getAttribute('aria-pressed')==='true' && document.querySelector('.rv-stage').classList.contains('rv-dim')`);
+  await home.evaluate(`${lampButton}.click()`);
+  await wait(home, `${lampButton}.getAttribute('aria-pressed')==='false' && !document.querySelector('.rv-stage').classList.contains('rv-dim')`);
   await home.evaluate(`${lampButton}.click()`);
   await wait(home, `${lampButton}.getAttribute('aria-pressed')==='true' && document.querySelector('.rv-stage').classList.contains('rv-dim')`);
   await home.evaluate(`${lampButton}.click()`);
@@ -281,6 +285,7 @@ try {
   // A real scene becomes the last scene: the breadcrumb starts there and Play opens it.
   await home.call("Page.navigate", { url: site + path });
   await wait(home, "document.querySelector('.rw-toolbar')");
+  assert.equal(await home.evaluate(`${lampButton}.getAttribute('aria-pressed')`), "false", "An own scene opened in the lighting view");
   await home.call("Page.navigate", { url: site + "/" });
   await wait(home, "document.querySelector('.hy-scene .hy-label')?.textContent==='Control room' && document.querySelector('.hy-play')?.hidden===false");
   assert.equal(await home.evaluate("[...document.querySelectorAll('.hy-home .hy-label')].map(e=>e.textContent).join(' › ')"), "My workspace › Examples › Control room");

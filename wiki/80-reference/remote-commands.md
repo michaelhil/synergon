@@ -72,7 +72,7 @@ An agent can configure, live, what every flat screen of a scene shows and where 
 
 | Command | Arguments | Reply |
 |---|---|---|
-| `content.list` (also `GET /api/scenes/{scene}/content[?instance=]`) | `instance?` | `version`, `mode` (`public` or `local`), `viewers`, `apps` (items and views), `publicSites`, `sources` (`id`, `kind`, `label`, `app`, `item`, `run`, `url`, `screens`), `screens` (`instance`, `screen`, `label`, `size`, `flat`, `facing`, `offered`, `why`, `shows`, `seen`), `waiting` |
+| `content.list` (also `GET /api/scenes/{scene}/content[?instance=]`) | `instance?` | `version`, `mode` (`public` or `local`), `viewers`, `apps` (items and views), `publicSites`, `trustedSites` (allowed sites that load without the click), `sources` (`id`, `kind`, `label`, `app`, `item`, `run`, `url`, `screens`), `screens` (`instance`, `screen`, `label`, `size`, `flat`, `facing`, `offered`, `why`, `shows`, `seen`), `waiting` |
 | `content.show` | `instance`; exactly one of `item` (with `app` if not unique), `url`, `source`; `screen?`; `view?` (only with `screen`) | `source`, `run` (app sources), `assigned` [{`instance`, `screen`, `view`, `previous`}], `skipped` [{…, `why`}], `unplaced` |
 | `content.move` | `from` and `to`, each `{instance, screen}` | `from` and `to` with what each shows now |
 | `content.clear` | `instance?` (also a removed one), `screen?`, `source?` | `cleared`, `removedSources` |

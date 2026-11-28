@@ -1000,6 +1000,9 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     }).catch(error => { if (token === measurementToken) output.querySelector('output')!.textContent = errorText(error); });
     return panel;
   }
+  // A demo opens in the lighting view, so a visitor sees the room lit by its screens and lamps; the lamp button turns
+  // it off as usual. Own scenes open as before, in daylight.
+  if (demo) view.setDisplay({ ...view.display(), lighting: 'lamps' });
   const workspaceTools=mountRoomWorkspaceTools({host:toolbar,cameraHost:drawing,leading:[modeToggle],view,getScene:()=>scene,setMode,select:choose,command,write,notify:tell,apiRoot:api});
   // A link without a view opens the scene in 3D.
   view.setScene(scene,releases); void setMode(readRoomViewLink(location.hash)?.mode ?? '3d').then(()=>workspaceTools.restoreLink()); renderPanel(); void updateUndo();
