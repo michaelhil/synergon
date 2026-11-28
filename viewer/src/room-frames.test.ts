@@ -5,7 +5,7 @@ import { frameAddress, type AddressPolicy, type LiveApp, type SceneContent } fro
 import { runName } from "../../shared/run-name.ts";
 import { homography, mapPoint, PictureBudget, pictureSize } from "./room-frames.ts";
 import {
-  acceptMessage, cleanText, MessageGate, readableDetail, readMessage, reportBody, ReportSchedule, resolveShows, ScreenStatus, siteLabel,
+  acceptMessage, cleanText, isPhone, MessageGate, readableDetail, readMessage, reportBody, ReportSchedule, resolveShows, ScreenStatus, siteLabel,
   type ContentListResult,
 } from "./room-content.ts";
 
@@ -238,5 +238,22 @@ describe("words on plates and cards", () => {
     expect(siteLabel("https://player.vimeo.com/video/1")).toBe("Vimeo video");
     expect(siteLabel("https://www.example.org/x")).toBe("example.org");
     expect(siteLabel("http://localhost:4100/page")).toBe("localhost:4100");
+  });
+});
+
+describe("the live-content switch's start", () => {
+  test("phones start with it off; tablets (an iPad) and computers start with it on", () => {
+    const g = globalThis as { matchMedia?: unknown }, before = g.matchMedia;
+    const touch = (q: string) => ({ matches: q === "(pointer: coarse)" });
+    const mouse = (q: string) => ({ matches: q === "(any-pointer: fine)" });
+    try {
+      g.matchMedia = touch;
+      expect(isPhone({ width: 390, height: 844 })).toBe(true);    // a phone, upright
+      expect(isPhone({ width: 932, height: 430 })).toBe(true);    // a large phone, sideways
+      expect(isPhone({ width: 744, height: 1133 })).toBe(false);  // iPad mini
+      expect(isPhone({ width: 1024, height: 1366 })).toBe(false); // iPad Pro
+      g.matchMedia = mouse;
+      expect(isPhone({ width: 390, height: 844 })).toBe(false);
+    } finally { g.matchMedia = before; }
   });
 });

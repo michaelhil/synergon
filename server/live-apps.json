@@ -43,17 +43,71 @@
   ],
   "publicSites": [
     "https://www.youtube-nocookie.com",
-    "https://player.vimeo.com"
+    "https://player.vimeo.com",
+    "https://ife.no",
+    "https://fieldwork.mightwork.ai"
   ],
-  "demo": {
-    "app": "leitbild",
-    "item": "offsite-power",
-    "views": [
-      "map",
-      "dashboard",
-      "unit-1",
-      "unit-2",
-      "procedures-1"
-    ]
-  }
+  "demo": [
+    {
+      "instance": "desk-a",
+      "screen": "S_big_screen_L",
+      "app": "leitbild",
+      "item": "offsite-power",
+      "view": "map"
+    },
+    {
+      "instance": "desk-a",
+      "screen": "S_big_screen_R",
+      "app": "leitbild",
+      "item": "offsite-power",
+      "view": "dashboard"
+    },
+    {
+      "instance": "desk-a",
+      "screen": "S_small_screen_1",
+      "app": "leitbild",
+      "item": "offsite-power",
+      "view": "unit-1"
+    },
+    {
+      "instance": "desk-a",
+      "screen": "S_small_screen_2",
+      "app": "leitbild",
+      "item": "offsite-power",
+      "view": "unit-2"
+    },
+    {
+      "instance": "desk-a",
+      "screen": "S_small_screen_3",
+      "app": "leitbild",
+      "item": "offsite-power",
+      "view": "procedures-1"
+    },
+    {
+      "instance": "wall-display",
+      "screen": "S_screen",
+      "app": "leitbild",
+      "item": "offsite-power",
+      "view": "map"
+    },
+    {
+      "instance": "display-a",
+      "screen": "S_screen",
+      "url": "https://ife.no/en/front-page/"
+    },
+    {
+      "instance": "station-a",
+      "screen": "S_mon_screen",
+      "url": "https://fieldwork.mightwork.ai/?room=synergon-demo&role=observer&view=camera:EX-04&embed=1"
+    },
+    {
+      "instance": "station-b",
+      "screen": "S_mon_screen",
+      "url": "https://fieldwork.mightwork.ai/?room=synergon-demo&role=observer&view=camera:GC-02&embed=1"
+    }
+  ],
+  "trustedSites": [
+    "https://ife.no",
+    "https://fieldwork.mightwork.ai"
+  ]
 }

@@ -349,7 +349,12 @@ if (!fast) {
   } catch (e: any) { report(false, "person", String(e.message)); }
   if (!own) {
   // the deploy's live-site checks and its rollback, against local stand-ins of the site (need dist/; about 90 s)
-  if (existsSync(join(ROOT, "dist", "version.json"))) for (const [name, cmd, summary] of [
+  // A dist/ built before the frame-policy settings changed carries the old meta tag, and the stand-ins would refuse it
+  // for a reason that says nothing about the deploy script: skip with a note until `bun run dist` has run again.
+  const distIndex = join(ROOT, "dist", "index.html");
+  const staleDist = existsSync(distIndex) && !readFileSync(distIndex, "utf8").includes((await import("../server/live-apps.ts")).frameSrcMeta());
+  if (staleDist) report("warn", "deploy checks", "skipped: dist/ is older than server/live-apps.json (run bun run dist first)");
+  else if (existsSync(join(ROOT, "dist", "version.json"))) for (const [name, cmd, summary] of [
     ["deploy checks", ["bun", join(ROOT, "tools", "deploy-tests", "deploy-checks.ts")], /deploy checks test: .*/],
     ["deploy rollback", ["bash", join(ROOT, "tools", "deploy-tests", "rollback.test.sh")], /rollback test: .*/],
   ] as [string, string[], RegExp][]) {

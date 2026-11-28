@@ -465,7 +465,8 @@ export function mountLiveContent(o: LiveContentOptions) {
       return (inScope ? 0 : 1e6) + (camera ? p.distanceTo(camera) : 0);
     };
     const framed = new Set(shows.filter(s => s.href).sort((a, b) => distance(a) - distance(b)).slice(0, FRAMES.maxFrames).map(s => s.key));
-    const accepted = liveStorage.accepted(), typed = liveStorage.typed();
+    // Sites the settings trust load at once, as if accepted in this browser; other sites wait for the one click.
+    const accepted = [...liveStorage.accepted(), ...(list?.trustedSites ?? [])], typed = liveStorage.typed();
     // A frame whose show moved to another screen (content.move, a swapped view) goes with it: same page, same element,
     // no reload. Frames are never re-parented, only re-assigned.
     const pool = new Map<string, Entry>();

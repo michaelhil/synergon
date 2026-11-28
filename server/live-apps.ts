@@ -4,7 +4,9 @@
 // with SYNERGON_APPS=<path to a JSON array of LiveApp> (for a local Leitbild on a loopback address); tests pass them.
 import { readFileSync } from "node:fs";
 import committed from "./live-apps.json";
-import { appPage, LIVE, LIVE_PATTERNS, templateOk, type LiveApp, type LiveApps, type LiveItem } from "../shared/room-content.ts";
+import { appPage, LIVE, LIVE_PATTERNS, templateOk, type DemoShow, type LiveApp, type LiveApps, type LiveItem } from "../shared/room-content.ts";
+
+const DEMO_FIELDS = ["instance", "screen", "app", "item", "url", "source", "view"];
 
 const LOOPBACK = ["127.0.0.1", "localhost", "[::1]"];
 const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
@@ -73,7 +75,7 @@ export function checkApp(a: unknown, where: string, isPublic: boolean): LiveApp 
 /** The whole settings block, strictly. Throws an Error naming the first problem. */
 export function checkLiveApps(x: unknown, isPublic: boolean): LiveApps {
   if (!plain(x)) throw new Error("live apps: an object");
-  only(x, "live apps", ["format", "apps", "publicSites"], ["demo"]);
+  only(x, "live apps", ["format", "apps", "publicSites"], ["trustedSites", "demo"]);
   if (x.format !== "live-surfaces/1") throw new Error("live apps: format must be live-surfaces/1");
   if (!Array.isArray(x.apps)) throw new Error("live apps: apps must be a list");
   const apps = x.apps.map((a, n) => checkApp(a, "apps[" + n + "]", isPublic));
@@ -84,19 +86,31 @@ export function checkLiveApps(x: unknown, isPublic: boolean): LiveApps {
     if (apps.some(a => a.origin === o)) throw new Error("publicSites[" + n + "]: " + o + " is an app's origin");
     return o;
   });
-  // The demo item is checked for its shape only: a test or local apps file may replace the apps, and then a demo
-  // that names an app it no longer has simply starts without content.
-  let demo: LiveApps["demo"];
-  if (x.demo !== undefined) {
-    if (!plain(x.demo)) throw new Error("live apps: demo must be an object { app, item }");
-    only(x.demo, "live apps: demo", ["app", "item"], ["views"]);
-    if (typeof x.demo.app !== "string" || typeof x.demo.item !== "string") throw new Error("live apps: demo.app and demo.item are ids");
-    const views = x.demo.views;
-    if (views !== undefined && (!Array.isArray(views) || !views.length || views.some(v => typeof v !== "string")))
-      throw new Error("live apps: demo.views is a non-empty list of view ids");
-    demo = { app: x.demo.app, item: x.demo.item, ...(views ? { views: views as string[] } : {}) };
+  // Trusted sites load without the click; each must also be an allowed public site.
+  let trustedSites: string[] | undefined;
+  if (x.trustedSites !== undefined) {
+    if (!Array.isArray(x.trustedSites)) throw new Error("live apps: trustedSites must be a list");
+    trustedSites = x.trustedSites.map((s, n) => {
+      const o = origin(s, "trustedSites[" + n + "]", true);
+      if (!publicSites.includes(o)) throw new Error("trustedSites[" + n + "]: " + o + " is not in publicSites");
+      return o;
+    });
   }
-  return { format: "live-surfaces/1", apps, publicSites, ...(demo ? { demo } : {}) };
+  // The demo entries are checked for their shape only: a test or local apps file may replace the apps, and a scene
+  // may lack an asset or offer a screen differently; content.show itself decides, and a refused entry is skipped.
+  let demo: DemoShow[] | undefined;
+  if (x.demo !== undefined) {
+    if (!Array.isArray(x.demo)) throw new Error("live apps: demo must be a list of content.show arguments");
+    demo = x.demo.map((e, n): DemoShow => {
+      const at = "live apps: demo[" + n + "]";
+      if (!plain(e)) throw new Error(at + ": an object of content.show arguments");
+      only(e, at, ["instance"], DEMO_FIELDS.filter(k => k !== "instance"));
+      for (const k of Object.keys(e)) if (typeof e[k] !== "string" || !e[k]) throw new Error(at + "." + k + ": a non-empty string");
+      if (["item", "url", "source"].filter(k => k in e).length !== 1) throw new Error(at + ": one of item, url or source");
+      return Object.fromEntries(DEMO_FIELDS.filter(k => k in e).map(k => [k, e[k]])) as unknown as DemoShow;
+    });
+  }
+  return { format: "live-surfaces/1", apps, publicSites, ...(trustedSites ? { trustedSites } : {}), ...(demo ? { demo } : {}) };
 }
 
 /**

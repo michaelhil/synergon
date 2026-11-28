@@ -14,7 +14,7 @@ tags: [implementation, viewer, server, agents, security, live-content]
 - **The scene stores it** (`content`, beside the lighting): which item, view or page each screen shows. Undo, versions, transfer and the live channel apply, and it starts again whenever the scene is opened. The scenario itself runs in its app; Synergon stores only a random key from which the run's name is worked out.
 - **People** choose a scenario on the object (*Screens*), change one screen on its card (*Shows*, *View*), and operate a screen with *Use*. **Agents** do the same, live, with `content.list`, `content.show`, `content.move`, `content.clear`, `content.restart` and `content.set`, and check what the open viewers really show.
 - **Step 1 covers flat screens that face the operator.** The curved rig monitors keep their built-in picture until step 2 (pictures); panels that face up are not offered.
-- **Safety:** one address check for every frame, a strict frame sandbox, apps only from their configured origins, other sites after one click per site per browser, YouTube and Vimeo only on the public site, no outbound requests from Synergon's server.
+- **Safety:** one address check for every frame, a strict frame sandbox, apps only from their configured origins, other sites after one click per site per browser (except a short list of trusted sites), only the listed sites on the public site (YouTube, Vimeo, IFE and Fieldwork), no outbound requests from Synergon's server.
 
 Decision: [D-61](../20-decisions/decision-log.md#d-61). Commands: [remote commands](../80-reference/remote-commands.md#live-screen-content). The design and its reviews are in the working folder of the feature, not published.
 
@@ -48,7 +48,7 @@ Whether a screen is **offered** (can show content) comes from the release's own 
 
 **Returning.** Open the scene: the screens say *Starting…* and then show the same run where it was left. A Leitbild run continues until *Restart*, or until it has stood unwatched for 24 hours.
 
-**Any web page.** *Shows › Web address…*, paste the link, *Load*. Without a chosen screen it goes to the asset's largest screen, and a note says which ("YouTube video on Large display, left", with *Undo*). A page you add yourself loads at once in your browser. In anyone else's browser, and for pages an agent adds, the screen first shows its name (for example *YouTube video*) with "Select it, then press Show", and the screen's card says *Content from www.youtube-nocookie.com* with **Show**: one click per site per browser, remembered for every scene of this installation. Pages are named for people: *YouTube video*, *Vimeo video*, or the host without "www.".
+**Any web page.** *Shows › Web address…*, paste the link, *Load*. Without a chosen screen it goes to the asset's largest screen, and a note says which ("YouTube video on Large display, left", with *Undo*). A page you add yourself loads at once in your browser, and so does a page from a **trusted site** (today `ife.no` and `fieldwork.mightwork.ai`) in every browser. For any other site, in anyone else's browser and for pages an agent adds, the screen first shows its name (for example *YouTube video*) with "Select it, then press Show", and the screen's card says *Content from www.youtube-nocookie.com* with **Show**: one click per site per browser, remembered for every scene of this installation. Pages are named for people: *YouTube video*, *Vimeo video*, or the host without "www.".
 
 **Status plates.** A screen whose content is not showing shows a plate, never something else. Plates are neutral white on dark, never tinted by the screen or the selection:
 
@@ -65,13 +65,25 @@ Whether a screen is **offered** (can show content) comes from the release's own 
 
 When the app adds its own reason (Leitbild's refusal of its map in a foreign frame, for example), it appears as a small second line only if it reads as a plain sentence; error codes, addresses and stack text are never shown.
 
-**Your own switch.** *Settings › Live screen content* ("In this browser only. Off shows the built-in pictures.") turns it off for you alone; the status lines then say "Live screen content is off for this browser (Settings).". Phones start with it off. When Synergon is itself shown inside another site's frame, *Show* and *Use* are hidden.
+**Your own switch.** *Settings › Live screen content* ("In this browser only. Off shows the built-in pictures.") turns it off for you alone; the status lines then say "Live screen content is off for this browser (Settings).". Phones start with it off (a touch-only device whose screen is under 600 CSS px on its shorter side); tablets such as an iPad and computers start with it on. When Synergon is itself shown inside another site's frame, *Show* and *Use* are hidden.
 
 **Save picture.** With live screens in view, *Save picture* asks Chrome or Edge once to share this tab and saves the picture as you see it. Where that is not possible, the live screens appear as labelled plates ("<item> · <view>") and the note says "Live screens are shown as labels. Use your system's screenshot to include them."
 
 ## The demo starts with content
 
-A furnished demo scene (**Open demo**, `demo.open`, the `demo` template, and the furnished example of a new installation) starts with one item already on its operator desk, so a visitor sees a live scenario without choosing anything. Which item, and in which order its views take the desk's screens, is a setting, not code: `demo` in `server/live-apps.json`, today `{"app": "leitbild", "item": "offsite-power", "views": ["map", "dashboard", "unit-1", "unit-2", "procedures-1"]}`. The screens take the views largest first, then from the operator's left: the map on the left big screen, the dashboard on the right one, the unit overviews and the procedures on the small ones. The placement is exactly what `content.show` makes, in the scene from the start (no undo entry), with a fresh run key, so every new or reset demo starts its own run. Without the setting, or when the installation does not offer the item, a demo starts without content. Checks, builds and deploys set `SYNERGON_DEMO_CONTENT=off`, so their throwaway servers start no real app runs. Existing scenes, the public shared example included, are not changed.
+A furnished demo scene (**Open demo**, `demo.open`, the `demo` template, and the furnished example of a new installation) starts with content already on its screens, so a visitor sees a live room without choosing anything. A demo scene (one in the hidden Demo workspace) also opens in the **lighting view**, the daylight dimmed so the screens and lamps light the room; the lamp button turns it off as usual. Own scenes open in daylight, as before.
+
+What goes where is a setting, not code: `demo` in `server/live-apps.json`, a list of `content.show` arguments applied in order. Today:
+
+| Asset | Screen | Shows |
+|---|---|---|
+| Operator desk (`desk-a`) | `S_big_screen_L`, `S_big_screen_R` | Leitbild *Off-site power restoration*: *Map*, *Dashboard* |
+| | `S_small_screen_1`, `_2`, `_3` | the same run: *Unit 1 overview*, *Unit 2 overview*, *Unit 1 procedures* |
+| Wall display (`wall-display`) | `S_screen` | the same run: *Map* |
+| Freestanding display (`display-a`) | `S_screen` | the IFE homepage (`https://ife.no/en/front-page/`) |
+| Station A, Station B (`station-a`, `station-b`) | `S_mon_screen` (the curved monitor) | a Fieldwork single camera view (`EX-04`, `GC-02`) of the room `synergon-demo` |
+
+The desk and the wall share one Leitbild source, so one run per demo. Each entry is placed exactly as `content.show` would place it, in the scene from the start (no undo entry), with a fresh run key, so every new or reset demo starts its own run. An entry the scene refuses is skipped and the rest still apply: today that is the two curved monitors ("curved: not in this release"); the same list fills them once curved screens can show content. Without the setting, or when the installation offers none of it, a demo starts without content. Checks, builds and deploys set `SYNERGON_DEMO_CONTENT=off`, so their throwaway servers start no real app runs. Existing scenes, the public shared example included, are not changed.
 
 ## What an agent does
 
@@ -79,7 +91,7 @@ The agent guide `/llms.txt` has a section *Live screen content* with worked exam
 
 | Command | What it does |
 |---|---|
-| `content.list {instance?}` (also `GET /api/scenes/<id>/content`) | Read: apps with items and views, the allowed public sites, the scene's sources with their run ids, every screen with size, flat, facing, offered (and why not), what it shows, and **what each open viewer reports** (`seen`); shows waiting for a removed asset |
+| `content.list {instance?}` (also `GET /api/scenes/<id>/content`) | Read: apps with items and views, the allowed public sites and the trusted ones, the scene's sources with their run ids, every screen with size, flat, facing, offered (and why not), what it shows, and **what each open viewer reports** (`seen`); shows waiting for a removed asset |
 | `content.show {instance, screen?, item \| url \| source, app?, view?}` | One undoable edit. Without `screen`, an item's views are distributed; a page goes to the largest screen. Reply: `source`, `run`, `assigned`, `skipped` (with why), `unplaced` |
 | `content.move {from, to}` | Swaps what two screens show, or moves a show to an empty screen, across assets too |
 | `content.clear {instance?, screen?, source?}` | Built-in pictures again; sources no screen uses are removed; accepts a removed asset's id |
@@ -112,7 +124,7 @@ The placement of the screens themselves uses the existing commands (`instances.a
 | Which page each screen shows | the scene (`scene.content`), with history key `content`: Undo, versions, export, import, compare and the live channel |
 | The running scenario | the app (Leitbild), under the worked-out name, in a reserved workspace that Leitbild creates and protects itself |
 | The live-content switch, sites accepted with *Show*, addresses typed in *Web address…* | this browser only (`localStorage`); never changes what others see |
-| Apps, their origins, items and views; the sites allowed on the public site | `server/live-apps.json`, committed and deployed with Synergon; a local file can replace the apps (`SYNERGON_APPS=<path>`, local only); refreshed from an app's own list with `bun run live-apps refresh <app>` |
+| Apps, their origins, items and views; the sites allowed on the public site and the trusted ones; the demo's default content | `server/live-apps.json`, committed and deployed with Synergon; a local file can replace the apps (`SYNERGON_APPS=<path>`, local only); refreshed from an app's own list with `bun run live-apps refresh <app>` |
 | What each viewer currently shows | the Synergon server's memory, at most 60 s, never stored |
 
 ## The app contract (`live-surfaces/1`, for app authors)
@@ -150,11 +162,15 @@ Leitbild's side: a reserved workspace with a fixed id, framing scoped to its run
 
 ## Security rules
 
-The threat: anyone with a scene's link can make that scene's viewers load a page, and an address that runs as Synergon itself would be the worst case. The rules, each enforced in code:
+The threat: anyone with a scene's link can make that scene's viewers load a page, and an address that runs as Synergon itself would be the worst case.
+
+**Why the public site has an allow-list.** On the public site every scene is edited by anyone who has its link: there are no accounts, and a link is passed on, posted or guessed from a screenshot. Whatever one person puts on a screen loads in the browser of everyone else who opens that scene, a study participant or a visitor at a demo included. Without a list, a stranger could make those browsers load any page at all: a phishing page dressed as a sign-in, a page that tracks or fingerprints its viewers, or something offensive, framed inside a tool people trust. So the public site loads only a few named sites (`publicSites` in `server/live-apps.json`), each a site we know and that stays harmless when framed; everything else is refused before it is stored and again before it loads. A few of them are also **trusted** (`trustedSites`): our own partners' and tools' pages, which load without the one click. YouTube and Vimeo stay on the list but keep the click, because anyone can upload to them. A local installation has no such visitors and allows any https page. Adding a site is a reviewed change to that file, deployed like code.
+
+The rules, each enforced in code:
 
 1. **One address check, everywhere.** A single function decides every frame address: absolute `https:` only (plus `http:` on `127.0.0.1`, `localhost` or `[::1]` on a local installation, for configured apps or addresses typed in this browser), no user name or password, no control characters, at most 2,048 characters, never Synergon's own origin, look-alike (punycode) host names refused unless listed exactly, and on the public site an exact origin from the allowed list. Every command calls it, and the viewer calls it again before every load and sets a frame's address only from its result. `javascript:`, `data:`, `blob:` and `about:` addresses are refused (a hostile-input test covers them on both sides).
-2. **What may load where.** App items only from the app's configured origin and template. Public site: YouTube's privacy-enhanced player and Vimeo's player only. Locally: any https page.
-3. **One loading rule.** App pages load at once. Other pages load at once if typed in this browser, otherwise after one click on *Show* per site per browser.
+2. **What may load where.** App items only from the app's configured origin and template. Public site: only the allowed sites (`publicSites`: YouTube's privacy-enhanced player, Vimeo's player, `https://ife.no` and `https://fieldwork.mightwork.ai`). Locally: any https page.
+3. **One loading rule.** App pages load at once. Pages from a trusted site (`trustedSites`, a subset of the allowed sites: `ife.no` and `fieldwork.mightwork.ai`) load at once in every browser. Other pages load at once if typed in this browser, otherwise after one click on *Show* per site per browser. YouTube and Vimeo keep the click.
 4. **A strict frame.** `sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"` (plus `allow-forms` for app pages), an `allow` list that denies gamepad, picture-in-picture, storage access and playback while hidden, `referrerpolicy="strict-origin-when-cross-origin"`, `credentialless` for pages (Chrome and Edge), `inert` outside *Use*, no `name`, never `srcdoc`; the scene id never reaches a frame.
 5. **A checked greeting.** Messages only from the frame's own window and its expected origin, checked on every message; at most 60 a second; run and view ids matched against patterns; text capped to one line of 140 characters and shown as plain text attributed to the app. Nothing a page says reaches the server as text.
 6. **Leaving *Use* gives the keyboard back.** Synergon refocuses its own view; while no screen is in use it takes the keyboard back whenever a page grabs focus.
