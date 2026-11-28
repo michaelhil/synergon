@@ -36,7 +36,13 @@ export interface AppSource  { kind: "app";  app: string; item: string; label: st
 export interface PageSource { kind: "page"; url: string; label: string }                                     // url passed frameAddress
 export interface Show { source: string; view?: string }  // view ^[A-Za-z0-9._:-]{1,64}$, required iff the source is an app source
 
-export interface LiveApps { format: "live-surfaces/1"; apps: LiveApp[]; publicSites: string[] }
+export interface LiveApps {
+  format: "live-surfaces/1"; apps: LiveApp[]; publicSites: string[];
+  /** The item a furnished demo scene starts with, spread over its desks' screens; none when absent or not offered.
+   *  `views`, when given, are the views in the order the desk's screens take them (largest first, then from the
+   *  operator's left); otherwise the item's own order. */
+  demo?: { app: string; item: string; views?: string[] };
+}
 export interface LiveApp  { id: string; label: string; origin: string; list?: string; items: LiveItem[] }
 export interface LiveItem { id: string; label: string; page: string; views: { id: string; label: string }[] }
 

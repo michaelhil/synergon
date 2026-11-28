@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { PROJECT_FORMAT, type ProjectDependency, type ProjectDetail, type ProjectSnapshot, type ProjectSummary, type NamedVersion, type ReleaseFiles, type ReleaseMode, type SceneLocation, type WorkspaceSummary, type WorkspaceTree } from "../shared/project.ts";
 import type { RoomCatalog, RoomScene } from "../shared/room.ts";
 import { newRoom, parseRoom, RoomError, type RoomRecord } from "./room-model.ts";
+import type { LiveApps } from "../shared/room-content.ts";
 import { isId as isWorkspaceId } from "./names.ts";
 import { LIMITS } from "./limits.ts";
 import { fields, id, inspectPackage, invalid, makePackage, markdown, name, object, ProjectError, projectPins, resolvePackage } from "./project-package.ts";
@@ -75,7 +76,7 @@ export class ProjectStore {
   private root:string;
   private index = new Map<string,Location>();
   private owners = new Map<string,Location>();
-  constructor(private dataDir:string, private catalog:RoomCatalog, private publish:(scene:RoomScene)=>void, private publicMode=false) {
+  constructor(private dataDir:string, private catalog:RoomCatalog, private publish:(scene:RoomScene)=>void, private publicMode=false, private apps?:LiveApps) {
     this.root=join(dataDir,"projects");
     if (!existsSync(this.root)) mkdir(this.root);
     this.refresh();
@@ -313,7 +314,7 @@ export class ProjectStore {
     this.roomForCreation();
     const used=[...this.index.values()].filter(p=>p.workspace===workspace).map(p=>p.name);
     const projectName=title===undefined?nextName("My project","Project",used):name(title);
-    const scene=newRoom(randomUUID(),name(sceneName??"Scene 1"),this.catalog,template).scene;
+    const scene=newRoom(randomUUID(),name(sceneName??"Scene 1"),this.catalog,template,this.apps).scene;
     const p:ProjectSnapshot={id:randomUUID(),name:projectName,markdown:markdown(record??("# "+projectName+"\n")),scenes:[scene],versions:[]};
     this.install(p,folder===undefined?this.defaultFolder(projectName):safeFolder(folder),[],undefined,workspace);
     this.refresh();
@@ -331,7 +332,7 @@ export class ProjectStore {
       if(a.scene!==undefined) {
         const ws=id(a.scene), p=this.owner(ws);
         if(!p || p.workspace!==DEMO_WORKSPACE) throw new ProjectError("not_demo","That scene is not a demo scene.","Call demo.open without a scene for a new demo.",404);
-        const stored=this.scene(p,ws), next=stored.record.scene.version+1, fresh=newRoom(ws,"Control room",this.catalog,"demo");
+        const stored=this.scene(p,ws), next=stored.record.scene.version+1, fresh=newRoom(ws,"Control room",this.catalog,"demo",this.apps);
         const record:RoomRecord={scene:{...fresh.scene,id:ws,version:next},history:[],historyStart:next};
         atom(join(p.dir,"scenes",ws+".json"),JSON.stringify({...stored,sourceRevision:next,record}));
         this.publish(record.scene);
@@ -381,7 +382,7 @@ export class ProjectStore {
     } else if(command==="project.scene") {
       this.roomForCreation();
       const used=this.scenes(p).map(s=>s.record.scene.name);
-      const record=newRoom(randomUUID(),a.name===undefined?nextName("Scene 1","Scene",used):name(a.name),this.catalog,this.template(a.template));
+      const record=newRoom(randomUUID(),a.name===undefined?nextName("Scene 1","Scene",used):name(a.name),this.catalog,this.template(a.template),this.apps);
       write(join(p.dir,"scenes",record.scene.id+".json"),{portableId:randomUUID(),sourceRevision:0,record}); this.refresh();
       return {...await this.detail(this.project(p.id)),scene:record.scene.id};
     } else if(command==="project.save") {

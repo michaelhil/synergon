@@ -9,6 +9,7 @@ import { frameSrcMeta } from "../server/live-apps.ts";
 import { ROOM_SCHEMA } from "../shared/room.ts";
 import { runtimeParams } from "./bundle.ts";
 import { ROOT } from "./timeline.ts";
+process.env.SYNERGON_DEMO_CONTENT ??= "off"; // demo scenes on this tool's throwaway servers start no real app runs
 
 export async function buildRoomRelease(out: string) {
   const view = join(ROOT, "viewer");

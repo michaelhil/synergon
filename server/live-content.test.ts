@@ -864,3 +864,50 @@ describe("the public server's report budget", () => {
     } finally { p.kill(); await p.exited; }
   }, 60_000);
 });
+
+describe("the demo's default content", () => {
+  const withDemo: LiveApps = { ...apps, demo: { app: apps.apps[0]!.id, item: apps.apps[0]!.items[0]!.id } };
+  const desk = (r: RoomRecord) => r.scene.content?.shows["desk-a"] ?? {};
+  test("a furnished demo starts with the settings' demo item spread over the desk's screens, as content.show places it", () => {
+    const r = newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo);
+    const placed = demo(ctxOf({}));
+    placed.run("content.show", { instance: "desk-a", item: withDemo.demo!.item });
+    expect(desk(r)).toEqual(desk(placed.record));
+    expect(Object.keys(desk(r)).length).toBeGreaterThan(0);
+    expect(desk(r)["S_keyboard_touch"]).toBeUndefined();
+    expect(r.history).toEqual([]);
+    expect(Object.keys(r.scene.content!.shows)).toEqual(["desk-a"]);
+  });
+  test("the settings' demo views set the order the desk's screens take, the largest first", () => {
+    const own = apps.apps[0]!.items[0]!.views.map(v => v.id).reverse();
+    const r = newRoom(SCENE, "Demo", lib.catalog, "demo", { ...withDemo, demo: { ...withDemo.demo!, views: ["no-such-view", ...own] } });
+    const order = ["S_big_screen_L", "S_big_screen_R", "S_small_screen_1", "S_small_screen_2", "S_small_screen_3"].filter(s => desk(r)[s]);
+    expect(order.length).toBeGreaterThan(1);
+    expect(order.map(s => desk(r)[s]!.view)).toEqual(own.slice(0, order.length));
+  });
+  test("each new or reset demo gets its own run key, so it starts a fresh run", () => {
+    const key = (r: RoomRecord) => (Object.values(r.scene.content!.sources)[0] as { run: { key: string } }).run.key;
+    expect(key(newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo))).not.toBe(key(newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo)));
+  });
+  test("no content without a demo setting, for an item the installation does not offer, or for an empty scene", () => {
+    expect(newRoom(SCENE, "Demo", lib.catalog, "demo", apps).scene.content).toBeUndefined();
+    expect(newRoom(SCENE, "Demo", lib.catalog, "demo", { ...apps, demo: { app: "leitbild", item: "not-offered" } }).scene.content).toBeUndefined();
+    expect(newRoom(SCENE, "Demo", lib.catalog, "empty", withDemo).scene.content).toBeUndefined();
+    expect(newRoom(SCENE, "Demo", lib.catalog, "demo").scene.content).toBeUndefined();
+  });
+  test("the committed settings name a demo item they offer; SYNERGON_DEMO_CONTENT=off removes it", () => {
+    const before = process.env.SYNERGON_DEMO_CONTENT;
+    try {
+      delete process.env.SYNERGON_DEMO_CONTENT;
+      const committed = loadLiveApps({ public: true });
+      expect(committed.demo).toBeDefined();
+      expect(committed.apps.some(a => a.id === committed.demo!.app && a.items.some(i => i.id === committed.demo!.item))).toBe(true);
+      process.env.SYNERGON_DEMO_CONTENT = "off";
+      expect(loadLiveApps({ public: true }).demo).toBeUndefined();
+    } finally { if (before === undefined) delete process.env.SYNERGON_DEMO_CONTENT; else process.env.SYNERGON_DEMO_CONTENT = before; }
+  });
+  test("settings refuse a malformed demo entry", () => {
+    expect(() => checkLiveApps({ format: "live-surfaces/1", apps: [], publicSites: [], demo: "leitbild" }, true)).toThrow(/demo/);
+    expect(() => checkLiveApps({ format: "live-surfaces/1", apps: [], publicSites: [], demo: { app: "x", item: "y", extra: 1 } }, true)).toThrow(/demo/);
+  });
+});

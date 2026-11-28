@@ -623,3 +623,7 @@ The browser check for live screen content failed on the CI runner, a different s
 ## 2026-11-28 · Releases are made locally; GitHub runs quick checks only
 
 At the owner's choice ([D-62](20-decisions/decision-log.md#d-62)) a push no longer deploys. `.github/workflows/deploy.yml` is removed and `check.yml` runs `bun run build` and `bun run check --fast` on every push, `main` included. Releases B (`ff83c72`), the out-of-sight fix (`711d9a4`) and the report-timing fix (`73db14b`) were all deployed with `bun run deploy` from a clean worktree of `main`, each after the full check passed on the development machine. [Deployment](50-implementation/deployment.md#github-quick-checks-only) says how to release now; the GitHub secret `SYNERGON_DEPLOY_SSH_KEY` is no longer read.
+
+## 2026-11-28 · The demo starts with Leitbild on the operator desk
+
+At the owner's request a furnished demo scene now starts with the Leitbild scenario on the operator desk's screens, without choosing it: the map on the left big screen, the dashboard on the right, the two unit overviews and the procedures on the small screens. The item and the view order are a setting (`demo` in `server/live-apps.json`), applied as `content.show` would place them, with a fresh run on every new or reset demo ([live screen content](50-implementation/live-screen-content.md#the-demo-starts-with-content)). Checks, builds and deploys switch it off (`SYNERGON_DEMO_CONTENT=off`) so they start no real runs. Existing scenes are unchanged.

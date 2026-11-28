@@ -9,7 +9,7 @@ import { roomCommands } from "../shared/room-commands.ts";
 import { ROOM_SCHEMA, roomPoint, effectiveLighting, LIGHTING_LIMITS, type RoomLighting, type RoomCatalog, type RoomDimensions, type RoomInstance,
   type RoomPerson, type RoomPoint, type RoomRef, type RoomRelease, type RoomScene } from "../shared/room.ts";
 import { appRunId, contentShapeOk, distribute, embeddable, frameAddress, LIVE, orderScreens, screenWhy, validateContent,
-  type ContentContext, type ContentSource, type LiveApp, type LiveItem, type SceneContent, type SeenReport, type Show, type SurfaceInfo } from "../shared/room-content.ts";
+  type ContentContext, type ContentSource, type LiveApp, type LiveApps, type LiveItem, type SceneContent, type SeenReport, type Show, type SurfaceInfo } from "../shared/room-content.ts";
 import { newKey, runName } from "../shared/run-name.ts";
 import { loadLiveApps } from "./live-apps.ts";
 import { cleanName } from "./names.ts";
@@ -25,7 +25,7 @@ type Prior = RoomPerson | RoomInstance | RoomDimensions | RoomLighting | SceneCo
 interface Change { version: number; command: string; key: string; keys?:string[]; before: Prior; index?: number; undoes?: number }
 export interface RoomRecord { scene: RoomScene; history: Change[]; historyStart?: number }
 export interface RoomWire { id: string; args?: unknown; expectedVersion?: unknown }
-export function newRoom(id: string, name: string, catalog: RoomCatalog, template: "demo" | "empty" = "empty"): RoomRecord {
+export function newRoom(id: string, name: string, catalog: RoomCatalog, template: "demo" | "empty" = "empty", apps?: LiveApps): RoomRecord {
   const scene: RoomScene = { schema: ROOM_SCHEMA, id, name, version: 0,
     room: { width: 8, depth: 6, height: 2.8, door: { offset: 1, width: 1.2 }, window: { offset: 3, width: 2 } },
     instances: [], person: null };
@@ -50,6 +50,7 @@ export function newRoom(id: string, name: string, catalog: RoomCatalog, template
     const desk = catalog.releases.find(r => r.kind === "desk");
     if (desk) scene.instances.push({ id: "desk-a", label: "Operator desk", release: desk.id, x: 6.9, y: 1.4, yaw: 0, pose: {} });
     if (station.seat && catalog.defaultPerson) scene.person = { host: "station-a", state: structuredClone(catalog.defaultPerson(scene.instances[0])) };
+    if (apps) { const content = demoContent(scene, catalog, apps); if (content) scene.content = content; }
   }
   return { scene, history: [] };
 }
@@ -372,6 +373,28 @@ function contentList(scene: RoomScene, catalog: RoomCatalog, ctx: ContentCtx, in
 
 type ContentArgs = { instance?: string; screen?: string; item?: string; app?: string; url?: string; source?: string; view?: string;
   from: { instance: string; screen: string }; to: { instance: string; screen: string }; content: unknown };
+
+/** The live content a furnished demo scene starts with: the settings' demo item (live-apps.json `demo`) spread over
+ *  the screens of every desk in the scene, as content.show would place it, with a fresh run key. None when the
+ *  settings name no demo item, the installation does not offer it, or the scene has no desk with offered screens. */
+export function demoContent(scene: RoomScene, catalog: RoomCatalog, apps: LiveApps): SceneContent | undefined {
+  const demo = apps.demo;
+  if (!demo || !apps.apps.some(a => a.id === demo.app && a.items.some(i => i.id === demo.item))) return undefined;
+  const draft = structuredClone(scene);
+  const ctx: ContentCtx = { content: { apps, mode: "local", self: "" }, seen: new Map() as unknown as SeenStore, publicExample: false };
+  let placed = false;
+  for (const i of scene.instances) {
+    if (catalog.releases.find(r => r.id === i.release)?.kind !== "desk") continue;
+    try { contentEdit(draft, catalog, { id: "content.show", args: { instance: i.id, app: demo.app, item: demo.item } }, ctx); placed = true; }
+    catch { continue; /* a desk without offered screens keeps its built-in pictures */ }
+    // The settings' own view order, when given: the views the item offers, in that order, over the screens in their order.
+    const offered = apps.apps.find(a => a.id === demo.app)!.items.find(it => it.id === demo.item)!.views.map(v => v.id);
+    const views = (demo.views ?? []).filter(v => offered.includes(v));
+    const shows = draft.content?.shows[i.id];
+    if (views.length && shows) orderScreens(surfacesOf(catalog, i)).forEach((s, n) => { if (shows[s.screen] && views[n]) shows[s.screen]!.view = views[n]; });
+  }
+  return placed && draft.content && Object.keys(draft.content.shows).length ? draft.content : undefined;
+}
 
 /** The content edits. Returns the reply; the caller records draft.content against scene.content under key "content". */
 function contentEdit(draft: RoomScene, catalog: RoomCatalog, wire: RoomWire, ctx: ContentCtx): unknown {

@@ -108,7 +108,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     const e = event(s);
     for (const send of group) send(e);
   }
-  const projects = new ProjectStore(dataDir, catalog, publish, publicMode);
+  const projects = new ProjectStore(dataDir, catalog, publish, publicMode, apps);
   migrateRooms(dataDir, projects, publicMode);
   if (projects.empty()) {
     // A new installation opens with one furnished example when the library has the parts for it.

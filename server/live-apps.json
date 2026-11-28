@@ -44,5 +44,16 @@
   "publicSites": [
     "https://www.youtube-nocookie.com",
     "https://player.vimeo.com"
-  ]
+  ],
+  "demo": {
+    "app": "leitbild",
+    "item": "offsite-power",
+    "views": [
+      "map",
+      "dashboard",
+      "unit-1",
+      "unit-2",
+      "procedures-1"
+    ]
+  }
 }

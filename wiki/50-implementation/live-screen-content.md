@@ -18,6 +18,7 @@ tags: [implementation, viewer, server, agents, security, live-content]
 
 Decision: [D-61](../20-decisions/decision-log.md#d-61). Commands: [remote commands](../80-reference/remote-commands.md#live-screen-content). The design and its reviews are in the working folder of the feature, not published.
 
+
 ## What it is
 
 A **screen** is an `S_` member of a placed asset (a lit surface, [asset contract](../40-method/asset-contract.md)): the operator desk's five displays and its keyboard's touch panel, the wall display, the freestanding display, the rig's monitor and touchscreen. It is addressed as `{instance, screen}`, for example `{"instance": "desk-a", "screen": "S_big_screen_L"}`.
@@ -67,6 +68,10 @@ When the app adds its own reason (Leitbild's refusal of its map in a foreign fra
 **Your own switch.** *Settings › Live screen content* ("In this browser only. Off shows the built-in pictures.") turns it off for you alone; the status lines then say "Live screen content is off for this browser (Settings).". Phones start with it off. When Synergon is itself shown inside another site's frame, *Show* and *Use* are hidden.
 
 **Save picture.** With live screens in view, *Save picture* asks Chrome or Edge once to share this tab and saves the picture as you see it. Where that is not possible, the live screens appear as labelled plates ("<item> · <view>") and the note says "Live screens are shown as labels. Use your system's screenshot to include them."
+
+## The demo starts with content
+
+A furnished demo scene (**Open demo**, `demo.open`, the `demo` template, and the furnished example of a new installation) starts with one item already on its operator desk, so a visitor sees a live scenario without choosing anything. Which item, and in which order its views take the desk's screens, is a setting, not code: `demo` in `server/live-apps.json`, today `{"app": "leitbild", "item": "offsite-power", "views": ["map", "dashboard", "unit-1", "unit-2", "procedures-1"]}`. The screens take the views largest first, then from the operator's left: the map on the left big screen, the dashboard on the right one, the unit overviews and the procedures on the small ones. The placement is exactly what `content.show` makes, in the scene from the start (no undo entry), with a fresh run key, so every new or reset demo starts its own run. Without the setting, or when the installation does not offer the item, a demo starts without content. Checks, builds and deploys set `SYNERGON_DEMO_CONTENT=off`, so their throwaway servers start no real app runs. Existing scenes, the public shared example included, are not changed.
 
 ## What an agent does
 
@@ -188,7 +193,7 @@ The constants live in `shared/room-content.ts` (`LIVE`) and at the top of `viewe
 ## Deferred
 
 - **Step 2:** pictures, so curved screens (the rig's monitors) and Fieldwork can show content; screen light from live content; *Use* on picture screens; the selection outline.
-- **Step 3:** Leitbild pictures; live content in the public demo (an owner question: one shared scenario every visitor can operate); phones measured.
+- **Step 3:** Leitbild pictures; phones measured.
 - **Until asked for:** panel assets for walls and tabletops; image, video and camera kinds; shared runs between scenes (`share`); synchronised video; per-asset screen resolutions; a scene-level `look` for agents; a check that `S_` ids never disappear between asset editions.
 - **At the next admin run:** the headers listed under [deployment › next admin run](deployment.md#next-admin-run).
 

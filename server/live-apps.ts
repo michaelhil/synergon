@@ -73,7 +73,7 @@ export function checkApp(a: unknown, where: string, isPublic: boolean): LiveApp 
 /** The whole settings block, strictly. Throws an Error naming the first problem. */
 export function checkLiveApps(x: unknown, isPublic: boolean): LiveApps {
   if (!plain(x)) throw new Error("live apps: an object");
-  only(x, "live apps", ["format", "apps", "publicSites"]);
+  only(x, "live apps", ["format", "apps", "publicSites"], ["demo"]);
   if (x.format !== "live-surfaces/1") throw new Error("live apps: format must be live-surfaces/1");
   if (!Array.isArray(x.apps)) throw new Error("live apps: apps must be a list");
   const apps = x.apps.map((a, n) => checkApp(a, "apps[" + n + "]", isPublic));
@@ -84,7 +84,19 @@ export function checkLiveApps(x: unknown, isPublic: boolean): LiveApps {
     if (apps.some(a => a.origin === o)) throw new Error("publicSites[" + n + "]: " + o + " is an app's origin");
     return o;
   });
-  return { format: "live-surfaces/1", apps, publicSites };
+  // The demo item is checked for its shape only: a test or local apps file may replace the apps, and then a demo
+  // that names an app it no longer has simply starts without content.
+  let demo: LiveApps["demo"];
+  if (x.demo !== undefined) {
+    if (!plain(x.demo)) throw new Error("live apps: demo must be an object { app, item }");
+    only(x.demo, "live apps: demo", ["app", "item"], ["views"]);
+    if (typeof x.demo.app !== "string" || typeof x.demo.item !== "string") throw new Error("live apps: demo.app and demo.item are ids");
+    const views = x.demo.views;
+    if (views !== undefined && (!Array.isArray(views) || !views.length || views.some(v => typeof v !== "string")))
+      throw new Error("live apps: demo.views is a non-empty list of view ids");
+    demo = { app: x.demo.app, item: x.demo.item, ...(views ? { views: views as string[] } : {}) };
+  }
+  return { format: "live-surfaces/1", apps, publicSites, ...(demo ? { demo } : {}) };
 }
 
 /**
@@ -102,7 +114,11 @@ export function loadLiveApps(o: { file?: string; apps?: LiveApp[]; public?: bool
     catch (e) { throw new Error("SYNERGON_APPS=" + process.env.SYNERGON_APPS + ": " + (e instanceof Error ? e.message : String(e))); }
     if (!Array.isArray(apps)) throw new Error("SYNERGON_APPS names a file that must hold a JSON array of apps");
   }
-  return checkLiveApps(plain(base) ? { ...base, apps } : base, isPublic);
+  const settings = checkLiveApps(plain(base) ? { ...base, apps } : base, isPublic);
+  // Checks and builds open demo scenes on throwaway servers: SYNERGON_DEMO_CONTENT=off keeps them from starting real
+  // app runs (tools/check.ts, tools/room-dist.ts and tools/deploy.ts set it).
+  if (process.env.SYNERGON_DEMO_CONTENT === "off") delete settings.demo;
+  return settings;
 }
 
 /** The page's frame policy for the public release (§3.12): the app origins and allowed sites, sorted, nothing else
