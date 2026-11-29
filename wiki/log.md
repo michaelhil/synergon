@@ -686,3 +686,12 @@ under the scene name in the left panel, the help, live state and revision a line
 a scope closes the panel so the drawing shows. The floating view tools are half see-through (solid on hover), and 2D/3D is
 one **3D** toggle, highlighted in the 3D view (the default) like the lamp in the lighting view
 ([room layout](50-implementation/room-layout.md)).
+
+## 2026-11-29 · A release ships only its own editions
+
+`tools/room-dist.ts` built the library in a temporary folder whose parent, the system temp folder, held the
+`library-archive` of earlier builds; every release built on this machine (from any checkout, unfinished branches
+included) was kept there and shipped as a retained edition: release 16f1ca5 carried six station editions of 38 MB, four
+from an unfinished branch. The archive is now inside the release's own temporary folder: a release carries its current
+editions only (453 files, 71 MB instead of 1,179 files, 230 MB); scenes pinned to an earlier edition resolve from the
+server's own archive of what it has published.
