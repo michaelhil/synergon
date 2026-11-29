@@ -254,6 +254,8 @@ export interface LiveContentOptions {
 
 export function mountLiveContent(o: LiveContentOptions) {
   const layer = document.createElement("div"); layer.className = "rv-frames";
+  // never scrolled (CSS overflow: clip; this for a browser without it): the frames are placed in its unscrolled space
+  layer.addEventListener("scroll", () => { if (layer.scrollLeft || layer.scrollTop) { layer.scrollLeft = 0; layer.scrollTop = 0; } });
   const dim = document.createElement("div"); dim.className = "rv-use-dim"; dim.hidden = true;
   const bar = document.createElement("div"); bar.className = "rv-use-bar"; bar.hidden = true; bar.setAttribute("role", "status");
   const barText = document.createElement("span"), doneButton = document.createElement("button");

@@ -669,3 +669,11 @@ an unwatched run 6 h and sweeps every 15 min ([live screen content](50-implement
 `tools/startup-measure.ts` and `tools/live-orbit-measure.ts` no longer take focus: headless by default, `--headed` opens a
 background window on macOS. Headless cold loads with live screens are far slower than headed ones on production (operator
 18–20 s against 2.6 s), and a background window is throttled by macOS, so neither stands in for the other.
+
+## 2026-11-29 · Live screens slid off their screens in Firefox
+
+In Zen (Firefox) the flat live screens showed the wrong part of their pages, or white, and slid together when zooming.
+The frame layer was `overflow: hidden`, which a page can still scroll; the frames parked at full size at its origin made
+it 142–302 px wider than the stage, and in Firefox a framed page scrolling itself into view scrolled the layer, so every
+frame moved off the hole cut for it. The layer is now `overflow: clip` (and resets any scroll), and the live-content check
+fails when the layer can be scrolled.
