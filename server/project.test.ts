@@ -322,10 +322,11 @@ test("offline copy replays a saved operator assessment and preserves its indepen
   });
   const result = await source.room(scene.id, "assessment.run", { saveName: "Before relocation" });
   const before = await source.room(scene.id, "person.measure", {
+    person: "operator-a",
     to: { instance: "wall-display", member: "D_screen_center" },
   });
   await source.run("save", { project: p.id, scene: scene.id, name: "Seated operator" });
-  await source.room(scene.id, "person.set", { host: null });
+  for (const p of (await source.room(scene.id, "state", {})).scene.people) await source.room(scene.id, "person.remove", { person: p.id });
   for (const instance of ["station-a", "station-b", "display-a", "wall-display"])
     await source.room(scene.id, "instances.remove", { instance });
   const pkg = await source.run("export", { project: p.id });
@@ -336,6 +337,6 @@ test("offline copy replays a saved operator assessment and preserves its indepen
   expect(replay.report).toEqual(result.report);
   await receiver.run("restore", { project: received.id, version: received.versions[0].id, expectedVersion: 0 });
   expect(
-    (await receiver.room(ws, "person.measure", { to: { instance: "wall-display", member: "D_screen_center" } })).metres,
+    (await receiver.room(ws, "person.measure", { person: "operator-a", to: { instance: "wall-display", member: "D_screen_center" } })).metres,
   ).toBeCloseTo(before.metres, 10);
 }, 60000);

@@ -69,15 +69,15 @@ async function litScene(at: ReturnType<typeof installation>) {
   const ws = made.scene as string;
   await at.room(ws, "instances.add", { instance: "station", release: station.id, x: 2, y: 2 });
   await at.room(ws, "instances.add", { instance: "display", release: display.id, x: 2.5, y: 2 });
-  await at.room(ws, "person.set", { host: "station" });
+  await at.room(ws, "person.add", { person: "operator", seat: "station" });
   await at.room(ws, "lighting.set", { ceiling: { countX: 4 }, lamps: { colour: "#ffcc88" } });
   return { project: made.id as string, ws };
 }
 
 test("a record with a content entry and an entry of a newer release: content undoes, the other is never offered", () => {
-  const scene: RoomScene = { schema: "synergon-room/1", id: "7a2d3b4f-6c8e-4dab-9f10-2b3c4d5e6f70", name: "Reader", version: 3,
+  const scene: RoomScene = { schema: "synergon-room/2", id: "7a2d3b4f-6c8e-4dab-9f10-2b3c4d5e6f70", name: "Reader", version: 3,
     room: { width: 8, depth: 6, height: 2.8, door: { offset: 1, width: 1.2 }, window: { offset: 3, width: 2 } },
-    instances: [{ id: "display", label: "Display", release: display.id, x: 1, y: 1, yaw: 0, pose: {} }], person: null, content: blockB };
+    instances: [{ id: "display", label: "Display", release: display.id, x: 1, y: 1, yaw: 0, pose: {} }], people: [], content: blockB };
   const ghost = { id: "ghost", label: "Ghost", release: display.id, x: 0, y: 0, yaw: 0, pose: {} };
   const record = parseRoom(JSON.stringify({ scene, history: [
     { version: 1, command: "content.set", key: "content", before: null },

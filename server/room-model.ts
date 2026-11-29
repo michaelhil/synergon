@@ -200,8 +200,8 @@ export function validateInstance(scene: RoomScene, catalog: RoomCatalog, i: Room
 }
 const personKey = (id: string) => "person/" + id;
 /** Every person of a scene against the scene and the installed library: a seat at an existing station with a seat (one person
- *  each), a standing spot on the floor of the room with an installed release that has person packages, standing aims at
- *  members of existing instances or at other people. Throws `incompatible` with the problems. */
+ *  each), a standing spot on the floor of the room with an installed release that has person packages. Throws `incompatible`
+ *  with the problems. A standing person's aim at something the scene no longer has waits (resolvedTarget: undefined). */
 export function validatePeople(scene: RoomScene, catalog: RoomCatalog) {
   const problems: string[] = [], seats = new Set<string>(), r = scene.room;
   if (scene.people.length > ROOM_PEOPLE_MAX) problems.push("more than " + ROOM_PEOPLE_MAX + " people");
@@ -217,14 +217,9 @@ export function validatePeople(scene: RoomScene, catalog: RoomCatalog) {
     const st = p.stand!;
     if (!(st.x >= 0 && st.x <= r.width && st.y >= 0 && st.y <= r.depth)) problems.push(p.id + " stands outside the room");
     if (!catalog.releases.find(x => x.id === st.release)?.seat) problems.push(p.id + " needs the person packages of " + st.release + ", which is not installed");
-    const target = (t: RoomTarget | undefined) => {
-      if (!t) return;
-      if ("person" in t) { if (t.person === p.id || !scene.people.some(q => q.id === t.person)) problems.push(p.id + " aims at person " + t.person); return; }
-      const i = scene.instances.find(x => x.id === t.instance), rel = i && catalog.releases.find(x => x.id === i.release);
-      if (!rel || !rel.members.some(m => m.id === t.member)) problems.push(p.id + " aims at " + t.instance + " " + t.member);
-    };
-    target(st.aims?.look);
-    for (const k of ["left_hand", "right_hand"] as const) { const h = st.aims?.[k]; if (h && h.mode === "point") target(h.target); }
+    // an aim at an asset, member or person the scene no longer has waits (the person looks ahead, the hand rests) and comes
+    // back with Undo, as a removed asset's screen content does
+    if (st.aims?.look && "person" in st.aims.look && st.aims.look.person === p.id) problems.push(p.id + " looks at itself");
   }
   if (problems.length) throw new RoomError("incompatible", problems.join("; "), "Move or remove the people concerned with person.set or person.remove, or clear their aims (aims {\"look\": null}).");
 }
@@ -253,14 +248,17 @@ function seatSpot(scene: RoomScene, catalog: RoomCatalog, seat: string) {
   return { x, y, heading: i.yaw };
 }
 /** A target's room point: a member's frame origin, an S_ screen's centre, or a person's eyes in its pose without aims. */
-function targetPoint(scene: RoomScene, catalog: RoomCatalog, t: RoomTarget): RoomPoint {
-  if ("person" in t) return baseEye(scene, catalog, getPerson(scene, catalog, t.person));
-  const i = getInstance(scene, catalog, t.instance), centre = surfacesOf(catalog, i).find(s => s.screen === t.member)?.centre;
+function targetPoint(scene: RoomScene, catalog: RoomCatalog, t: RoomTarget): RoomPoint | undefined {
+  if ("person" in t) { const p = scene.people.find(q => q.id === t.person); return p ? baseEye(scene, catalog, p) : undefined; }
+  const i = scene.instances.find(x => x.id === t.instance), r = i && catalog.releases.find(x => x.id === i.release);
+  if (!i || !r?.members.some(m => m.id === t.member)) return undefined;
+  const centre = surfacesOf(catalog, i).find(s => s.screen === t.member)?.centre;
   return centre ? roomPoint(i, centre) : located(scene, catalog, { instance: i.id, member: t.member }).point;
 }
 function standPoints(scene: RoomScene, catalog: RoomCatalog, st: StandSpot): StandPoints {
   const a = st.aims ?? {}, hand = (h: StandHand | undefined) => h?.mode === "point" ? targetPoint(scene, catalog, h.target) : undefined;
-  return { ...(a.look ? { look: targetPoint(scene, catalog, a.look) } : {}), ...(hand(a.left_hand) ? { left: hand(a.left_hand) } : {}), ...(hand(a.right_hand) ? { right: hand(a.right_hand) } : {}) };
+  const look = a.look && targetPoint(scene, catalog, a.look), left = hand(a.left_hand), right = hand(a.right_hand);
+  return { ...(look ? { look } : {}), ...(left ? { left } : {}), ...(right ? { right } : {}) };
 }
 function baseEye(scene: RoomScene, catalog: RoomCatalog, p: RoomPerson): RoomPoint {
   if (p.stand) return catalog.standEye!(p.stand, p.state, {});

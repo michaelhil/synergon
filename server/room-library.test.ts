@@ -44,11 +44,11 @@ test("installed station's off-axis grip and seated eye follow one host through 9
   execute("instances.move",{instance:a,x:0,y:0,yaw:0});
   execute("instances.move",{instance:b,x:3,y:4,yaw:0});
   expect(execute("measure.distance",{from:floor(a),to:floor(b)}).metres).toBeCloseTo(5,10);
-  execute("person.set",{host:a,aims:{look:"S_mon_screen",right_hand:{mode:"touch",target:"D_grip_R"}}});
-  const before = execute("person.measure",{to:screen}).metres;
+  execute("person.set",{person:"operator-a",aims:{look:"S_mon_screen",right_hand:{mode:"touch",target:"D_grip_R"}}});
+  const before = execute("person.measure",{person:"operator-a",to:screen}).metres;
   expect(before).toBeGreaterThan(.1);
   execute("instances.move",{instance:a,x:2,y:3,yaw:90});
-  const after = execute("person.measure",{to:screen}).metres;
+  const after = execute("person.measure",{person:"operator-a",to:screen}).metres;
   expect(after).toBeCloseTo(before,10);
   const p = execute("measure.distance",{from:floor(b),to:{instance:a,member:"D_grip_R"}}).to.point;
   const expected = [2-grip[1]+release.anchor[1],3+grip[0]-release.anchor[0],grip[2]-release.anchor[2]];
@@ -131,7 +131,7 @@ test("the operator desk is a desk in the library and the demo room: placed clear
   }
   expect(call("discover",{instance:"desk-a",query:"seated eye"}).instances[0].members.map((m:any)=>m.id)).toContain("D_eye_seated");
   // no operator of its own: nobody sits at it, its assumed height needs the caller's word, and the assessment says so
-  expect(()=>call("person.set",{host:"desk-a"})).toThrow("no compatible seated operator");
+  expect(()=>call("person.set",{person:"operator-a",seat:"desk-a"})).toThrow("no compatible seated operator");
   expect(()=>call("pose.set",{instance:"desk-a",member:"J_desk_height",value:.01})).toThrow("allowAssumed");
   const {assessmentCommand}=await import("./assessment.ts");
   const run=assessmentCommand(record.scene,catalog,{id:"assessment.run"},{read:()=>null,write(){}}) as any;

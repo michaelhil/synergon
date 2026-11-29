@@ -62,7 +62,7 @@ describe("room workspace", () => {
     const meta = await (await app.get(ws.path + "/meta")).json() as any;
     expect([meta.workspace.name, meta.project.name, meta.name]).toEqual(["New layout", "My project", "Scene 1"]);
     expect(demo.instances.map(i => i.release)).toEqual([station.id, station.id, display.id, wall.id]);
-    expect(demo.person?.host).toBe("station-a");
+    expect(demo.people[0]?.seat).toBe("station-a");
     expect((await ws.state()).instances).toEqual([]);
     expect((await ws.command("instances.add", { release: station.asset })).error.code).toBe("missing_release");
     expect((await ws.command("instances.add", { instance: "left", release: station.id, pose: { J_missing: .3 } })).error.code).toBe("unknown_member");
@@ -114,8 +114,8 @@ describe("room workspace", () => {
     const pt = (await ws.command("measure.distance", { from: floor, to: screen })).result.to.point;
     expect(pt[0]).toBeCloseTo(-2); expect(pt[1]).toBeCloseTo(1); expect(pt[2]).toBeCloseTo(.6);
     expect((await ws.command("person.measure", { to: screen })).error.code).toBe("no_person");
-    expect((await ws.command("person.set", { host: "b" })).error.code).toBe("incompatible");
-    await ws.command("person.set", { host: "a", aims: { look: "D_monitor", left_hand: { mode: "touch", target: "D_monitor" } } });
+    expect((await ws.command("person.add", { person: "p", seat: "b" })).error.code).toBe("incompatible");
+    await ws.command("person.add", { person: "p", seat: "a", aims: { look: "D_monitor", left_hand: { mode: "touch", target: "D_monitor" } } });
     const at = (await ws.command("person.measure", { to: screen })).result.metres;
     expect(at).toBeCloseTo(Math.sqrt(6));
     await ws.command("instances.move", { instance: "a", x: 7, y: 2, yaw: -155 });
@@ -123,10 +123,10 @@ describe("room workspace", () => {
     const before = await ws.state();
     expect((await ws.command("instances.swap", { instance: "a", release: display.id })).error.message).toContain("occupied seat");
     expect((await ws.command("instances.remove", { instance: "a" })).error.code).toBe("occupied");
-    expect((await ws.command("person.set", { host: "a", aims: { look: "unknown" } })).ok).toBe(false);
+    expect((await ws.command("person.set", { person: "p", aims: { look: "unknown" } })).ok).toBe(false);
     expect(await ws.state()).toEqual(before);
-    await ws.command("person.set", { host: "a", aims: { look: null } });
-    expect((await ws.state()).person?.state.aims).toEqual({ left_hand: { mode: "touch", target: "D_monitor" } });
+    await ws.command("person.set", { person: "p", aims: { look: null } });
+    expect((await ws.state()).people[0]?.state.aims).toEqual({ left_hand: { mode: "touch", target: "D_monitor" } });
   });
 
   test("deterministic retained-history boundary and stale guard after trimming", async () => {
@@ -191,14 +191,14 @@ describe("room workspace", () => {
   test("failed dependencies during undo and concurrent same-instance writes leave a consistent revision", async () => {
     const ws = await setup().create();
     const added = await ws.command("instances.add", { instance: "desk", release: station.id });
-    await ws.command("person.set", { host: "desk", aims: { look: "D_monitor" } });
+    await ws.command("person.add", { person: "p", seat: "desk", aims: { look: "D_monitor" } });
     const occupied = await ws.command("undo", { version: added.recorded });
     expect(occupied.error.code).toBe("occupied");
     expect(occupied.version).toBe(2);
-    const unseat = await ws.command("person.set", { host: null });
+    const unseat = await ws.command("person.remove", { person: "p" });
     await ws.command("instances.remove", { instance: "desk" });
     expect((await ws.command("undo", { version: unseat.recorded })).ok).toBe(false);
-    expect((await ws.state()).person).toBeNull();
+    expect((await ws.state()).people).toEqual([]);
     await ws.command("undo", { version: 4 });
     const changes = await Promise.all([1, 2].map(x => ws.command("instances.move", { instance: "desk", x }, 5)));
     expect(changes.map(r => r.ok).sort()).toEqual([false, true]);

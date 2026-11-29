@@ -19,7 +19,7 @@ function fixture() {
   const {scene}=newRoom("22789024-3caa-409a-bccc-ea03966308f7","Test fixture",catalog);
   scene.instances=[{id:"station",label:"Station",release:station.id,x:2,y:2,yaw:0,pose:{}},
     {id:"detached",label:"Detached display",release:display.id,x:2.5,y:2,yaw:0,pose:{}}];
-  scene.person={host:"station",state:{sex:"female",style:"clay",tone:"light",glasses:false,headset:false,preset:"Fixture",body:{},posture:"operating"}};
+  scene.people=[{id:"operator",label:"Operator",seat:"station",state:{sex:"female",style:"clay",tone:"light",glasses:false,headset:false,preset:"Fixture",body:{},posture:"operating"}}];
   const settings={...initialSettings,jurisdiction:"us-general-industry",task:"seated-display-reading",exitAccess:"yes"} as const;
   const inputs:RunInputs={scene,settings,rules,bindings:bindScene(scene,catalog),evidence:[],observation:""};
   return inputs;
@@ -48,9 +48,9 @@ test("source checks, excluded tasks, unknowns, unsupported posture, missing role
   expect(result().status).toBe("open");
   inputs.settings.task="unknown";expect(result().reason).toContain("Confirm");
   inputs.settings.task="other";expect(result().status).toBe("excluded");
-  inputs.settings.task="seated-display-reading";inputs.scene.person!.state.posture="RELAXED_STAND";
+  inputs.settings.task="seated-display-reading";inputs.scene.people[0].state.posture="RELAXED_STAND";
   expect(result().reason).toContain("operating posture");
-  inputs.scene.person!.state.posture="operating";delete binding.roles.eye;expect(result().reason).toContain("Missing role: eye");
+  inputs.scene.people[0].state.posture="operating";delete binding.roles.eye;expect(result().reason).toContain("Missing role: eye");
   const manual=rules.find(r=>r.measure==="observation")!;inputs.observation="South window reflected at noon.";
   expect(evaluateFinding(manual,inputs.bindings.at(-1)!,inputs,catalog)).toMatchObject({status:"manual",observation:inputs.observation});
   expect(()=>parseAssessmentRules(entry.replace('units = "m"','units = "cm"'))).toThrow();
@@ -85,7 +85,7 @@ test("immutable saved assessment replays without current rule file; transfer val
   expect(validateAssessmentAttachment(attachment,[scene.id])).toEqual([display.id,station.id].sort());
   const foreign=structuredClone(attachment!);foreign.runs[0].inputs.scene.instances[0].x=0;
   expect(()=>validateAssessmentAttachment(foreign,[scene.id])).toThrow();
-  const altered=structuredClone(scene);altered.instances=[];altered.person=null;altered.version++;
+  const altered=structuredClone(scene);altered.instances=[];altered.people=[];altered.version++;
   expect(command(altered,"assessment.replay",{id:saved.saved.id},{standardsPath:"/absent"}).report).toEqual(saved.report);
   expect(()=>assessmentCommand(scene,{...catalog,releases:[display]},{id:"assessment.replay",args:{id:saved.saved.id}},store)).toThrow("exact release");
   expect(()=>command(scene,"assessment.configure",{customer:{minimum:.8,reference:"Internal"}},{publicMode:true})).toThrow("local");
