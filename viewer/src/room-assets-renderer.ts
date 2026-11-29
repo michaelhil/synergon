@@ -6,6 +6,8 @@ import { nodesFromGlb, type KNode } from "../../shared/kinematics.ts";
 import type { Manifest } from "../../shared/manifest.ts";
 import { poseFromRest, type JointValue, type Trs } from "../../shared/pose.ts";
 import type { RoomInstance, RoomLighting, RoomRelease } from "../../shared/room.ts";
+import { LIGHTING } from "./room-lighting-params.ts";
+import { patchLightChunks } from "./light-chunks.ts";
 
 export interface RoomAsset { source: THREE.Group; manifest: Manifest; nodes: KNode[] }
 /** What a screen sheet draws: its built-in picture, a depth-correct hole for the live page under the canvas, or a
@@ -316,16 +318,13 @@ export class PlacedAsset {
 interface LampSpec { kind: "spot" | "strip"; at: [number, number, number]; dir: [number, number, number]; colour: [number, number, number]; intensity: number; angle?: number; penumbra?: number; length?: number; width?: number }
 const SPOT_CANDELA = 24, STRIP_NITS = 70;
 let areaLightsReady = false;
-/** Area lights shine from one side only: three's LTC_Evaluate already returns nothing for a point behind the light's
- *  plane, but only after the light's two table look-ups and its set-up. The same test first skips all of it there
- *  (the same picture; in the lighting view most of the room lies behind most screens). */
+// three's light chunks as every material of the page has them (light-chunks.ts: the area lights' far field and back side, spot
+// lights only where they reach), before the first material is compiled
+patchLightChunks();
 function areaLightsInit() {
   if (areaLightsReady) return;
   RectAreaLightUniformsLib.init(); areaLightsReady = true;
-  const chunk = THREE.ShaderChunk.lights_physical_pars_fragment, anchor = "vec2 uv = LTC_Uv( normal, viewDir, roughness );";
-  if (chunk.includes(anchor) && !chunk.includes("synergon: behind the light"))
-    THREE.ShaderChunk.lights_physical_pars_fragment = chunk.replace(anchor,
-      "if ( dot( cross( rectCoords[ 1 ] - rectCoords[ 0 ], rectCoords[ 3 ] - rectCoords[ 0 ] ), position - rectCoords[ 0 ] ) < 0.0 ) return; // synergon: behind the light\n\t\t" + anchor);
+  patchLightChunks();
 }
 function makeLamp(spec: LampSpec): THREE.Light | null {
   // A black body of the lamp's colour temperature reads far warmer on screen than an LED of that rating looks to the eye
@@ -340,6 +339,8 @@ function makeLamp(spec: LampSpec): THREE.Light | null {
     light.castShadow = true;
     light.shadow.mapSize.set(512, 512);
     light.shadow.bias = -0.0004;
+    // a normal offset and a soft edge (runtime-lighting.toml [lamp_shadow]); the people filter it with three's filter too
+    light.shadow.normalBias = LIGHTING.lamp_shadow.normal_bias; light.shadow.radius = LIGHTING.lamp_shadow.radius;
     light.shadow.camera.near = 0.02; light.shadow.camera.far = 4;
     return light;
   }

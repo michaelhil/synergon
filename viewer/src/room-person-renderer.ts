@@ -105,15 +105,17 @@ export class RoomAvatar {
   private blob?: Mesh;
   /** The person's own soft key (REVIEW-11 [look]): a share of the room's key light, seen by the person's materials only. In
    *  the room's lighting view, [standing.contact] dim_key of its daylight strength. */
-  setKey(colour: Color, intensity: number, dimmed: boolean) {
+  /** `shadow`: the room key's shadow frustum (half its width and its depth, metres), which the person's soft-shadow filter
+   *  works in (shaders.ts labShadowDir; before 2026-11-29 the room left them at 1 m: a 4 cm bias, discs ten times too wide). */
+  setKey(colour: Color, intensity: number, dimmed: boolean, shadow?: { half: number; range: number }) {
     const av = this.avatar; if (!av) return;
     av.U.personKey.value.copy(colour).multiplyScalar(intensity * LOOK.key_share * (dimmed ? CONTACT.dim_key : 1)); av.U.personLook.value = 1;
     av.U.personWarm.value = dimmed ? CONTACT.lamps_desaturate : 0;      // the skin under the warm lamps of the lighting view
     av.U.personScatter.value = dimmed ? CONTACT.lamps_scatter : 1;
+    if (shadow) { av.U.personShadowHalf.value = shadow.half; av.U.personShadowRange.value = shadow.range; }
   }
-  /** While the view moves: the person's soft shadows as a few taps and without the rectangular lights (shaders.ts personQuick);
-   *  a still view draws the whole look. */
-  setQuick(on: boolean) { if (this.avatar) this.avatar.U.personQuick.value = on ? 1 : 0; }
+  /** The key's frustum the person's soft-shadow filter works in (checks). */
+  shadowUniforms() { const U = this.avatar?.U; return U ? { half: U.personShadowHalf.value, range: U.personShadowRange.value } : null; }
   /** In the room's lighting view the garments' fold detail is flattened to [standing.contact] lamps_folds (under the overhead
    *  spot lights at a grazing angle the folds read as stripes across the trousers: REVIEW-P4); called before every render,
    *  so a material rebuilt since (whole textures, a tone) gets it too. */

@@ -48,6 +48,13 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     people:()=>[...figures].map(([id,f])=>({id,shown:!!f.key,loading:f.loading,eyes:f.avatar?.eyes ?? null})),
     eye:(from:RoomPoint,to:RoomPoint,fov=40)=>{ if(!orbit) throw new Error("no 3D view"); orbit.eye(from,to); orbit.restoreLook({yaw:0,pitch:0,fov}); eye=true; eyeOf=null; for(const f of figures.values()) if(f.key) f.avatar?.show(true); },
     leaveEye:()=>leaveEye(),
+    /** the room camera as a view link carries it (measurements: start an orbit from a given view) */
+    camera:()=>orbit?.cameraState(),
+    setCamera:(state:Parameters<NonNullable<typeof orbit>["restoreCamera"]>[0])=>{ leaveEye(); orbit?.restoreCamera(state); },
+    /** draw now, as a still or a moving camera does, and read the picture back (RGBA bytes of the drawing buffer) */
+    frame:(moving=false)=>{ if(!orbit) return null; orbit.renderNow(moving); const gl=orbit.renderer.getContext(), w=gl.drawingBufferWidth, h=gl.drawingBufferHeight, px=new Uint8Array(w*h*4); gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px); return {w,h,px}; },
+    /** the room key's shadow as set up, and what each person's soft-shadow filter was given (checks) */
+    keyShadow:()=>{ const k=orbit?.personKey(); return k ? { ...k.shadow, people:[...figures.values()].map(f=>f.avatar?.shadowUniforms()).filter(Boolean) } : null; },
     scene:()=>orbit?.sceneForChecks(),
     redraw:()=>orbit?.invalidate(),
     /** frame cost with the people shown or not: orbit.bench at the current camera (shadow maps not redrawn) */
@@ -140,7 +147,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     for(const model of models.values())if(!focused || model.id===focused)model.applyDisplay(hiddenParts,colours);
     if (mode === "plan") plan.update(data);
     if (orbit && (mode==="3d" || focused!==paintedScope)) {orbit.update(data);paintedScope=focused;}
-    if (orbit) { const k=orbit.personKey(); for (const f of figures.values()) f.avatar?.setKey(k.colour,k.intensity,k.dimmed); }
+    if (orbit) { const k=orbit.personKey(); for (const f of figures.values()) f.avatar?.setKey(k.colour,k.intensity,k.dimmed,k.shadow); }
     live.paint();
   }
 
@@ -237,7 +244,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
           const figure=f.avatar.object();
           if (current() && figure && orbit) await orbit.prepare(figure);
           if (current()) {
-            const k=orbit!.personKey(); f.avatar.setKey(k.colour,k.intensity,k.dimmed);
+            const k=orbit!.personKey(); f.avatar.setKey(k.colour,k.intensity,k.dimmed,k.shadow);
             f.key=next.key; f.avatar.show(!(eye && eyeOf===id));
             markPeople();
             if (next.person.seat) orbit?.operatorReady(next.person.seat);
@@ -303,7 +310,8 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
           if (disposed) return;
           orbit=new RoomOrbit(orbitHost,{...callbacks,onBusy:setBusy});
           live.attach(orbit);
-          orbit.onDraw=moving=>{ const dim=orbit!.personKey().dimmed; for (const f of figures.values()) { f.avatar?.setQuick(moving); f.avatar?.lampLook(dim); } };
+          // before every render (still or moving alike: the people draw one look): the lighting view's garment look and the key's frustum
+          orbit.onDraw=()=>{ const k=orbit!.personKey(); for (const f of figures.values()) { f.avatar?.lampLook(k.dimmed); f.avatar?.setKey(k.colour,k.intensity,k.dimmed,k.shadow); } };
           orbit.show(mode==="3d");orbit.showGrid(grid);size();
         } catch(e) {
           if (!disposed) { mode="plan";stage.dataset.view=mode;orbitHost.hidden=true;plan.svg.style.display="block";report(e); }

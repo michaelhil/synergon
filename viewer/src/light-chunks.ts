@@ -1,0 +1,107 @@
+// Changes to three's lighting shader chunks that hold for every material of the page (the room, the assets, the people), the
+// same picture whether the view is still or moving. Applied once, before any material that uses them is compiled: the room's
+// assets call it when their first area light is made (room-assets-renderer.ts), the person's shaders when they are built
+// (person/shaders.ts: it copies lights_fragment_begin), the skin reads lights_physical_pars_fragment when it compiles.
+// Numbers: runtime-lighting.toml [area].
+import * as THREE from "three";
+import { LIGHTING } from "./room-lighting-params.ts";
+
+const C = THREE.ShaderChunk as Record<string, string>;
+const MARK = "synergon: behind the light";
+const f = (x: number) => x.toFixed(4);
+
+/** Before an area light's LTC integrals: nothing behind its plane (three bails out there too, but after its table look-ups);
+ *  beyond far_field times its diagonal the light is a small sphere of the same power, shaded by the material's own direct-light
+ *  model (diffuse, specular, clear coat, sheen; the skin's wrapped diffuse): its irradiance L A cos(e) cos(r) / (pi s^2) with
+ *  s^2 = d^2 + diag^2 / 6, the far-field form factor with the distance softened so that it meets the exact integral of a
+ *  rectangle seen square-on within 1 % from one diagonal out (d^2 alone is 7 % high at 1.5 diagonals); its highlight widened
+ *  by the light's apparent size (alpha + r / 2d, Karis 2013), as an area light's highlight is wider than a point's. One BRDF
+ *  evaluation instead of two or three LTC integrals. `synA` is the light's normal on its lit side with its area as length. */
+const AREA_HEAD = `vec3 synA = cross( rectCoords[ 1 ] - rectCoords[ 0 ], rectCoords[ 3 ] - rectCoords[ 0 ] ), synToL = lightPos - position;
+		if ( dot( synA, position - rectCoords[ 0 ] ) < 0.0 ) return; // ${MARK}
+		float synD2 = dot( synToL, synToL ), synDiag2 = 4.0 * ( dot( halfWidth, halfWidth ) + dot( halfHeight, halfHeight ) );
+		if ( synD2 > ${f(LIGHTING.area.far_field ** 2)} * synDiag2 ) { // synergon: far field
+			float synS2 = synD2 + synDiag2 / 6.0, synD = sqrt( synD2 ), synSize = 0.5 * sqrt( synDiag2 ) / synD;
+			IncidentLight synI; synI.direction = synToL / synD; synI.visible = true;
+			synI.color = lightColor * ( max( dot( synA, - synI.direction ), 0.0 ) / synS2 );
+			PhysicalMaterial synM = material;
+			synM.roughness = sqrt( min( 1.0, pow2( material.roughness ) + 0.5 * synSize ) );
+			#ifdef USE_CLEARCOAT
+			synM.clearcoatRoughness = sqrt( min( 1.0, pow2( material.clearcoatRoughness ) + 0.5 * synSize ) );
+			#endif
+			RE_Direct_Physical( synI, geometryPosition, normal, geometryViewDir, geometryClearcoatNormal, synM, reflectedLight );
+			return;
+		}
+		`;
+/** RE_Direct_Physical is defined after the area light's function: declared ahead so the far field can call it. */
+const AREA_FN = "void RE_Direct_RectArea_Physical(";
+const PROTO = "void RE_Direct_Physical( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight );\n\t";
+const UV = "vec2 uv = LTC_Uv( normal, viewDir, roughness );";
+// the built three.module.js has the chunks without their blank lines: match across any white space
+const CC = /#ifdef USE_CLEARCOAT(\s*)vec3 Ncc = geometryClearcoatNormal;/;
+const CC_END = "clearcoatSpecularDirect += lightColor * fresnelClearcoat * LTC_Evaluate( Ncc, viewDir, position, mInvClearcoat, rectCoords );";
+const SPOT = "#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )", POINT = "#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )";
+const DIRECT = "RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );";
+
+function must(s: string, find: string, what: string) { if (!s.includes(find)) throw new Error(`light chunks: three.js chunk changed (${what})`); return s; }
+/** The first `find` after `from` replaced. */
+function after(s: string, from: string, find: string, put: string, what: string) {
+  const a = must(s, from, what).indexOf(from), b = s.indexOf(find, a);
+  if (b < 0) throw new Error(`light chunks: three.js chunk changed (${what})`);
+  return s.slice(0, b) + put + s.slice(b + find.length);
+}
+
+export function patchLightChunks() {
+  let p = C.lights_physical_pars_fragment;
+  if (!p.includes(MARK)) {
+    p = must(p, UV, "rect area").replace(UV, AREA_HEAD + UV);
+    p = must(p, AREA_FN, "rect area function").replace(AREA_FN, PROTO + AREA_FN);
+    must(p, "void RE_Direct_Physical( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {", "direct light function");
+    // the clear coat's own (third) LTC integral only within clearcoat_near diagonals: a screen's glint on a lacquered or oily
+    // surface right in front of it; farther away its share is a few per cent of the glow and the coat is left to the other lights
+    const at = p.indexOf(UV), cc = CC.exec(p.slice(at));
+    if (!cc) throw new Error("light chunks: three.js chunk changed (rect area clear coat)");
+    const ci = at + cc.index;
+    p = p.slice(0, ci) + `#ifdef USE_CLEARCOAT\n\t\tif ( synD2 < ${f(LIGHTING.area.clearcoat_near ** 2)} * synDiag2 ) {${cc[1]}vec3 Ncc = geometryClearcoatNormal;` + p.slice(ci + cc[0].length);
+    p = must(p, CC_END, "rect area clear coat end").replace(CC_END, CC_END + "\n\t\t}");
+    C.lights_physical_pars_fragment = p;
+  }
+  let b = C.lights_fragment_begin;
+  if (!b.includes("synergon: lit only")) {
+    // a spot or point light whose cone or range does not reach the point adds nothing: its BRDF is not evaluated (three
+    // evaluates every light at every point with a zero colour there)
+    for (const [from, what] of [[SPOT, "spot"], [POINT, "point"]] as const)
+      b = after(b, from, DIRECT, "if ( directLight.visible ) " + DIRECT + " // synergon: lit only", what + " light loop");
+    // the ceiling's shadow: see CEILING below
+    b = must(b, SPOT, "spot light loop").replace(SPOT, CEILING_SHADOW + SPOT);
+    b = after(b, SPOT, "if ( directLight.visible ) " + DIRECT, "#if ( UNROLLED_LOOP_INDEX >= NUM_SPOT_LIGHT_SHADOWS )\n\t\tdirectLight.color *= synCeiling;\n\t\t#endif\n\t\tif ( directLight.visible ) " + DIRECT, "spot light loop (ceiling)");
+    b = after(b, DIR, DIR_BODY, CEILING_SKIP + DIR_BODY, "directional light loop");
+    b = after(b, DIR, DIRECT, DIRECT + "\n\t\t#endif", "directional light loop end");
+    C.lights_fragment_begin = b;
+  }
+}
+/** The ceiling's shadow (room-orbit-renderer.ts ceilingShadow): the lighting view's ceiling downlights (the spot lights without a
+ *  shadow map of their own; the lamps' spot lights all have one) share one shadow map, straight down over the room, carried by a
+ *  second shadow-casting directional light of no light of its own. Looked up once per point (three's filter), it shades every
+ *  ceiling light; the directional light itself is left out of the light loop. Only when the room has exactly two shadowed
+ *  directional lights (the key and this): the rig viewer and daylight have one. */
+const DIR = "#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )", DIR_BODY = "directionalLight = directionalLights[ i ];";
+const CS = LIGHTING.ceiling_shadow;
+/** Two looks: any blocker, and only blockers more than `contact` above the point (its depth bias moved that far toward the
+ *  light; the bias is -bias_m / range, so the offset is the bias times contact / bias_m). Full strength from the near ones,
+ *  far_share from the far ones; surfaces facing up only. Not on the people (LAB_PERSON, person/shaders.ts): at the scale of a
+ *  face the straight-down map drew grey spots under the eyes (the lids above the cheeks); they still cast it onto the floor. */
+const CEILING_SHADOW = `float synCeiling = 1.0; // synergon: the ceiling's shadow
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 2 && ! defined( LAB_PERSON )
+	if ( receiveShadow ) {
+		float synUp = smoothstep( ${f(CS.up[0])}, ${f(CS.up[1])}, transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ).y );
+		if ( synUp > 0.0 ) {
+			DirectionalLightShadow synS = directionalLightShadows[ 1 ];
+			float synAny = getShadow( directionalShadowMap[ 1 ], synS.shadowMapSize, 1.0, synS.shadowBias, synS.shadowRadius, vDirectionalShadowCoord[ 1 ] );
+			float synFar = getShadow( directionalShadowMap[ 1 ], synS.shadowMapSize, 1.0, synS.shadowBias * ${f(1 + CS.contact / CS.bias)}, synS.shadowRadius, vDirectionalShadowCoord[ 1 ] );
+			synCeiling = 1.0 - synUp * synS.shadowIntensity * ( max( synFar - synAny, 0.0 ) + ${f(CS.far_share)} * ( 1.0 - synFar ) );
+		}
+	}
+#endif
+`;
+const CEILING_SKIP = "#if !( defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 2 && UNROLLED_LOOP_INDEX == 1 )\n\t\t";

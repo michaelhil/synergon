@@ -3,6 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { PERSON_SELECTION, effectiveLighting } from "../../shared/room.ts";
 import { cctColour } from "../../shared/light-colour.ts";
+import { LIGHTING } from "./room-lighting-params.ts";
 /** Brightness of one ceiling light (visual; scaled so that the room reads alike for any grid and spread). */
 const CEILING_CANDELA = 9;
 /** The most real light sources a ceiling grid uses; a denser grid is approximated (see buildCeiling). */
@@ -142,8 +143,9 @@ export class RoomOrbit {
     });
     this.shadow.castShadow = true;
     this.shadow.shadow.mapSize.set(2048,2048);
-    this.shadow.shadow.bias = -.00018;
-    this.shadow.shadow.normalBias = .008;
+    // bias set with the frustum (buildRoom); offset and filter radius: runtime-lighting.toml [key]
+    this.shadow.shadow.normalBias = LIGHTING.key.normal_bias;
+    this.shadow.shadow.radius = LIGHTING.key.radius;
     this.controls = new OrbitControls(this.camera,this.renderer.domElement);
     this.controls.minZoom = .1; this.controls.maxZoom = 30;
     this.controls.maxPolarAngle = Math.PI*.48;
@@ -233,13 +235,13 @@ export class RoomOrbit {
   pickAny(x: number, y: number) {
     return this.hit({clientX:x,clientY:y} as PointerEvent) ?? null;
   }
-  /** Draw now (a picture is taken from the canvas in the same task). */
-  renderNow() {
+  /** Draw now (a picture is taken from the canvas in the same task). A picture is always taken sharp; `asMoving` draws as a
+   *  moving camera does (checks: with `?movingRatio` at the still ratio the two pictures must be the same). */
+  renderNow(asMoving = false) {
     if (this.lost || !this.drawing) return;
     cancelAnimationFrame(this.frame); this.frame = 0;
     this.fullPending = false;
-    // a picture is always taken sharp
-    const moving = this.moving; this.moving = false;
+    const moving = this.moving; this.moving = asMoving;
     this.draw(false);
     this.moving = moving;
   }
@@ -267,15 +269,21 @@ export class RoomOrbit {
     const t0 = performance.now();
     for (let i = 0; i < n; i++) one();
     const ms = (performance.now() - t0) / n, { calls, triangles } = this.renderer.info.render;
-    // GPU time alone, where the browser offers timer queries
-    let gpuMs: number | null = null;
+    // GPU time alone, where the browser offers timer queries (read back once available: `gpu` resolves later)
+    let gpu: Promise<number | null> = Promise.resolve(null);
     const timer = (gl as WebGL2RenderingContext).getExtension?.("EXT_disjoint_timer_query_webgl2");
     if (timer) {
       const g = gl as WebGL2RenderingContext, q = g.createQuery()!;
       g.beginQuery(timer.TIME_ELAPSED_EXT, q); this.renderer.shadowMap.autoUpdate = o.shadows ?? true; this.renderer.render(this.scene, camera); this.renderer.shadowMap.autoUpdate = true; g.endQuery(timer.TIME_ELAPSED_EXT);
       g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
-      if (g.getQueryParameter(q, g.QUERY_RESULT_AVAILABLE) && !g.getParameter(timer.GPU_DISJOINT_EXT)) gpuMs = +(g.getQueryParameter(q, g.QUERY_RESULT) / 1e6).toFixed(2);
-      g.deleteQuery(q);
+      gpu = new Promise(resolve => {
+        let tries = 0;
+        const poll = () => {
+          if (g.getQueryParameter(q, g.QUERY_RESULT_AVAILABLE)) { const ok = !g.getParameter(timer.GPU_DISJOINT_EXT); resolve(ok ? +(g.getQueryParameter(q, g.QUERY_RESULT) / 1e6).toFixed(2) : null); g.deleteQuery(q); }
+          else if (++tries > 60) { resolve(null); g.deleteQuery(q); } else requestAnimationFrame(poll);
+        };
+        poll();
+      });
     }
     let cpuMs = performance.now();
     this.renderer.shadowMap.autoUpdate = o.shadows ?? true; this.renderer.render(this.scene, camera); this.renderer.shadowMap.autoUpdate = true;
@@ -287,8 +295,9 @@ export class RoomOrbit {
     this.invalidate();
     const lights: Record<string, number> = {};
     this.scene.traverseVisible(l => { if ((l as THREE.Light).isLight) { const k = l.type + ((l as THREE.Light).castShadow ? "+shadow" : ""); lights[k] = (lights[k] ?? 0) + 1; } });
-    return { ms: +ms.toFixed(2), gpuMs, cpuMs, timer: !!timer, calls, triangles, programs: this.renderer.info.programs?.length ?? 0, lights,
+    const result = { ms: +ms.toFixed(2), cpuMs, timer: !!timer, calls, triangles, programs: this.renderer.info.programs?.length ?? 0, lights,
       buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight] };
+    return gpu.then(gpuMs => ({ ...result, gpuMs }));
   }
   /** While a live screen is used: no orbit, no direct grab, no eye drag. */
   setUse(on: boolean) {
@@ -451,11 +460,14 @@ export class RoomOrbit {
   }
   /** The people's own soft key (room-person-renderer.ts setKey): the room key's colour and daylight strength, and whether the
    *  lighting view dims the room. */
-  /** Called before every render with whether the view moves (the people draw a quicker look while it moves). */
-  onDraw?: (moving: boolean) => void;
+  /** Called before every render (the people's lighting-view look and key; the same whether the view moves or not). */
+  onDraw?: () => void;
   /** Checks and measurements on a local installation only (room-view.ts __synergonView): the three.js scene. */
   sceneForChecks() { return this.scene; }
-  personKey() { return { colour: this.shadow.color, intensity: RoomOrbit.keyDay, dimmed: this.drawing?.lighting === "lamps" }; }
+  personKey() {
+    const c = this.shadow.shadow.camera;
+    return { colour: this.shadow.color, intensity: RoomOrbit.keyDay, dimmed: this.drawing?.lighting === "lamps", shadow: { half: (c.right - c.left) / 2, range: c.far - c.near } };
+  }
   operatorReady(id:string) {
     const pending=this.pendingOperatorFit;
     if (!pending || pending.id!==id || this.drawing?.focused!==id)return;
@@ -530,6 +542,14 @@ export class RoomOrbit {
 
   /** The scene's grid of ceiling lights, lit in the lighting view only. Rebuilt when its settings or the room change. */
   private readonly ceiling = new THREE.Group();
+  /** The ceiling lights' shared shadow (light-chunks.ts CEILING_SHADOW): a shadow-casting directional light of no light of its own,
+   *  straight down over the room, in the ceiling's group so that it is there exactly when the ceiling lights are. */
+  private readonly ceilingShadow = (() => {
+    const l = new THREE.DirectionalLight(0xffffff, 0), S = LIGHTING.ceiling_shadow;
+    l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.normalBias = S.normal_bias; l.shadow.radius = S.radius;
+    l.shadow.camera.up.set(0, 0, -1);      // straight down: the map's x is east, its y north
+    return l;
+  })();
   private ceilingKey = "";
   private buildCeiling(d: Drawing) {
     if (!this.ceiling.parent) this.scene.add(this.ceiling);
@@ -543,6 +563,15 @@ export class RoomOrbit {
       old.removeFromParent();
       if (old instanceof THREE.SpotLight) old.dispose();
       if (old instanceof THREE.Mesh) (old.material as THREE.Material).dispose(); // the shared marker material: disposing twice is harmless
+    }
+    // the shared shadow over the room, from above the ceiling to the floor
+    {
+      const sh = this.ceilingShadow, m = LIGHTING.key.fit_margin, cam = sh.shadow.camera;
+      sh.position.set(r.width / 2, r.height + 1, -r.depth / 2); sh.target.position.set(r.width / 2, 0, -r.depth / 2);
+      Object.assign(cam, { left: -r.width / 2 - m, right: r.width / 2 + m, top: r.depth / 2 + m, bottom: -r.depth / 2 - m, near: .5, far: r.height + 1.1 });
+      cam.updateProjectionMatrix();
+      sh.shadow.bias = -LIGHTING.ceiling_shadow.bias / (cam.far - cam.near);
+      this.ceiling.add(sh, sh.target);
     }
     // Spread: 0 a narrow downlight (15° half angle, a sharp edge), 1 a wide diffuse light (80°, a soft edge).
     const angle = THREE.MathUtils.degToRad(15 + 65 * c.spread), penumbra = .25 + .75 * c.spread;
@@ -680,8 +709,23 @@ export class RoomOrbit {
     for (let y=step;y<d;y+=step) grid.add(line([world([0,y,.002]),world([w,y,.002])],0xbec7bc));
     this.shadow.target.position.set(w/2,0,-d/2);
     this.shadow.position.copy(this.shadow.target.position).add(new THREE.Vector3(-longest,longest*1.8,longest*.6));
-    Object.assign(this.shadow.shadow.camera,{left:-longest,right:longest,top:longest,bottom:-longest,near:.01,far:longest*5});
-    this.shadow.shadow.camera.updateProjectionMatrix();
+    this.fitKeyShadow(w,d,h);
+  }
+  /** The room key's shadow frustum fitted to the room's box as the light sees it (square, so the person's filter, which works in
+   *  metres per texel, holds along both axes), grown by [key] fit_margin; its depth bias given in metres. */
+  private fitKeyShadow(w: number, d: number, h: number) {
+    const m = LIGHTING.key.fit_margin, view = new THREE.OrthographicCamera();
+    view.position.copy(this.shadow.position); view.lookAt(this.shadow.target.position); view.updateMatrixWorld();
+    const box = new THREE.Box3();
+    for (const x of [-m, w + m]) for (const y of [-m, h + m]) for (const z of [m, -d - m]) box.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(view.matrixWorldInverse));
+    const cx = (box.min.x + box.max.x) / 2, cy = (box.min.y + box.max.y) / 2, half = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) / 2;
+    // the frustum is centred on the light's axis: shift the light and its target sideways onto the box's centre
+    const shift = new THREE.Vector3(cx, cy, 0).transformDirection(view.matrixWorld).multiplyScalar(Math.hypot(cx, cy));
+    this.shadow.position.add(shift); this.shadow.target.position.add(shift);
+    const near = Math.max(.01, -box.max.z), far = -box.min.z, cam = this.shadow.shadow.camera;
+    Object.assign(cam, { left: -half, right: half, top: half, bottom: -half, near, far });
+    cam.updateProjectionMatrix();
+    this.shadow.shadow.bias = -LIGHTING.key.bias / (far - near);
   }
   /** Something in the scene changed: the next render also redraws the shadow maps. */
   invalidate = () => { this.fullPending = true; this.shadowsDirty = true; this.schedule(); };
@@ -754,10 +798,11 @@ export class RoomOrbit {
       const {room:r,instances} = this.drawing.scene, cam=camera.position;
       for (const [side,g] of this.wallGroups) {
         const visible = side === "south" ? cam.z < 0 : side === "north" ? cam.z > -r.depth : side === "west" ? cam.x > 0 : cam.x < r.width;
-        if (g.visible !== visible) { g.visible = visible; this.shadowsDirty = true; }
+        // walls cast no shadow: cutting one away leaves the shadow maps as they are
+        if (g.visible !== visible) g.visible = visible;
       }
       this.applyRatio(this.moving);
-      this.onDraw?.(this.moving);
+      this.onDraw?.();
       this.renders++;
       const t0 = performance.now();
       // the shadow maps are redrawn only when the scene changed (invalidate), never for a camera move or a picture
@@ -798,7 +843,7 @@ export class RoomOrbit {
     this.finishGrab(false);
     this.visible=false; cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide); clearTimeout(this.settle); clearTimeout(this.holdTimer);
     this.controls.dispose(); clearObjects(this.room); clearObjects(this.overlay);
-    this.shadow.shadow.dispose(); this.environment.dispose(); this.renderer.dispose();
+    this.shadow.shadow.dispose(); this.ceilingShadow.shadow.dispose(); this.environment.dispose(); this.renderer.dispose();
     this.renderer.domElement.remove(); this.tags.remove();
   }
 }

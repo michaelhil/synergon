@@ -6,18 +6,22 @@
 //              the same chunk, so the colour pass and the shadow depth pass move the same vertices (lab contact.ts)
 //   shadows    the contact-hardening soft-shadow filter and a small normal offset for the key light's shadow on the person
 //              (lab studio.ts installSoftShadows); the light's size and the map's frustum come in as uniforms, not through the
-//              light's own bias and radius as in the lab, so the rig's key light keeps its settings
+//              light's own bias and radius as in the lab, so the rig's key light keeps its settings. Only a directional
+//              light's shadow takes this filter (its depth is metric); a spot light's (perspective depth: a lamp's) is
+//              filtered on the person exactly as on the rig, by three's own getShadow
 //
 // The GLSL is the lab's (extracted verbatim; tunable numbers replaced by K_* defines from runtime-person.toml [contact],
 // [shadow]). `personShader(material, ...)` installs all three on one material; the depth material for the shadow map
 // gets the skinning and contact parts (personDepthMaterial).
 import * as THREE from "three";
 import { section, glslDefines } from "./params.ts";
+import { patchLightChunks } from "../light-chunks.ts";
 
 /** Contact rows: 0 the seat pan, 1 the backrest, SLAB_ROW... up to SLABS hard shells beside the body (rig-binding.ts `slab`: the pods'
  *  inner sides; MV-core, 2026-11-25), PLANES - 1 the parameters; then the capsules; then a sink map per surface (pan, backrest, slabs). */
 export const SLAB_ROW = 2, SLABS = 4, PLANES = SLAB_ROW + SLABS + 1, CAPSULES = 8, ROWS = PLANES + CAPSULES, SINK = 64, TEXW = SINK, MAPS = 2 + SLABS, PROFILE_MAX = 48, SLAB_MAX = TEXW - 8;
 const CS = section("contact").shader, SL = section("contact").slab, SH = section("shadow");
+patchLightChunks();      // three's chunks as the room has them, before this module copies lights_fragment_begin
 const C = THREE.ShaderChunk as Record<string, string>;
 
 const CONTACT_DEFINES = glslDefines({ thigh_min: CS.thigh_min, reach: CS.reach, side_reach: CS.side_reach, soft_depth: CS.soft_depth, pan_box: CS.pan_box, back_box: CS.back_box,
@@ -337,7 +341,7 @@ const SOFT = /* glsl */ `
 			return s / w;
 		}
 		float labNdotL = 1.0;      // set by the light loop just before each directional light's shadow (round 9)
-		float getShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
+		float labShadowDir( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
 			shadowCoord.xyz /= shadowCoord.w;
 			// the receiver plane, before any branch (derivatives need the whole pixel quad)
 			vec3 dx = dFdx( shadowCoord.xyz ), dy = dFdy( shadowCoord.xyz );
@@ -353,11 +357,13 @@ const SOFT = /* glsl */ `
 			#if LAB_SH_FAST == 1
 			// a surface turned more than 120 degrees from the light gets no direct light at all (the skin's wrapped diffuse reaches 0.42 past the
 			// terminator): no filter there. After the derivatives above, so the pixel quad stays uniform.
+			#ifdef LAB_NO_WRAP
+			if ( labNdotL <= 0.0 ) return 1.0;      // a material without a wrapped diffuse (cloth): no direct light there, the shadow does not count
+			#else
 			if ( labNdotL < K_SH_BACKFACE ) return 1.0;
 			#endif
+			#endif
 			float tanA = personShadowTan, rMin = max( K_SH_DISC_MIN_TEXELS * texelUv, K_SH_DISC_MIN * uvPerM ), rMax = K_SH_DISC_MAX * uvPerM;      // smallest disc at least 1.8 mm, also when the frustum is fitted to a close view
-			// while the view moves (personQuick, room-view.ts): the contact disc's few taps only, not the soft-shadow search
-			if ( personQuick > 0.5 ) return mix( 1.0, labPcf( shadowMap, shadowCoord.xy, z, g, rMin * LAB_SH_CR, LAB_SH_QUICK1 ), shadowIntensity );
 			#if LAB_SH_FAST == 1
 			// Most pixels (the open floor, lit skin) have nothing in front of them: one 12-tap look over the widest disc for anything 15 mm or
 			// more in front, then 4 taps for a contact. Only pixels that see something pay for the four probes and the filter. Where the look
@@ -392,13 +398,12 @@ const SHADOW_PARS = (() => {
   const src = C.shadowmap_pars_fragment, a = src.indexOf(SHADOW_HEAD), b = src.indexOf("return mix( 1.0, shadow, shadowIntensity );", a);
   if (a < 0 || b < 0) throw new Error("person shader: shadowmap_pars_fragment changed");
   const end = src.indexOf("}", b) + 1;
-  return src.slice(0, a) + "uniform float personShadowTan; uniform float personShadowHalf; uniform float personShadowRange;\n" + SHADOW_DEFINES + SOFT + src.slice(end);
+  // three's getShadow stays (spot and point lights); the person's filter follows it, for the directional lights only
+  return src.slice(0, end) + "\nuniform float personShadowTan; uniform float personShadowHalf; uniform float personShadowRange;\n" + SHADOW_DEFINES + SOFT + src.slice(end);
 })();
 const CALL = "directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]";
-const RECT = "RE_Direct_RectArea( rectAreaLight, geometryPosition,";
-// while the view moves (personQuick) the person leaves out the rectangular lights (the screens' and the light strips' glow)
-const LIGHTS_BEGIN = must(must(C.lights_fragment_begin, CALL, "lights_fragment_begin"), RECT, "lights_fragment_begin rect area").replace(CALL, "labNdotL = dot( geometryNormal, directLight.direction );\n\t\t" + CALL)
-  .replace(RECT, "if ( personQuick < 0.5 ) " + RECT);
+// the directional lights' shadows through the person's filter; every other light's through three's
+const LIGHTS_BEGIN = must(C.lights_fragment_begin, CALL, "lights_fragment_begin").replace(CALL, "labNdotL = dot( geometryNormal, directLight.direction );\n\t\t" + CALL.replace("getShadow(", "labShadowDir("));
 const NB = "shadowWorldPosition = worldPosition + vec4( shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias, 0 );";
 const SHADOW_VERTEX = must(C.shadowmap_vertex, NB, "shadowmap_vertex").replace(NB, "shadowWorldPosition = worldPosition + vec4( shadowWorldNormal * personNormalBias, 0 );");
 
@@ -410,8 +415,8 @@ const SHADOW_VERTEX = must(C.shadowmap_vertex, NB, "shadowmap_vertex").replace(N
 /** personKey: the person's own soft key (designer, REVIEW-11; [look]), its irradiance (linear RGB; 0 = off), from the camera's side and
  *  above, no shadow; only the person's materials see it, so the rig is lit exactly as before. personLook: 1 the person's own look on
  *  (that key, the crease occlusion, the skin's saturation), 0 the materials as they were (for comparing). */
-export interface PersonUniforms { labContact: { value: THREE.Texture }; personShadowTan: { value: number }; personShadowHalf: { value: number }; personShadowRange: { value: number }; personNormalBias: { value: number }; personNear: { value: number }; personKey: { value: THREE.Color }; personLook: { value: number }; personWarm: { value: number }; personScatter: { value: number }; personQuick: { value: number } }
-export const newPersonUniforms = (contact: THREE.Texture): PersonUniforms => ({ labContact: { value: contact }, personShadowTan: { value: SH.light_tan }, personShadowHalf: { value: 1 }, personShadowRange: { value: 1 }, personNormalBias: { value: SH.normal_bias }, personNear: { value: 0 }, personKey: { value: new THREE.Color(0, 0, 0) }, personLook: { value: 1 }, personWarm: { value: 0 }, personScatter: { value: 1 }, personQuick: { value: 0 } });
+export interface PersonUniforms { labContact: { value: THREE.Texture }; personShadowTan: { value: number }; personShadowHalf: { value: number }; personShadowRange: { value: number }; personNormalBias: { value: number }; personNear: { value: number }; personKey: { value: THREE.Color }; personLook: { value: number }; personWarm: { value: number }; personScatter: { value: number } }
+export const newPersonUniforms = (contact: THREE.Texture): PersonUniforms => ({ labContact: { value: contact }, personShadowTan: { value: SH.light_tan }, personShadowHalf: { value: 1 }, personShadowRange: { value: 1 }, personNormalBias: { value: SH.normal_bias }, personNear: { value: 0 }, personKey: { value: new THREE.Color(0, 0, 0) }, personLook: { value: 1 }, personWarm: { value: 0 }, personScatter: { value: 1 } });
 
 // ---- the person's own look in the product's light (designer, REVIEW-11; numbers in [look]) -------------------------------------
 const LK = section("look");
@@ -455,7 +460,7 @@ export function patchPersonFragment(sh: { fragmentShader: string }) {
     f = f.replace("void main() {", LOOK_DEFINES + "uniform vec3 personKey; uniform float personLook; varying float vPersonCav;\nvoid main() {")
       .replace("#include <lights_fragment_maps>", PERSON_KEY + "#include <lights_fragment_maps>").replace("#include <aomap_fragment>", "#include <aomap_fragment>" + PERSON_OCCLUSION);
   // declared first: the skin's light functions (materials.ts) and the shadow filter use them before main()
-  sh.fragmentShader = f.includes("uniform float personQuick;") ? f : "uniform float personQuick; uniform float personWarm; uniform float personScatter;\n" + f;
+  sh.fragmentShader = f.includes("uniform float personWarm;") ? f : "uniform float personWarm; uniform float personScatter;\n" + f;
 }
 /** Install the person's shader changes on one of its materials, after whatever recipe the material already has. */
 export function personShader<M extends THREE.Material>(m: M, U: PersonUniforms, tag = ""): M {
@@ -464,6 +469,7 @@ export function personShader<M extends THREE.Material>(m: M, U: PersonUniforms, 
     prev.call(this, sh, r);
     Object.assign(sh.uniforms, U);
     patchPersonVertex(sh); patchPersonFragment(sh);
+    sh.fragmentShader = "#define LAB_PERSON\n" + (tag === "-cloth" ? "#define LAB_NO_WRAP\n" : "") + sh.fragmentShader;      // light-chunks.ts: no ceiling shadow on the person
   };
   m.customProgramCacheKey = () => prevKey() + "|person-v1" + tag;
   m.needsUpdate = true;
