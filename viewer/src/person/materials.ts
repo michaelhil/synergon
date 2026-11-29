@@ -69,7 +69,7 @@ export function classOf(name: string, manifestClass?: string): MatClass {
 }
 export const eyeUniforms: Record<string, any> = {};
 
-function copyMaps(dst: THREE.MeshPhysicalMaterial, src: any) {
+function copyMaps(dst: THREE.MeshStandardMaterial, src: any) {
   for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap", "alphaMap"]) if (src[k]) (dst as any)[k] = src[k];
   if (src.normalScale) dst.normalScale.copy(src.normalScale);
   dst.color.copy(src.color ?? new THREE.Color(1, 1, 1)); dst.opacity = src.opacity ?? 1; dst.transparent = !!src.transparent; dst.alphaTest = src.alphaTest ?? 0; dst.side = src.side ?? THREE.FrontSide; dst.name = src.name;
@@ -155,7 +155,7 @@ export function skin(src: any, opts: any, load: Loader): THREE.MeshPhysicalMater
       .replace("#include <lights_physical_pars_fragment>", SKIN_DEFINES + "uniform vec3 labScatter; uniform float labSkinStrength; uniform float labBackScatter; vec3 labSmoothNormal;\n" + pars)
       .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n\tlabSmoothNormal = nonPerturbedNormal;")
       // less saturation in the skin's colour under the product's tone curve, which pushed its red (designer, REVIEW-11; personLook: shaders.ts)
-      .replace("#include <map_fragment>", "#include <map_fragment>\n\tdiffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), K_SKIN_DESATURATE * personLook );");
+      .replace("#include <map_fragment>", "#include <map_fragment>\n\tdiffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), K_SKIN_DESATURATE * personLook + personWarm );");
   };
   m.customProgramCacheKey = () => "lab-skin-sss-look" + (mask ? "-mask" : "");
   return m;
@@ -283,7 +283,17 @@ export function hair(src: any, opts: any = {}): THREE.MeshPhysicalMaterial {
   if (hasAlpha) { m.transparent = false; m.alphaTest = opts.alphaTest ?? HA.alpha_test; m.alphaToCoverage = true; m.side = THREE.DoubleSide; m.depthWrite = true; }
   return m;
 }
-export function cloth(src: any, opts: any, load: Loader): THREE.MeshPhysicalMaterial {
+/** Cloth. opts.clothLite: three's standard material with the same maps, roughness and weave, without the sheen and the
+ *  physical model's extra lobes (a room with several people under many lights: [materials.cloth] lite). */
+export function cloth(src: any, opts: any, load: Loader): THREE.MeshPhysicalMaterial | THREE.MeshStandardMaterial {
+  if (opts.clothLite) {
+    const s = new THREE.MeshStandardMaterial(); copyMaps(s, src);
+    s.roughness = src.roughnessMap ? src.roughness : CL.roughness;
+    if (s.alphaTest > 0) { s.alphaToCoverage = true; s.transparent = false; }
+    const d = addDetail(opts, load, "weave", opts.tiling ?? CL.detail[0], CL.detail[1]);
+    if (d) { s.onBeforeCompile = d; s.customProgramCacheKey = () => "lab-cloth-detail-lite"; }
+    return s;
+  }
   const m = new THREE.MeshPhysicalMaterial(); copyMaps(m, src);
   m.roughness = src.roughnessMap ? src.roughness : CL.roughness; m.sheen = CL.sheen[0]; m.sheenRoughness = CL.sheen[1]; m.sheenColor = m.color.clone().lerp(new THREE.Color(1, 1, 1), CL.sheen_tint[0]).multiplyScalar(CL.sheen_tint[1]); m.specularIntensity = CL.specular;
   if (m.alphaTest > 0) { m.alphaToCoverage = true; m.transparent = false; }      // a garment cut per pixel (alphaMode MASK): anti-aliased hem

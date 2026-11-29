@@ -9,6 +9,10 @@ import { CanvasTexture, Color, Mesh, MeshBasicMaterial, PlaneGeometry, type Obje
 import type { PlacedAsset } from "./room-assets-renderer.ts";
 import { personPackageUrl, TRANSCODER } from "./room-person-prefetch.ts";
 
+/** Garments in the room in the lighter recipe (materials.ts cloth): several people under the room's many lights; the sheen
+ *  also drew streaks on the trousers under the ceiling lights (REVIEW-P2/P3). `?person_cloth=full` on a local installation
+ *  draws the full recipe (measurements). */
+const CLOTH_LITE = !(["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) && new URLSearchParams(location.search).get("person_cloth") === "full");
 const timing = section("runtime"), CONTACT = section("standing").contact, LOOK = section("look");
 /** The soft contact shadow under a standing person: a radial fade, made once per renderer (shared by every person). */
 let blobTexture: CanvasTexture | null = null;
@@ -40,6 +44,7 @@ export class RoomAvatar {
     const state = person.state, url = personPackageUrl(release, person);
     if (url !== this.url || !this.avatar) {
       const next = new Avatar(this.renderer, TRANSCODER);
+      next.clothLite = CLOTH_LITE;
       try { await next.loadPackage(url); }
       catch (err) { if (next.root) next.dispose(); throw err; }
       if (this.retired || !current()) { next.dispose(); return null; }
@@ -103,7 +108,11 @@ export class RoomAvatar {
   setKey(colour: Color, intensity: number, dimmed: boolean) {
     const av = this.avatar; if (!av) return;
     av.U.personKey.value.copy(colour).multiplyScalar(intensity * LOOK.key_share * (dimmed ? CONTACT.dim_key : 1)); av.U.personLook.value = 1;
+    av.U.personWarm.value = dimmed ? CONTACT.lamps_desaturate : 0;      // the skin under the warm lamps of the lighting view
   }
+  /** While the view moves: the person's soft shadows as a few taps and without the rectangular lights (shaders.ts personQuick);
+   *  a still view draws the whole look. */
+  setQuick(on: boolean) { if (this.avatar) this.avatar.U.personQuick.value = on ? 1 : 0; }
   /** The person's eyes in the room in its pose without aims (a target for another person's look), once posed. */
   eyes: RoomPoint | null = null;
   report: unknown = null;

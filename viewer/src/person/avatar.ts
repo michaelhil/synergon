@@ -146,6 +146,8 @@ export class Avatar {
   contact = new Contact(); U: PersonUniforms = newPersonUniforms(this.contact.tex);
   plugins: Plugin[] = [operatorPlugin(this), clothPose, eyes]; pluginState = new Map<string, Record<string, any>>();
   binding: RigBinding | null = null; ready = false; private disposed = false;
+  /** Garments in the lighter recipe (materials.ts cloth, `clothLite`): set before the package loads. */
+  clothLite = false;
   /** This person's eye uniforms by material key (materials.ts eyeShell): its own, never shared with another person. */
   private eyeUniforms: Record<string, any> = {};
   /** Where a standing person's eyes look (package frame; Stander), or null: the eyes plug-in fixates it while the seated
@@ -416,7 +418,7 @@ export class Avatar {
       const cw = (g.colourways ?? []).find((c: any) => c.id === w.colourway) ?? g.colourways?.[0];
       if (cw) for (const [mat, p] of Object.entries<any>(cw.materials ?? {})) for (const me of this.meshes) if ((me.userData.src as any)?.name === mat) {
         const L = me.userData.look as THREE.MeshPhysicalMaterial;
-        if (p.color) { L.color.setRGB(p.color[0], p.color[1], p.color[2]); if (me.userData.cls === "cloth") { const CL = section("materials").cloth; L.sheenColor.copy(L.color).lerp(new THREE.Color(1, 1, 1), CL.sheen_tint[0]).multiplyScalar(CL.sheen_tint[1]); } }
+        if (p.color) { L.color.setRGB(p.color[0], p.color[1], p.color[2]); if (me.userData.cls === "cloth" && L.sheenColor) { const CL = section("materials").cloth; L.sheenColor.copy(L.color).lerp(new THREE.Color(1, 1, 1), CL.sheen_tint[0]).multiplyScalar(CL.sheen_tint[1]); } }
         for (const k of ["roughness", "metalness", "sheen", "clearcoat"]) if (p[k] !== undefined) (L as any)[k] = p[k];
       }
     }
@@ -463,7 +465,7 @@ export class Avatar {
       const src: any = me.userData.src ?? (me.userData.src = me.material);
       const cls = MAT.classOf(src.name ?? "", mm[src.name]?.class);
       me.userData.cls = cls; me.userData.key = me.name;
-      me.userData.look = MAT.build(cls, src, me.userData.key, { ...(mm[src.name] ?? {}), mask: cls === "skin" && masked ? this.maskU : undefined, eyeUniforms: this.eyeUniforms }, this.U, this.load);
+      me.userData.look = MAT.build(cls, src, me.userData.key, { ...(mm[src.name] ?? {}), mask: cls === "skin" && masked ? this.maskU : undefined, eyeUniforms: this.eyeUniforms, clothLite: this.clothLite }, this.U, this.load);
       me.userData.cut = {};
     }
     if (!only) this.maskKey = "\u0000";      // look materials are new: colourways must be applied again

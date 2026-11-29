@@ -451,6 +451,10 @@ export class RoomOrbit {
   }
   /** The people's own soft key (room-person-renderer.ts setKey): the room key's colour and daylight strength, and whether the
    *  lighting view dims the room. */
+  /** Called before every render with whether the view moves (the people draw a quicker look while it moves). */
+  onDraw?: (moving: boolean) => void;
+  /** Checks and measurements on a local installation only (room-view.ts __synergonView): the three.js scene. */
+  sceneForChecks() { return this.scene; }
   personKey() { return { colour: this.shadow.color, intensity: RoomOrbit.keyDay, dimmed: this.drawing?.lighting === "lamps" }; }
   operatorReady(id:string) {
     const pending=this.pendingOperatorFit;
@@ -753,6 +757,7 @@ export class RoomOrbit {
         if (g.visible !== visible) { g.visible = visible; this.shadowsDirty = true; }
       }
       this.applyRatio(this.moving);
+      this.onDraw?.(this.moving);
       this.renders++;
       const t0 = performance.now();
       // the shadow maps are redrawn only when the scene changed (invalidate), never for a camera move or a picture

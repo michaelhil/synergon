@@ -48,6 +48,8 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     people:()=>[...figures].map(([id,f])=>({id,shown:!!f.key,loading:f.loading,eyes:f.avatar?.eyes ?? null})),
     eye:(from:RoomPoint,to:RoomPoint,fov=40)=>{ if(!orbit) throw new Error("no 3D view"); orbit.eye(from,to); orbit.restoreLook({yaw:0,pitch:0,fov}); eye=true; eyeOf=null; for(const f of figures.values()) if(f.key) f.avatar?.show(true); },
     leaveEye:()=>leaveEye(),
+    scene:()=>orbit?.sceneForChecks(),
+    redraw:()=>orbit?.invalidate(),
     /** frame cost with the people shown or not: orbit.bench at the current camera (shadow maps not redrawn) */
     bench:(n=60,people=true,pixelRatio?:number)=>{ const shown=[...figures.values()].map(f=>f.avatar?.object()).filter((o):o is NonNullable<typeof o>=>!!o && o.visible); if(!people) shown.forEach(o=>o.visible=false); try { return orbit?.bench(n,{shadows:false,pixelRatio}); } finally { shown.forEach(o=>o.visible=true); } },
     /** per drawn person: the lowest sole point above its floor (mm) and how many skin points lie inside a part of an asset
@@ -301,6 +303,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
           if (disposed) return;
           orbit=new RoomOrbit(orbitHost,{...callbacks,onBusy:setBusy});
           live.attach(orbit);
+          orbit.onDraw=moving=>{ for (const f of figures.values()) f.avatar?.setQuick(moving); };
           orbit.show(mode==="3d");orbit.showGrid(grid);size();
         } catch(e) {
           if (!disposed) { mode="plan";stage.dataset.view=mode;orbitHost.hidden=true;plan.svg.style.display="block";report(e); }
