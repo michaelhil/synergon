@@ -66,6 +66,8 @@ export class RoomAvatar {
     op.time=timing.still_time; op.on=true;
     if (av.holder.parent!==station.modelFrame) station.modelFrame.add(av.holder);
     av.holder.visible=true;
+    let scene:any=av.holder; while (scene.parent) scene=scene.parent;
+    if (scene.isScene) void av.prewarm(scene);     // the sink pass's and the shadow map's shaders build while the operator is solved
     this.bindPose(av,station,instance,person);
   }
   previewPose(station:PlacedAsset,instance:RoomInstance,person:RoomPerson) {
@@ -88,6 +90,10 @@ export class RoomAvatar {
     if (av.state("operator")._bound !== av.binding) av.update(0);
   }
   show(visible:boolean) { if(this.avatar)this.avatar.holder.visible=visible; }
+  /** Whether every texture is whole (a package in two parts is drawn first from its smaller levels: asset contract 14.6). */
+  get complete() { return !!this.avatar?.complete; }
+  /** The whole textures in place of the first parts; resolves when they are drawn from (at once for a whole package). */
+  completeTextures() { return this.avatar ? this.avatar.completeTextures() : Promise.resolve(); }
   /** The figure's root in the scene (null before it has loaded). */
   object() { return this.avatar?.holder ?? null; }
   hide() { if (this.avatar) this.avatar.holder.visible=false; }

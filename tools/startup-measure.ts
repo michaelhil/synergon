@@ -13,6 +13,8 @@
 //   assets     every instance's label drawn in the 3D view (each label is drawn after its model in a full render)
 //   lighting   the lighting view switched on (.rv-dim: its shaders are built)
 //   operator   the operator seated and shown (data-seated-host)
+//   full       the operator with its whole textures (data-operator-detail="full"; the same as operator on a page that
+//              draws the operator whole at once and so never sets the attribute)
 //   screen1    the first live screen showing                screens  all of them showing
 //   ready      everything above and the progress card gone
 import { spawn } from "node:child_process";
@@ -69,6 +71,8 @@ const PROBE = String.raw`(() => {
     const stage = document.querySelector(".rv-stage");
     if (stage?.classList.contains("rv-dim")) mark("lighting");
     if (stage?.dataset.seatedHost) mark("operator");
+    if (stage?.dataset.operatorDetail) M.detail = true;
+    if (stage?.dataset.operatorDetail === "full") mark("full");
     const n = document.querySelectorAll(".rv-orbit-tag").length;
     if (n !== lastTags) { lastTags = n; M.tags.push([now(), n]); }
     const p = document.querySelector(".rv-progress");
@@ -79,7 +83,7 @@ const PROBE = String.raw`(() => {
       if (f.dataset.state && !s[f.dataset.state]) s[f.dataset.state] = now();
     }
   };
-  new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-seated-host", "data-state", "hidden"], characterData: true });
+  new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-seated-host", "data-operator-detail", "data-state", "hidden"], characterData: true });
 })();`;
 
 class Cdp {
@@ -152,14 +156,14 @@ async function run(cdp: Cdp, label: string, trace?: string) {
     m = await evaluate(`(() => { const m = window.__m; if (!m) return null; const s = document.querySelector('.rv-stage');
       const p = document.querySelector('.rv-progress'); return { ...m, nav: performance.getEntriesByType('navigation')[0]?.toJSON(), click: Number(localStorage.getItem('__click') || 0),
       url: location.href, instances: window.__inst ?? null, cardHidden: !p || p.hidden, frames: document.querySelectorAll('iframe[data-key]').length }; })()`).catch(() => null);
-    if (m?.t.operator && m.cardHidden && m.tags.length) {
+    if (m?.t.operator && (!m.detail || m.t.full) && m.cardHidden && m.tags.length) {
       const shows = Object.values(m.shows) as any[], want = NOSCREENS ? 0 : SCREENS >= 0 ? SCREENS : m.frames;
       if (shows.filter(s => s.showing).length >= want && m.frames >= want) { await sleep(500); break; }
     }
     if (Date.now() > end) { console.error(label + ": timeout; partial result"); break; }
     await sleep(50);
   }
-  const final = await evaluate(`({ tags: window.__m.tags, long: window.__m.long, gl: window.__m.gl, shows: window.__m.shows, t: window.__m.t, progress: window.__m.progress,
+  const final = await evaluate(`({ detail: !!window.__m.detail, tags: window.__m.tags, long: window.__m.long, gl: window.__m.gl, shows: window.__m.shows, t: window.__m.t, progress: window.__m.progress,
     heap: performance.memory?.usedJSHeapSize, origin: performance.timeOrigin, nav: performance.getEntriesByType('navigation')[0]?.toJSON() })`);
   if (trace) {
     const done = new Promise<void>(r => cdp.on(x => { if (x.method === "Tracing.tracingComplete") r(); }));
@@ -176,7 +180,7 @@ async function run(cdp: Cdp, label: string, trace?: string) {
   const milestones: Record<string, number | null> = {
     click: m?.click ? rel(m.click) : null,
     ttfb: rel(final.origin + final.nav.responseStart), script: rel(final.t.script), shell: rel(final.t.shell), frame3d: rel(final.gl.firstDraw),
-    assets: maxTags ? rel(final.tags.find((x: number[]) => x[1] === maxTags)?.[0] ?? 0) : null, lighting: rel(final.t.lighting), operator: rel(final.t.operator),
+    assets: maxTags ? rel(final.tags.find((x: number[]) => x[1] === maxTags)?.[0] ?? 0) : null, lighting: rel(final.t.lighting), operator: rel(final.t.operator), full: rel(final.detail ? final.t.full : final.t.operator),
     screen1: showing.length ? rel(showing[0]) : null, screens: showing.length && showing.length === shows.length ? rel(showing.at(-1)) : null,
     ready: rel(Math.max(...(final.progress ?? []).filter((x: any[]) => x[1] === "").map((x: any[]) => x[0]), 0)),
   };

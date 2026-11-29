@@ -75,7 +75,7 @@ export async function serveRoom({ port, dataDir, emptyLibrary = false, apps }: {
       };
       const zipped = (p: Uint8Array<ArrayBuffer> | null): Record<string, string> => p ? { "Content-Encoding": encoding!, "Vary": "Accept-Encoding" } : { "Vary": "Accept-Encoding" };
       if (script) { const p = await packed(pathname, async () => new Uint8Array(await script.arrayBuffer())); return new Response(p ?? script, { headers: { "Content-Type":"text/javascript", "Cache-Control":"no-cache", ...zipped(p) } }); }
-      if (path) { const p = await packed(pathname, async () => new Uint8Array(await Bun.file(path).arrayBuffer())); return new Response(p ?? Bun.file(path), { headers: { "Content-Type": Bun.file(path).type, ...zipped(p) } }); }
+      if (path) { const p = await packed(pathname, async () => new Uint8Array(await Bun.file(path).arrayBuffer())); return new Response(p ?? Bun.file(path), { headers: { "Content-Type": Bun.file(path).type, "Last-Modified": new Date(Bun.file(path).lastModified).toUTCString(), ...zipped(p) } }); }   // a validator, as Caddy sends: the browser may keep the file (the KTX2 transcoder was fetched twice per load)
       const bytes = library.files.get(pathname);
       if (bytes) { const p = await packed(pathname, async () => new Uint8Array(bytes)); return new Response(p ?? new Uint8Array(bytes), { headers: { "Content-Type": mime[extname(pathname)] ?? "application/octet-stream", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox", "Cache-Control": "public,max-age=31536000,immutable", ...zipped(p) } }); }
       return new Response("Not found", { status: 404 });

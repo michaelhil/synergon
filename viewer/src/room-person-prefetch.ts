@@ -28,22 +28,31 @@ const files = (value: unknown, out: string[] = []): string[] => {
   return out;
 };
 
-/** Ask for the package's description, then for the files a seated, dressed operator in its default garments uses. */
+/** Ask for the package's description, then for the files a seated, dressed operator in its default garments uses. A package
+ *  whose textures come in two parts (manifest `progressive`, asset contract 14.6) has its first parts asked for with the rest
+ *  and its top parts only once all of those have arrived, so the operator's first picture does not share the line with them. */
 export function prefetchPerson(url: string, tone?: string) {
   const description = get(url, false);
   if (!description) return;
-  for (const f of ["basis_transcoder.js", "basis_transcoder.wasm"]) get(new URL(TRANSCODER + f, location.href).href);
+  const first: Promise<unknown>[] = [];
+  for (const f of ["basis_transcoder.js", "basis_transcoder.wasm"]) { const r = get(new URL(TRANSCODER + f, location.href).href, false); if (r) first.push(r.then(x => x.arrayBuffer())); }
   void description.then(r => r.ok ? r.json() : null).then((m: Record<string, any> | null) => {
     if (!m) return;
     const at = (path: string) => new URL(path, url).href;
     const wanted: string[] = [m.glb, m.posesFile, ...[m.shape?.bake ?? []].flat().map((b: { file?: string }) => b?.file)];
-    wanted.push(...files(m.materials));
+    wanted.push(...files(m.materials), ...(m.progressive?.images ?? []));
     for (const slot of m.wardrobe?.slots ?? []) {
       const garment = (slot.garments ?? []).find((g: { id: string }) => g.id === slot.default);
       if (garment?.bodyMask) wanted.push(garment.bodyMask);
     }
     const chosen = (m.tones?.list ?? []).find((t: { id: string }) => t.id === (tone || m.tones?.default));
     if (chosen) wanted.push(...files(chosen.textures));
-    for (const f of wanted) if (typeof f === "string" && f) get(at(f));
+    const tops: Record<string, string> = m.progressive?.top ?? {}, later: string[] = [];
+    for (const f of wanted) if (typeof f === "string" && f) {
+      const r = get(at(f), false);
+      if (r) first.push(r.then(x => x.arrayBuffer()));
+      if (tops[f]) later.push(tops[f]);
+    }
+    void Promise.allSettled(first).then(() => { for (const f of later) get(at(f)); });
   }).catch(() => {});
 }

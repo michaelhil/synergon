@@ -211,7 +211,7 @@ async function switchPackage(url: string, label: string, keepShape = true) {
   const old = av!, next = new Avatar(renderer, TRANSCODER);
   remember(old);
   say(`Loading the ${label}…`);
-  try { await next.loadPackage(url); } catch (e) { say(`The ${label} could not be loaded: ${e instanceof Error ? e.message : e}`, true); throw e; }
+  try { await next.loadPackage(url); await next.completeTextures(); } catch (e) { say(`The ${label} could not be loaded: ${e instanceof Error ? e.message : e}`, true); throw e; }
   if (keepShape) next.setShape(Object.fromEntries(Object.entries(old.shape).filter(([k]) => next.manifest.shape.controls.some((c: any) => c.id === k))));
   const pose = old.poseState(), op = next.state("operator");                          // same skeleton, dofs and control ids (MP): the pose carries over
   if (pose.clip) await next.setClip(pose.clip, pose.clipTime);
@@ -381,6 +381,7 @@ export async function initPerson() {
   try {
     av = new Avatar(renderer, TRANSCODER);
     await av.loadPackage(url);
+    await av.completeTextures();       // this viewer shows the person once, whole (scripts and pictures read it); the room shows it first from the smaller levels
     if (Q.get("person_tone")) await av.setTone(Q.get("person_tone")!);
     if (Q.get("person_wear")) await av.wear(Object.fromEntries(Q.get("person_wear")!.split(",").map((kv) => kv.split(":")).map(([k, v]) => [k, v === "none" ? null : v])));
     scene.add(av.holder); av.holder.visible = false;

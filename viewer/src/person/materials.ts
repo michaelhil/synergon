@@ -25,10 +25,28 @@ function normalFromHeight(n: number, h: (x: number, y: number) => number, streng
   return t;
 }
 function rng(seed: number) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
-/** Tileable cellular height: skin pores and the fine creases between them. */
-function cells(nCells: number, seed: number) {
-  const r = rng(seed), pts: [number, number][] = []; for (let i = 0; i < nCells; i++) pts.push([r(), r()]);
-  return (x: number, y: number) => { let d1 = 9, d2 = 9; for (const [px, py] of pts) { let dx = Math.abs(x - px), dy = Math.abs(y - py); dx = Math.min(dx, 1 - dx); dy = Math.min(dy, 1 - dy); const d = dx * dx + dy * dy; if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; } return Math.sqrt(d2) - Math.sqrt(d1); };
+/** Tileable cellular height: skin pores and the fine creases between them. The two nearest of the cell points (on the
+ *  torus) by a grid search: the same two squared distances, computed the same way, as trying every point (which took 80 ms
+ *  for the skin's 256 x 256 texels and 160 points at every load; cells.test.ts). */
+export function cells(nCells: number, seed: number) {
+  const r = rng(seed), px = new Float64Array(nCells), py = new Float64Array(nCells); for (let i = 0; i < nCells; i++) { px[i] = r(); py[i] = r(); }
+  const G = Math.max(1, Math.floor(Math.sqrt(nCells / 2))), cs = 1 / G, cellOf = (v: number) => Math.min(G - 1, Math.max(0, Math.floor(v * G)));
+  const bucket: number[][] = Array.from({ length: G * G }, () => []);
+  for (let i = 0; i < nCells; i++) bucket[cellOf(py[i]) * G + cellOf(px[i])].push(i);
+  const seen = new Int32Array(G * G); let stamp = 0;
+  return (x: number, y: number) => {
+    let d1 = 9, d2 = 9; const cx = cellOf(x), cy = cellOf(y); stamp++;
+    for (let ring = 0; ring <= (G >> 1) + 1; ring++) {
+      for (let oy = -ring; oy <= ring; oy++) for (let ox = -ring; ox <= ring; ox++) {
+        if (Math.max(Math.abs(ox), Math.abs(oy)) !== ring) continue;
+        const c = (((cy + oy) % G + G) % G) * G + (((cx + ox) % G + G) % G); if (seen[c] === stamp) continue; seen[c] = stamp;
+        for (const i of bucket[c]) { let dx = Math.abs(x - px[i]), dy = Math.abs(y - py[i]); dx = Math.min(dx, 1 - dx); dy = Math.min(dy, 1 - dy); const d = dx * dx + dy * dy; if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+      }
+      // every point not yet seen lies at least `ring` whole cells away along x or y
+      const bound = ring * cs; if (d2 < bound * bound * (1 - 1e-9)) break;
+    }
+    return Math.sqrt(d2) - Math.sqrt(d1);
+  };
 }
 const cache: Record<string, THREE.Texture> = {};
 export function detailNormal(kind: "skin" | "weave" | "twill" | "knit" | "leather"): THREE.Texture {

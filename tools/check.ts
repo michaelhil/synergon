@@ -82,7 +82,7 @@ try {
 if (!own) for (const [name, dir, what] of [
   ["commands", "shared/commands", "validation, units, limits, per-joint stale check, undo, history cap, rebuilt asset, scene.find, measure.distance; intent commands: plain-word targets, amounts, adjust, undo, state, measure, look, MCP instructions"],
   ["server", "server", "two live clients over HTTP, stale refusal, undo by group, resume, restart, view routing, deployed guards, author ids, Host check; MCP endpoint, look and pictures"],
-  ["live client", "viewer/src", "reconnect rules: backoff, one resync, wakes, no reconnect after disconnect (Leitbild's cases)"],
+  ["live client", "viewer/src", "reconnect rules: backoff, one resync, wakes, no reconnect after disconnect (Leitbild's cases); the person's crease weights and pore pattern equal their reference implementations"],
 ] as const) {
   const r = spawnSync("bun", ["test", join(ROOT, dir)], { encoding: "utf8", cwd: ROOT });
   const out = (r.stdout + r.stderr).split("\n").filter((l) => l.trim());

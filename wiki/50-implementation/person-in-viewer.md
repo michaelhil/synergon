@@ -1,8 +1,8 @@
 ---
 title: The person in the viewer
-tldr: The designer-passed manikin runs in the product viewer as its own script, loaded after the rig is ready (still 0.25 s and 748 kB of scripts); the dressed operator sits in the real rig 0.6 s later. Shader changes are confined to its materials (the rig's pictures are identical to main's to the pixel); it idles at 30 frames a second only in a live view; a frame costs 10 to 15 ms against 3 to 4 ms for the rig.
+tldr: The designer-passed manikin runs in the product viewer as its own script, after the rig is ready; in a room the operator is drawn first from half-size textures and completed a quarter of a second later (cold 2.6 → 1.8 s at 48 Mbit/s). Its shader changes are confined to its materials; it idles at 30 frames a second only in a live view.
 status: draft
-updated: 2026-11-25
+updated: 2026-11-29
 tags: [viewer, manikin, implementation, rendering, performance]
 ---
 
@@ -208,6 +208,54 @@ The shared scene's target IDs go to the same binding and solver run by the serve
 The pointing hand uses the package's index-point pose. For a touch, the spine can lean forward while the pelvis and untargeted feet keep their operating placement. The arm searches different elbow positions and approaches while respecting the wrist limit and checking its forearm, palm and fingers against posed rigid bounds. The touchscreen has a face-aligned bound so a valid touch can reach the glass. When the target remains outside a clear reach, the hand stops short or goes back to its grip. These checks approximate the drawn skin and rig geometry.
 
 The P5 woman, P50 man and P95 man were rendered from the right side and their own eyes for touchscreen pointing, touchscreen touch and soundbar pointing. The 18 local pictures are under `work/renders/aims/`. [The person’s commands](person-commands.md#seated-targets).
+
+## Startup in the room: the operator first from its smaller texture levels (2026-11-29)
+
+The seated operator's cold load was download-bound: 8.5 of the 10.1 MB a scene link fetched were the person, the GLB alone
+6.3 MB with 4.3 MB of KTX2 textures inside it, which also kept the server from compressing the GLB's 2 MB of meshopt
+geometry (Zstandard saves a third of it, but less than an eighth of the whole file). After the download, 0.8 s of main-thread
+work and waiting came before the operator was seated.
+
+| What | Change | Where |
+|---|---|---|
+| Textures in two parts | the GLB's images are files beside it; every KTX2 file of 64 kB or more is a first part (a valid KTX2 of all but the largest mip level, half the width and height) and a top part; the room draws the operator from the first parts and replaces every texture with the whole one as soon as the top parts are in; the picture is then main's, to the pixel | [asset contract 14.6](../40-method/asset-contract.md), `shared/ktx2-levels.ts`, `tools/manikin-build/progressive.ts`, `Avatar.completeTextures` |
+| Download order | the prefetch asks for the GLB, shape files, first parts, masks and transcoder at once and for the top parts only when those have arrived | `room-person-prefetch.ts` |
+| Body masks | fetched and decoded with `createImageBitmap` instead of `<img>`: the browser held the images back up to 0.4 s behind the top parts | `Avatar.combineMasks` |
+| Shape files, pose list | asked for at the start of `loadPackage`, beside the GLB, not one after another | `Avatar.loadPackage` |
+| Shaders | the contact's sink pass, the shadow-map pass and the drawn materials start building in the background (KHR_parallel_shader_compile) when the operator is placed, while the seated pose is solved; before, the first frames waited for the driver 40 to 140 ms each | `Avatar.prewarm`, `Contact.prewarm` |
+| CPU at load | the skin's pore normal map by a grid search (83 → 24 ms) and the crease weights without string keys (`cavityOf`); both give exactly the earlier values (`cells.test.ts`, `cavity.test.ts`) | `materials.ts`, `avatar.ts` |
+
+`data-operator-detail` on the room's stage is `first` while the operator is drawn from the first parts and `full` once
+whole; `tools/startup-measure.ts` reports the second as `full`. The standalone viewer (`person/index.ts`) completes the
+textures before it shows the person, so scripts, the packet tool and saved pictures see the whole textures only.
+
+Measured on the M2 (headed Chrome, 1600 × 1000, DPR 2) against a local server compressing as production does, throttled to
+45 ms and 48 Mbit/s as measured to production, the default scene's operator (P50 man, glasses and headset), median of 5
+(`work/live-surfaces/perf/operator/`, not committed):
+
+| Headless Chrome (the owner's mode from 2026-11-29) | operator seated | operator whole | first 3D frame | bytes | person's bytes before its first picture | main-thread long tasks |
+|---|---|---|---|---|---|---|
+| cold, main | 2.63 s | 2.63 s | 0.54 s | 10.0 MB | 9.0 MB | 560 ms |
+| cold, now | **1.78 s** | 2.00 s | 0.55 s | 9.3 MB | 5.2 MB | 404 ms |
+| warm, main | 1.17 s | 1.17 s | 0.44 s | 464 kB | — | 545 ms |
+| warm, now | 1.07 s | 1.14 s | 0.44 s | 466 kB | — | 392 ms |
+
+Headed Chrome gave the same picture (cold 2.61 → 1.76 s seated, 2.01 s whole; long tasks 533 → 338 ms; warm 1.15 → 1.05 s).
+The operator is drawn from the first parts for about a quarter of a second (0.23 s median) before the whole textures replace
+them. Of the person's main-thread work after the download (one cold profile), `loadPackage` fell from 167 to 86 ms and the
+shader waits at its first frames from about 150 to 50 ms; seating it (the solver and the contact, about 230 ms) is unchanged.
+
+**Pictures.** After the whole textures are in, six views (whole scene, focused station, three close views of the head and
+upper body and one at 11× zoom) are identical to main's: 0 of 38.4 million pixels differ; the same for the woman, dark tone,
+headset off (4 views) and for a live switch in an open page. Drawn from the first parts alone, the operator differs only in
+fine detail: at working distance the skin's stubble and the cap's weave are slightly softer; with a quarter-size first part
+(two levels left out) the softening is visible for longer, so one level is the setting (`texture.first_drop_levels`).
+
+**Not done yet** (expected gain at 48 Mbit/s): a quarter-size first part (seated −0.13 s, softer for 0.44 s); the shape files
+in planar int16 streams (lossless, −0.2 MB, −35 ms); the body baked on the server for the scene's body so the shape files
+(1.9 MB) load after the operator appears (−0.25 s, larger change); the sink pass's and the first frame's skinned bounding
+spheres (24 + 20 ms of CPU); the glasses' and shoes' programs that three builds again at the first frame though compiled
+in the background (27–40 ms, also on main).
 
 ## Open problems
 

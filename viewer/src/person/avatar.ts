@@ -25,6 +25,7 @@ import { T3, type Plugin, type FrameContext } from "./plugins.ts";
 import type { RigBinding } from "./types.ts";
 import { deriveBodyFit, hasModel } from "./body-fit.ts";
 import { section } from "./params.ts";
+import { joinKtx2 } from "../../../shared/ktx2-levels.ts";
 
 const STYLE = section("materials").style, ANCH = section("anchors"), GROUND = section("ground"), HANDS = section("operator").hand, LOOK = section("look");
 interface Dof { id: string; joint: string; axis: number[]; min: number; max: number; label?: string; group?: string }
@@ -37,11 +38,22 @@ export function setAssetRevision(v: string | null | undefined) { assetRevision =
 export const withRevision = (url: string) => (!assetRevision || /^(data|blob):/i.test(url) || /[?&]v=/.test(url) ? url : url + (url.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(assetRevision));
 const manager = new THREE.LoadingManager(); manager.setURLModifier(withRevision);
 
+/** The KTX2 file each loaded texture came from, by its image source (GLTFLoader's clones share it): a texture whose file
+ *  is a first part (manifest `progressive`) is completed by Avatar.completeTextures. */
+const fileOf = new WeakMap<object, string>();
+/** Material slots a glTF or tone texture can sit in. */
+const TEXTURE_SLOTS = ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap", "alphaMap", "clearcoatMap", "clearcoatRoughnessMap", "clearcoatNormalMap", "sheenColorMap", "sheenRoughnessMap", "specularIntensityMap", "specularColorMap", "transmissionMap", "thicknessMap", "anisotropyMap", "iridescenceMap"];
+const bare = (url: string) => url.replace(/[?&]v=[^&]*$/, "");
+class PartsLoader extends KTX2Loader {
+  load(url: string, onLoad?: (t: THREE.CompressedTexture) => void, onProgress?: (e: ProgressEvent) => void, onError?: (e: unknown) => void) {
+    super.load(url, (t: any) => { fileOf.set(t.source, bare(url)); onLoad?.(t); }, onProgress, onError);
+  }
+}
 let ktx2: KTX2Loader | null = null;
 /** The loaders, made once per page: three's own decoders (the KTX2 transcoder is served at `transcoder`, the meshopt decoder is in this chunk). */
 export function makeLoaders(renderer: THREE.WebGLRenderer, transcoder: string) {
   if (!ktx2) MeshoptDecoder.useWorkers(Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) >> 1)));   // geometry decoded off the main thread (GLTFLoader and loadBakes use the async decode)
-  ktx2 ??= new KTX2Loader(manager).setTranscoderPath(transcoder).detectSupport(renderer);
+  ktx2 ??= new PartsLoader(manager).setTranscoderPath(transcoder).detectSupport(renderer);
   const gltf = new GLTFLoader(manager); gltf.setMeshoptDecoder(MeshoptDecoder); gltf.setKTX2Loader(ktx2);
   return { gltf, ktx2 };
 }
@@ -67,22 +79,37 @@ export function warmLoaders(renderer: THREE.WebGLRenderer, transcoder: string) {
  *  shape once per geometry: a fold is where it is whatever the body's size. */
 export function cavityOf(g: THREE.BufferGeometry): Float32Array {
   const P = g.attributes.position, n = P.count, I = g.index, out = new Float32Array(n);
-  const keys = new Map<string, number>(), wid = new Int32Array(n), pos: number[] = [];
-  for (let v = 0; v < n; v++) { const k = `${Math.round(P.getX(v) * 1e5)},${Math.round(P.getY(v) * 1e5)},${Math.round(P.getZ(v) * 1e5)}`; let id = keys.get(k); if (id === undefined) { id = keys.size; keys.set(k, id); pos.push(P.getX(v), P.getY(v), P.getZ(v)); } wid[v] = id; }
-  const W = keys.size, nrm = new Float64Array(W * 3), sum = new Float64Array(W * 3), cnt = new Float64Array(W), el = new Float64Array(W), edges: number[] = [];
-  const nt = I ? I.count : n;
+  // weld by position rounded to 0.01 mm: an open-addressing table of the rounded coordinates, each group named after its
+  // first vertex (numbered in vertex order, as the map of string keys this replaces numbered them)
+  const K = new Int32Array(n * 3), X = new Float64Array(n * 3);
+  for (let v = 0; v < n; v++) { const x = P.getX(v), y = P.getY(v), z = P.getZ(v); X[3 * v] = x; X[3 * v + 1] = y; X[3 * v + 2] = z; K[3 * v] = Math.round(x * 1e5); K[3 * v + 1] = Math.round(y * 1e5); K[3 * v + 2] = Math.round(z * 1e5); }
+  let size = 1; while (size < 2 * n) size <<= 1;
+  const table = new Int32Array(size).fill(-1), mask = size - 1, rep = new Int32Array(n);
+  for (let v = 0; v < n; v++) {
+    const a = K[3 * v], b = K[3 * v + 1], c = K[3 * v + 2];
+    let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791)) & mask;
+    for (;;) { const u = table[h]; if (u < 0) { table[h] = v; rep[v] = v; break; } if (K[3 * u] === a && K[3 * u + 1] === b && K[3 * u + 2] === c) { rep[v] = u; break; } h = (h + 1) & mask; }
+  }
+  const wid = new Int32Array(n), first: number[] = [];
+  for (let v = 0; v < n; v++) wid[v] = rep[v] === v ? (first.push(v), first.length - 1) : wid[rep[v]];
+  const W = first.length, pos = new Float64Array(W * 3);
+  for (let i = 0; i < W; i++) { const v = first[i]; pos[3 * i] = X[3 * v]; pos[3 * i + 1] = X[3 * v + 1]; pos[3 * i + 2] = X[3 * v + 2]; }
+  const nrm = new Float64Array(W * 3), sum = new Float64Array(W * 3), cnt = new Float64Array(W), el = new Float64Array(W), nt = I ? I.count : n;
+  const edges = new Int32Array(nt * 2); let ne = 0;
+  const half = (p: number, q: number) => { sum[3 * p] += pos[3 * q]; sum[3 * p + 1] += pos[3 * q + 1]; sum[3 * p + 2] += pos[3 * q + 2]; cnt[p]++; el[p] += Math.hypot(pos[3 * q] - pos[3 * p], pos[3 * q + 1] - pos[3 * p + 1], pos[3 * q + 2] - pos[3 * p + 2]); };
+  const edge = (i: number, j: number) => { edges[ne++] = i; edges[ne++] = j; half(i, j); half(j, i); };
   for (let t = 0; t < nt; t += 3) {
     const a = wid[I ? I.getX(t) : t], b = wid[I ? I.getX(t + 1) : t + 1], c = wid[I ? I.getX(t + 2) : t + 2]; if (a === b || b === c || a === c) continue;
     const ux = pos[3 * b] - pos[3 * a], uy = pos[3 * b + 1] - pos[3 * a + 1], uz = pos[3 * b + 2] - pos[3 * a + 2], vx = pos[3 * c] - pos[3 * a], vy = pos[3 * c + 1] - pos[3 * a + 1], vz = pos[3 * c + 2] - pos[3 * a + 2];
     const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
-    for (const q of [a, b, c]) { nrm[3 * q] += fx; nrm[3 * q + 1] += fy; nrm[3 * q + 2] += fz; }
-    for (const [i, j] of [[a, b], [b, c], [c, a]]) { edges.push(i, j); for (const [p, q] of [[i, j], [j, i]]) { sum[3 * p] += pos[3 * q]; sum[3 * p + 1] += pos[3 * q + 1]; sum[3 * p + 2] += pos[3 * q + 2]; cnt[p]++; el[p] += Math.hypot(pos[3 * q] - pos[3 * p], pos[3 * q + 1] - pos[3 * p + 1], pos[3 * q + 2] - pos[3 * p + 2]); } }
+    nrm[3 * a] += fx; nrm[3 * a + 1] += fy; nrm[3 * a + 2] += fz; nrm[3 * b] += fx; nrm[3 * b + 1] += fy; nrm[3 * b + 2] += fz; nrm[3 * c] += fx; nrm[3 * c + 1] += fy; nrm[3 * c + 2] += fz;
+    edge(a, b); edge(b, c); edge(c, a);
   }
   let c = new Float64Array(W);
   for (let i = 0; i < W; i++) { if (!cnt[i]) continue; const L = Math.hypot(nrm[3 * i], nrm[3 * i + 1], nrm[3 * i + 2]) || 1, e = el[i] / cnt[i] || 1;
     c[i] = ((sum[3 * i] / cnt[i] - pos[3 * i]) * nrm[3 * i] + (sum[3 * i + 1] / cnt[i] - pos[3 * i + 1]) * nrm[3 * i + 1] + (sum[3 * i + 2] / cnt[i] - pos[3 * i + 2]) * nrm[3 * i + 2]) / L / e; }
   for (let it = 0; it < LOOK.cavity_smooth; it++) { const acc = new Float64Array(W), k = new Float64Array(W);
-    for (let e = 0; e < edges.length; e += 2) { const i = edges[e], j = edges[e + 1]; acc[i] += c[j]; k[i]++; acc[j] += c[i]; k[j]++; }
+    for (let e = 0; e < ne; e += 2) { const i = edges[e], j = edges[e + 1]; acc[i] += c[j]; k[i]++; acc[j] += c[i]; k[j]++; }
     const nx = new Float64Array(W); for (let i = 0; i < W; i++) nx[i] = k[i] ? 0.5 * c[i] + 0.5 * acc[i] / k[i] : c[i]; c = nx; }
   for (let v = 0; v < n; v++) out[v] = Math.min(1, Math.max(0, c[wid[v]] * LOOK.cavity_gain));
   return out;
@@ -126,15 +153,73 @@ export class Avatar {
   load = (path: string): Promise<THREE.Texture> => {
     const url = new URL(path, new URL(this.base, location.href)).href;
     let p = this.texCache.get(url);
-    if (!p) { p = /\.ktx2(\?|$)/i.test(url) ? makeLoaders(this.renderer, this.transcoder).ktx2.loadAsync(url) : new THREE.TextureLoader(manager).loadAsync(url); this.texCache.set(url, p); }
+    if (!p) { p = !/\.ktx2(\?|$)/i.test(url) ? new THREE.TextureLoader(manager).loadAsync(url) : this.complete && this.tops.has(url) ? this.whole(url) : makeLoaders(this.renderer, this.transcoder).ktx2.loadAsync(url); this.texCache.set(url, p); void p.then((t) => { if (this.texCache.get(url) === p) this.loaded.set(url, t); }, () => {}); }
     return p;
   };
+  // ---- textures in two parts (asset contract 14.6): drawn first from the smaller levels, then completed
+  /** Absolute URL of each first part -> its top part (the manifest's `progressive.top`). */
+  tops = new Map<string, string>();
+  /** True once every texture is whole (and from then on textures load whole). */
+  complete = false;
+  private completing: Promise<void> | null = null;
+  /** One KTX2 texture whole: its first and top parts fetched (the first from the cache), joined to the original file, transcoded. */
+  private whole(url: string): Promise<THREE.Texture> {
+    const get = (u: string) => fetch(withRevision(u)).then((r) => { if (!r.ok) throw new Error(`${u} answered ${r.status}`); return r.arrayBuffer(); });
+    return Promise.all([get(url), get(this.tops.get(url)!)]).then(([a, b]) => {
+      const file = joinKtx2(new Uint8Array(a), new Uint8Array(b));
+      return new Promise<THREE.Texture>((res, rej) => makeLoaders(this.renderer, this.transcoder).ktx2.parse(file.buffer as ArrayBuffer, (t: any) => res(t), rej));      // not recorded in fileOf: it is whole
+    });
+  }
+  /** Every texture drawn from a first part replaced by the whole texture, with the same settings (a clone that takes the
+   *  whole texture's image and levels), and the materials built again from them, as a tone switch does. The picture is then
+   *  the one a package with whole textures gives. Resolves at once for a package without parts; safe to call again. */
+  completeTextures(): Promise<void> {
+    if (this.complete || !this.tops.size) { this.complete = true; return Promise.resolve(); }
+    return this.completing ??= (async () => {
+      const partOf = (t: any): string | null => { const u = t?.isTexture ? fileOf.get(t.source) : undefined; return u && this.tops.has(u) ? u : null; };
+      const whole = new Map<string, THREE.Texture>(), made = new Map<THREE.Texture, THREE.Texture>(), old = new Set<THREE.Texture>();
+      // a tone or a garment may load while the whole textures arrive: look again until nothing drawn is a first part
+      for (let round = 0; round < 8; round++) {
+        await Promise.all([...this.texCache.values()].map((p) => p.catch(() => null)));
+        const holders: Record<string, any>[] = [];
+        for (const me of this.meshes) { const src: any = me.userData.src; if (!src) continue; holders.push(src); if (src.userData.toneOrig) holders.push(src.userData.toneOrig); }
+        const parts = new Set<string>();
+        for (const h of holders) for (const k of TEXTURE_SLOTS) { const u = partOf(h[k]); if (u) parts.add(u); }
+        for (const t of this.loaded.values()) { const u = partOf(t); if (u) parts.add(u); }
+        const missing = [...parts].filter((u) => !whole.has(u));
+        if (missing.length) { await Promise.all(missing.map(async (u) => whole.set(u, await this.whole(u)))); continue; }
+        const swap = (t: any): THREE.Texture => {
+          const u = partOf(t); if (!u) return t;
+          let n = made.get(t);
+          if (!n) { const w: any = whole.get(u)!; n = t.clone() as THREE.Texture; (n as any).source = w.source; (n as any).mipmaps = w.mipmaps; n.format = w.format; n.type = w.type; n.needsUpdate = true; made.set(t, n); old.add(t); }
+          return n!;
+        };
+        for (const h of holders) for (const k of TEXTURE_SLOTS) if (h[k]) h[k] = swap(h[k]);
+        for (const [u, t] of this.loaded) if (partOf(t)) { const n = swap(t); this.loaded.set(u, n); this.texCache.set(u, Promise.resolve(n)); }
+        this.complete = true;
+        this.buildMaterials(); await this.refreshWardrobe();
+        for (const pl of this.plugins) await pl.texturesComplete?.(this.context(pl, 0));
+        if (this.ready) this.update(0);       // the plug-ins patch the new materials in their frame hooks (the trousers' posed folds), as after a tone switch
+        break;
+      }
+      for (const t of old) t.dispose();
+    })();
+  }
+  /** Textures loaded by `load`, once they have arrived (by URL). */
+  private loaded = new Map<string, THREE.Texture>();
+  /** Side files asked for at the start of loadPackage (shape files, pose list). */
+  private early = new Map<string, Promise<ArrayBuffer>>();
   async loadPackage(url: string) {
     this.base = url.slice(0, url.lastIndexOf("/") + 1);
     const r = await fetch(withRevision(url)); if (!r.ok) throw new Error(`the person's package answered ${r.status} (${url})`);
     this.manifest = await r.json();
     const m = this.manifest;
+    for (const [first, top] of Object.entries<string>(m.progressive?.top ?? {})) this.tops.set(new URL(first, new URL(this.base, location.href)).href, new URL(top, new URL(this.base, location.href)).href);
     this.gltfLoader = makeLoaders(this.renderer, this.transcoder).gltf;
+    // the shape files and the pose list asked for now, beside the GLB, and read when their turn comes
+    const early = (file: string) => { const p = fetch(withRevision(this.base + file)).then((r) => { if (!r.ok) throw new Error(`${file} answered ${r.status}`); return r.arrayBuffer(); }); p.catch(() => {}); return p; };
+    for (const b of [m.shape?.bake ?? []].flat()) if (b?.file) this.early.set(b.file, early(b.file));
+    if (m.posesFile && !m.poses) this.early.set(m.posesFile, early(m.posesFile));
     await MeshoptDecoder.ready;
     const gltf = await this.gltfLoader.loadAsync(this.base + m.glb);
     // the rest pose is captured in the package's own frame (the holder is placed in the rig only afterwards)
@@ -163,7 +248,8 @@ export class Avatar {
     for (const d of this.dofs) { this.dofById.set(d.id, d); this.dofValues[d.id] = 0; if (!this.dofsByJoint.has(d.joint)) this.dofsByJoint.set(d.joint, []); this.dofsByJoint.get(d.joint)!.push(d); }
     const unknown = [...new Set((m.drivers ?? []).map((d: any) => d.type).filter((t: string) => !["twist", "morph", "morphPose"].includes(t)))];
     if (unknown.length) { this.unknownDrivers = unknown as string[]; console.warn(`package ${m.name}: driver type(s) not implemented and ignored: ${unknown.join(", ")}`); }
-    if (m.posesFile && !m.poses) { const pr = await fetch(withRevision(this.base + m.posesFile)); if (pr.ok) m.poses = await pr.json(); }
+    if (m.posesFile && !m.poses) { const pb = await (this.early.get(m.posesFile) ?? Promise.reject()).catch(() => null); if (pb) m.poses = JSON.parse(new TextDecoder().decode(pb)); }
+    this.early.clear();
     m.poses ??= [{ name: "Rest", dofs: {} }];
     this.applyShape();
     // styles and wardrobe; a package without them still gets "dressed" and "clay"
@@ -218,8 +304,7 @@ export class Avatar {
   meshNamed(n: string) { return this.meshes.filter((me) => me.name === n || me.name.replace(/_\d+$/, "") === n); }
   async loadBakes() {
     for (const b of [this.manifest.shape.bake ?? []].flat()) {
-      const r = await fetch(withRevision(this.base + b.file)); if (!r.ok) throw new Error(`shape file ${b.file} answered ${r.status}`);
-      const buf = await r.arrayBuffer(), N = b.vertices, K = b.targets.length;
+      const buf = await (this.early.get(b.file) ?? fetch(withRevision(this.base + b.file)).then((r) => { if (!r.ok) throw new Error(`shape file ${b.file} answered ${r.status}`); return r.arrayBuffer(); })), N = b.vertices, K = b.targets.length;
       let base: Float32Array, deltas: Int16Array;
       if (b.encoding === "meshopt") {
         const D: any = MeshoptDecoder, src = (v: any) => new Uint8Array(buf, v.byteOffset, v.byteLength);
@@ -337,10 +422,15 @@ export class Avatar {
   /** Images of body masks, combined (lighter wins) into one texture in the body's UV space. */
   private async combineMasks(paths: string[]): Promise<THREE.Texture> {
     if (!paths.length) return MAT.NO_MASK;
-    const imgs = await Promise.all(paths.map((p) => new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("mask not found: " + p)); i.src = this.base + p; })));
-    const n = Math.min(STYLE.mask_size, Math.max(...imgs.map((i) => i.naturalWidth))), c = document.createElement("canvas"); c.width = c.height = n;
+    // fetched (the prefetch has them in the cache) and decoded off the main thread: as <img> loads they waited up to 0.4 s
+    // behind the texture downloads, the browser holding images back while other requests run
+    const imgs = await Promise.all(paths.map(async (p) => {
+      const r = await fetch(withRevision(this.base + p)); if (!r.ok) throw new Error("mask not found: " + p);
+      return createImageBitmap(await r.blob());
+    }));
+    const n = Math.min(STYLE.mask_size, Math.max(...imgs.map((i) => i.width))), c = document.createElement("canvas"); c.width = c.height = n;
     const x = c.getContext("2d")!; x.fillStyle = "#000"; x.fillRect(0, 0, n, n); x.globalCompositeOperation = "lighten";
-    for (const i of imgs) x.drawImage(i, 0, 0, n, n);
+    for (const i of imgs) { x.drawImage(i, 0, 0, n, n); i.close(); }
     const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = STYLE.mask_anisotropy; t.needsUpdate = true;
     return t;
   }
@@ -639,6 +729,30 @@ export class Avatar {
       return w && i && p ? w.lerp(i.lerp(p, HANDS.palm_centre[0]), HANDS.palm_centre[1]) : pos(a[`hand_${S}`]);
     }
     return pos(a[name] ?? name.replace(/^joint:/, ""));
+  }
+  /** Start building, in the background, the shaders the person's first frame would otherwise build while the page waits
+   *  (KHR_parallel_shader_compile): the contact's sink pass and the shadow-map pass of each mesh (three draws a mesh into the
+   *  shadow map with its customDepthMaterial, given the drawn material's side, map and alpha test and the shadow map as target;
+   *  the same here, so the programs are the ones that pass asks for). `scene` is the scene the person is drawn in, for its
+   *  lights. Called once the person is placed; resolves when the shaders are built. */
+  prewarm(scene: THREE.Scene): Promise<unknown> {
+    const r = this.renderer; if (!r.extensions.has("KHR_parallel_shader_compile")) return Promise.resolve();
+    const shown = this.meshes.filter((me) => me.visible && !me.userData.hidden);
+    const jobs: Promise<unknown>[] = [this.contact.prewarm(shown, r, this.U), r.compileAsync(this.holder, new THREE.PerspectiveCamera(), scene).catch(() => {})];   // the drawn materials too (the room's prepare then finds them built)
+    let light: any = null; scene.traverse((o: any) => { if (!light && o.isLight && o.castShadow && o.shadow?.map && !o.isPointLight) light = o; });
+    if (light && r.shadowMap.enabled && r.shadowMap.type !== THREE.VSMShadowMap) {
+      const sides: Record<number, THREE.Side> = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
+      const proxies = new THREE.Scene();
+      for (const me of shown) {
+        const dm: any = me.customDepthMaterial, mat: any = me.material; if (!me.castShadow || !dm || Array.isArray(mat)) continue;
+        dm.side = mat.shadowSide !== null && mat.shadowSide !== undefined ? mat.shadowSide : sides[mat.side]; dm.alphaMap = mat.alphaMap; dm.alphaTest = mat.alphaToCoverage === true ? 0.5 : mat.alphaTest; dm.map = mat.map;
+        const px = new THREE.SkinnedMesh(me.geometry, dm); px.bind(me.skeleton, me.bindMatrix); px.morphTargetInfluences = me.morphTargetInfluences; px.morphTargetDictionary = me.morphTargetDictionary; px.receiveShadow = me.receiveShadow; px.castShadow = me.castShadow; px.frustumCulled = false; px.layers.mask = me.layers.mask;
+        proxies.add(px);
+      }
+      const prev = r.getRenderTarget(); r.setRenderTarget(light.shadow.map);
+      try { if (proxies.children.length) jobs.push(r.compileAsync(proxies, light.shadow.camera, scene).catch(() => {})); } finally { r.setRenderTarget(prev); }
+    }
+    return Promise.all(jobs);
   }
   dispose() { this.holder.removeFromParent(); this.contact.dispose(); this.root.traverse((o: any) => { if (o.isMesh) { o.geometry.dispose(); } }); }
 }

@@ -117,11 +117,18 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     void import("./room-person-renderer.ts").then(m=>{ if (orbit && !disposed) m.warmPersonLoaders(orbit.renderer); }).catch(()=>{});
     prefetchPerson(personPackageUrl(release,seated),seated.state.tone);
   }
+  /** The operator is shown from the smaller texture levels first; the whole textures follow (asset contract 14.6).
+   *  data-operator-detail on the stage says which ("first", "full"), for scripts and measurements. */
+  function completePerson(p:RoomAvatar,key:string) {
+    stage.dataset.operatorDetail=p.complete?"full":"first";
+    if (p.complete) return;
+    void p.completeTextures().then(()=>{ if (disposed || personKey!==key) return; stage.dataset.operatorDetail="full"; orbit?.invalidate(); }).catch(e=>console.warn("The operator keeps its first textures:",e));   // still drawn, a little softer
+  }
   async function syncPerson() {
     const seated=scene?.person, obj=scene?.instances.find(i=>i.id===seated?.host), model=obj && models.get(obj.id);
     const key=(mode==="3d" && orbit && seated && model && obj && (!focused || obj.id===focused)) ? JSON.stringify([model.release.id,obj.id,obj.pose,seated.state]) : "";
     if (key!==requestedPerson) { requestedPerson=key; personEpoch++; }
-    if (!key) { person?.hide(); personKey=""; personWaiting=false;delete stage.dataset.seatedHost;delete stage.dataset.operatorPosture; return; }
+    if (!key) { person?.hide(); personKey=""; personWaiting=false;delete stage.dataset.seatedHost;delete stage.dataset.operatorPosture;delete stage.dataset.operatorDetail; return; }
     if (loadingPerson || personKey===key || !orbit || !seated || !model || !obj) return;
     const epoch=personEpoch;
     const current=()=>!disposed && personEpoch===epoch;
@@ -138,7 +145,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       // build the figure's shaders in the background, so the first frame with it does not freeze the view
       const figure=person.object();
       if (current() && figure && orbit) await orbit.prepare(figure);
-      if (current()) { personKey=key; stage.dataset.seatedHost=obj.id; stage.dataset.operatorPosture=seated.state.posture;person.show(!eye);orbit?.operatorReady(obj.id); }
+      if (current()) { personKey=key; stage.dataset.seatedHost=obj.id; stage.dataset.operatorPosture=seated.state.posture;person.show(!eye);orbit?.operatorReady(obj.id); completePerson(person,key); }
     } catch (e) { if (current()) { personKey=key; error=e; } }
     finally {
       loadingPerson=false; personWaiting=false;

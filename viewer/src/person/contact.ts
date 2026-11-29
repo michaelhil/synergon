@@ -147,6 +147,14 @@ export class Contact {
     this.stats.renders++; this.stats.ms += performance.now() - t0;
     return true;
   }
+  /** Build the sink pass's shader in the background (KHR_parallel_shader_compile), before the first contact needs it: drawn
+   *  at once, it held the page 40 to 140 ms while the driver compiled. Same objects, material and target as renderSink. */
+  prewarm(meshes: THREE.SkinnedMesh[], renderer: THREE.WebGLRenderer, U: PersonUniforms): Promise<unknown> {
+    if (!meshes.length || !renderer.extensions.has("KHR_parallel_shader_compile")) return Promise.resolve();
+    this.mat ??= sinkMaterial(U, true); this.stage(meshes, this.mat);
+    const prev = renderer.getRenderTarget(); renderer.setRenderTarget(this.rt);
+    try { return renderer.compileAsync(this.scene, this.cam).catch(() => {}); } finally { renderer.setRenderTarget(prev); }
+  }
   /** The person's meshes as proxies with one material (same geometry, skeleton and bind matrix as drawn) in the pass's own scene. */
   private stage(list: THREE.SkinnedMesh[], mat: THREE.ShaderMaterial) {
     this.scene.clear();

@@ -89,6 +89,7 @@ export const clothPose: Plugin = {
       catch (e) { console.warn("cloth-pose: could not load " + r.posed, e); map.set(r.posed, null); }
     }
   },
+  async texturesComplete(ctx) { loaded.delete(ctx.manifest); await clothPose.init!(ctx); },      // the whole posed map in place of its first part
   frame(ctx) { correctives(ctx); },
   late(ctx) {
     const recs = records(ctx); if (!recs.length) return;
@@ -100,6 +101,7 @@ export const clothPose: Plugin = {
       const tex = map.get(r.posed); if (!tex) return;
       let st = o.userData.b8pose;
       if (!st) st = o.userData.b8pose = { u: { labPoseN: { value: tex }, labPoseW: { value: new ctx.THREE.Vector2() }, labPoseSide: { value: r.side ?? CP.side } } };
+      st.u.labPoseN.value = tex;
       if (m.userData.b8pose !== st) patch(m, st);
       const d = o.morphTargetDictionary ?? {}, inf = o.morphTargetInfluences ?? [], w = (names?: string[]) => Math.min(1, Math.max(0, ...(names ?? []).map((n) => (d[n] !== undefined ? inf[d[n]] : 0)), 0));
       st.u.labPoseW.value.set(w(r.weight?.l), w(r.weight?.r));

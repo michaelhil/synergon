@@ -643,3 +643,16 @@ Opening the demo scene was measured end to end in a real browser (`tools/startup
 ## 2026-11-29 · Orbiting with live screens: about 3× the frame rate
 
 The furnished demo (9 live screens, lighting view) orbited at about 18–28 frames a second in headed Chrome on the development Mac; the owner's gate is 60. Traces showed the GPU, not the main thread: Synergon's own lighting-view render took 26–28 ms per frame at pixel ratio 2 (13 screen area lights about 17 ms, 8 spot lights about 7, shadow maps redrawn every frame 2–3), and a GPU that busy made the compositor wait on every frame's surface. Five changes: shadow maps are kept while only the camera moves; a moving camera draws at pixel ratio 1 and sharp again 160 ms after it stops; area lights skip points behind them before their set-up (same picture); live pages are told `rate 0` during a sustained movement; a picture redraws only the picture screens' part of the view (pixel-identical). After, median of 3 in the same conditions: all 9 screens 17.7 → 52 fps (p95 102 → 34 ms), desk only 21 → 53, live content off 24 → 60 fps (p95 18 ms); ife.no or Fieldwork alone 60. What is left is Leitbild's: its six views keep its renderer 25–30 % busy at `rate 0` and their late frames hold the compositor (p95 33 ms). The still camera is unchanged ([live screen content](50-implementation/live-screen-content.md#running-cost-orbiting-and-a-still-camera), [failures and fixes F-34](60-lessons/failures-and-fixes.md#f-34--orbit-performance-was-measured-in-daylight-on-battery-and-on-a-shared-machine)). `tools/live-orbit-measure.ts` repeats the measurements.
+
+## 2026-11-29 · The operator appears sooner
+
+A cold scene link spent 9 of its 10 MB on the seated operator and seated it after 2.6 s (local stand-in at production's
+45 ms / 48 Mbit/s). The person's textures now come in two parts (asset contract 14.6): the GLB's images are files beside
+it (so the server can compress the geometry), and every KTX2 file is a valid half-size KTX2 plus a top part that completes it
+byte for byte. The room draws the operator from the first parts and replaces them with the whole textures about a quarter of
+a second later; the picture is then main's to the pixel (6 views, 38 million pixels, also a woman with the dark tone and a
+live switch). With the body masks no longer queued behind the downloads, the shape files fetched at once, the sink-pass,
+shadow-map and drawn shaders built in the background and two load-time computations made faster (with exactly the same
+results), the operator is seated in 1.78 s (2.63 s before; headless Chrome, median of 5) and whole in 2.00 s; the person's
+bytes before its first picture fell from 9.0 to 5.2 MB, main-thread long tasks from 560 to 404 ms. Details and what is left:
+[the person in the viewer](50-implementation/person-in-viewer.md#startup-in-the-room-the-operator-first-from-its-smaller-texture-levels-2026-11-29).
