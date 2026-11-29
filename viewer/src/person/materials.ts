@@ -182,8 +182,11 @@ export function eyeShell(src: any, key: string, x: any, opts: any = {}): THREE.M
   const shell = x.kind === "shell";
   const m = new THREE.MeshPhysicalMaterial({ name: src.name, color: 0xffffff, roughness: EY.roughness, metalness: 0, ior: EY.ior, specularIntensity: EY.specular, clearcoat: shell ? EY.clearcoat[0] : EY.clearcoat[1], clearcoatRoughness: EY.clearcoat_roughness });
   const iris = opts.iris ?? { outer: EY.iris_outer, inner: EY.iris_inner }, ls = EY.lid_shadow, ct = EY.catch_light, cs = EY.catch_size, s0 = EY.shell;
-  const old: any = eyeUniforms[key] ?? {}, keep = (o: any, rgb: number[]) => (o ? (o.value.fromArray(rgb), o) : { value: new THREE.Color().fromArray(rgb) });
-  const u: any = eyeUniforms[key] = { centre: old.centre ?? { value: new THREE.Vector3() }, fwd: old.fwd ?? { value: new THREE.Vector3(0, 0, 1) }, radius: old.radius ?? { value: 0 },
+  // the uniforms kept across rebuilds of one person's materials (opts.eyeUniforms: that person's own table; several people in
+  // one page must not share them, or every eye takes the last-built tone's iris and the last-posed person's lids)
+  const table: Record<string, any> = opts.eyeUniforms ?? eyeUniforms;
+  const old: any = table[key] ?? {}, keep = (o: any, rgb: number[]) => (o ? (o.value.fromArray(rgb), o) : { value: new THREE.Color().fromArray(rgb) });
+  const u: any = table[key] = { centre: old.centre ?? { value: new THREE.Vector3() }, fwd: old.fwd ?? { value: new THREE.Vector3(0, 0, 1) }, radius: old.radius ?? { value: 0 },
     labEyeMap: { value: src.map ?? null }, labIrisA: keep(old.labIrisA, iris.outer), labIrisB: keep(old.labIrisB, iris.inner),     // the uniform kept, its colour this material's (the tone's iris: REVIEW-11)
     labPupil: old.labPupil ?? { value: opts.pupil ?? EY.pupil }, labSclera: { value: new THREE.Color().fromArray(opts.sclera ?? EY.sclera) },
     labLid: old.labLid ?? { value: [new THREE.Vector4(), new THREE.Vector4()] },      // upper, lower lid plane (normal, offset), eye-local, units of the radius: set by eyes.ts every frame

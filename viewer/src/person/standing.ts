@@ -12,7 +12,7 @@
 import { section } from "./params.ts";
 import type { Rest, V3, Q } from "./operator.ts";
 
-const S = section("standing"), HD = S.head, TR = S.trunk, PT = S.point, HAND = section("operator").hand;
+const S = section("standing"), HD = S.head, TR = S.trunk, PT = S.point, AR = S.arms, PTT = S.point_turn, HAND = section("operator").hand;
 
 export interface StandTargets { look?: V3 | null; point?: { l?: V3 | null; r?: V3 | null } }
 export interface StandResult {
@@ -56,7 +56,8 @@ export class Stander {
   readonly base: Record<string, number>;
   /** world rotation and position of every joint after fk */
   W: Q[]; P: V3[];
-  constructor(rest: Rest, private manifest: any) {
+  /** measures: the body's survey measures (shape measures, mm), for the hanging hands' distance from the thighs */
+  constructor(rest: Rest, private manifest: any, private measures: Record<string, number> = {}) {
     this.names = rest.names; this.parent = rest.parent;
     this.P0 = rest.pos.map((p) => [p[0], p[1], p[2]] as V3); this.R0 = rest.rot.map((q) => qnorm([q[0], q[1], q[2], q[3]]));
     this.names.forEach((n, i) => (this.ix[n] = i));
@@ -103,9 +104,21 @@ export class Stander {
     const look = t.look ?? null;
     // the pointing hands take the package's pointing hand
     for (const s of ["l", "r"] as const) if (t.point?.[s]) Object.assign(v, pointHand(this.manifest, s));
-    // 1. the chest turns toward a look target far to the side (the feet stay)
+    // 1. the body turns toward a pointing target to the side (pelvis over the standing feet, then the chest), so the arm goes
+    //    forward from the shoulder instead of across the chest; else the chest toward a look target far to the side
     const spine = [1, 2, 3, 4, 5].map((k) => `spine_0${k}.rot`).filter((id) => id in v);
-    if (look && spine.length) {
+    const pointAt = t.point?.r ?? t.point?.l ?? null;
+    if (pointAt && spine.length) {
+      this.fk(v);
+      const [yaw] = angles(sub(pointAt, this.eyeMid()));
+      const turn = Math.sign(yaw) * Math.max(0, Math.abs(yaw) - PTT.from_deg) * PTT.share;
+      if (turn) {
+        const pelvis = clamp(turn * PTT.pelvis_share, -PTT.pelvis_max, PTT.pelvis_max), chest = clamp(turn - pelvis, -TR.yaw_max, TR.yaw_max);
+        if ("pelvis.rot" in v) this.solve1(v, ["pelvis.rot"], [1], pelvis, () => angles(this.dir("pelvis", [0, 0, 1]))[0], HD.iterations);
+        this.fk(v); const p0 = angles(this.dir("pelvis", [0, 0, 1]))[0];
+        report.chest_yaw_deg = this.solve1(v, spine, TR.spine_shares, p0 + chest, () => angles(this.dir("spine_05", [0, 0, 1]))[0], HD.iterations);
+      }
+    } else if (look && spine.length) {
       this.fk(v);
       const [yaw] = angles(sub(look, this.eyeMid()));
       const over = Math.max(0, Math.abs(yaw) - TR.yaw_from) * TR.yaw_share, want = Math.sign(yaw) * Math.min(TR.yaw_max, over);
@@ -127,10 +140,11 @@ export class Stander {
         report.head_pitch_deg = this.solve1(v, pitchIds, HD.pitch_shares, wp, () => head()[1], HD.iterations);
       }
     }
-    // 3. a pointing arm: the index fingertip toward the target at reach_share of the arm's length, the finger along the line
+    // 3. a pointing arm: the index fingertip toward the target at reach_share of the arm's length, the finger along the line;
+    //    a hanging arm: the palm toward the thigh, a hand's gap from it, the fingers relaxed
     for (const s of ["l", "r"] as const) {
-      const target = t.point?.[s]; if (!target) continue;
-      report.point[s] = this.point(v, s, target);
+      const target = t.point?.[s];
+      if (target) report.point[s] = this.point(v, s, target); else this.hang(v, s);
     }
     this.fk(v);
     // on the floor: the lower ankle at its rest height (Avatar.ground's joint rule; the drawn soles then come down to the floor)
@@ -141,6 +155,35 @@ export class Stander {
     return { dofs: v, eyes: { l, r, mid: mul(add(l, r), 0.5) }, lift, gaze: look, report };
   }
 
+  /** A hanging arm: forearm turned so the palm faces the thigh, the shoulder's swing so the palm is thigh_gap from the side of
+   *  the thigh, the fingers curled a little more than the relaxed stand's. */
+  private hang(v: Record<string, number>, s: "l" | "r") {
+    const need = [`hand_${s}`, `index_01_${s}`, `pinky_01_${s}`, `thumb_03_${s}`, `index_metacarpal_${s}`, `thigh_${s}`];
+    if (!need.every((n) => this.has(n))) return;
+    const medial = s === "l" ? -1 : 1;                                   // +X is the figure's left: the left hand's inside is -X
+    for (const f of ["index", "middle", "ring", "pinky"]) {
+      for (let k = 1; k <= 3; k++) { const id = `${f}_0${k}_${s}.flex`; if (id in v) v[id] = this.limit(id, v[id] + AR.finger_curl[k - 1]); }
+      const sp = `${f}_01_${s}.spread`; if (sp in v) v[sp] = v[sp] * AR.spread_share;
+    }
+    const P = (n: string) => this.P[this.j(n)];
+    const palm = (): V3 => {                                             // the palm's normal, toward the palm side
+      const h = P(`hand_${s}`), c = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      let n = norm(c(sub(P(`index_01_${s}`), h), sub(P(`pinky_01_${s}`), h)));
+      if (dot(n, sub(P(`thumb_03_${s}`), P(`index_metacarpal_${s}`))) < 0) n = mul(n, -1);
+      return n;
+    };
+    const pron = `forearm_${s}.pron`, abd = `shoulder_${s}.abd`;
+    // the palm toward the thigh: the normal's forward component to nothing (it then points in or out; the solve starts in)
+    if (pron in v) this.solve1(v, [pron], [1], 0, () => { const n = palm(); return Math.atan2(n[2], n[0] * medial) / RAD; }, AR.iterations);
+    // the hand's gap from the thigh: the palm side of the hand (the hand joint less half the palm) at the thigh's side plus the gap
+    if (abd in v) {
+      const r = ((this.measures.thighcircumference ?? 0) / 1000 / (2 * Math.PI)) * AR.thigh_radius_share;
+      if (r > 0) {
+        const want = Math.abs(P(`thigh_${s}`)[0]) + r + AR.thigh_gap + AR.palm_half;
+        this.solve1(v, [abd], [1], want, () => Math.abs(P(`hand_${s}`)[0]), AR.iterations);
+      }
+    }
+  }
   private tip(s: "l" | "r"): { tip: V3; knuckle: V3 } {
     const a = this.P[this.j(`index_02_${s}`)], b = this.P[this.j(`index_03_${s}`)];
     return { tip: add(b, mul(sub(b, a), HAND.tip_extension)), knuckle: this.P[this.j(`index_01_${s}`)] };
@@ -151,11 +194,15 @@ export class Stander {
     const seg = (a: string, b: string) => len(sub(this.P0[this.j(b)], this.P0[this.j(a)]));
     const i2 = seg(`index_02_${s}`, `index_03_${s}`);
     const arm = seg(`upperarm_${s}`, `lowerarm_${s}`) + seg(`lowerarm_${s}`, `hand_${s}`) + seg(`hand_${s}`, `index_01_${s}`) + seg(`index_01_${s}`, `index_02_${s}`) + i2 * (1 + HAND.tip_extension);
-    let u = norm(sub(target, sh));
+    // people point along a line from between the shoulder and the eyes to the target (the fingertip near the line of sight):
+    // the fingertip goes where that line is reach_share of the arm from the shoulder, the finger along the line
+    const from = add(sh, mul(sub(this.eyeMid(), sh), PT.eye_line_share));
+    let u = norm(sub(target, from));
     if (PT.lift_deg) { const h = Math.hypot(u[0], u[2]) || 1e-9, el = Math.atan2(u[1], h) + PT.lift_deg * RAD; u = [u[0] / h * Math.cos(el), Math.sin(el), u[2] / h * Math.cos(el)]; }
+    const L = arm * PT.reach_share, o = sub(from, sh), b = dot(u, o), t = -b + Math.sqrt(Math.max(0, b * b - dot(o, o) + L * L));
+    const goal = add(from, mul(u, t));
     // the clavicle rises with the arm raised above the horizontal
-    const cl = `clavicle_${s}.elev`; if (cl in v) v[cl] = this.limit(cl, this.base[cl] + PT.clavicle_elev * Math.max(0, u[1]));
-    const goal = add(sh, mul(u, arm * PT.reach_share));
+    const cl = `clavicle_${s}.elev`; if (cl in v) v[cl] = this.limit(cl, this.base[cl] + PT.clavicle_elev * Math.max(0, norm(sub(goal, sh))[1]));
     const ids = ["shoulder_%.flex", "shoulder_%.abd", "shoulder_%.rot", "elbow_%.flex", "forearm_%.pron", "wrist_%.flex", "wrist_%.dev"].map((x) => x.replace("%", s)).filter((id) => this.dofs.some((d) => d.id === id));
     const rest = ids.map((id) => this.base[id] ?? 0);
     const residual = (): number[] => {

@@ -7,8 +7,8 @@
 
 [demo.standing_1]
 at = { value = [6.22, 1.88], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The demo's first standing person: 0.56 m in front of the desk's front edge (clear of it with the body's depth and the pointing arm's reach), level with the desk's left big screen, which this person points at." }
-heading = { value = -22, unit = "deg", range = 15, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Turned 22 deg from facing the desk toward the colleague on the right (south)." }
+heading = { value = -15, unit = "deg", range = 15, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Turned 15 deg from facing the desk toward the colleague on the right (south): the screen pointed at is 18 deg to this person's left (the body turns a little more toward it as the arm points), the colleague 81 deg to the right." }
 
 [demo.standing_2]
 at = { value = [6.30, 0.98], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The demo's second standing person: 0.48 m in front of the desk's front edge, 0.9 m from the first (a conversation distance, personal space 0.45 to 1.2 m), level with the desk's right big screen." }
-heading = { value = 32, unit = "deg", range = 15, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Turned 32 deg from facing the desk toward the colleague on the left (north) and the screen being pointed at." }
+heading = { value = 55, unit = "deg", range = 15, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Turned 55 deg from facing the desk toward the colleague on the left (north): between the screen being pointed at (35 deg) and the colleague (95 deg), whom this person looks at." }

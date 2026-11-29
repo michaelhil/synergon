@@ -146,6 +146,8 @@ export class Avatar {
   contact = new Contact(); U: PersonUniforms = newPersonUniforms(this.contact.tex);
   plugins: Plugin[] = [operatorPlugin(this), clothPose, eyes]; pluginState = new Map<string, Record<string, any>>();
   binding: RigBinding | null = null; ready = false; private disposed = false;
+  /** This person's eye uniforms by material key (materials.ts eyeShell): its own, never shared with another person. */
+  private eyeUniforms: Record<string, any> = {};
   /** Where a standing person's eyes look (package frame; Stander), or null: the eyes plug-in fixates it while the seated
    *  layer is off. */
   gaze: [number, number, number] | null = null; bakeMs = 0; swapMs = 0; unknownDrivers: string[] = [];
@@ -461,7 +463,7 @@ export class Avatar {
       const src: any = me.userData.src ?? (me.userData.src = me.material);
       const cls = MAT.classOf(src.name ?? "", mm[src.name]?.class);
       me.userData.cls = cls; me.userData.key = me.name;
-      me.userData.look = MAT.build(cls, src, me.userData.key, { ...(mm[src.name] ?? {}), mask: cls === "skin" && masked ? this.maskU : undefined }, this.U, this.load);
+      me.userData.look = MAT.build(cls, src, me.userData.key, { ...(mm[src.name] ?? {}), mask: cls === "skin" && masked ? this.maskU : undefined, eyeUniforms: this.eyeUniforms }, this.U, this.load);
       me.userData.cut = {};
     }
     if (!only) this.maskKey = "\u0000";      // look materials are new: colourways must be applied again

@@ -83,7 +83,8 @@ export function standing(asset: AssetInfo, p: PersonState, targets: StandTargets
   const key = JSON.stringify([asset.releaseDigest ?? asset.sha256, pkg.id, values, targets]);
   let s = stands.get(key);
   if (s) { stands.delete(key); stands.set(key, s); return s; }
-  s = new Stander(bodyOf(pkg, values).rest, pkg.manifest).solve(targets);
+  const body = bodyOf(pkg, values);
+  s = new Stander(body.rest, pkg.manifest, body.measures).solve(targets);
   stands.set(key, s);
   while (stands.size > QUERIES.solve.cache_entries) stands.delete(stands.keys().next().value!);
   return s;

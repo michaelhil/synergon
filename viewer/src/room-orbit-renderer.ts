@@ -58,7 +58,9 @@ export class RoomOrbit {
   private eyeDrag?:{id:number;x:number;y:number;yaw:number;pitch:number};
   private gridVisible = true;
   private readonly controls: OrbitControls;
-  private readonly shadow = new THREE.DirectionalLight(0xffffff, 2.3);
+  /** The room's key light in daylight (it is dimmed in the lighting view). */
+  private static readonly keyDay = 2.3;
+  private readonly shadow = new THREE.DirectionalLight(0xffffff, RoomOrbit.keyDay);
   private readonly sky = new THREE.HemisphereLight(0xebf1f3,0x9da697,1.12);
   private lighting = "day";
   private environment: THREE.WebGLRenderTarget;
@@ -379,7 +381,7 @@ export class RoomOrbit {
       // Lamps: the room's own light is dimmed and the background darkened, so the assets' lamps show where light falls.
       this.lighting = this.litShown ? "lamps" : "day";
       const dim = this.lighting === "lamps";
-      this.sky.intensity = dim ? .07 : 1.12; this.shadow.intensity = dim ? .2 : 2.3; this.scene.environmentIntensity = dim ? .05 : .62;
+      this.sky.intensity = dim ? .07 : 1.12; this.shadow.intensity = dim ? .2 : RoomOrbit.keyDay; this.scene.environmentIntensity = dim ? .05 : .62;
       this.clearColour = dim ? 0x262b28 : 0xeeeee8; this.renderer.setClearColor(this.clearColour);
       this.host.closest(".rv-stage")?.classList.toggle("rv-dim", dim);
       this.host.closest(".rm-drawing")?.classList.toggle("rm-drawing-dim", dim);
@@ -447,6 +449,9 @@ export class RoomOrbit {
     this.room.traverse(o=>{if(o.name==="room-grid")o.visible=visible;});
     this.invalidate();
   }
+  /** The people's own soft key (room-person-renderer.ts setKey): the room key's colour and daylight strength, and whether the
+   *  lighting view dims the room. */
+  personKey() { return { colour: this.shadow.color, intensity: RoomOrbit.keyDay, dimmed: this.drawing?.lighting === "lamps" }; }
   operatorReady(id:string) {
     const pending=this.pendingOperatorFit;
     if (!pending || pending.id!==id || this.drawing?.focused!==id)return;

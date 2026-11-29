@@ -5,11 +5,26 @@ import { rigBinding, rigViewFromNodes } from "./person/rig-binding.ts";
 import { section } from "./person/params.ts";
 import type { RoomInstance, RoomPerson, RoomPoint, RoomRelease, StandPoints } from "../../shared/room.ts";
 import { Stander, roomToPackage, packageToRoom } from "./person/standing.ts";
-import type { Object3D } from "three";
+import { CanvasTexture, Color, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D } from "three";
 import type { PlacedAsset } from "./room-assets-renderer.ts";
 import { personPackageUrl, TRANSCODER } from "./room-person-prefetch.ts";
 
-const timing = section("runtime");
+const timing = section("runtime"), CONTACT = section("standing").contact, LOOK = section("look");
+/** The soft contact shadow under a standing person: a radial fade, made once per renderer (shared by every person). */
+let blobTexture: CanvasTexture | null = null;
+function contactShadow(): Mesh {
+  if (!blobTexture) {
+    const c = document.createElement("canvas"); c.width = c.height = 128;
+    const g = c.getContext("2d")!, r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    r.addColorStop(0, "rgba(0,0,0,1)"); r.addColorStop(.45, "rgba(0,0,0,.6)"); r.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+    blobTexture = new CanvasTexture(c);
+  }
+  const m = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: blobTexture, transparent: true, opacity: CONTACT.shadow_opacity, depthWrite: false, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -2 }));
+  m.rotation.x = -Math.PI / 2; m.position.y = .002; m.scale.set(CONTACT.shadow_size[0], CONTACT.shadow_size[1], 1);
+  m.renderOrder = -1; m.name = "contact-shadow"; m.userData.notInIds = true; m.castShadow = false; m.receiveShadow = false;
+  return m;
+}
 /** The person's decoders made and their workers started ahead of the first person (room-person-prefetch.ts). */
 export function warmPersonLoaders(renderer: WebGLRenderer) { warmLoaders(renderer, TRANSCODER); }
 
@@ -51,7 +66,7 @@ export class RoomAvatar {
   private stander?: { key: string; solver: Stander };
   private solver(av: Avatar) {
     const key = av.restKey();
-    if (this.stander?.key !== key) this.stander = { key, solver: new Stander(av.restSkeleton(), av.manifest) };
+    if (this.stander?.key !== key) this.stander = { key, solver: new Stander(av.restSkeleton(), av.manifest, av.measures) };
     return this.stander.solver;
   }
   /** A person standing on the room floor (person.stand), its look and pointing targets given as room points: the standing
@@ -70,6 +85,9 @@ export class RoomAvatar {
     av.holder.position.set(st.x, 0, -st.y);
     av.holder.rotation.set(0, Math.PI / 2 + st.heading * Math.PI / 180, 0);
     av.holder.userData.roomPerson = person.id; delete av.holder.userData.roomOperator;
+    if (!this.blob) { this.blob = contactShadow(); }
+    if (this.blob.parent !== av.holder) av.holder.add(this.blob);
+    this.blob.visible = true;
     if (av.holder.parent !== parent) parent.add(av.holder);
     av.holder.visible = true;
     let scene: any = av.holder; while (scene.parent) scene = scene.parent;
@@ -79,6 +97,13 @@ export class RoomAvatar {
     this.eyes = packageToRoom(this.solver(av).solve({}).eyes.mid, st);
     this.report = r.report;
   }
+  private blob?: Mesh;
+  /** The person's own soft key (REVIEW-11 [look]): a share of the room's key light, seen by the person's materials only. In
+   *  the room's lighting view, [standing.contact] dim_key of its daylight strength. */
+  setKey(colour: Color, intensity: number, dimmed: boolean) {
+    const av = this.avatar; if (!av) return;
+    av.U.personKey.value.copy(colour).multiplyScalar(intensity * LOOK.key_share * (dimmed ? CONTACT.dim_key : 1)); av.U.personLook.value = 1;
+  }
   /** The person's eyes in the room in its pose without aims (a target for another person's look), once posed. */
   eyes: RoomPoint | null = null;
   report: unknown = null;
@@ -87,7 +112,7 @@ export class RoomAvatar {
     const av = await this.dress(station.release, person, current);
     if (!av) return;
     const state = person.state;
-    av.gaze = null; delete av.holder.userData.roomPerson;
+    av.gaze = null; delete av.holder.userData.roomPerson; if (this.blob) this.blob.visible = false;
     const op = av.state("operator");
     av.state("eyes").time=timing.eye_still_time;
     av.state("eyes").seed=timing.eye_seed;
@@ -135,6 +160,13 @@ export class RoomAvatar {
     station.holder.updateWorldMatrix(true,true);
     av.update(0);
     if (av.state("operator")._bound !== av.binding) av.update(0);
+  }
+  /** Checks and measurements (local installations only): the drawn skin's points in three's world frame, the lowest sole
+   *  point above the package's floor (metres), and the eyes as drawn. */
+  probe() {
+    const av=this.avatar; if (!av) return null;
+    const meshes=av.meshes.filter(m=>m.visible);
+    return { skin: meshes.map(m=>av.skinnedPositions(m)), sole: av.soleLow(), eyes: av.anchor("eye_midpoint")?.toArray() ?? null, report: this.report };
   }
   show(visible:boolean) { if(this.avatar)this.avatar.holder.visible=visible; }
   /** Whether every texture is whole (a package in two parts is drawn first from its smaller levels: asset contract 14.6). */

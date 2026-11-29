@@ -24,6 +24,7 @@ test("the demo starts with four people: two seated operators and two standing at
   expect(s.scene.people.map(p => [p.id, p.seat ?? "stand"])).toEqual([["operator-a", "station-a"], ["operator-b", "station-b"], ["standing-1", "stand"], ["standing-2", "stand"]]);
   const [a, b, one, two] = s.scene.people;
   expect(b.state.sex).toBe("female");
+  expect(s.scene.people.map(p => p.state.tone)).toEqual(["light", "light", "light", "light"]);       // the owner's choice for the demo
   expect(one.stand?.aims?.right_hand).toEqual({ mode: "point", target: { instance: "desk-a", member: "S_big_screen_L" } });
   expect(one.state.posture).toBe("standing");
   // the seated eyes as before, both stations measurable
@@ -39,7 +40,7 @@ test("the demo starts with four people: two seated operators and two standing at
   // the pointed screen is in front of the pointing person's eyes and above the desk
   const screen = s.call("person.measure", { person: "standing-1", to: { instance: "desk-a", member: "S_big_screen_L" } });
   expect(screen.metres).toBeGreaterThan(1); expect(screen.metres).toBeLessThan(2.2);
-  expect(two.stand?.aims?.look).toEqual({ instance: "desk-a", member: "S_big_screen_L" });
+  expect(two.stand?.aims?.look).toEqual({ person: "standing-1" });
 });
 
 test("person commands: add seated and standing, move, aim at a screen and a person, remove, undo per person", () => {

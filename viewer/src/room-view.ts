@@ -41,7 +41,32 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   const models=new Map<string,PlacedAsset>();
   // live screen content: pages laid over the flat screens (room-frames.ts)
   const live=mountLiveContent({stage,api:options.api,model:id=>models.get(id),mode:()=>mode,lighting:()=>lighting});
-  if (["127.0.0.1","localhost","[::1]"].includes(location.hostname)) (window as unknown as Record<string,unknown>).__synergonLive=live.debug;
+  const local=["127.0.0.1","localhost","[::1]"].includes(location.hostname);
+  if (local) (window as unknown as Record<string,unknown>).__synergonLive=live.debug;
+  // checks and review pictures on a local installation: the people as drawn, and a perspective view from anywhere
+  if (local) (window as unknown as Record<string,unknown>).__synergonView={
+    people:()=>[...figures].map(([id,f])=>({id,shown:!!f.key,loading:f.loading,eyes:f.avatar?.eyes ?? null})),
+    eye:(from:RoomPoint,to:RoomPoint,fov=40)=>{ if(!orbit) throw new Error("no 3D view"); orbit.eye(from,to); orbit.restoreLook({yaw:0,pitch:0,fov}); eye=true; eyeOf=null; for(const f of figures.values()) if(f.key) f.avatar?.show(true); },
+    leaveEye:()=>leaveEye(),
+    /** frame cost with the people shown or not: orbit.bench at the current camera (shadow maps not redrawn) */
+    bench:(n=60,people=true,pixelRatio?:number)=>{ const shown=[...figures.values()].map(f=>f.avatar?.object()).filter((o):o is NonNullable<typeof o>=>!!o && o.visible); if(!people) shown.forEach(o=>o.visible=false); try { return orbit?.bench(n,{shadows:false,pixelRatio}); } finally { shown.forEach(o=>o.visible=true); } },
+    /** per drawn person: the lowest sole point above its floor (mm) and how many skin points lie inside a part of an asset
+     *  (each part's mesh box in its own frame, grown by `margin` metres; seated people are skipped: they sit on their seat) */
+    clearance:async(margin=0)=>{
+      const THREE=await import("three"), boxes:{name:string;inv:import("three").Matrix4;box:import("three").Box3}[]=[];
+      for (const [id,m] of models) m.holder.traverse((o:any)=>{ if(o.isMesh && o.visible && o.geometry){ o.geometry.computeBoundingBox(); o.updateWorldMatrix(true,false); boxes.push({name:id+"/"+(o.userData.roomMember ?? o.name),inv:o.matrixWorld.clone().invert(),box:o.geometry.boundingBox.clone().expandByScalar(margin)}); } });
+      const out:Record<string,unknown>[]=[], v=new THREE.Vector3();
+      for (const [id,f] of figures) {
+        const p=scene?.people.find(q=>q.id===id); if(!f.key || !p?.stand) continue;
+        const probe=f.avatar!.probe()!, inside:Record<string,number>={};
+        for (const skin of probe.skin) for (let k=0;k<skin.length;k+=3*7) for (const b of boxes) {     // every 7th point
+          v.set(skin[k],skin[k+1],skin[k+2]).applyMatrix4(b.inv); if (b.box.containsPoint(v)) inside[b.name]=(inside[b.name]??0)+1;
+        }
+        out.push({id,sole_mm:Math.round(probe.sole*10000)/10,inside,eyes:probe.eyes,report:probe.report});
+      }
+      return out;
+    },
+  };
   let posePreview:{instance:string;values:Record<string,JointValue>}|undefined;
   let poseFrame=0;
   let boundPreview=false;
@@ -113,6 +138,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     for(const model of models.values())if(!focused || model.id===focused)model.applyDisplay(hiddenParts,colours);
     if (mode === "plan") plan.update(data);
     if (orbit && (mode==="3d" || focused!==paintedScope)) {orbit.update(data);paintedScope=focused;}
+    if (orbit) { const k=orbit.personKey(); for (const f of figures.values()) f.avatar?.setKey(k.colour,k.intensity,k.dimmed); }
     live.paint();
   }
 
@@ -205,6 +231,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
           const figure=f.avatar.object();
           if (current() && figure && orbit) await orbit.prepare(figure);
           if (current()) {
+            const k=orbit!.personKey(); f.avatar.setKey(k.colour,k.intensity,k.dimmed);
             f.key=next.key; f.avatar.show(!(eye && eyeOf===id));
             markPeople();
             if (next.person.seat) orbit?.operatorReady(next.person.seat);
