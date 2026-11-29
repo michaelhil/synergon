@@ -423,6 +423,10 @@ async function checkScope(page: Page, browser: Browser, base: string, path: stri
 // Place a browser camera above the demo so world X/Y project directly onto the canvas.
 // Two station labels give the projection scale at the actual viewport dimensions.
 async function checkOrbitPicks(browser: Browser, base: string, path: string, scene: RoomScene) {
+  // The picks below need Station B's seat and grips free: the demo seats Operator B there (several people), so stand her down.
+  const removed = await (await fetch(base + sceneApi(path) + "/command", { method: "POST", headers: { "Content-Type": "application/json", "X-Synergon": "1" },
+    body: JSON.stringify({ id: "person.remove", args: { person: "operator-b" } }) })).json();
+  assert(removed.ok || removed.error?.code === "unknown_person", JSON.stringify(removed));
   const target = [scene.room.width / 2, 0, -scene.room.depth / 2];
   const view = {
     mode: "3d",
@@ -443,6 +447,7 @@ async function checkOrbitPicks(browser: Browser, base: string, path: string, sce
     "seating the operator in the 3D view",
     60000,
   );
+  await page.waitFor("!document.querySelector('.rv-stage').dataset.people?.split(' ').includes('operator-b') && document.querySelector('.rv-stage').dataset.people?.split(' ').length === 3", "the people without Operator B", 60000);
   await labelSetting(page, false, true);
   const screen = (await page.evaluate(`(() => {
     const host=document.querySelector('.rv-orbit-tags').getBoundingClientRect();
@@ -463,7 +468,7 @@ async function checkOrbitPicks(browser: Browser, base: string, path: string, sce
       headers: { "Content-Type": "application/json", "X-Synergon": "1" },
       body: JSON.stringify({
         id: isEye ? "person.measure" : "measure.distance",
-        args: isEye ? { to: ref } : { from: ref, to: ref },
+        args: isEye ? { person: "operator-a", to: ref } : { from: ref, to: ref },
       }),
     });
     const receipt = await response.json();

@@ -135,7 +135,17 @@ many lights: with a standard material of the same maps on the garments the four 
 about 4 ms less. Skinning the still people once on the CPU instead of every frame gained nothing measurable and was not
 kept. Both levers change the look the designer passed, so they are for the owner to decide.
 
-Cold startup (headless, throttled to 45 ms and 48 Mbit/s, `--no-screens`, median of 3): see the log entry of 2026-11-29.
+**Cold startup**, the same demo scene, headless, throttled to 45 ms and 48 Mbit/s as measured to production, `--no-screens`,
+median of 3 (`tools/startup-measure.ts`):
+
+| | first operator seated | its whole textures | everything drawn | bytes |
+|---|---|---|---|---|
+| one person (main) | 1.94–1.96 s | 2.04–2.06 s | 1.94 s | 9.3 MB |
+| four people | 2.01 s | 2.21 s | 4.07 s (all four) | 17.3 MB |
+
+The first attempt seated the first operator 0.4–0.9 s later: every person's files were asked for at once (the second
+package shared the line) and the request waited for the 3D view's code. Now only the first person's files are asked for
+ahead, at once; the others load after it is shown, one at a time.
 
 ## The visual review
 

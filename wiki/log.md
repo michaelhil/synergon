@@ -713,5 +713,6 @@ REVIEW-11; both fixed. An independent designer reviewed three rounds: at working
 in daylight and Operator B passes in both lights; the lighting view (trouser banding, red skin near the desk) and close
 views of the women (hair shell, pout, the small operator's inner fingers: the shared package) still block. Orbiting with
 four people and all screens: daylight p95 16.8 ms; the lighting view p95 33.4 ms against 16.8 with one person, mostly
-the garments' material under many lights (levers measured, a look decision for the owner).
+the garments' material under many lights (levers measured, a look decision for the owner). Cold startup: the first
+operator is seated in 2.01 s (1.94–1.96 s on main), all four drawn at 4.07 s.
 [Several people in a scene](50-implementation/several-people.md).
