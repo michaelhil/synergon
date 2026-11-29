@@ -1,6 +1,6 @@
 ---
 title: Workspaces, projects and scenes
-tldr: Synergon is organised as Workspace → Project → Scene on both installations. A scene is the live layout (room, placed assets, optional seated operator, undo history) and opens at /workspaces/{scene}. One folder-based store holds everything; the older single-station product and the separate room store are retired.
+tldr: Synergon is organised as Workspace → Project → Scene on both installations. A scene is the live layout (room, placed assets, people seated or standing, undo history) and opens at /workspaces/{scene}. One folder-based store holds everything; the older single-station product and the separate room store are retired.
 status: living
 updated: 2026-11-28
 tags: [implementation, server, viewer, workspaces, projects, scenes]
@@ -11,7 +11,7 @@ tags: [implementation, server, viewer, workspaces, projects, scenes]
 ## TL;DR
 
 - **Workspace → Project → Scene.** A workspace holds projects; a project holds scenes plus its record, named versions and saved assessments; a scene is what you see and edit.
-- **A scene** is a room (walls, door, window), zero or more placed assets and optionally one seated operator, with its own revision and undo. Inside a scene, **Show one asset** views one asset on its own; that changes only the view.
+- **A scene** is a room (walls, door, window), zero or more placed assets and any number of people (up to 8), each seated at a station or standing on the floor ([several people](several-people.md)), with its own revision and undo. Inside a scene, **Show one asset** views one asset on its own; that changes only the view.
 - **Links name the scene only**: `/workspaces/{scene}`. The API is `/api/scenes/{scene}/…`. The same paths work locally and on the public site.
 - **New users start in one click**: **Open demo** on the homepage always opens a freshly reset, furnished demo scene. Your own scenes are in the breadcrumb at the top, with a **Play** button that opens the selected one.
 - **Retired**: the single-station workspaces of the public site, the `/api/room` and `/workspaces/room` prefixes and the separate room database.
@@ -22,9 +22,9 @@ tags: [implementation, server, viewer, workspaces, projects, scenes]
 |---|---|---|---|
 | Workspace | projects | `workspace.create` (also makes a first project and scene) | My workspace, then Workspace 2 … |
 | Project | scenes, project record, named versions, saved assessments | `project.create` (also makes a first scene) | My project, then Project 2 … |
-| Scene | room, placed assets, optional seated operator, lighting, what its screens show, undo history | `project.scene` | Scene 1, Scene 2 … |
+| Scene | room, placed assets, people (seated or standing), lighting, what its screens show, undo history | `project.scene` | Scene 1, Scene 2 … |
 
-Scenes made from the menus start as an empty room. Only the demo scene is the furnished example (two operator stations, an operator desk, a freestanding display and a wall display); it starts with content on its screens (a Leitbild scenario on the desk and the wall display, a web page on the freestanding display) and opens in the lighting view ([live screen content](live-screen-content.md#the-demo-starts-with-content)). Names may repeat; agents act by ID and ask when a name matches more than one item.
+Scenes made from the menus start as an empty room. Only the demo scene is the furnished example (two operator stations with an operator each, an operator desk with two people standing at it, a freestanding display and a wall display); it starts with content on its screens (a Leitbild scenario on the desk and the wall display, a web page on the freestanding display) and opens in the lighting view ([live screen content](live-screen-content.md#the-demo-starts-with-content)). Names may repeat; agents act by ID and ask when a name matches more than one item.
 
 ## In the viewer
 

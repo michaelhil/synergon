@@ -3,7 +3,7 @@ name: operating-synergon
 description: >-
   Operates Synergon scenes: finds the owner's workspace, project and scene, places, moves, swaps or removes
   stations, desks and displays in the room, moves an asset's adjustments (monitor height and tilt, backrest, seat,
-  joysticks, pedals), seats and configures the operator, measures distances, sight and door clearance, sets the
+  joysticks, pedals), seats, stands and configures people (several per scene, with look and pointing aims), measures distances, sight and door clearance, sets the
   lighting, puts live content on the screens (an app scenario, a web page or a YouTube clip), moves it between
   screens, restarts or clears it and checks what the viewers show, runs an assessment, creates workspaces, projects
   and scenes, and undoes changes, locally or on the public site. Use whenever the owner asks to change, measure,
@@ -18,8 +18,8 @@ description: >-
 ## The hierarchy
 
 - A **workspace** holds **projects**; a project holds **scenes** (plus its record, named versions and assessments).
-- A **scene** is the live layout you edit: a room, placed assets and optionally one seated operator, with its own
-  revision and undo. It opens at `/workspaces/<scene id>`; its API is `/api/scenes/<scene id>/…`.
+- A **scene** is the live layout you edit: a room, placed assets and its people (several, each seated at a station or
+  standing on the floor, by id), with its own revision and undo. It opens at `/workspaces/<scene id>`; its API is `/api/scenes/<scene id>/…`.
 - Names repeat (every project can have "Scene 1"). Act by ID; when a name matches more than one item, list the
   matches with workspace and project and ask.
 
@@ -42,7 +42,7 @@ Over HTTP: `POST /api/scenes/<id>/command` with `Content-Type: application/json`
 | Find parts and adjustments | `discover {"instance": "station-a", "query": "monitor"}`: exact member and joint IDs, current value, limits, axis in room coordinates |
 | "lower the monitor 3 cm" | read the joint's `value` and limits, then `pose.set {"instance", "member": "J_mon_height", "value": <current − 0.03>}` (metres or radians, absolute). Several joints at once: `pose.apply` |
 | Place, move, swap, remove | `instances.add`, `instances.move {"instance", "x", "y", "yaw"}` (east/north metres from the south-west corner, degrees), `instances.swap`, `instances.remove` |
-| Operator | `person.options {"host"}` for presets and ranges, `person.set {"host", …}`; `person.measure {"to": {"instance", "member"}}` for eye distance |
+| People ("seat a second operator", "two people standing at the desk", "make her look at the big screen") | read `scene.people` from `state`; `person.add {"seat": "station-b"}` or `{"stand": {"x", "y", "heading"}}` (metres east/north, degrees: 0 east, 90 north); `person.set {"person": "<id>", …}` for body, look, `stand` (move), `seat` (sit down) and `aims` (standing: `look` / `right_hand` `{"mode": "point", "target": {"instance", "member"} or {"person"}}`; seated: the station's member ids); `person.remove {"person"}`; `person.options {"person"}`; `person.measure {"person", "to": {"instance", "member"}}` for eye distance |
 | Measure | `measure.distance {"from", "to"}`, `measure.clearance {"instance"}` (door approach) |
 | Lighting ("dim the room", "turn the desk strip red") | `lighting.set {"ceiling": {"countX": 4, "intensity": 0.5}}`, `{"instance": "desk-a", "lamps": {"colour": "#ff2a1a"}}`; add `"live": true` for values a simulation drives (no undo entry); visual, not lux |
 | What can the screens show, what do they show now | `content.list {}` or `{"instance": "desk-a"}` (also `GET /api/scenes/<id>/content`): apps with items and views, the scene's sources with run ids, every screen with `offered`, `flat`, `shows` and what each open viewer reports (`seen`; `flat_only` = a curved screen whose page sends no pictures, so put that page on a flat screen) |

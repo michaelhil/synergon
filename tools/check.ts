@@ -367,6 +367,7 @@ if (!fast) {
     ["room component controls", "room-component-controls-check.ts"],
     ["room workspace tools", "room-workspace-tools-check.ts"],
     ["live screen content", "room-live-content-check.ts"],
+    ["several people", "room-people-check.ts"],
   ]) {
     // on a CI runner the live content check spends minutes waiting out shader builds in software WebGL (F-33): 8 to
     // 15 min in a local reproduction of the runner

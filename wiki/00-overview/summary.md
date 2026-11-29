@@ -8,6 +8,8 @@ tags: [overview, summary, results]
 
 # Summary
 
+**Several people per scene** (2026-11-29, branch `people`): a scene holds several people, each seated at a station or standing on the floor with aims (look at, point at a screen); the demo starts with four. [Several people](../50-implementation/several-people.md)
+
 Synergon is organised as **Workspace → Project → Scene** ([workspaces, projects and scenes](../50-implementation/workspaces-projects-scenes.md)). A scene holds a room, its placed assets and optionally a seated operator; the scene editor supports independent placements, component and operator editing, and modular ergonomic screening. Projects carry scenes, named versions and assessment records, and on a local installation transfer between installations. [Scene editor](../50-implementation/room-layout.md) · [Portable projects](../50-implementation/portable-projects.md) · [Screening criteria](../85-standards/workstation-screening.md)
 
 

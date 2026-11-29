@@ -695,3 +695,23 @@ included) was kept there and shipped as a retained edition: release 16f1ca5 carr
 from an unfinished branch. The archive is now inside the release's own temporary folder: a release carries its current
 editions only (453 files, 71 MB instead of 1,179 files, 230 MB); scenes pinned to an earlier edition resolve from the
 server's own archive of what it has published.
+
+## 2026-11-29 · Several people per scene, seated or standing
+
+The owner asked to "seat another operator in the 2nd rig, and have two standing operators near the workstation as if
+they are talking together and working on the screens", and chose real people in the scene. A scene now holds several
+people (`people`, scene format `synergon-room/2`), each seated at a station or standing on the floor at a spot and
+heading, with aims: look at a screen, a part or another person; point at one. Commands address a person by id
+(`person.add`, `person.set`, `person.remove`, `person.options`, `person.measure`), each person has its own undo, and
+stored scenes, project folders and project files of the older format are migrated on read. A standing solver
+(`viewer/src/person/standing.ts`) poses standing people from the package's relaxed stand in dof space, the same for the
+page and the server, so a standing person's eye is measured too. The demo starts with four, all light-toned by the
+owner's choice: two seated operators and two people standing at the operator desk, one pointing at its left big screen,
+both looking at it. Found on the way: every person in a page shared one table of eye uniforms (each eye took the
+last-built tone's iris and the last-posed person's lids), and the room had never set the person's own soft key of
+REVIEW-11; both fixed. An independent designer reviewed three rounds: at working distance the standing pair reaches L4−
+in daylight and Operator B passes in both lights; the lighting view (trouser banding, red skin near the desk) and close
+views of the women (hair shell, pout, the small operator's inner fingers: the shared package) still block. Orbiting with
+four people and all screens: daylight p95 16.8 ms; the lighting view p95 33.4 ms against 16.8 with one person, mostly
+the garments' material under many lights (levers measured, a look decision for the owner).
+[Several people in a scene](50-implementation/several-people.md).

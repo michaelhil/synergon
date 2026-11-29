@@ -15,6 +15,7 @@ tags: [viewer, manikin, implementation, rendering, performance]
 - **Loading:** the page is ready in 0.21 to 0.25 s, with 748 kB of scripts before ready (budget 800 kB, test T10); the person's own script (250 kB) and the default package (about 10 MB: geometry, KTX2 textures, shape files) come after, with the line "Loading the person…", and the person shows about 0.6 s after the rig on this machine (test T10b).
 - **Drawing:** the page still draws only on change. The person breathes, shifts and blinks only while shown in a live view, at most 30 frames a second; a still view (`ui=0`, scripts, the render tool) draws nothing and its pictures repeat exactly (test T44b).
 - **Cost:** about 10 to 15 ms a frame at 1600 × 1000 on the M2 with the person idling (the rig alone 3 to 4 ms); its pose takes 0.4 ms of that, the rest is the GPU (skinning in the colour and shadow passes, the soft-shadow filter).
+- **Several people** (2026-11-29): a room draws every person of its scene, seated or standing, with the standing solver; [several people in a scene](several-people.md).
 - **Not yet:** ambient occlusion on the person, the eye light, the designer's look in the product scene (phase 5). The person's controls and its credits line are [the person panel](person-panel.md) (phase 4).
 
 ## Where it lives
@@ -55,8 +56,7 @@ keeps the body controls; the seat contact follows the real cushion's centre-line
 
 Clips were ported afterwards (the coordinator's decision of 2026-11-25): loaded on demand from `assets/manikin/clips/`, the take baked for
 the body preferred, sampled at a time in a still and played in a live view, with the same sign-safe drivers after them; the relaxed stand
-(`RELAXED_STAND`, clip `idle-stand` at 1.0 s) and the walk come this way. Left out: the lab's debug views, the plain stool, the stand-in props (the real rig is drawn), several people at
-once, the lab's studio lights and post-processing chain (presentation, not the person's look), ambient occlusion (the lab's GTAO pass works
+(`RELAXED_STAND`, clip `idle-stand` at 1.0 s) and the walk come this way. Left out: the lab's debug views, the plain stool, the stand-in props (the real rig is drawn) (several people at once came later: [several people](several-people.md)), the lab's studio lights and post-processing chain (presentation, not the person's look), ambient occlusion (the lab's GTAO pass works
 on the whole picture and would change the rig's; not cheap to confine), the eye light (a rectangular light in front of the face would light
 the rig too; the eye's own catch light remains), the procedural iris for an eye without the B5 marker (no package has one).
 
