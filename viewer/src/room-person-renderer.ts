@@ -114,6 +114,19 @@ export class RoomAvatar {
   /** While the view moves: the person's soft shadows as a few taps and without the rectangular lights (shaders.ts personQuick);
    *  a still view draws the whole look. */
   setQuick(on: boolean) { if (this.avatar) this.avatar.U.personQuick.value = on ? 1 : 0; }
+  /** In the room's lighting view the garments' fold detail is flattened to [standing.contact] lamps_folds (under the overhead
+   *  spot lights at a grazing angle the folds read as stripes across the trousers: REVIEW-P4); called before every render,
+   *  so a material rebuilt since (whole textures, a tone) gets it too. */
+  lampLook(dimmed: boolean) {
+    const av = this.avatar; if (!av) return;
+    const k = dimmed ? CONTACT.lamps_folds : 1;
+    for (const me of av.meshes) {
+      if (me.userData.cls !== "cloth") continue;
+      const m = me.material as any; if (!m?.normalScale) continue;
+      const base = m.userData.baseNormalScale ??= m.normalScale.clone();
+      if (m.normalScale.x !== base.x * k) m.normalScale.copy(base).multiplyScalar(k);
+    }
+  }
   /** The person's eyes in the room in its pose without aims (a target for another person's look), once posed. */
   eyes: RoomPoint | null = null;
   report: unknown = null;

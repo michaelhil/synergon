@@ -303,7 +303,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
           if (disposed) return;
           orbit=new RoomOrbit(orbitHost,{...callbacks,onBusy:setBusy});
           live.attach(orbit);
-          orbit.onDraw=moving=>{ for (const f of figures.values()) f.avatar?.setQuick(moving); };
+          orbit.onDraw=moving=>{ const dim=orbit!.personKey().dimmed; for (const f of figures.values()) { f.avatar?.setQuick(moving); f.avatar?.lampLook(dim); } };
           orbit.show(mode==="3d");orbit.showGrid(grid);size();
         } catch(e) {
           if (!disposed) { mode="plan";stage.dataset.view=mode;orbitHost.hidden=true;plan.svg.style.display="block";report(e); }
