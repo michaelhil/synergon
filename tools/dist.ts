@@ -68,9 +68,9 @@ export function buildServer(out: string, entry = "server/room-public.ts"): { fil
     const r = spawnSync(process.execPath, ["build", entry, "--target=bun", `--outfile=${file}`, `--metafile=${meta}`], { cwd: ROOT, encoding: "utf8" });
     if (r.status !== 0) throw new Error(`bun build ${entry} failed:\n${(r.stderr || r.stdout).trim()}`);
     const inputs: Record<string, { imports: { path: string; original?: string; external?: boolean }[] }> = JSON.parse(readFileSync(meta, "utf8")).inputs;
-    // besides server/ and shared/: the person's solver, rig binding and body fit with their numbers (plain TypeScript, TOML and
+    // besides server/ and shared/: the person's seated and standing solvers, rig binding and body fit with their numbers (plain TypeScript, TOML and
     // JSON, no three.js at run time), which the person's commands run on the server (shared/person-model.ts)
-    const allowed = [/^(server|shared)\//, /^viewer\/src\/person\/((operator|rig-binding|params|body-fit)\.ts|body-capsules\.json)$/, /^assets\/manikin\/params\/runtime[a-z-]*\.toml$/];
+    const allowed = [/^(server|shared)\//, /^viewer\/src\/person\/((operator|standing|rig-binding|params|body-fit)\.ts|body-capsules\.json)$/, /^assets\/manikin\/params\/runtime[a-z-]*\.toml$/];
     const foreign = Object.keys(inputs).filter((p) => !allowed.some((r) => r.test(p)));
     const builtin = new Set(builtinModules);
     const externals = [...new Set(Object.values(inputs).flatMap((i) => i.imports.filter((x) => x.external).map((x) => x.original ?? x.path)))];
@@ -251,6 +251,9 @@ if (import.meta.main) {
         await roomPage.waitFor("document.querySelector('#room-controls') && document.querySelector('.rv-plan [data-instance]')", "the room editor on a scene page");
         await roomPage.evaluate("document.querySelector('.rm-mode-toggle[aria-pressed=\"false\"]')?.click()");
         seated = !!(await roomPage.waitFor("!!document.querySelector('[data-seated-host]')", "the operator and pinned geometry in the scene", process.env.CI ? 150000 : 60000).catch((e: any) => { errors.push("scene page: " + e.message); return false; }));
+        // every person of the scene drawn (their files still loading when the stand-in stops would read as failed requests)
+        const people = ((await (await fetch(`${origin}${base}api/scenes/${sceneId}/state`)).json()) as any)?.people?.length ?? 1;
+        if (seated) await roomPage.waitFor(`(document.querySelector('.rv-stage')?.dataset.people ?? '').split(' ').filter(Boolean).length >= ${people}`, `all ${people} people of the scene drawn`, process.env.CI ? 150000 : 60000).catch((e: any) => { errors.push("scene page: " + e.message); });
         errors.push(...roomPage.errors.map(e => "room editor console: " + e));
         await roomPage.close();
       }
