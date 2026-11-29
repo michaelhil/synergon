@@ -59,7 +59,7 @@ export function evaluate(inputs:RunInputs,catalog:RoomCatalog):AssessmentReport 
     throw new RoomError("missing_release","Saved assessment requires exact release "+pin,"Supply the pinned release on this installation.");
   }
   const findings=rules.flatMap(rule=>bindings.filter(b=>b.measure===rule.measure).map(b=>evaluateFinding(rule,b,inputs,catalog)));
-  const person=scene.person?.state;
+  const person=scene.people.find(p=>p.seat!==undefined)?.state;
   return {evaluator:EVALUATOR,sceneId:scene.id,revision:scene.version,profile:inputs.settings.profile,
     population:person ? person.preset??"Individual operator, custom body" : null,posture:person?.posture??null,geometryPins:geometryPins(scene),
     rulePin:assessmentPin({rules,customer:inputs.settings.profile==="customer-layout"?inputs.settings.customer:null}),

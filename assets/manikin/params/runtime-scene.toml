@@ -1,0 +1,14 @@
+# Numbers of the people in a furnished demo scene (server/room-model.ts newRoom, demoPeople). Record shape as in
+# runtime-person.toml (value, unit, range, class, basis, tier, evidence). Owner: the several-people feature (2026-11-29).
+# The room: x east, y north from the south-west corner, metres; heading in degrees, 0 = facing east, 90 = facing north.
+# The operator desk (desk-a) stands with its back to the east wall: its front edge at x 6.78, its two big screens' centres at
+# x 7.72, y 0.84 and 1.96, 1.44 m up. Two people stand in front of it, side by side, each turned partly toward the other and
+# partly toward the screens, as for a conversation about what the screens show.
+
+[demo.standing_1]
+at = { value = [6.22, 1.88], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The demo's first standing person: 0.56 m in front of the desk's front edge (clear of it with the body's depth and the pointing arm's reach), level with the desk's left big screen, which this person points at." }
+heading = { value = -22, unit = "deg", range = 15, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Turned 22 deg from facing the desk toward the colleague on the right (south)." }
+
+[demo.standing_2]
+at = { value = [6.30, 0.98], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The demo's second standing person: 0.48 m in front of the desk's front edge, 0.9 m from the first (a conversation distance, personal space 0.45 to 1.2 m), level with the desk's right big screen." }
+heading = { value = 32, unit = "deg", range = 15, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Turned 32 deg from facing the desk toward the colleague on the left (north) and the screen being pointed at." }

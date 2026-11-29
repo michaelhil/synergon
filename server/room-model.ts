@@ -6,8 +6,11 @@ import { limitViolation, type JointValue } from "../shared/pose.ts";
 import { doorClearance, footprint } from "../shared/room-geometry.ts";
 import { operatorFields,type OperatorPatch } from "../shared/room-person.ts";
 import { roomCommands } from "../shared/room-commands.ts";
-import { ROOM_SCHEMA, roomPoint, effectiveLighting, LIGHTING_LIMITS, type RoomLighting, type RoomCatalog, type RoomDimensions, type RoomInstance,
-  type RoomPerson, type RoomPoint, type RoomRef, type RoomRelease, type RoomScene } from "../shared/room.ts";
+import { ROOM_SCHEMA, ROOM_SCHEMA_V1, ROOM_PEOPLE_MAX, PERSON_ID, STANDING, migrateScene, migratePerson, seatedAt, roomPoint, effectiveLighting, LIGHTING_LIMITS,
+  type RoomLighting, type RoomCatalog, type RoomDimensions, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRef, type RoomRelease, type RoomScene,
+  type RoomTarget, type StandAims, type StandHand, type StandPoints, type StandSpot } from "../shared/room.ts";
+import rawScene from "../assets/manikin/params/runtime-scene.toml";
+import { stripRuntime } from "../shared/runtime-params.ts";
 import { appRunId, contentShapeOk, distribute, embeddable, frameAddress, LIVE, orderScreens, screenWhy, validateContent,
   type ContentContext, type ContentSource, type LiveApp, type LiveApps, type LiveItem, type SceneContent, type SeenReport, type Show, type SurfaceInfo } from "../shared/room-content.ts";
 import { newKey, runName } from "../shared/run-name.ts";
@@ -28,7 +31,7 @@ export interface RoomWire { id: string; args?: unknown; expectedVersion?: unknow
 export function newRoom(id: string, name: string, catalog: RoomCatalog, template: "demo" | "empty" = "empty", apps?: LiveApps): RoomRecord {
   const scene: RoomScene = { schema: ROOM_SCHEMA, id, name, version: 0,
     room: { width: 8, depth: 6, height: 2.8, door: { offset: 1, width: 1.2 }, window: { offset: 3, width: 2 } },
-    instances: [], person: null };
+    instances: [], people: [] };
   if (template === "demo") {
     const station = catalog.releases.find(r => r.kind === "station");
     const display = catalog.releases.find(r => r.variant === "freestanding" && r.version === "1");
@@ -49,10 +52,29 @@ export function newRoom(id: string, name: string, catalog: RoomCatalog, template
     // An operator desk, when the library has one: back to the east wall, clear of the door and of both stations.
     const desk = catalog.releases.find(r => r.kind === "desk");
     if (desk) scene.instances.push({ id: "desk-a", label: "Operator desk", release: desk.id, x: 6.9, y: 1.4, yaw: 0, pose: {} });
-    if (station.seat && catalog.defaultPerson) scene.person = { host: "station-a", state: structuredClone(catalog.defaultPerson(scene.instances[0])) };
+    if (station.seat && catalog.defaultPerson) scene.people = demoPeople(scene, catalog, station, !!desk);
     if (apps) { const content = demoContent(scene, catalog, apps); if (content) scene.content = content; }
   }
   return { scene, history: [] };
+}
+
+const SCENE_NUMBERS = stripRuntime(rawScene) as { demo: Record<string, { at: [number, number]; heading: number }> };
+/** The people of a furnished demo: the operator in Station A (the default person), a second operator in Station B and, when
+ *  the library has a desk, two people standing at the desk's front, one pointing at its left big screen and looking at it,
+ *  the other looking at the same screen. Positions and headings: runtime-scene.toml [demo.*]. */
+function demoPeople(scene: RoomScene, catalog: RoomCatalog, station: RoomRelease, desk: boolean): RoomPerson[] {
+  const base = catalog.defaultPerson!({ release: station.id });
+  const as = (patch: OperatorPatch) => catalog.configureOperator ? catalog.configureOperator({ release: station.id }, base, patch) : structuredClone(base);
+  const people: RoomPerson[] = [{ id: "operator-a", label: "Operator A", seat: "station-a", state: structuredClone(base) }];
+  if (scene.instances.some(i => i.id === "station-b")) people.push({ id: "operator-b", label: "Operator B", seat: "station-b", state: as({ preset: "Median woman", sex: "female", tone: "medium", glasses: false }) });
+  if (desk) {
+    const screen: RoomTarget = { instance: "desk-a", member: "S_big_screen_L" };
+    const stand = (key: string, aims: StandAims): StandSpot => { const d = SCENE_NUMBERS.demo[key]; return { x: d.at[0], y: d.at[1], heading: d.heading, release: station.id, aims }; };
+    people.push(
+      { id: "standing-1", label: "Standing person 1", stand: stand("standing_1", { look: screen, right_hand: { mode: "point", target: screen } }), state: { ...as({ preset: "P50 man", tone: "dark", glasses: false, headset: false }), posture: STANDING } },
+      { id: "standing-2", label: "Standing person 2", stand: stand("standing_2", { look: screen }), state: { ...as({ preset: "Median woman", sex: "female", tone: "light", glasses: false, headset: false }), posture: STANDING } });
+  }
+  return people;
 }
 
 function validPose(value: unknown): boolean {
@@ -69,15 +91,22 @@ function validHistoryEntry(entry: Change, version: number): boolean {
         row && typeof row.instance === "string" && keys[n] === instanceKey(row.instance) && validPose(row.pose));
   }
   if (entry.key === "content") return entry.keys === undefined && (entry.before === null || (typeof entry.before === "object" && !Array.isArray(entry.before)));
-  if (entry.key === "room" || entry.key === "person" || entry.key === "lighting" || entry.key.startsWith("instance/")) return entry.keys === undefined;
+  if (entry.key === "room" || entry.key === "lighting" || entry.key.startsWith("instance/") || entry.key.startsWith("person/")) return entry.keys === undefined;
   // A key of a newer release: kept, so the history stays contiguous, but never undoable (undoable() skips it).
   return entry.keys === undefined || (Array.isArray(entry.keys) && entry.keys.every(k => typeof k === "string"));
 }
 /** The history keys this release can undo. Entries under any other key are kept but never offered. */
-const knownKey = (key: string) => ["room", "person", "lighting", "content", "poses"].includes(key) || key.startsWith("instance/");
+const knownKey = (key: string) => ["room", "lighting", "content", "poses"].includes(key) || key.startsWith("instance/") || key.startsWith("person/");
 
+/** A stored record of format /1 (one `person`) as format /2 (`people`): the scene and its history (key `person` becomes
+ *  `person/operator`, its prior state migrated the same way). */
+function migrateRecord(r: RoomRecord): RoomRecord {
+  if ((r?.scene as unknown as { schema?: string })?.schema !== ROOM_SCHEMA_V1) return r;
+  const history = Array.isArray(r.history) ? r.history.map(e => e?.key === "person" ? { ...e, key: personKey("operator"), before: e.before === null ? null : migratePerson(e.before as never) } : e) : r.history;
+  return { ...r, scene: migrateScene(r.scene as unknown as Record<string, unknown>) as unknown as RoomScene, history };
+}
 export function parseRoom(text: string): RoomRecord {
-  const r: RoomRecord = JSON.parse(text);
+  const r: RoomRecord = migrateRecord(JSON.parse(text));
   if (r?.scene?.schema !== ROOM_SCHEMA) throw new RoomError("unsupported_format", "Unsupported stored scene format. Expected " + ROOM_SCHEMA + ".", "Open a room created with this installation's room editor.");
   const d = r.scene;
   const malformed = () => new RoomError("invalid_scene", "The stored room or its history is incomplete.", "Recover a complete copy of this scene.");
@@ -95,7 +124,16 @@ export function parseRoom(text: string): RoomRecord {
       throw malformed();
     ids.add(i.id);
   }
-  if (d.person !== null && (!d.person || !ids.has(d.person.host) || !d.person.state?.body || typeof d.person.state.posture !== "string")) throw malformed();
+  if (!Array.isArray(d.people) || d.people.length > ROOM_PEOPLE_MAX) throw malformed();
+  const people = new Set<string>(), seats = new Set<string>();
+  for (const p of d.people) {
+    if (!p || typeof p.id !== "string" || !PERSON_ID.test(p.id) || people.has(p.id) || typeof p.label !== "string" || !p.state?.body || typeof p.state.posture !== "string") throw malformed();
+    people.add(p.id);
+    if ((p.seat === undefined) === (p.stand === undefined)) throw malformed();
+    if (p.seat !== undefined && (!ids.has(p.seat) || seats.has(p.seat))) throw malformed();
+    if (p.seat !== undefined) seats.add(p.seat);
+    if (p.stand !== undefined && (![p.stand.x, p.stand.y, p.stand.heading].every(Number.isFinite) || typeof p.stand.release !== "string")) throw malformed();
+  }
   if (d.lighting !== undefined) try { validateLighting(d.lighting, d.room.height); } catch { throw malformed(); }
   // A malformed `content` block (contentShapeOk false) is kept as it is: the scene opens and its screens wait.
   return r;
@@ -148,10 +186,10 @@ export function validateInstance(scene: RoomScene, catalog: RoomCatalog, i: Room
     const why = problem(r, k, v);
     return why ? k + " (" + why + ")" : null;
   }).filter(Boolean);
-  const occupied = scene.person?.host === i.id;
-  if (occupied && !r.seat) problems.push("occupied seat on " + i.id);
-  if (occupied && scene.person?.state.aims) {
-    const a = scene.person.state.aims;
+  const occupant = seatedAt(scene, i.id);
+  if (occupant && !r.seat) problems.push("occupied seat on " + i.id);
+  if (occupant?.state.aims) {
+    const a = occupant.state.aims;
     const targets = [a.look, ...AIM_LIMBS.map(limb => {
       const aim = a[limb];
       return aim && "target" in aim ? aim.target : undefined;
@@ -160,6 +198,87 @@ export function validateInstance(scene: RoomScene, catalog: RoomCatalog, i: Room
   }
   if (problems.length) throw new RoomError("incompatible", problems.join(", "), "Clear the listed pose values with pose.set value null, or clear/rebind the seated person or their named aims with person.set.");
 }
+const personKey = (id: string) => "person/" + id;
+/** Every person of a scene against the scene and the installed library: a seat at an existing station with a seat (one person
+ *  each), a standing spot on the floor of the room with an installed release that has person packages, standing aims at
+ *  members of existing instances or at other people. Throws `incompatible` with the problems. */
+export function validatePeople(scene: RoomScene, catalog: RoomCatalog) {
+  const problems: string[] = [], seats = new Set<string>(), r = scene.room;
+  if (scene.people.length > ROOM_PEOPLE_MAX) problems.push("more than " + ROOM_PEOPLE_MAX + " people");
+  for (const p of scene.people) {
+    if (p.seat !== undefined) {
+      const i = scene.instances.find(x => x.id === p.seat);
+      if (!i) problems.push(p.id + " sits at " + p.seat + ", which is not in the scene");
+      else if (!catalog.releases.find(x => x.id === i.release)?.seat) problems.push(p.id + " sits at " + i.label + ", which has no seat");
+      if (seats.has(p.seat)) problems.push("two people at " + p.seat);
+      seats.add(p.seat);
+      continue;
+    }
+    const st = p.stand!;
+    if (!(st.x >= 0 && st.x <= r.width && st.y >= 0 && st.y <= r.depth)) problems.push(p.id + " stands outside the room");
+    if (!catalog.releases.find(x => x.id === st.release)?.seat) problems.push(p.id + " needs the person packages of " + st.release + ", which is not installed");
+    const target = (t: RoomTarget | undefined) => {
+      if (!t) return;
+      if ("person" in t) { if (t.person === p.id || !scene.people.some(q => q.id === t.person)) problems.push(p.id + " aims at person " + t.person); return; }
+      const i = scene.instances.find(x => x.id === t.instance), rel = i && catalog.releases.find(x => x.id === i.release);
+      if (!rel || !rel.members.some(m => m.id === t.member)) problems.push(p.id + " aims at " + t.instance + " " + t.member);
+    };
+    target(st.aims?.look);
+    for (const k of ["left_hand", "right_hand"] as const) { const h = st.aims?.[k]; if (h && h.mode === "point") target(h.target); }
+  }
+  if (problems.length) throw new RoomError("incompatible", problems.join("; "), "Move or remove the people concerned with person.set or person.remove, or clear their aims (aims {\"look\": null}).");
+}
+/** A person by id, else by a unique label (folded), else the person seated at a named station. */
+function getPerson(scene: RoomScene, catalog: RoomCatalog, name: string): RoomPerson {
+  const exact = scene.people.find(p => p.id === name);
+  if (exact) return exact;
+  const q = fold(name), byLabel = scene.people.filter(p => fold(p.label) === q || fold(p.id) === q);
+  if (byLabel.length === 1) return byLabel[0];
+  if (byLabel.length > 1) throw new RoomError("ambiguous", "More than one person matches " + name + ".", "Choose a person by its id.", byLabel.map(p => ({ id: p.id, label: p.label })));
+  const i = scene.instances.find(x => x.id === name) ?? scene.instances.find(x => fold(x.label) === q), seated = i && seatedAt(scene, i.id);
+  if (seated) return seated;
+  throw new RoomError("unknown_person", "No person matches " + name + ".", "Read state: scene.people lists every person with its id.", scene.people.map(p => ({ id: p.id, label: p.label })));
+}
+/** The release whose person packages a person uses (its station's, or the standing person's own). */
+const personRelease = (scene: RoomScene, p: RoomPerson) => p.stand ? p.stand.release : scene.instances.find(i => i.id === p.seat)!.release;
+/** The release a new standing person takes its person packages from: the scene's first station with a seat, else the
+ *  library's first. */
+function peopleRelease(scene: RoomScene, catalog: RoomCatalog): string | undefined {
+  const own = scene.instances.map(i => catalog.releases.find(r => r.id === i.release)).find(r => r?.seat);
+  return own?.id ?? catalog.releases.find(r => r.seat && !r.retained)?.id;
+}
+/** Where a person seated at a station stands up: beside the station, facing as it faces (a starting spot for stand). */
+function seatSpot(scene: RoomScene, catalog: RoomCatalog, seat: string) {
+  const i = getInstance(scene, catalog, seat), r = releaseFor(catalog, i.release), [x, y] = roomPoint(i, [r.footprint.min[0] - 0.4, (r.footprint.min[1] + r.footprint.max[1]) / 2, 0]);
+  return { x, y, heading: i.yaw };
+}
+/** A target's room point: a member's frame origin, an S_ screen's centre, or a person's eyes in its pose without aims. */
+function targetPoint(scene: RoomScene, catalog: RoomCatalog, t: RoomTarget): RoomPoint {
+  if ("person" in t) return baseEye(scene, catalog, getPerson(scene, catalog, t.person));
+  const i = getInstance(scene, catalog, t.instance), centre = surfacesOf(catalog, i).find(s => s.screen === t.member)?.centre;
+  return centre ? roomPoint(i, centre) : located(scene, catalog, { instance: i.id, member: t.member }).point;
+}
+function standPoints(scene: RoomScene, catalog: RoomCatalog, st: StandSpot): StandPoints {
+  const a = st.aims ?? {}, hand = (h: StandHand | undefined) => h?.mode === "point" ? targetPoint(scene, catalog, h.target) : undefined;
+  return { ...(a.look ? { look: targetPoint(scene, catalog, a.look) } : {}), ...(hand(a.left_hand) ? { left: hand(a.left_hand) } : {}), ...(hand(a.right_hand) ? { right: hand(a.right_hand) } : {}) };
+}
+function baseEye(scene: RoomScene, catalog: RoomCatalog, p: RoomPerson): RoomPoint {
+  if (p.stand) return catalog.standEye!(p.stand, p.state, {});
+  const host = getInstance(scene, catalog, p.seat!);
+  return roomPoint(host, catalog.eye!(host, { ...p.state, aims: undefined }));
+}
+/** A person's eyes' midpoint in the room, as the page draws them (seated: the operating solve; standing: the standing solve). */
+function personEye(scene: RoomScene, catalog: RoomCatalog, p: RoomPerson): RoomPoint {
+  if (p.stand) {
+    if (!catalog.standEye) throw new RoomError("no_person", "This installation cannot measure a standing person.", "Install a station release with person packages.");
+    return catalog.standEye(p.stand, p.state, standPoints(scene, catalog, p.stand));
+  }
+  if (!catalog.eye) throw new RoomError("no_person", "This installation cannot measure a seated person.", "Install a station release with person packages.");
+  if (p.state.posture !== "operating") throw new RoomError("unsupported_posture", "The eye of a seated person is solved in the operating posture only.", "Set posture operating with person.set, or measure a standing person.");
+  const host = getInstance(scene, catalog, p.seat!);
+  return roomPoint(host, catalog.eye(host, p.state));
+}
+
 const COLOUR = /^#[0-9a-fA-F]{6}$/;
 export function validateLighting(l: RoomLighting, roomHeight: number) {
   const { count, intensity, spread, cct, height } = LIGHTING_LIMITS, c = l.ceiling;
@@ -214,10 +333,16 @@ function discover(scene: RoomScene, c: RoomCatalog, args: { query?: string; inst
   return {version:scene.version,...(!args.instance ? {room:scene.room} : {}),instances,releases,commands:roomCommands.map(s=>s.id)};
 }
 
-type AimPatch = { [K in keyof PersonAims]?: PersonAims[K] | null };
-function editAims(person: RoomPerson, patch: AimPatch, release: RoomRelease) {
+type AimTarget = string | { instance: string; member: string } | { person: string };
+type AimPatch = { look?: AimTarget | null; left_hand?: { mode: string; target?: AimTarget } | null; right_hand?: { mode: string; target?: AimTarget } | null;
+  left_foot?: PersonAims["left_foot"] | null; right_foot?: PersonAims["right_foot"] | null };
+/** A seated person's aims: member ids of its own station (a target may be given as {instance, member} of that station). */
+function editAims(person: RoomPerson, patch: AimPatch, release: RoomRelease, host: RoomInstance) {
   const aims = person.state.aims ?? {};
-  const target = (name: string) => {
+  const target = (given: AimTarget) => {
+    if (typeof given !== "string" && "person" in given) throw invalid("A seated person aims at parts of its own station; another person is a target for standing people only.");
+    if (typeof given !== "string" && given.instance !== host.id && fold(given.instance) !== fold(host.label)) throw invalid("A seated person aims at parts of its own station (" + host.id + ").");
+    const name = typeof given === "string" ? given : given.member;
     const id = memberOf(release, name);
     if (id === "floor" || release.joints.some(j => j.id === id)) throw invalid("A person aim needs a part or datum on the host.");
     return id;
@@ -228,10 +353,35 @@ function editAims(person: RoomPerson, patch: AimPatch, release: RoomRelease) {
     const aim = patch[k];
     if (aim === undefined) continue;
     if (aim === null) delete aims[k];
-    else Object.assign(aims, { [k]: "target" in aim ? { ...aim, target: target(aim.target) } : aim });
+    else Object.assign(aims, { [k]: "target" in aim && aim.target !== undefined ? { ...aim, target: target(aim.target as AimTarget) } : aim });
   }
-  if (Object.keys(aims).length) person.state.aims = aims;
+  if (Object.keys(aims).length) person.state.aims = aims as PersonAims;
   else delete person.state.aims;
+}
+/** A standing person's aims: a look target and pointing hands, each a member of a placed asset or another person. */
+function editStandAims(scene: RoomScene, catalog: RoomCatalog, person: RoomPerson, patch: AimPatch) {
+  const st = person.stand!, aims: StandAims = { ...st.aims };
+  if (patch.left_foot !== undefined || patch.right_foot !== undefined) throw invalid("A standing person's feet stay on the floor; foot targets are for seated people.");
+  const target = (given: AimTarget): RoomTarget => {
+    if (typeof given === "string") {
+      const p = scene.people.find(q => q.id === given || fold(q.label) === fold(given));
+      if (p) return { person: p.id };
+      throw invalid("A standing person's target is {\"instance\", \"member\"} or {\"person\"}: " + given + " is neither a person nor qualified by an instance.");
+    }
+    if ("person" in given) { const p = getPerson(scene, catalog, given.person); if (p.id === person.id) throw invalid("A person cannot aim at itself."); return { person: p.id }; }
+    const i = getInstance(scene, catalog, given.instance), member = memberOf(releaseFor(catalog, i.release), given.member);
+    if (member === "floor") throw invalid("A standing person aims at a part, screen or datum, not the floor anchor.");
+    return { instance: i.id, member };
+  };
+  if (patch.look === null) delete aims.look; else if (patch.look !== undefined) aims.look = target(patch.look);
+  for (const k of ["left_hand", "right_hand"] as const) {
+    const h = patch[k];
+    if (h === undefined) continue;
+    if (h === null || h.mode === "rest") delete aims[k];
+    else if (h.mode === "point" && h.target !== undefined) aims[k] = { mode: "point", target: target(h.target) };
+    else throw invalid("A standing person's hand is {\"mode\": \"rest\"} or {\"mode\": \"point\", \"target\": …}.");
+  }
+  if (Object.keys(aims).length) st.aims = aims; else delete st.aims;
 }
 
 function undoable(record: RoomRecord) {
@@ -527,7 +677,8 @@ function contentEdit(draft: RoomScene, catalog: RoomCatalog, wire: RoomWire, ctx
 
 type Args = {
   allowAssumed?: boolean; instance: string; member: string; x?: number; y?: number; yaw?: number; label?: string; release: string;
-  values:Record<string,JointValue|null>; pose?: Record<string, JointValue>; value: JointValue | null; host: string | null; aims?: AimPatch;
+  values:Record<string,JointValue|null>; pose?: Record<string, JointValue>; value: JointValue | null; aims?: AimPatch;
+  person?: string; seat?: string; stand?: { x?: number; y?: number; heading?: number };
   version?: number; from: RoomRef; to: RoomRef; query?: string;
 } & Partial<RoomDimensions>;
 
@@ -548,19 +699,23 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     case "measure.distance": return reply(distance(located(scene, catalog, a.from), located(scene, catalog, a.to)));
     case "measure.clearance": return reply(doorClearance(scene, getInstance(scene, catalog, a.instance), catalog.releases));
     case "person.options": {
-      const host=getInstance(scene,catalog,a.host!);
-      if(!catalog.operatorOptions || !releaseFor(catalog,host.release).seat) throw invalid("Choose a station with an installed operator package.");
-      const prior=scene.person?.host===host.id ? scene.person.state : catalog.defaultPerson?.(host);
-      if(!prior) throw invalid("The station has no supported operator.");
-      const options=wire.args as Pick<OperatorPatch,"style"|"sex">;
-      return reply(catalog.operatorOptions(host,{...prior,style:options.style??prior.style,sex:options.sex??prior.sex}));
+      // for a person (its package), for a station's seat, or for the library's first station with people
+      const who = a.person !== undefined ? getPerson(scene, catalog, a.person) : undefined;
+      const seat = a.seat !== undefined ? getInstance(scene, catalog, a.seat) : undefined;
+      const release = who ? personRelease(scene, who) : seat ? seat.release : peopleRelease(scene, catalog);
+      if (!catalog.operatorOptions || !release || !catalog.releases.find(r => r.id === release)?.seat) throw invalid("Choose a person, or a station with an installed operator package.");
+      const prior = who?.state ?? (seat && seatedAt(scene, seat.id)?.state) ?? catalog.defaultPerson?.({ release });
+      if (!prior) throw invalid("The station has no supported operator.");
+      const options = wire.args as Pick<OperatorPatch,"style"|"sex">, out = catalog.operatorOptions({ release }, { ...prior, style: options.style ?? prior.style, sex: options.sex ?? prior.sex });
+      return reply(who?.stand ? { ...out, postures: [STANDING] } : out);
     }
     case "person.measure": {
-      if (!scene.person || !catalog.eye) throw new RoomError("no_person", "No measurable seated person in this scene.", "Attach a person to a compatible station using person.set.");
-      if (scene.person.state.posture!=="operating") throw new RoomError("unsupported_posture","The eye solver requires the operating posture.","Select operating posture before measuring the eye.");
-      const host = getInstance(scene, catalog, scene.person.host);
-      const from = { instance: host.id, member: "eye", point: roomPoint(host, catalog.eye(host, scene.person.state)) };
-      return reply(distance(from, located(scene, catalog, a.to)));
+      const who = a.person !== undefined ? getPerson(scene, catalog, a.person) : scene.people.length === 1 ? scene.people[0] : undefined;
+      if (!who) throw new RoomError(scene.people.length ? "ambiguous" : "no_person", scene.people.length ? "Name the person to measure." : "No person in this scene.",
+        scene.people.length ? "Give person: one of the ids in scene.people." : "Add a person with person.add.", scene.people.map(p => ({ id: p.id, label: p.label })));
+      const eye = personEye(scene, catalog, who);
+      const from = { instance: who.seat ?? who.id, member: "eye", person: who.id, point: eye };
+      return reply(distance(from as Located, located(scene, catalog, a.to)));
     }
   }
 
@@ -585,16 +740,22 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     else if (key === "room") { before = draft.room; draft.room = after as RoomDimensions; }
     else if (key === "lighting") { before = draft.lighting ?? null; if (after) draft.lighting = after as unknown as RoomLighting; else delete draft.lighting; }
     else if (key === "content") { before = draft.content ?? null; if (after) draft.content = after as SceneContent; else delete draft.content; }
-    else if (key === "person") { before = draft.person; draft.person = after as RoomPerson | null; }
+    else if (key.startsWith("person/")) {
+      const id = key.slice("person/".length);
+      index = draft.people.findIndex(p => p.id === id); before = draft.people[index] ?? null;
+      if (index >= 0) draft.people.splice(index, 1);
+      if (after) draft.people.splice(Math.min(target.index ?? draft.people.length, draft.people.length), 0, after as RoomPerson);
+    }
     else if (key.startsWith("instance/")) {
       const id = key.slice("instance/".length);
       index = draft.instances.findIndex(i => i.id === id); before = draft.instances[index] ?? null;
       if (index >= 0) draft.instances.splice(index, 1);
       if (after) draft.instances.splice(Math.min(target.index ?? draft.instances.length, draft.instances.length), 0, after as RoomInstance);
     } else throw new RoomError("undo_unavailable", "This installation cannot undo a " + key + " edit.", "Read state for the list of undoable versions.");
-    if (draft.person && !draft.instances.some(i => i.id === draft.person!.host))
-      throw new RoomError("occupied", "Undo would remove the seated person's station.", "Move or unseat the person before undoing this edit.");
+    const orphan = draft.people.find(p => p.seat !== undefined && !draft.instances.some(i => i.id === p.seat));
+    if (orphan) throw new RoomError("occupied", "Undo would remove the station " + orphan.label + " sits at.", "Move or remove that person before undoing this edit.");
     for (const item of draft.instances) validateInstance(draft, catalog, item);
+    validatePeople(draft, catalog);
     result = { undone: undoes };
   } else if (EDITS.has(wire.id)) {
     // On the public site the shared example would make every visitor start an app's run: refused there.
@@ -636,33 +797,80 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     validateRoom(after);
     const hung = scene.lighting?.ceiling.height;
     if (typeof hung === "number" && hung > after.height) throw invalid("The ceiling lights hang at " + hung + " m, above the new room height. Lower them first with lighting.set, or set their height to null (under the ceiling).");
+    validatePeople(draft, catalog);
     result = { room: after };
-  } else if (wire.id === "person.set") {
-    const host = a.host === null ? null : getInstance(draft, catalog, a.host);
-    key = "person"; guard(record, wire.expectedVersion, host ? [key, instanceKey(host.id)] : [key]);
-    before = scene.person;
-    const supplied=wire.args as OperatorPatch;
-    const patch=Object.fromEntries(Object.keys(operatorFields).filter(k=>Object.hasOwn(supplied,k)).map(k=>[k,supplied[k as keyof OperatorPatch]])) as OperatorPatch;
-    if (!host) {
-      if (a.aims || Object.keys(patch).length) throw invalid("Operator settings require an occupied host.");
-      draft.person = null;
+  } else if (wire.id === "person.add" || wire.id === "person.set" || wire.id === "person.remove") {
+    const supplied = wire.args as OperatorPatch & { label?: string };
+    const patch = Object.fromEntries(Object.keys(operatorFields).filter(k => Object.hasOwn(supplied, k)).map(k => [k, supplied[k as keyof OperatorPatch]])) as OperatorPatch;
+    let person: RoomPerson, addRelease: string | undefined;
+    if (wire.id === "person.add") {
+      if ((a.seat === undefined) === (a.stand === undefined)) throw invalid("Give seat (a station) or stand ({x, y, heading}), not both.");
+      if (draft.people.length >= ROOM_PEOPLE_MAX) throw new RoomError("too_many", "A scene holds at most " + ROOM_PEOPLE_MAX + " people.", "Remove a person first with person.remove.");
+      let id = a.person ?? "";
+      if (!id) { for (let n = draft.people.length + 1; !id || draft.people.some(p => p.id === id); n++) id = "person-" + n; }
+      if (draft.people.some(p => p.id === id)) throw new RoomError("duplicate_person", "The scene already has a person " + id + ".", "Choose an unused id or omit it.");
+      const release = addRelease = a.seat !== undefined ? getInstance(draft, catalog, a.seat).release : peopleRelease(draft, catalog);
+      if (!release || !catalog.defaultPerson) throw new RoomError("incompatible", "No installed station release has person packages.", "Install a station release with its operator package.");
+      let label: string;
+      try { label = cleanName(supplied.label, a.seat !== undefined ? "Operator" : "Standing person"); } catch (e) { throw invalid(String(e)); }
+      person = { id, label, state: structuredClone(catalog.defaultPerson({ release })) };
+      if (a.stand !== undefined) person.state = { ...person.state, glasses: false, headset: false, posture: STANDING };
+      draft.people.push(person);
+      before = null; index = draft.people.length - 1;
     } else {
-      const r = releaseFor(catalog, host.release);
-      if (!r.seat || !catalog.defaultPerson) throw new RoomError("incompatible", host.label + " has no compatible seated operator.", "Select a station with seat support.");
-      const prior = draft.person;
-      let state = prior?.state ?? structuredClone(catalog.defaultPerson(host));
+      if (a.person === undefined) throw invalid("Name the person (its id from scene.people).");
+      const found = getPerson(draft, catalog, a.person);
+      index = draft.people.indexOf(found); person = found;
+      before = scene.people[index];
+      if (wire.id === "person.remove") {
+        if (a.seat !== undefined || a.stand !== undefined || a.aims || Object.keys(patch).length) throw invalid("person.remove takes only person.");
+        draft.people.splice(index, 1);
+      }
+    }
+    key = personKey(person.id);
+    const seatHost = wire.id !== "person.remove" && a.seat !== undefined ? getInstance(draft, catalog, a.seat) : undefined;
+    guard(record, wire.expectedVersion, seatHost ? [key, instanceKey(seatHost.id)] : [key]);
+    if (wire.id !== "person.remove") {
+      if (supplied.label !== undefined) try { person.label = cleanName(supplied.label, person.label); } catch (e) { throw invalid(String(e)); }
+      if (a.seat !== undefined && a.stand !== undefined) throw invalid("Give seat or stand, not both.");
+      // where: a seat at a station, or a spot on the floor (a partial stand moves a standing person)
+      if (seatHost) {
+        const other = seatedAt(draft, seatHost.id);
+        if (other && other !== person) throw new RoomError("occupied", other.label + " already sits at " + seatHost.label + ".", "Move that person first, or choose another station.");
+        if (!releaseFor(catalog, seatHost.release).seat || !catalog.defaultPerson) throw new RoomError("incompatible", seatHost.label + " has no compatible seated operator.", "Select a station with seat support.");
+        if (person.stand) { delete person.stand; person.state = { ...person.state, posture: "operating" }; delete person.state.aims; }
+        else if (person.seat !== seatHost.id) delete person.state.aims;                       // the old station's ids mean nothing here
+        person.seat = seatHost.id;
+      } else if (a.stand !== undefined) {
+        const was = person.stand, from = was ?? (person.seat ? seatSpot(draft, catalog, person.seat) : undefined);
+        const x = a.stand.x ?? from?.x, y = a.stand.y ?? from?.y, heading = a.stand.heading ?? from?.heading ?? 0;
+        if (x === undefined || y === undefined) throw invalid("A standing spot needs x and y (metres east and north).");
+        person.stand = { x, y, heading, release: was?.release ?? (person.seat !== undefined ? personRelease(draft, person) : addRelease!), ...(was?.aims ? { aims: was.aims } : {}) };
+        if (person.seat !== undefined) { delete person.seat; delete person.state.aims; person.state = { ...person.state, posture: STANDING }; }
+      }
+      const release = personRelease(draft, person);
       if (Object.keys(patch).length) {
         if (!catalog.configureOperator) throw invalid("This release has no configurable operator package.");
-        try {state=catalog.configureOperator(host,state,patch);}
-        catch(e) {if(e instanceof Refusal) throw new RoomError(e.code,e.message,e.hint); throw e;}
+        if (person.stand && patch.posture !== undefined && patch.posture !== STANDING) throw invalid("A standing person has the posture standing; seat it at a station (seat) for the seated postures.");
+        const { posture, ...look } = patch;
+        try { person.state = catalog.configureOperator({ release }, person.state, person.stand ? look : patch); }
+        catch (e) { if (e instanceof Refusal) throw new RoomError(e.code, e.message, e.hint); throw e; }
+        if (person.stand) person.state.posture = STANDING;
+        else if (posture === STANDING) throw invalid("A seated person's postures are operating and the library's; give stand to stand the person on the floor.");
       }
-      if(a.aims && state.posture!=="operating") throw invalid("Gaze and limb targets require the operating posture.");
-      // Aim IDs belong to the host. validateInstance requires every retained target on a rebind.
-      draft.person = { host: host.id, state };
-      if (a.aims) editAims(draft.person, a.aims, r);
-      validateInstance(draft, catalog, host);
+      if (a.aims) {
+        if (person.stand) editStandAims(draft, catalog, person, a.aims);
+        else {
+          if (person.state.posture !== "operating") throw invalid("Gaze and limb targets of a seated person require the operating posture.");
+          const host = getInstance(draft, catalog, person.seat!);
+          editAims(person, a.aims, releaseFor(catalog, host.release), host);
+        }
+      }
+      if (person.seat !== undefined) validateInstance(draft, catalog, getInstance(draft, catalog, person.seat));
     }
-    after = draft.person; result = { person: after };
+    validatePeople(draft, catalog);
+    after = wire.id === "person.remove" ? null : person;
+    result = { person: after ?? { id: person.id, removed: true } };
   } else if (wire.id === "instances.add") {
     const r = releaseFor(catalog, a.release), id = a.instance ?? randomUUID();
     key = instanceKey(id); guard(record, wire.expectedVersion, [key]);
@@ -681,7 +889,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     index = draft.instances.indexOf(i); before = scene.instances[index]; after = i;
     switch (wire.id) {
       case "instances.remove":
-        if (draft.person?.host === i.id) throw new RoomError("occupied", i.label + " hosts the seated person.", "Rebind with person.set or remove the person with host null.");
+        { const p = seatedAt(draft, i.id); if (p) throw new RoomError("occupied", p.label + " sits at " + i.label + ".", "Move the person (person.set {\"person\": \"" + p.id + "\", \"stand\": {…}} or another seat) or remove it (person.remove) first."); }
         draft.instances.splice(index, 1); after = null; break;
       case "instances.swap": {
         const replacement = releaseFor(catalog, a.release);
@@ -712,6 +920,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
       }
       default: throw invalid("Unsupported edit");
     }
+    validatePeople(draft, catalog);
     result = { instance: after ?? { id: i.id, removed: true } };
     // A removed or swapped asset keeps its shows: they wait (and come back with Undo).
     if (wire.id === "instances.remove" || wire.id === "instances.swap") {

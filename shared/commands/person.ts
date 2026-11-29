@@ -25,6 +25,7 @@ import { PERSON_KEY, samePerson, type PersonState, type SceneDoc } from "./doc.t
 import { PRESETS, POSTURE_WORDS, OPERATING, RELAXED_STAND, STYLES, SEXES, TONES, sayPerson } from "./person-words.ts";
 import { bodyOf, controlValues, seat, ergonomics, QUERIES, type People, type PersonPackage, type Seated } from "../person-model.ts";
 import type { JointValue } from "../pose.ts";
+import { Stander, type StandResult, type StandTargets } from "../../viewer/src/person/standing.ts";
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const norm = (s: string) => s.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -72,6 +73,19 @@ export function seated(asset: AssetInfo, p: PersonState, pose: Record<string, Jo
   s = seat(pkg, bodyOf(pkg, values), { manifest: asset.manifest, nodes: asset.nodes }, pose, aims);
   solves.set(key, s);
   while (solves.size > QUERIES.solve.cache_entries) solves.delete(solves.keys().next().value!);
+  return s;
+}
+const stands = new Map<string, StandResult>();
+/** A standing person of a state (its body) toward targets in its package frame (standing.ts): the server's solve, the same dof
+ *  pose the page draws. Cached like `seated`. */
+export function standing(asset: AssetInfo, p: PersonState, targets: StandTargets = {}): StandResult {
+  const people = needPeople(asset), pkg = packageOf(people, p), values = controlValues(pkg, p.body);
+  const key = JSON.stringify([asset.releaseDigest ?? asset.sha256, pkg.id, values, targets]);
+  let s = stands.get(key);
+  if (s) { stands.delete(key); stands.set(key, s); return s; }
+  s = new Stander(bodyOf(pkg, values).rest, pkg.manifest).solve(targets);
+  stands.set(key, s);
+  while (stands.size > QUERIES.solve.cache_entries) stands.delete(stands.keys().next().value!);
   return s;
 }
 /** The eye the operator's view uses when a person is shown: the shown person's (or, with `stature_mm`, the same body at that

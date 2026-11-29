@@ -8,7 +8,8 @@ import { verifyReleaseFiles } from "./room-release-files.ts";
 import type { Manifest } from "../shared/manifest.ts";
 import { componentAdjustments } from "../shared/component-adjustments.ts";
 import { assetFromFiles, labelOf } from "../shared/commands/core.ts";
-import { defaultPerson, seated } from "../shared/commands/person.ts";
+import { defaultPerson, seated, standing } from "../shared/commands/person.ts";
+import { roomToPackage, packageToRoom } from "../viewer/src/person/standing.ts";
 import type { AssetInfo } from "../shared/commands/registry.ts";
 import { quatRotate } from "../shared/math.ts";
 import { roomVector } from "../shared/room.ts";
@@ -100,7 +101,7 @@ function prepareSource(pin:string, payload:Payload) {
 type Source = ReturnType<typeof prepareSource>;
 
 function makeCatalog(sources:Map<string,Source>): RoomCatalog {
-  const resolve = (instance:RoomInstance) => {
+  const resolve = (instance:Pick<RoomInstance,"release">) => {
     const s = sources.get(instance.release);
     if (!s) throw new Error("Install the pinned release " + instance.release);
     return s;
@@ -129,6 +130,11 @@ function makeCatalog(sources:Map<string,Source>): RoomCatalog {
   },eye(instance,state) {
     const {info,release} = resolve(instance);
     return relative(seated(info,state,instance.pose).eyes.mid,release.anchor);
+  },standEye(spot,state,targets) {
+    const {info} = resolve({release:spot.release});
+    const local = (p?:RoomPoint) => p ? roomToPackage(p,spot) : null;
+    const r = standing(info,state,{look:local(targets.look),point:{l:local(targets.left),r:local(targets.right)}});
+    return packageToRoom(r.eyes.mid,spot);
   },surfaces(instance) {
     // A screen's sheet lies in its node's y–z plane and faces −x: size is [y, z] of the mesh's local extent, flat when
     // its x extent is under LIVE.flatDepth. facing is in the room frame, centre in the posed asset frame.

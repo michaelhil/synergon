@@ -9,9 +9,9 @@ import {
   type ReleaseFiles,
   type ReleaseMode,
 } from "../shared/project.ts";
-import { ROOM_SCHEMA, type RoomCatalog, type RoomLighting, type RoomScene } from "../shared/room.ts";
+import { ROOM_SCHEMA, ROOM_SCHEMA_V1, ROOM_PEOPLE_MAX, PERSON_ID, migrateScene, sceneReleases, type RoomCatalog, type RoomLighting, type RoomScene } from "../shared/room.ts";
 import { contentShapeOk } from "../shared/room-content.ts";
-import { validateInstance, validateLighting, parseRoom } from "./room-model.ts";
+import { validateInstance, validatePeople, validateLighting, parseRoom } from "./room-model.ts";
 import { cleanName, isWorkspaceId } from "./names.ts";
 
 export class ProjectError extends Error {
@@ -58,10 +58,16 @@ function array(value: unknown, max: number, desc: string): unknown[] {
   if (!Array.isArray(value) || value.length > max) throw invalid("Expected at most " + max + " " + desc + ".");
   return value;
 }
-const SCENE_FIELDS = ["schema", "id", "name", "version", "room", "instances", "person"];
+const SCENE_FIELDS = ["schema", "id", "name", "version", "room", "instances", "people"];
 /** Optional scene fields this release reads. A field outside both lists comes from a newer release. */
 const SCENE_OPTIONAL = ["lighting", "content"];
-export function sceneShape(x: unknown): RoomScene {
+/** A scene of the project file, checked; a scene of format /1 (one `person`) is migrated to /2 (`people`) first. */
+export function sceneShape(given: unknown): RoomScene {
+  if (object(given) && given.schema === ROOM_SCHEMA_V1) {
+    fields(given, ["schema", "id", "name", "version", "room", "instances", "person", ...SCENE_OPTIONAL], ["schema", "id", "name", "version", "room", "instances", "person"]);
+    given = migrateScene(given);
+  }
+  const x = given;
   const newer = object(x) ? Object.keys(x).filter((k) => !SCENE_FIELDS.includes(k) && !SCENE_OPTIONAL.includes(k)) : [];
   if (newer.length)
     throw new ProjectError(
@@ -84,9 +90,13 @@ export function sceneShape(x: unknown): RoomScene {
     name(i.label);
     pin(i.release);
   }
-  if (x.person !== null) {
-    fields(x.person, ["host", "state"]);
-    const s = x.person.state;
+  for (const p of array(x.people, ROOM_PEOPLE_MAX, "people")) {
+    fields(p, ["id", "label", "seat", "stand", "state"], ["id", "label", "state"]);
+    if (typeof p.id !== "string" || !PERSON_ID.test(p.id)) throw invalid("Invalid scene-local person ID.");
+    name(p.label);
+    if ((p.seat === undefined) === (p.stand === undefined)) throw invalid("A person is seated (seat) or standing (stand).");
+    if (p.seat !== undefined && typeof p.seat !== "string") throw invalid("Invalid seat of a person.");
+    const s = p.state;
     fields(
       s,
       ["style", "sex", "tone", "glasses", "headset", "preset", "body", "posture", "aims"],
@@ -105,6 +115,7 @@ export function sceneShape(x: unknown): RoomScene {
     )
       throw invalid("Invalid operator configuration.");
     if (s.aims !== undefined) {
+      if (p.stand !== undefined) throw invalid("A standing person's aims belong to its stand.");
       fields(s.aims, ["look", "left_hand", "right_hand", "left_foot", "right_foot"], []);
       for (const [key, aim] of Object.entries(s.aims)) {
         if (key === "look") {
@@ -118,6 +129,28 @@ export function sceneShape(x: unknown): RoomScene {
           fields(aim, ["mode", "target"]);
           if (!(hand ? ["point", "touch"] : ["on"]).includes(String(aim.mode)) || typeof aim.target !== "string")
             throw invalid("Invalid operator limb target.");
+        }
+      }
+    }
+    if (p.stand !== undefined) {
+      const st = p.stand;
+      fields(st, ["x", "y", "heading", "release", "aims"], ["x", "y", "heading", "release"]);
+      if (![st.x, st.y, st.heading].every(Number.isFinite)) throw invalid("Invalid standing spot.");
+      pin(st.release);
+      if (st.aims !== undefined) {
+        fields(st.aims, ["look", "left_hand", "right_hand"], []);
+        const target = (t: unknown) => {
+          if (object(t) && "person" in t) { fields(t, ["person"]); if (typeof t.person !== "string") throw invalid("Invalid person target."); return; }
+          fields(t, ["instance", "member"]);
+          if (typeof (t as Record<string, unknown>).instance !== "string" || typeof (t as Record<string, unknown>).member !== "string") throw invalid("Invalid standing target.");
+        };
+        if (st.aims.look !== undefined) target(st.aims.look);
+        for (const k of ["left_hand", "right_hand"]) {
+          const h = (st.aims as Record<string, unknown>)[k];
+          if (h === undefined) continue;
+          if (!object(h)) throw invalid("Invalid standing hand.");
+          if (h.mode === "rest") fields(h, ["mode"]);
+          else { fields(h, ["mode", "target"]); if (h.mode !== "point") throw invalid("Invalid standing hand."); target(h.target); }
         }
       }
     }
@@ -162,7 +195,7 @@ export function projectPins(p: ProjectSnapshot, assessmentPins: string[]) {
   return [
     ...new Set(
       [...p.scenes, ...p.versions.map((v) => v.scene)]
-        .flatMap((s) => s.instances.map((i) => i.release))
+        .flatMap((s) => sceneReleases(s))
         .concat(assessmentPins),
     ),
   ].sort();
@@ -272,10 +305,11 @@ export function resolvePackage(
     const prepared = entries.length ? catalog.transfer!.prepare(entries) : { catalog, commit() {} };
     for (const scene of [...project.scenes, ...project.versions.map((v) => v.scene)]) {
       for (const item of scene.instances) validateInstance(scene, prepared.catalog, item);
-      if (scene.person) {
-        const host = scene.instances.find((i) => i.id === scene.person!.host)!;
-        if (!prepared.catalog.eye || !prepared.catalog.eye(host, scene.person.state).every(Number.isFinite))
-          throw invalid("The saved operator must resolve to a finite seated eye.");
+      validatePeople(scene, prepared.catalog);
+      for (const p of scene.people) {
+        const host = p.seat !== undefined ? scene.instances.find((i) => i.id === p.seat)! : null;
+        const eye = host ? prepared.catalog.eye?.(host, p.state) : prepared.catalog.standEye?.(p.stand!, p.state, {});
+        if (!eye || !eye.every(Number.isFinite)) throw invalid("The saved person " + p.id + " must resolve to a finite eye.");
       }
     }
     return prepared;

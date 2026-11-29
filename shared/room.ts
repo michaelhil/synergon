@@ -27,6 +27,8 @@ export interface RoomInstance {
 export type RoomTarget = { instance: string; member: string } | { person: string };
 export type StandHand = { mode: "rest" } | { mode: "point"; target: RoomTarget };
 export interface StandAims { look?: RoomTarget; left_hand?: StandHand; right_hand?: StandHand }
+/** A standing person's targets resolved to room points (what the solver needs). */
+export interface StandPoints { look?: RoomPoint; left?: RoomPoint; right?: RoomPoint }
 /** A person standing on the room floor at x, y (east, north metres) facing heading (degrees, the yaw sense: 0 east, 90 north).
  *  release: the installed station release whose person package draws and measures this person (a dependency like an
  *  instance's release). */
@@ -118,10 +120,14 @@ export interface RoomCatalog {
   /** Positions in the posed asset frame measured from its declared floor anchor. */
   point(instance: RoomInstance, member: string): RoomPoint;
   jointAxesInRoom?(instance: RoomInstance, joints: RoomJoint[]): Record<string,RoomPoint>;
-  configureOperator?(instance:RoomInstance, prior:PersonState, patch:OperatorPatch):PersonState;
-  operatorOptions?(instance:RoomInstance, state:PersonState):OperatorOptions;
-  defaultPerson?(instance: RoomInstance): PersonState;
+  /** The person packages of a release that has them (a station's): `instance` needs only its release. */
+  configureOperator?(instance:Pick<RoomInstance,"release">, prior:PersonState, patch:OperatorPatch):PersonState;
+  operatorOptions?(instance:Pick<RoomInstance,"release">, state:PersonState):OperatorOptions;
+  defaultPerson?(instance: Pick<RoomInstance,"release">): PersonState;
+  /** The seated person's eyes' midpoint in the posed asset frame (from its floor anchor). */
   eye?(instance: RoomInstance, state: PersonState): RoomPoint;
+  /** A standing person's eyes' midpoint in the room, its look and pointing targets given as room points. */
+  standEye?(spot: StandSpot, state: PersonState, targets: StandPoints): RoomPoint;
   /** The release's S_ screens with their posed size, flatness and facing (live screen content). */
   surfaces?(instance: RoomInstance): SurfaceInfo[];
 }

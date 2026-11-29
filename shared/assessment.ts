@@ -44,13 +44,15 @@ export interface ProfileInfo {
 
 const displayMembers:Record<string,string> = {"rig-b":"S_mon_screen","floor-display":"D_screen_center","wall-display":"D_screen_center"};
 export function bindScene(scene:RoomScene,catalog:RoomCatalog):Binding[] {
-  const eye = scene.person ? {instance:scene.person.host,member:"eye"} : null;
+  // a station's own display is read from its own seated person; any other display from the scene's first seated person
+  const first = scene.people.find(p=>p.seat!==undefined), eye = first ? {instance:first.seat!,member:"eye"} : null;
   const bindings:Binding[] = [];
   for (const instance of scene.instances) {
     const release = catalog.releases.find(r=>r.id===instance.release);
     if (!release || !Object.hasOwn(displayMembers,release.asset)) continue;
     const roles:Record<string,RoomRef> = {displayCentre:{instance:instance.id,member:displayMembers[release.asset]}};
-    if (eye) roles.eye=eye;
+    const own = scene.people.find(p=>p.seat===instance.id);
+    if (own) roles.eye={instance:instance.id,member:"eye"}; else if (eye) roles.eye=eye;
     bindings.push({id:"reading/"+instance.id,measure:"eye-display",roles});
   }
   if (!bindings.length) bindings.push({id:"reading/unbound",measure:"eye-display",roles:eye?{eye}:{}});
@@ -89,11 +91,12 @@ function measureDoor(scene:RoomScene,catalog:RoomCatalog) {
 }
 function measureDisplay(scene:RoomScene,catalog:RoomCatalog,roles:Binding["roles"]) {
   const host = scene.instances.find(i=>i.id===roles.eye?.instance), target = scene.instances.find(i=>i.id===roles.displayCentre?.instance);
-  if (!host || !scene.person || scene.person.host!==host.id || roles.eye.member!=="eye" || !catalog.eye) return "Bind the eye of a seated operator.";
-  if (scene.person.state.posture!=="operating") return "The eye solver supports the operating posture for this measurement.";
+  const seated = host && scene.people.find(p=>p.seat===host.id);
+  if (!host || !seated || roles.eye.member!=="eye" || !catalog.eye) return "Bind the eye of a seated operator.";
+  if (seated.state.posture!=="operating") return "The eye solver supports the operating posture for this measurement.";
   const release = catalog.releases.find(r=>r.id===target?.release);
   if (!target || !release || displayMembers[release.asset]!==roles.displayCentre.member || !release.members.some(m=>m.id===roles.displayCentre.member)) return "Bind the active centre of a supported display surface.";
-  const eye = roomPoint(host,catalog.eye(host,scene.person.state)), display = roomPoint(target,catalog.point(target,roles.displayCentre.member));
+  const eye = roomPoint(host,catalog.eye(host,seated.state)), display = roomPoint(target,catalog.point(target,roles.displayCentre.member));
   if (![...eye,...display].every(Number.isFinite)) return "The geometry solver could not locate both roles.";
   return {nominal:Math.hypot(eye[0]-display[0],eye[1]-display[1],eye[2]-display[2]),points:[eye,display] as [RoomPoint,RoomPoint],edges:[]};
 }

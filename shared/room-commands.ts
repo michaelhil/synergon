@@ -25,9 +25,12 @@ const contentBlock = object({
   ] } },
   shows: { type: "object", additionalProperties: { type: "object", additionalProperties: object({ source: word(64), view: word(64) }, ["source"]) } },
 }, ["sources", "shows"]);
-const hand = nullable({ anyOf: [object({ mode: modes(["rest"]) }, ["mode"]), object({ mode: modes(["point", "touch"]), target: text }, ["mode", "target"])] });
 const foot = nullable({ anyOf: [object({ mode: modes(["floor"]) }, ["mode"]), object({ mode: modes(["on"]), target: text }, ["mode", "target"])] });
-const aims = object({ look: nullable(text), left_hand: hand, right_hand: hand, left_foot: foot, right_foot: foot });
+const target: Schema = { anyOf: [text, ref, object({ person: text }, ["person"])] };
+const hand = nullable({ anyOf: [object({ mode: modes(["rest"]) }, ["mode"]), object({ mode: modes(["point", "touch"]), target }, ["mode", "target"])] });
+const aims = object({ look: nullable(target), left_hand: hand, right_hand: hand, left_foot: foot, right_foot: foot });
+const stand = object({ x: number, y: number, heading: number });
+const personId: Schema = { type: "string", pattern: "^[a-z0-9][a-z0-9_-]{0,39}$" };
 const tool = (id: string, description: string, inputSchema: Schema, edit = false) => ({ id, description, inputSchema, edit });
 
 export const roomCommands = [
@@ -37,12 +40,14 @@ export const roomCommands = [
   tool("instances.add", "Place one installed release at its floor anchor. Optional instance supplies a stable ID. x and y are metres; yaw is degrees. Joint seeds are SI.", object({ release: text, instance: id, label: text, x: number, y: number, yaw: number, allowAssumed: {type:"boolean"}, pose: { type: "object", additionalProperties: value } }, ["release"]), true),
   tool("instances.move", "Set the selected instance's x (east), y (north) or yaw (degrees counter-clockwise). Omitted values stay as they are.", object({ instance: text, x: number, y: number, yaw: number }, ["instance"]), true),
   tool("instances.swap", "Replace the pinned release, retaining the instance ID, placement and compatible explicit joint settings.", object({ instance: text, release: text }, ["instance", "release"]), true),
-  tool("instances.remove", "Remove an instance. A seated person must first move or leave.", object({ instance: text }, ["instance"]), true),
+  tool("instances.remove", "Remove an instance. A person seated there must first move or leave.", object({ instance: text }, ["instance"]), true),
   tool("pose.set", "Set a single instance joint in metres or radians. A ball joint takes [roll,pitch,yaw]; null clears the explicit value. Set allowAssumed to adjust a modeled joint whose range is assumed.", object({ instance: text, member: text, value: nullable(value), allowAssumed:{type:"boolean"} }, ["instance", "member", "value"]), true),
   tool("pose.apply", "Apply several joint settings on one placement as one undoable edit. Values are metres or radians, or null to restore neutral.", object({ instance: text, values: {type:"object",additionalProperties:nullable(value)}, allowAssumed:{type:"boolean"} }, ["instance","values"]), true),
-  tool("person.options", "Read body controls, units, ranges, styles, presets and library postures for the selected host and operator.",object({host:text,sex:operatorFields.sex,style:operatorFields.style},["host"])),
-  tool("person.set", "Seat or configure the operator at host (null removes them). Posture selection clears seated targets. Gaze, hand and foot target IDs are local to that host. Omitted aims are preserved and null clears each named aim.", object({ host: nullable(text), ...operatorFields, aims }, ["host"]), true),
-  tool("person.measure", "Measure the seated eye's 3D distance to an instance-qualified target in metres.", object({ to: ref }, ["to"])),
+  tool("person.options", "Read body controls, units, ranges, styles, presets and postures for a person (person), for a station's seat (seat), or for a new standing person (neither).", object({ person: text, seat: text, sex: operatorFields.sex, style: operatorFields.style })),
+  tool("person.add", "Add a person: seated at a station (seat: its instance) or standing on the floor (stand: {x, y} metres east and north, heading degrees, 0 = facing east, 90 = north). Optional person gives a stable id, label a name; body, look and aims as for person.set.", object({ person: personId, label: text, seat: text, stand, ...operatorFields, aims }), true),
+  tool("person.set", "Configure or move one person (person: its id from scene.people). seat moves it to a station; stand stands it on the floor or moves it (x, y, heading; omitted values stay). A seated person's posture is operating or a library posture, its targets member ids of its own station; a standing person aims with look and left_hand/right_hand {mode: point, target: {instance, member} or {person}}. Omitted aims are kept; null clears one.", object({ person: text, label: text, seat: text, stand, ...operatorFields, aims }, ["person"]), true),
+  tool("person.remove", "Remove one person from the scene.", object({ person: text }, ["person"]), true),
+  tool("person.measure", "Measure a person's eyes (seated: the operating solve; standing: the standing solve) to an instance-qualified target in metres. person may be omitted when the scene has one person.", object({ person: text, to: ref }, ["to"])),
   tool("measure.distance", "Measure 3D distance between two posed instance members. Use member 'floor' for either placement anchor.", object({ from: ref, to: ref }, ["from", "to"])),
   tool("measure.clearance", "Measure floor-plan distance from the doorway threshold to this instance's footprint, and the longest unobstructed opening along that threshold across all instances.", object({ instance: text }, ["instance"])),
   tool("lighting.set", "Set the scene's artificial lighting; omitted fields stay. ceiling: a grid of countX × countY ceiling lights (1–8 each) at height metres (null: under the ceiling), intensity 0–3, spread 0 (narrow downlight) to 1 (wide, diffuse), cct colour temperature 2200–8000 K, colour \"#rrggbb\" or null for the colour temperature. screens: their light and glow, on and intensity 0–3. lamps: the assets' own lamps (on, intensity, colour); with instance, only that asset's lamps (null clears its own setting). Viewers show it in their lighting view; values are visual, not lux. live: true for values driven by a simulation: every viewer follows at once, but the change is not an undoable edit and adds no revision (at most 10 a second per scene); omit it for design changes.", object({

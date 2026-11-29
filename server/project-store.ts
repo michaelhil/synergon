@@ -3,7 +3,7 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, op
 import { dirname, join, relative, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { PROJECT_FORMAT, type ProjectDependency, type ProjectDetail, type ProjectSnapshot, type ProjectSummary, type NamedVersion, type ReleaseFiles, type ReleaseMode, type SceneLocation, type WorkspaceSummary, type WorkspaceTree } from "../shared/project.ts";
-import type { RoomCatalog, RoomScene } from "../shared/room.ts";
+import { migrateScene, sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
 import { newRoom, parseRoom, RoomError, type RoomRecord } from "./room-model.ts";
 import type { LiveApps } from "../shared/room-content.ts";
 import { isId as isWorkspaceId } from "./names.ts";
@@ -212,7 +212,8 @@ export class ProjectStore {
   }
   private scenes(p:Location) {return p.workspaces.map(ws=>this.scene(p,ws));}
   private versions(p:Location):NamedVersion[] {
-    return fileIds(join(p.dir,"versions")).map(v=>JSON.parse(load(join(p.dir,"versions",v+".json"))));
+    // a version saved before several people (scene format /1) is read in the current format
+    return fileIds(join(p.dir,"versions")).map(v=>{ const raw=JSON.parse(load(join(p.dir,"versions",v+".json"))); return raw?.scene ? {...raw,scene:migrateScene(raw.scene)} : raw; });
   }
   private attachment(p:Location) {
     const path=join(p.dir,"assessment.json");
@@ -402,7 +403,7 @@ export class ProjectStore {
         return compare(version.scene,other?.scene??source(stored));
       }
       if(a.expectedVersion!==stored.record.scene.version) throw conflict("The scene changed or its revision was omitted.","Read its current revision before restoring.");
-      for(const i of version.scene.instances) if(!this.catalog.releases.some(r=>r.id===i.release)) throw new ProjectError("missing_release","Missing "+i.release,"Install its exact release before restoring.");
+      for(const pin of sceneReleases(version.scene)) if(!this.catalog.releases.some(r=>r.id===pin)) throw new ProjectError("missing_release","Missing "+pin,"Install its exact release before restoring.");
       const next=stored.record.scene.version+1;
       const record:RoomRecord={scene:{...version.scene,id:stored.record.scene.id,version:next},history:[],historyStart:next};
       write(join(p.dir,"scenes",record.scene.id+".json"),{...stored,record,sourceRevision:next});
@@ -446,7 +447,9 @@ function compare(left:RoomScene,right:RoomScene) {
     if(object(a)&&object(b)) for(const key of [...new Set([...Object.keys(a),...Object.keys(b)])].sort()) walk(path+"/"+key,a[key],b[key]);
     else changes.push({path,before:a??null,after:b??null});
   };
-  for(const k of ["name","room","person","lighting","content"] as const) walk(k,left[k],right[k]);
+  for(const k of ["name","room","lighting","content"] as const) walk(k,left[k],right[k]);
+  const people=(s:RoomScene)=>Object.fromEntries(s.people.map(p=>[p.id,p]));
+  walk("people",people(left),people(right));
   const byId=(s:RoomScene)=>Object.fromEntries(s.instances.map(i=>[i.id,i]));
   walk("instances",byId(left),byId(right));
   return {scene:left.id,fromRevision:left.version,toRevision:right.version,changes};
