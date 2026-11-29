@@ -142,14 +142,18 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     live.paint();
   }
 
-  /** In 3D, the people's code and files are asked for at once, beside the scene's models (room-person-prefetch.ts); the
-   *  first person's package first. */
+  /** In 3D, the first person's code and files are asked for at once, beside the scene's models (room-person-prefetch.ts). */
   function warmPerson() {
     if (mode!=="3d" || disposed || !scene) return;
-    const want=wantedPeople();
-    if (!want.length) return;
+    // the first person to be shown, known before the 3D view's code and the station's model have loaded
+    const first=[...scene.people.filter(p=>p.seat!==undefined),...scene.people.filter(p=>p.stand)].find(p=>!focused || p.seat===focused);
+    const release=first && placeOf(first).release;
+    if (!first || !release) return;
+    const want=[{person:first,release}];
     void import("./room-person-renderer.ts").then(m=>{ if (orbit && !disposed) m.warmPersonLoaders(orbit.renderer); }).catch(()=>{});
-    for (const w of want) prefetchPerson(personPackageUrl(w.release,w.person),w.person.state.tone);
+    // only the first person's files now: the others' (another package, another tone) would share the line with them and
+    // delay the first person's picture; they load after it is shown, one at a time (syncPerson)
+    prefetchPerson(personPackageUrl(want[0].release,want[0].person),want[0].person.state.tone);
   }
   /** The person's release (whose package draws it) and, seated, its station's model. */
   function placeOf(p:RoomPerson) {
