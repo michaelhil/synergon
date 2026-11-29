@@ -21,8 +21,8 @@ tags: [manikin, viewer, commands, scene-format, performance]
   of `assets/manikin/params/runtime-scene.toml`.
 - **Measured, not drawn only:** the server poses a standing person with the same solver as the page
   (`viewer/src/person/standing.ts`), so `person.measure` gives a standing person's eye as well as a seated one's.
-- **Not yet:** the designer passed the standing pair and Operator B at working distance in daylight only; see
-  [the review](#the-visual-review) for what still blocks the lighting view and the close views.
+- **Reviewed:** the designer passed all four at working distance in the demo's default lighting view (L4−); close
+  views are still open ([the review](#the-visual-review)).
 
 ## The scene format
 
@@ -126,14 +126,28 @@ Orbiting the furnished demo with all nine live screens, headless Chrome, 1470 ×
 | | lighting view (the demo's default) | daylight |
 |---|---|---|
 | one person (main) | 55–58 fps, p95 16.8 ms (one run 33.3) | — |
-| four people | 45–53 fps, p95 33.4 ms | 56–57 fps, p95 16.8 ms |
+| four people, first build | 45–53 fps, p95 33.4 ms | 56–57 fps, p95 16.8 ms |
+| four people, now | **56.9–57.9 fps, p95 16.8 ms** | 57.5–58.4 fps, p95 16.8 ms |
 
-Daylight meets the target (p95 ≤ 20 ms); the lighting view does not. Measured with `bench()`: the people cost about 8 ms
-of a frame in daylight and 14 ms in the lighting view, nearly independent of the pixel ratio; most of it is their
-garments' material (three's physical material with sheen, the person's soft-shadow filter) under the lighting view's
-many lights: with a standard material of the same maps on the garments the four people cost 10 ms less, without sheen
-about 4 ms less. Skinning the still people once on the CPU instead of every frame gained nothing measurable and was not
-kept. Both levers change the look the designer passed, so they are for the owner to decide.
+What it took (measured with `bench()` while toggling lights in the page): of the people's 15.6 ms in a lighting-view
+frame, the key light's soft-shadow filter on the people took about 5 ms, the screens' and strips' rectangular lights 4.7
+ms, the desk lamps' shadows 2 ms. **While the view moves** the people now draw a quicker look (`personQuick`, set before
+every render by the orbit's `onDraw`): their shadows from the contact disc's few taps instead of the soft-shadow search,
+and without the rectangular lights. A still view, a picture and every check draw the whole look; the switch back comes
+with the sharp render the orbit already does when the camera stops (`settleMs`). Garments without sheen
+(`clothLite`, below) changed the frame time within the noise; skinning the still people once on the CPU gained nothing
+measurable and was not kept.
+
+### The people's look in the room
+
+- **Garments without sheen** (`materials.ts` cloth, `clothLite`: three's standard material with the same maps, roughness
+  and weave). The sheen drew streaks across the trousers under the lighting view's overhead spot lights; `?person_cloth=full`
+  on a local installation draws the full recipe for comparison.
+- **In the lighting view** (`room-person-renderer.ts`, numbers in `[standing.contact]`): the garments' fold normals at
+  `lamps_folds` 0.35 of their strength (folds at a grazing angle read as stripes), the skin's albedo `lamps_desaturate`
+  0.3 less saturated and its red wrap and back-scatter at `lamps_scatter` 0.2 (tuned for one key light, they added up
+  under eight spot lights to red cheeks, necks and ears), and the person's own key at `dim_key` 0.35. Daylight is
+  unchanged.
 
 **Cold startup**, the same demo scene, headless, throttled to 45 ms and 48 Mbit/s as measured to production, `--no-screens`,
 median of 3 (`tools/startup-measure.ts`):
@@ -149,14 +163,16 @@ ahead, at once; the others load after it is shown, one at a time.
 
 ## The visual review
 
-Three rounds by an independent designer (`work/people/REVIEW-P1..P3.md`, packets `work/people/packet-r1..r3/`, not
-committed). Round 3: at working distance (1.5–4 m) the pointing man and the listener reach L4− in daylight, L3 in the
-lighting view; Operator B passes (L4−) in both lights. Still blocking:
+Five rounds by an independent designer (`work/people/REVIEW-P1..P5.md`, packets `work/people/packet-r1..r5/`, not
+committed). Rounds 1–3 fixed the standing pose (the body turned toward the point, the hand at eye height, relaxed hanging
+arms, the head leading the eyes) and found the shared eye uniforms; rounds 4–5 the lighting view. **Round 5: in the demo's
+default lighting view at working distance (1.5–4 m) all four people pass at L4−**; the stripes and the red skin are gone
+at 1× and 2×. Cleared for the owner, in the lighting view: `W4b`, `W4`, `W1` (the standing pair) and `S1`, `S3` (the
+seated operators).
 
-- **the lighting view:** banding on the trousers and too-red skin near the desk (scene lighting on the people);
-- **close views of the women** (shared package): the hair shell and its halo, the pout of the female head;
-- **Operator B's inner fingers** open beside the handle (the seated grip of the small woman, shared solver);
-- nits in the package: shirt cuffs and yoke line, faceted shoes.
+Still open, close views only (0.5–1.2 m), mostly the shared person package:
 
-The designer allows four pictures for the owner now (two standing pictures in daylight, two of Operator B), with a
-caption that says the lighting view is still being fixed.
+- the women's hair shell with its white dotted outline, the female head's pout;
+- Operator B's inner fingers open beside the handle (the seated grip of the small woman);
+- a trace of warm colour at the edge of shadows on skin, hair red-brown under the lamps;
+- package nits: the back yoke line, shirt cuffs, faceted shoes.

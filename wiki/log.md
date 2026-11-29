@@ -716,3 +716,16 @@ four people and all screens: daylight p95 16.8 ms; the lighting view p95 33.4 ms
 the garments' material under many lights (levers measured, a look decision for the owner). Cold startup: the first
 operator is seated in 2.01 s (1.94–1.96 s on main), all four drawn at 4.07 s.
 [Several people in a scene](50-implementation/several-people.md).
+
+## 2026-11-29 · The demo's people pass in its lighting view, at full frame rate
+
+The demo opens in the lighting view, where the four people had failed both the designer and the frame-rate target. While
+the view moves, the people now draw a quicker look (shadows from a few taps instead of the soft-shadow search, no light
+from the screens' rectangular lights); a still view, pictures and checks draw the whole look. Orbiting the demo with four
+people and nine live screens in the lighting view: 45–53 fps, p95 33.4 ms → 56.9–57.9 fps, p95 16.8 ms (as with one
+person on main). In the room the garments use a standard material without sheen (its streaks across the trousers under
+the overhead spot lights), and in the lighting view the garments' folds are flattened to a third and the skin's red wrap
+and back-scatter damped (red cheeks, necks and ears under eight spot lights). Fifth design review: all four pass at
+working distance in the lighting view (L4−); close views stay open (the women's hair shell and mouth, the small
+operator's inner fingers). [Several people](50-implementation/several-people.md#the-visual-review).
+
