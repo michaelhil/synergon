@@ -2,7 +2,7 @@
 title: Timeline and performance
 tldr: How long everything took on 2026-11-23, phase by phase - about 3.5 hours of planning with 16 agents, then 2 hours 46 minutes from the first implementation step to the round-2 verdict with 14 agent runs - with every agent run's duration, tokens and tool calls, the measured run times of every tool, and the model's size at each stage. All figures come from one Apple M2 machine and one run.
 status: living
-updated: 2026-11-23
+updated: 2026-11-29
 tags: [performance, timeline, agents, implementation]
 ---
 
@@ -175,6 +175,57 @@ measured by the tool itself. The [tool reference](../80-reference/tools.md) expl
 Other measured speeds (*measured*, same machine): viewer ready 0.1–0.2 s after navigation on the local
 server; 60–61 fps in headless Chromium at 1440 × 900 and 1600 × 1000 (capped by the display rate);
 18 whole-rig views rendered by the reviewers' own drivers in 4.9–5.6 s; bundling the viewer about 0.1 s.
+
+## Opening a scene
+
+*Measured* on 2026-11-29 with `tools/startup-measure.ts`: Chrome for Testing in a visible window, 1600 × 1000 at
+device pixel ratio 2, the furnished demo scene in the lighting view, medians of five runs. Each milestone is read from
+the page itself (the first WebGL draw, every model's label drawn, the dimmed lighting view, the seated operator, each
+live frame showing), so the same tool measures the public site unchanged. Cold is a fresh browser profile, warm a
+second tab in the same profile.
+
+The public site on that day (before the changes below, three runs): first byte 148 ms, app script 461 ms, first 3D
+frame 643 ms, every model drawn 1.16 s, operator seated 5.2 s (3.1–9.8 s over the day: it follows the link's speed),
+all nine live screens 10.7 s; warm 86 ms, 276 ms, 574 ms, 1.39 s and 6.0 s. A cold open moves 11.8 MB.
+
+Where the time went: the library files (models, the operator's package, descriptions) and the catalogue reached the
+browser **uncompressed**, because Caddy compresses only the static files it serves itself; the scene's data was asked
+for only after all the scripts had loaded, one import level after another; the operator's package loaded **one file
+after another** (description, model, shape files, poses, garment textures, each waiting for the one before) and only
+after the station's own model; the first renders built every material's shaders **on the main thread**, once per
+arriving model with lamps; the operator's geometry was decoded on the main thread.
+
+The same release built before and after, behind a local stand-in for the public site (static files compressed as
+Caddy does, the API behind it, 45 ms round trip and 48 Mbit/s as measured to the public site):
+
+| Milestone | Before, cold | After, cold | Before, warm | After, warm |
+|---|---|---|---|---|
+| App script ready | 307 ms | 235 ms | 101 ms | 91 ms |
+| Scene data in (editor shown) | 383 ms | 251 ms | 178 ms | 138 ms |
+| First 3D frame | 524 ms | 295 ms | 227 ms | 171 ms |
+| Every model drawn | 878 ms | 582 ms | 427 ms | 383 ms |
+| Lighting view on | 566 ms | 330 ms | 258 ms | 201 ms |
+| Operator seated | 3.60 s | 2.62 s | 1.09 s | 0.93 s |
+| Bytes moved | 11.7 MB | 10.1 MB | 46 kB | 11 kB |
+| Main-thread long tasks | 812 ms | 675 ms | 652 ms | 531 ms |
+
+With the demo's live content on, the first live screen showed after 0.77 s instead of 1.43 s (the screens' list is
+now asked for with the scene); all nine took 6–48 s either way, which is the framed apps' own loading.
+
+What changed: the server compresses library files and JSON answers itself (`server/compress.ts`: zstd, else gzip,
+skipped where it gains less than an eighth: the station model 705 → 255 kB, descriptions six to seven times smaller,
+the catalogue 80 → 5 kB, the operator's model and textures hardly, being compressed already); the page asks for the
+scene's state, place, content and the catalogue before its scripts load, and a release page asks for its scripts all
+at once (`viewer/room.html`, `viewer/src/room-early.ts`); the homepage fetches the scene page's scripts once it has
+loaded; in 3D the operator's code and files are asked for at once beside the scene's models
+(`viewer/src/room-person-prefetch.ts`) and the texture transcoder's workers start meanwhile; the operator's geometry
+is decoded in workers; arriving models are drawn once their shaders are built in the background, once for the final
+set of lamps.
+
+What is left, largest first: the operator's package is 9 MB, most of it textures already compressed (6.2 MB model
+with 4.2 MB of KTX2 textures, 2.3 MB of shape files), so a cold open waits about 1.6 s for it at 48 Mbit/s however it
+is asked for; a smaller first operator (smaller textures first, the headset's 0.9 MB of maps only when worn) is the
+next step. After its files have arrived the operator still takes about 0.7 s to be built, bound and drawn.
 
 ## Model statistics per stage
 
