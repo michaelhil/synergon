@@ -3,7 +3,7 @@ import { ask } from "./dialog.ts";
 import { field, select } from "./room-controls.ts";
 import { readRoomViewLink, type CameraPreset } from "./room-camera-state.ts";
 import type { mountRoomView, RoomViewMode } from "./room-view.ts";
-import type { RoomPoint, RoomScene } from "../../shared/room.ts";
+import { seatedAt, type RoomPoint, type RoomScene } from "../../shared/room.ts";
 
 type Args = Record<string, unknown>;
 type View = ReturnType<typeof mountRoomView>;
@@ -237,6 +237,11 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
   o.cameraHost.addEventListener("rv-lighting-changed", () => { lamp.classList.add("rw-tool-dot"); lamp.setAttribute("aria-label", "Lighting changed. Show the lighting view"); });
   camera.append(...(o.leading ?? []), viewMenu, lamp, eye, reset);
   for (const b of [viewMenu, trace, cog]) b.setAttribute("aria-expanded", "false");
+  /** The person whose eyes the operator's view takes: the one seated at the focused or selected station, else the first seated. */
+  function eyePerson(scene: RoomScene) {
+    const at = view.focusedAsset() ?? view.cameraState().selected;
+    return (at ? seatedAt(scene, at) : undefined) ?? scene.people.find((p) => p.seat !== undefined);
+  }
   async function operator(on: boolean) {
     const epoch = ++eyeEpoch;
     eyeMode = on;
@@ -246,8 +251,8 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
       return;
     }
     const scene = o.getScene(),
-      person = scene.person,
-      host = scene.instances.find((i) => i.id === person?.host);
+      person = eyePerson(scene),
+      host = scene.instances.find((i) => i.id === person?.seat);
     if (!person || !host || (view.focusedAsset() && host.id !== view.focusedAsset())) {
       eyeMode = false;
       view.leaveEye();
@@ -263,12 +268,13 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
     }
     try {
       const r = await o.command<{ from: { point: RoomPoint }; to: { point: RoomPoint } }>("person.measure", {
+        person: person.id,
         to: { instance: host.id, member: target },
       });
       if (epoch !== eyeEpoch || !eyeMode || r.version !== o.getScene().version) return;
       await o.setMode("3d");
       if (epoch !== eyeEpoch || !eyeMode) return;
-      view.eye(r.result.from.point, r.result.to.point);
+      view.eye(r.result.from.point, r.result.to.point, person.id);
       eye.setAttribute("aria-pressed", "true");
     } catch (e) {
       if (epoch === eyeEpoch) {
@@ -404,7 +410,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
   }
   function refresh() {
     syncLamp();
-    eye.disabled = !o.getScene().person || (!!view.focusedAsset() && o.getScene().person?.host !== view.focusedAsset());
+    eye.disabled = !eyePerson(o.getScene()) || (!!view.focusedAsset() && eyePerson(o.getScene())?.seat !== view.focusedAsset());
     if (eyeMode && view.getView() === "3d") {
       if (eye.disabled) {
         eyeMode = false;
@@ -438,13 +444,13 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
         ?.members.some((m) => m.id === state.member);
     o.select(
       selected?.id ?? null,
-      validMember || (state.member === "@operator" && selected && o.getScene().person?.host === selected.id)
+      validMember || (state.member === "@operator" && selected && seatedAt(o.getScene(), selected.id))
         ? state.member!
         : undefined,
     );
     await o.setMode(state.mode);
     view.restoreCamera(state);
-    if (state.mode === "3d" && state.eye && o.getScene().person) {
+    if (state.mode === "3d" && state.eye && eyePerson(o.getScene())) {
       await operator(true).catch(report);
       if (state.look && view.cameraState().eye) view.restoreLook(state.look);
     }

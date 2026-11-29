@@ -145,9 +145,19 @@ export class Avatar {
   rootBone!: THREE.Bone; legScale = 1; mode: "pose" | "clip" = "pose"; time = 0; seated = false;
   contact = new Contact(); U: PersonUniforms = newPersonUniforms(this.contact.tex);
   plugins: Plugin[] = [operatorPlugin(this), clothPose, eyes]; pluginState = new Map<string, Record<string, any>>();
-  binding: RigBinding | null = null; ready = false; bakeMs = 0; swapMs = 0; unknownDrivers: string[] = [];
-  private gltfLoader!: GLTFLoader; private texCache = new Map<string, Promise<THREE.Texture>>();
-  constructor(private renderer: THREE.WebGLRenderer, private transcoder: string) { this.holder.name = "person"; this.holder.userData.notInIds = true; }
+  binding: RigBinding | null = null; ready = false; private disposed = false;
+  /** Where a standing person's eyes look (package frame; Stander), or null: the eyes plug-in fixates it while the seated
+   *  layer is off. */
+  gaze: [number, number, number] | null = null; bakeMs = 0; swapMs = 0; unknownDrivers: string[] = [];
+  private gltfLoader!: GLTFLoader;
+  /** Textures by URL, shared by every person drawn with the same renderer (several people of one package upload, transcode
+   *  and hold each texture once); `loaded` the ones that have arrived. */
+  private shared: SharedTextures; private texCache: Map<string, Promise<THREE.Texture>>; private loaded: Map<string, THREE.Texture>;
+  constructor(private renderer: THREE.WebGLRenderer, private transcoder: string) {
+    this.holder.name = "person"; this.holder.userData.notInIds = true;
+    let sh = SHARED.get(renderer); if (!sh) SHARED.set(renderer, sh = { cache: new Map(), loaded: new Map(), users: 0 });
+    this.shared = sh; sh.users++; this.texCache = sh.cache; this.loaded = sh.loaded;
+  }
 
   /** A side file of the package, relative to its manifest: KTX2 through the KTX2 loader, PNG or JPEG through the image loader. */
   load = (path: string): Promise<THREE.Texture> => {
@@ -202,11 +212,9 @@ export class Avatar {
         if (this.ready) this.update(0);       // the plug-ins patch the new materials in their frame hooks (the trousers' posed folds), as after a tone switch
         break;
       }
-      for (const t of old) t.dispose();
+      if (this.shared.users <= 1) for (const t of old) t.dispose();      // another person may still draw from a first part
     })();
   }
-  /** Textures loaded by `load`, once they have arrived (by URL). */
-  private loaded = new Map<string, THREE.Texture>();
   /** Side files asked for at the start of loadPackage (shape files, pose list). */
   private early = new Map<string, Promise<ArrayBuffer>>();
   async loadPackage(url: string) {
@@ -518,6 +526,18 @@ export class Avatar {
     for (const ms of sh.measures ?? []) { let v = ms.base; for (const [t, k] of Object.entries<number>(ms.perTarget ?? {})) v += (w[t] ?? 0) * k; this.measures[ms.id] = Math.round(v * 10) / 10; }
     this.person = this.matchPerson();
   }
+  /** The body's rest skeleton for the standing solver (standing.ts), as the seated layer builds its own: parents first, world
+   *  rest positions of the current body, rest rotations as the chain of the bones' rest rotations (package frame). */
+  restSkeleton(): { names: string[]; parent: number[]; pos: number[][]; rot: number[][] } {
+    const names: string[] = [], parent: number[] = [], pos: number[][] = [], rot: number[][] = [], order: THREE.Bone[] = [];
+    const visit = (b: any) => { if (!this.bones.has(b.name) || names.includes(b.name)) return; if (b.parent && this.bones.has(b.parent.name)) visit(b.parent); order.push(b); names.push(b.name); };
+    for (const b of this.bones.values()) visit(b);
+    for (const b of order) {
+      const p = b.parent && this.bones.has(b.parent.name) ? names.indexOf(b.parent.name) : -1, rq = this.restQ.get(b.name)!, q: Q = [rq.x, rq.y, rq.z, rq.w];
+      parent.push(p); rot.push(p < 0 ? q : qmul(rot[p] as Q, q)); const w = this.nowWorldP.get(b.name)!; pos.push([w.x, w.y, w.z]);
+    }
+    return { names, parent, pos, rot };
+  }
   /** The current body's rest key (head and left hand rest positions): the seated-operator solver is built for one key. */
   restKey(): string { const h = this.nowWorldP.get("head"), l = this.nowWorldP.get("hand_l"); return h && l ? [...h.toArray(), ...l.toArray()].map((x) => x.toFixed(4)).join() : ""; }
   /** The baked person (manifest motion.persons) this body is, by its rest head and hand positions; "" for any other body. */
@@ -754,8 +774,11 @@ export class Avatar {
     }
     return Promise.all(jobs);
   }
-  dispose() { this.holder.removeFromParent(); this.contact.dispose(); this.root.traverse((o: any) => { if (o.isMesh) { o.geometry.dispose(); } }); }
+  dispose() { if (!this.disposed) { this.disposed = true; this.shared.users--; } this.holder.removeFromParent(); this.contact.dispose(); this.root.traverse((o: any) => { if (o.isMesh) { o.geometry.dispose(); } }); }
 }
+
+interface SharedTextures { cache: Map<string, Promise<THREE.Texture>>; loaded: Map<string, THREE.Texture>; users: number }
+const SHARED = new WeakMap<THREE.WebGLRenderer, SharedTextures>();
 
 /** The seated-operator layer as a plug-in (lab operator.ts seatedOperator.frame): builds the solver for the current body shape,
  *  matches the body to a baked person's fit, sets the targets (the rig binding's over the stand-in's), solves the script at the
@@ -767,7 +790,12 @@ function operatorPlugin(av: Avatar): Plugin {
     ownsPose: (ctx) => !!ctx.state.on && av.mode !== "clip",
     frame(ctx) {
       const st = ctx.state;
-      if (!st.on || av.mode === "clip") { if (!st.on) { st._op = null; } if (av.mode !== "clip") av.seated = false; av.state("eyes").target = null; av.state("eyes").aim = false; return; }   // no seated gaze point when not operating (MPK: standing faces stared at the screen)
+      if (!st.on || av.mode === "clip") {
+        if (!st.on) { st._op = null; } if (av.mode !== "clip") av.seated = false;
+        // no seated gaze point when not operating (MPK: standing faces stared at the screen); a standing person's own target instead
+        const g = av.mode !== "clip" && av.gaze ? new THREE.Vector3(...av.gaze).applyMatrix4((av.root.updateMatrixWorld(true), av.root.matrixWorld)).toArray() : null;
+        av.state("eyes").target = g; av.state("eyes").aim = !!g; return;
+      }
       const bones = ctx.bones; if (!bones.has("pelvis") || !bones.has("upperarm_l") || !bones.has("lowerarm_twist_01_l")) { st.report = { error: "this package is not on the 82-joint skeleton: the operator layer is off" }; return; }
       const key = av.restKey();
       if (!st._op || st._key !== key || st._bound !== av.binding) {

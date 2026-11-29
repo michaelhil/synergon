@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { effectiveLighting } from "../../shared/room.ts";
+import { PERSON_SELECTION, effectiveLighting } from "../../shared/room.ts";
 import { cctColour } from "../../shared/light-colour.ts";
 /** Brightness of one ceiling light (visual; scaled so that the room reads alike for any grid and spread). */
 const CEILING_CANDELA = 9;
@@ -18,6 +18,7 @@ import type { Drawing, RoomViewCallbacks } from "./room-plan-renderer.ts";
 import { roomDirectGrab } from "./room-direct-grab.ts";
 
 const world = ([x,y,z]: RoomPoint) => new THREE.Vector3(x,z,-y);
+
 const unlit = (color: number) => new THREE.LineBasicMaterial({color});
 function line(points: THREE.Vector3[], color: number) {
   return new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), unlit(color));
@@ -46,6 +47,8 @@ export class RoomOrbit {
   private readonly room = new THREE.Group();
   private readonly wallGroups = new Map<Wall,THREE.Group>();
   private readonly furniture = new THREE.Group();
+  /** The standing people (room-person-renderer.ts stand); seated people ride in their station's model frame. */
+  readonly people = new THREE.Group();
   private readonly overlay = new THREE.Group();
   private readonly camera = new THREE.OrthographicCamera(-1,1,1,-1,.01,2000);
   private readonly eyeCamera = new THREE.PerspectiveCamera(62,1,.015,2000);
@@ -111,7 +114,7 @@ export class RoomOrbit {
     }
     this.tags.className = "rv-orbit-tags";
     host.append(this.renderer.domElement,this.tags);
-    this.scene.add(this.room,this.furniture,this.overlay,this.sky,this.shadow,this.shadow.target);
+    this.scene.add(this.room,this.furniture,this.people,this.overlay,this.sky,this.shadow,this.shadow.target);
     this.environment = this.buildEnvironment();
     this.scene.environmentIntensity = .62;
     // A lost graphics context (a GPU reset, or pages with maps running their own WebGL) comes back with the
@@ -196,6 +199,7 @@ export class RoomOrbit {
       const hit=this.hit(e)?.object;
       for(let node:THREE.Object3D|null|undefined=hit;node;node=node.parent) {
         if(node.userData.roomOperator) { callbacks.onSelect(node.userData.roomOperator,"@operator",e.shiftKey);return; }
+        if(node.userData.roomPerson) { callbacks.onSelect(PERSON_SELECTION+node.userData.roomPerson,undefined,e.shiftKey);return; }
       }
       callbacks.onSelect(hit?.userData.roomInstance ?? this.drawing?.focused ?? null, hit?.userData.roomMember, e.shiftKey);
     });
@@ -338,7 +342,7 @@ export class RoomOrbit {
     this.ray.setFromCamera(this.pointer,this.eyeActive?this.eyeCamera:this.camera);
     const meshes:THREE.Mesh[]=[];
     const collect=(obj:THREE.Object3D)=>{if(obj instanceof THREE.Mesh)meshes.push(obj);};
-    this.furniture.traverseVisible(collect);this.room.traverseVisible(collect);
+    this.furniture.traverseVisible(collect);this.people.traverseVisible(collect);this.room.traverseVisible(collect);
     return this.ray.intersectObjects<THREE.Mesh>(meshes,false)[0];
   }
   private finishGrab(commit:boolean,scene=this.drawing?.scene) {
@@ -483,7 +487,7 @@ export class RoomOrbit {
         bounds.expandByObject(model.model);
         const operator=model.modelFrame.children.find(o=>o.visible && o.userData.roomOperator===focus.id);
         if(operator) bounds.expandByObject(operator);
-        else waitForOperator=this.drawing.scene.person?.host===focus.id;
+        else waitForOperator=this.drawing.scene.people.some(p=>p.seat===focus.id);
       }
       // Provide a usable starting frame while this release streams in. Its exact mesh supplies the final fit.
       if(bounds.isEmpty()) {

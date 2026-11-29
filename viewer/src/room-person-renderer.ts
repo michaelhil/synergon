@@ -3,7 +3,9 @@ import type { WebGLRenderer } from "three";
 import { Avatar, warmLoaders } from "./person/avatar.ts";
 import { rigBinding, rigViewFromNodes } from "./person/rig-binding.ts";
 import { section } from "./person/params.ts";
-import type { RoomInstance, RoomPerson } from "../../shared/room.ts";
+import type { RoomInstance, RoomPerson, RoomPoint, RoomRelease, StandPoints } from "../../shared/room.ts";
+import { Stander, roomToPackage, packageToRoom } from "./person/standing.ts";
+import type { Object3D } from "three";
 import type { PlacedAsset } from "./room-assets-renderer.ts";
 import { personPackageUrl, TRANSCODER } from "./room-person-prefetch.ts";
 
@@ -18,16 +20,17 @@ export class RoomAvatar {
   private retired = false;
   constructor(private renderer: WebGLRenderer) {}
 
-  async seat(station: PlacedAsset, instance: RoomInstance, person: RoomPerson, current: () => boolean) {
-    const state = person.state, url = personPackageUrl(station.release, person);
+  /** The package and the body, wardrobe and tone of a person (loaded once per package; the rest only when changed). */
+  private async dress(release: RoomRelease, person: RoomPerson, current: () => boolean): Promise<Avatar | null> {
+    const state = person.state, url = personPackageUrl(release, person);
     if (url !== this.url || !this.avatar) {
       const next = new Avatar(this.renderer, TRANSCODER);
       try { await next.loadPackage(url); }
       catch (err) { if (next.root) next.dispose(); throw err; }
-      if (this.retired || !current()) { next.dispose(); return; }
-      this.avatar?.dispose(); this.avatar=next; this.url=url; this.appearance="";
+      if (this.retired || !current()) { next.dispose(); return null; }
+      this.avatar?.dispose(); this.avatar=next; this.url=url; this.appearance=""; this.stander=undefined;
     }
-    if (!current()) return;
+    if (!current()) return null;
     const av = this.avatar;
     const appearance = JSON.stringify([state.body,state.glasses,state.headset,state.tone]);
     if (appearance !== this.appearance) {
@@ -41,9 +44,50 @@ export class RoomAvatar {
         }));
         await av.wear(wear);
       }
-      this.appearance=appearance;
+      this.appearance=appearance; this.stander=undefined;
     }
+    return current() ? av : null;
+  }
+  private stander?: { key: string; solver: Stander };
+  private solver(av: Avatar) {
+    const key = av.restKey();
+    if (this.stander?.key !== key) this.stander = { key, solver: new Stander(av.restSkeleton(), av.manifest) };
+    return this.stander.solver;
+  }
+  /** A person standing on the room floor (person.stand), its look and pointing targets given as room points: the standing
+   *  solver's dof pose (standing.ts, the same the server measures), the eyes on the look target. `parent` is the room's
+   *  people group (three's frame: x east, y up, z south). */
+  async stand(parent: Object3D, release: RoomRelease, person: RoomPerson, points: StandPoints, current: () => boolean) {
+    const st = person.stand!, av = await this.dress(release, person, current);
+    if (!av) return;
+    av.binding = null; av.state("operator").on = false;
+    if (av.mode === "clip") await av.setClip(null);
     if (!current()) return;
+    av.state("eyes").time = timing.eye_still_time; av.state("eyes").seed = timing.eye_seed;
+    const local = (p?: RoomPoint) => p ? roomToPackage(p, st) : null;
+    const r = this.solver(av).solve({ look: local(points.look), point: { l: local(points.left), r: local(points.right) } });
+    av.setPose(r.dofs); av.gaze = r.gaze;
+    av.holder.position.set(st.x, 0, -st.y);
+    av.holder.rotation.set(0, Math.PI / 2 + st.heading * Math.PI / 180, 0);
+    av.holder.userData.roomPerson = person.id; delete av.holder.userData.roomOperator;
+    if (av.holder.parent !== parent) parent.add(av.holder);
+    av.holder.visible = true;
+    let scene: any = av.holder; while (scene.parent) scene = scene.parent;
+    if (scene.isScene) void av.prewarm(scene);
+    av.holder.updateWorldMatrix(true, true);
+    av.update(0);
+    this.eyes = packageToRoom(this.solver(av).solve({}).eyes.mid, st);
+    this.report = r.report;
+  }
+  /** The person's eyes in the room in its pose without aims (a target for another person's look), once posed. */
+  eyes: RoomPoint | null = null;
+  report: unknown = null;
+
+  async seat(station: PlacedAsset, instance: RoomInstance, person: RoomPerson, current: () => boolean) {
+    const av = await this.dress(station.release, person, current);
+    if (!av) return;
+    const state = person.state;
+    av.gaze = null; delete av.holder.userData.roomPerson;
     const op = av.state("operator");
     av.state("eyes").time=timing.eye_still_time;
     av.state("eyes").seed=timing.eye_seed;
@@ -60,6 +104,7 @@ export class RoomAvatar {
       av.holder.userData.roomOperator=instance.id;
       station.modelFrame.add(av.holder); av.holder.visible=true;av.update(0);
       station.holder.updateWorldMatrix(true,true);
+      this.eyes=null;
       return;
     }
     if (av.mode==="clip") await av.setClip(null);
@@ -69,6 +114,8 @@ export class RoomAvatar {
     let scene:any=av.holder; while (scene.parent) scene=scene.parent;
     if (scene.isScene) void av.prewarm(scene);     // the sink pass's and the shadow map's shaders build while the operator is solved
     this.bindPose(av,station,instance,person);
+    const e=av.anchor("eye_midpoint");
+    this.eyes=e ? [e.x,-e.z,e.y] as RoomPoint : null;
   }
   previewPose(station:PlacedAsset,instance:RoomInstance,person:RoomPerson) {
     const av=this.avatar;

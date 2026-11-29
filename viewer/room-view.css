@@ -77,6 +77,14 @@
 .rw-event small { display:block; overflow-wrap:anywhere; }.rw-guide { margin-left:8px; color:inherit; }
 .rv-no-labels :is(.rv-object-label,.rv-orbit-tags,.rv-feature,.rv-area-title,.rv-area) { display:none; }
 .rv-operator-marker {cursor:pointer}
+/* A standing person in the plan: shoulders, head and a nose tick toward the heading; dragged to move it. */
+.rv-person { cursor: grab; }
+.rv-person-body { fill: #dfe9e4; stroke: var(--rv-teal); stroke-width: .018; }
+.rv-person-head { fill: var(--rv-teal); }
+.rv-person-nose { fill: none; stroke: var(--rv-teal); stroke-width: .022; stroke-linecap: round; stroke-linejoin: round; }
+.rv-person:hover .rv-person-body, .rv-person:focus-visible .rv-person-body { fill: #c9ded5; }
+.rv-person-active .rv-person-body { fill: #b7d6ca; stroke-width: .03; }
+.rv-dragging .rv-person { cursor: grabbing; }
 .rv-no-grid .rv-minor,.rv-no-grid .rv-major { stroke:none; }
 @media(max-width:600px){.rw-cameras { bottom:8px; right:8px; }.rw-pop { max-height:58dvh; }}
 

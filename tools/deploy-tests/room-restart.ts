@@ -31,11 +31,12 @@ export async function verifyRoomRestart(out: string, start: typeof startBuiltSer
     const id: string = tree.projects.flatMap((p: {scenes:{id:string}[]}) => p.scenes)[0].id;
     const scene = await read("/api/scenes/" + id + "/state");
     const hosts: RoomRelease[] = (await read("/api/catalog")).releases;
-    const pin = hosts.find(r => r.id === scene.instances.find((i: {id:string}) => i.id === scene.person.host).release)!;
+    const seated = scene.people.find((p: {seat?:string}) => p.seat !== undefined) as { id: string; seat: string };
+    const pin = hosts.find(r => r.id === scene.instances.find((i: {id:string}) => i.id === seated.seat).release)!;
     const eye = async () => {
       const result = await (await fetch(server!.origin + "/api/scenes/" + id + "/command", {
         method: "POST", headers: { "x-synergon":"1", "content-type":"application/json" },
-        body: JSON.stringify({ id: "person.measure", args: { to: { instance:"wall-display", member:"floor" } } }),
+        body: JSON.stringify({ id: "person.measure", args: { person: seated.id, to: { instance:"wall-display", member:"floor" } } }),
       })).json();
       if (!result.ok) throw new Error(JSON.stringify(result.error));
       return result.result.metres;

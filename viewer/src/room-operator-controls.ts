@@ -1,22 +1,24 @@
-import type { RoomInstance, RoomRelease, RoomScene } from "../../shared/room.ts";
+import { seatedAt, type RoomInstance, type RoomPerson, type RoomRelease, type RoomScene, type RoomTarget } from "../../shared/room.ts";
 import type { OperatorOptions } from "../../shared/room-person.ts";
 import type { SliderSpec } from "./room-slider.ts";
 import { h } from "./dom.ts";
 import { action,field,select } from "./room-controls.ts";
 
 interface Context {
-  item:RoomInstance;release:RoomRelease;scene:RoomScene;apiRoot:string;
+  scene:RoomScene;releases:RoomRelease[];apiRoot:string;
   write:(id:string,args:Record<string,unknown>,base?:number)=>Promise<boolean>;
   embedded?:boolean;
-  bodySlider:(spec:SliderSpec)=>HTMLElement;
+  bodySlider:(person:string,spec:SliderSpec)=>HTMLElement;
+  /** a slider of a standing person's spot (x, y metres; heading degrees) */
+  spotSlider?:(person:string,spec:SliderSpec)=>HTMLElement;
   details:(key:string,label:string,children:Node[],hint?:string)=>HTMLElement;
 }
 const definitions=new Map<string,Promise<OperatorOptions>>();
-function choices(c:Context,sex:string,style:string) {
-  const key=[c.apiRoot,c.release.id,sex,style].join("/");
+function choices(c:Context,who:Record<string,string>,sex:string,style:string) {
+  const key=[c.apiRoot,JSON.stringify(who),sex,style].join("/");
   let existing=definitions.get(key);
   if (!existing) {
-    existing=fetch(c.apiRoot+"/command",{method:"POST",headers:{"Content-Type":"application/json","X-Synergon":"1"},body:JSON.stringify({id:"person.options",args:{host:c.item.id,sex,style}})})
+    existing=fetch(c.apiRoot+"/command",{method:"POST",headers:{"Content-Type":"application/json","X-Synergon":"1"},body:JSON.stringify({id:"person.options",args:{...who,sex,style}})})
       .then(async r=>{ const data=await r.json(); if(!r.ok||!data.ok)throw new Error(data.error?.message??"Cannot load operator controls.");return data.result as OperatorOptions; })
       .catch(e=>{definitions.delete(key);throw e;});
     definitions.set(key,existing);
@@ -24,21 +26,48 @@ function choices(c:Context,sex:string,style:string) {
   return existing;
 }
 const asChoices=(values:string[])=>values.map(value=>({value,label:value}));
-export function roomOperatorControls(c:Context) {
-  const {item,scene,release,write,details}=c,base=scene.version,person=scene.person;
-  const submit=(patch:Record<string,unknown>)=>write("person.set",{host:item.id,...patch},base);
-  if(!person || person.host!==item.id) {
-    const host=scene.instances.find(i=>i.id===person?.host);
-    const btn=action(host?"Move operator here":"Seat an operator",()=>void submit({}),"person");
-    return details(item.id+"/operator","Seated operator",host?[h("p","rm-help","Currently attached to "+host.label+"."),btn]:[btn]);
+/** The Seated operator section of a station's card: the person seated there, or a button that seats one. */
+export function roomOperatorControls(c:Context&{item:RoomInstance;release:RoomRelease}) {
+  const {item,scene,write,details}=c,person=seatedAt(scene,item.id);
+  if(!person) {
+    const btn=action("Seat an operator",()=>void write("person.add",{seat:item.id},scene.version),"person");
+    return details(item.id+"/operator","Seated operator",[btn]);
   }
-  const state=person.state,body=h("div","rm-disclosure-body"),content:Node[]=[body];
+  const content=personControls({...c,person});
+  return c.embedded?h("div","rm-disclosure-body",...content):details(item.id+"/operator","Seated operator",content,person.label);
+}
+/** Target choices of a standing person: the scene's screens and the other people. */
+function targetChoices(scene:RoomScene,releases:RoomRelease[],self:string) {
+  const out:{value:string;label:string}[]=[];
+  for (const i of scene.instances) {
+    const r=releases.find(x=>x.id===i.release);
+    for (const m of r?.members ?? []) if (/^S_/.test(m.id)) out.push({value:"i:"+i.id+"/"+m.id,label:i.label+": "+m.label.replace(/\s*:\s*lit area$/i,"")});
+  }
+  for (const p of scene.people) if (p.id!==self) out.push({value:"p:"+p.id,label:p.label});
+  return out;
+}
+const encode=(t:RoomTarget|undefined)=>!t?"":"person" in t?"p:"+t.person:"i:"+t.instance+"/"+t.member;
+const decode=(v:string):RoomTarget|null=>v.startsWith("p:")?{person:v.slice(2)}:v.startsWith("i:")?{instance:v.slice(2,v.indexOf("/")),member:v.slice(v.indexOf("/")+1)}:null;
+/** One person's controls: body, look and, by where it is, its seated targets (its station's parts) or its standing spot and
+ *  aims (screens of the scene, other people); then Remove. */
+export function personControls(c:Context&{person:RoomPerson}):Node[] {
+  const {person,scene,write}=c,base=scene.version,state=person.state,body=h("div","rm-disclosure-body"),content:Node[]=[body];
+  const submit=(patch:Record<string,unknown>)=>write("person.set",{person:person.id,...patch},base);
   const choice=(label:string,items:{label:string;value:string}[],value:string,apply:(value:string)=>void)=>{
     const picker=select(label,items,value);picker.onchange=()=>apply(picker.value);return field(label,picker);
   };
   const change=(key:string)=>(v:string)=>void submit({[key]:v});
+  const host=person.seat!==undefined ? scene.instances.find(i=>i.id===person.seat) : undefined;
+  const release=c.releases.find(r=>r.id===(host?.release ?? person.stand?.release));
   const setup=async()=>{
-    const config=await choices(c,state.sex,state.style);
+    const config=await choices(c,{person:person.id},state.sex,state.style);
+    if(person.stand && c.spotSlider) {
+      const spot=h("div","rm-slider-list"),{room}=scene,st=person.stand;
+      spot.append(c.spotSlider(person.id,{key:"x",label:"East",unit:"m",value:st.x,low:0,high:room.width,min:0,max:room.width,step:.01}),
+        c.spotSlider(person.id,{key:"y",label:"North",unit:"m",value:st.y,low:0,high:room.depth,min:0,max:room.depth,step:.01}),
+        c.spotSlider(person.id,{key:"heading",label:"Facing",unit:"°",value:st.heading,low:-180,high:180,min:-180,max:180,step:1}));
+      body.append(h("p","rm-help","Standing on the floor. Drag the person in the plan to move it."),spot);
+    }
     body.append(choice("Body preset",[{value:"",label:"Custom body"},...asChoices(config.presets)],state.preset??"",v=>{if(v)void submit({preset:v});}),
       choice("Sex",asChoices(["female","male"]),state.sex,change("sex")),
       choice("Appearance",[{value:"dressed",label:"Work clothes"},{value:"clay",label:"Clay"}],state.style,change("style")));
@@ -53,15 +82,29 @@ export function roomOperatorControls(c:Context) {
     }
     const dimensions=h("div","rm-slider-list"), main=h("div","rm-slider-list");
     for(const ctrl of config.controls) {
-      const slider=c.bodySlider({key:ctrl.id,label:ctrl.label,unit:ctrl.unit,value:state.body[ctrl.id]??ctrl.default,
+      const slider=c.bodySlider(person.id,{key:ctrl.id,label:ctrl.label,unit:ctrl.unit,value:state.body[ctrl.id]??ctrl.default,
         low:ctrl.min,high:ctrl.max,min:ctrl.min,max:ctrl.max,step:ctrl.step});
       (["stature","mass"].includes(ctrl.id)?main:dimensions).append(slider);
     }
     const proportions=c.embedded?h("details","rm-disclosure",h("summary",null,"Body proportions"),dimensions)
-      :details(item.id+"/proportions","Body proportions",[dimensions]);
-    body.append(main,proportions,choice("Posture",config.postures.map(value=>({value,label:value==="operating"?"Operating":value==="RELAXED_STAND"?"Relaxed stand":value})),state.posture,change("posture")));
+      :c.details(person.id+"/proportions","Body proportions",[dimensions]);
+    body.append(main,proportions);
+    if(person.stand) {
+      const targets=targetChoices(scene,c.releases,person.id), aims=person.stand.aims??{};
+      const aim=(key:string,v:unknown)=>void submit({aims:{[key]:v}});
+      body.append(choice("Looks at",[{value:"",label:"Straight ahead"},...targets],encode(aims.look),v=>aim("look",decode(v))));
+      for(const [key,label] of [["right_hand","Right hand"],["left_hand","Left hand"]] as const) {
+        const hand=aims[key];
+        body.append(choice(label,[{value:"",label:"Relaxed"},...targets.map(t=>({...t,label:"Points at "+t.label}))],hand?.mode==="point"?encode(hand.target):"",
+          v=>aim(key,v?{mode:"point",target:decode(v)}:{mode:"rest"})));
+      }
+      const free=scene.instances.filter(i=>c.releases.find(r=>r.id===i.release)?.seat && !seatedAt(scene,i.id));
+      if(free.length) body.append(choice("Sit down at",[{value:"",label:"Stays standing"},...free.map(i=>({value:i.id,label:i.label}))],"",v=>{if(v)void submit({seat:v});}));
+      return;
+    }
+    body.append(choice("Posture",config.postures.map(value=>({value,label:value==="operating"?"Operating":value==="RELAXED_STAND"?"Relaxed stand":value})),state.posture,change("posture")));
     if(state.posture!=="operating") { body.append(h("p","rm-help","This library posture is shown beside its host. Select Operating to bind the seat, measure the eye and set targets."));return; }
-    const targets=release.members.filter(m=>/^[CDS]_/.test(m.id)).map(m=>({value:m.id,label:m.label}));
+    const targets=(release?.members??[]).filter(m=>/^[CDS]_/.test(m.id)).map(m=>({value:m.id,label:m.label}));
     const aims=state.aims??{};
     const patch=(key:string,v:unknown)=>void submit({aims:{[key]:v}});
     body.append(choice("Gaze",[{value:"",label:"Default gaze"},...targets],aims.look??"",v=>patch("look",v||null)));
@@ -81,8 +124,9 @@ export function roomOperatorControls(c:Context) {
       };
       body.append(field(label+" action",m),targetField,apply);
     }
+    body.append(action("Stand up beside the station",()=>void submit({stand:{}}),undefined,"rm-quiet"));
   };
   void setup().catch(e=>body.append(h("p","rm-error",e instanceof Error?e.message:String(e))));
-  content.push(action("Unseat operator",()=>void write("person.set",{host:null},base),undefined,"rm-quiet"));
-  return c.embedded?h("div","rm-disclosure-body",...content):details(item.id+"/operator","Seated operator",content,"Attached");
+  content.push(action(person.stand?"Remove this person":"Unseat operator",()=>void write("person.remove",{person:person.id},base),undefined,"rm-quiet"));
+  return content;
 }

@@ -37,6 +37,8 @@ export interface StandSpot { x: number; y: number; heading: number; release: str
  *  (stand; state.posture "standing"). Exactly one of seat and stand. */
 export interface RoomPerson { id: string; label: string; seat?: string; stand?: StandSpot; state: PersonState }
 export const STANDING = "standing";
+/** The viewer's selection of a standing person (as an instance id in its selection callbacks): this prefix and the id. */
+export const PERSON_SELECTION = "@person/";
 export const PERSON_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 /** The person seated at a station, if any. */
 export const seatedAt = (scene: Pick<RoomScene, "people">, instance: string) => scene.people.find(p => p.seat === instance);

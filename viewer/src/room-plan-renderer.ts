@@ -1,6 +1,6 @@
 // A dimensioned, north-up floor drawing in CSS pixels. Its geometry is in room metres.
 import { doorClearance, type DoorGap } from "../../shared/room-geometry.ts";
-import { roomPoint, type RoomInstance, type RoomPoint, type RoomRelease, type RoomScene } from "../../shared/room.ts";
+import { PERSON_SELECTION, roomPoint, seatedAt, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRelease, type RoomScene } from "../../shared/room.ts";
 import type { PlanCamera } from "./room-camera-state.ts";
 import type { PlacedAsset } from "./room-assets-renderer.ts";
 import type { JointValue } from "../../shared/pose.ts";
@@ -26,6 +26,8 @@ export interface RoomViewCallbacks {
   onFocusChange?(instance:string|null, mode:"plan"|"3d", selected:string|null, member?:string):void;
   onSelect(instanceId: string | null, memberId?: string, additional?: boolean): void;
   onPlace(instanceId: string, placement: RoomPlacement): void;
+  /** A standing person dragged to a new spot on the floor (east, north metres). */
+  onPersonPlace?(personId: string, spot: { x: number; y: number }): void;
   onAdjust?(instanceId:string,values:Record<string,JointValue>,version:number):void;
   onError?(message: string): void;
   /** Work in progress for the central progress card (null when done). */
@@ -39,7 +41,7 @@ export interface Drawing {
   /** day: the room's daylight; lamps: the room dimmed and the assets' lamps lit, so their light shows. */
   lighting?: Lighting;
 }
-type Gesture = { pointer: number; start: Point; local: Point; pan: Point; moved: boolean; rotate: boolean; object?: RoomInstance; member?: string };
+type Gesture = { pointer: number; start: Point; local: Point; pan: Point; moved: boolean; rotate: boolean; object?: RoomInstance; member?: string; person?: RoomPerson };
 
 let diagramIndex = 0;
 export class RoomPlan {
@@ -54,6 +56,7 @@ export class RoomPlan {
   private pan: Point = [0, 0];
   private gesture: Gesture | null = null;
   private preview: RoomInstance | null = null;
+  private personPreview: { id: string; x: number; y: number } | null = null;
 
   constructor(host: HTMLElement, private callbacks: RoomViewCallbacks) {
     host.append(this.svg);
@@ -84,7 +87,7 @@ export class RoomPlan {
   }
   cancel = () => {
     if (this.gesture && this.svg.hasPointerCapture(this.gesture.pointer)) this.svg.releasePointerCapture(this.gesture.pointer);
-    this.gesture = null; this.preview = null; this.svg.classList.remove("rv-dragging"); this.paint();
+    this.gesture = null; this.preview = null; this.personPreview = null; this.svg.classList.remove("rv-dragging"); this.paint();
   };
 
   private local([x, y]: Point): Point { return [(x - this.origin[0]) / this.scale, (this.origin[1] - y) / this.scale]; }
@@ -93,10 +96,12 @@ export class RoomPlan {
   private down = (e: PointerEvent) => {
     if ((e.button !== 0 && e.button !== 1) || this.gesture || !this.drawing) return;
     const target = e.target as Element, hit = e.button === 0 ? target.closest<SVGElement>("[data-instance]") : null;
-    const object = this.drawing.scene.instances.find(i => i.id === hit?.dataset.instance);
+    const standing = e.button === 0 ? target.closest<SVGElement>("[data-person]")?.dataset.person : undefined;
+    const person = standing ? this.drawing.scene.people.find(q => q.id === standing && q.stand) : undefined;
+    const object = person ? undefined : this.drawing.scene.instances.find(i => i.id === hit?.dataset.instance);
     const p = this.pointer(e), member = target.closest<SVGElement>("[data-member]")?.dataset.member;
     const rotate = !!target.closest("[data-rotate]");
-    this.gesture = { pointer: e.pointerId, start: p, local: this.local(p), pan: [...this.pan], moved: false, rotate, object, member };
+    this.gesture = { pointer: e.pointerId, start: p, local: this.local(p), pan: [...this.pan], moved: false, rotate, object, member, person };
     this.svg.setPointerCapture(e.pointerId);
     if (object && rotate) this.callbacks.onSelect(object.id);
     e.preventDefault();
@@ -107,7 +112,10 @@ export class RoomPlan {
     const p = this.pointer(e), dx = p[0] - g.start[0], dy = p[1] - g.start[1];
     if (!g.moved && Math.hypot(dx, dy) < 3) return;
     g.moved = true; this.svg.classList.add("rv-dragging");
-    if (!g.object) this.pan = [g.pan[0] + dx, g.pan[1] + dy];
+    if (g.person) {
+      const [px, py] = this.local(p), st = g.person.stand!;
+      this.personPreview = { id: g.person.id, x: meter(st.x + px - g.local[0]), y: meter(st.y + py - g.local[1]) };
+    } else if (!g.object) this.pan = [g.pan[0] + dx, g.pan[1] + dy];
     else {
       const [px, py] = this.local(p), i = g.object;
       if (g.rotate) {
@@ -122,8 +130,13 @@ export class RoomPlan {
   private up = (e: PointerEvent) => {
     const g = this.gesture;
     if (!g || g.pointer !== e.pointerId) return;
-    const preview = this.preview;
+    const preview = this.preview, moved = this.personPreview;
     this.cancel();
+    if (g.person) {
+      if (moved && g.moved) this.callbacks.onPersonPlace?.(g.person.id, { x: moved.x, y: moved.y });
+      this.callbacks.onSelect(PERSON_SELECTION + g.person.id, undefined, e.shiftKey);
+      return;
+    }
     if (preview && g.moved) {
       this.callbacks.onSelect(preview.id);
       this.callbacks.onPlace(preview.id, { x: preview.x, y: preview.y, yaw: preview.yaw });
@@ -222,7 +235,7 @@ export class RoomPlan {
       const name = label([P(labelX,0)[0],labelY], i.label, sel ? "rv-object-label rv-active-label" : "rv-object-label");
       name.setAttribute("data-instance", i.id);
       name.dataset.above = String(P(labelX,Math.max(...corners.map(p=>p[1])))[1]-14);
-      if (scene.person?.host === i.id) {
+      if (seatedAt(scene, i.id)) {
         const marker=element("g",{"data-instance":i.id});
         const person=element("g",{"data-member":"@operator","aria-label":"Operator controls for "+i.label,
           role:"button",tabindex:0,class:"rv-operator-marker",transform:`translate(${P(labelX,0)[0]},${labelY-16})`});
@@ -249,6 +262,22 @@ export class RoomPlan {
         handles.append(topHandle);
       }
       content.append(group);
+    }
+    // the standing people: shoulders, head and a nose tick toward the heading, at their spot on the floor
+    for (const q of scene.people) {
+      if (!q.stand) continue;
+      const at = this.personPreview?.id === q.id ? { ...q.stand, ...this.personPreview } : q.stand, [cx, cy] = P(at.x, at.y);
+      const sel = selected === PERSON_SELECTION + q.id;
+      const g = element("g", { "data-person": q.id, role: "button", tabindex: 0, "aria-label": q.label, class: sel ? "rv-person rv-person-active" : "rv-person",
+        transform: `translate(${cx},${cy}) scale(${s},${-s}) rotate(${at.heading})` });
+      g.append(element("title", {}, q.label + " · standing"),
+        element("ellipse", { cx: 0, cy: 0, rx: .13, ry: .24, class: "rv-person-body" }),
+        element("circle", { cx: .02, cy: 0, r: .095, class: "rv-person-head" }),
+        element("path", { d: "M.1 -.03L.17 0L.1 .03", class: "rv-person-nose" }));
+      g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); this.callbacks.onSelect(PERSON_SELECTION + q.id, undefined, e.shiftKey); } });
+      handles.append(g);
+      const name = label([cx, cy + .3 * s + 12], q.label, sel ? "rv-object-label rv-active-label" : "rv-object-label");
+      name.dataset.above = String(cy - .3 * s - 6); labels.append(name);
     }
     const active = instances.find(i => i.id === selected);
     const measurement = this.drawing.measurement;

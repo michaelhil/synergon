@@ -165,7 +165,7 @@ try {
   if (process.env.THROTTLE) await A.call("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
   const ready = "!!document.querySelector('.rv-orbit canvas') && document.querySelectorAll('.rv-orbit-tag').length >= 5 && !!window.__synergonLive";
   if (!await until(A, ready, 30_000)) throw new Error("the scene did not open in 3D");
-  const seated = !!(await command("state", {})).result.scene.person;
+  const seated = (await command("state", {})).result.scene.people.some((p: { seat?: string }) => p.seat !== undefined);
   await drawn(A, seated);
   await watchNotices(A);
   await A.evaluate("window.__keys = []; addEventListener('keydown', e => __keys.push(e.key))");

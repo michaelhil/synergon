@@ -11,8 +11,9 @@ import { mountRoomView } from './room-view.ts';
 import { readRoomViewLink } from './room-camera-state.ts';
 import { DEMO_WORKSPACE, firstNote, forgetScene, hierarchy, lastScene, openDemo, rememberScene, rememberWorkspace, type Place } from './hierarchy.ts';
 import { cctColour } from '../../shared/light-colour.ts';
-import { effectiveLighting, type RoomInstance, type RoomJoint, type RoomLighting, type RoomPoint, type RoomRef, type RoomRelease, type RoomScene } from '../../shared/room.ts';
-import {roomOperatorControls} from './room-operator-controls.ts';
+import { effectiveLighting, PERSON_SELECTION, ROOM_PEOPLE_MAX, seatedAt, type RoomInstance, type RoomJoint, type RoomLighting, type RoomPerson, type RoomPoint, type RoomRef, type RoomRelease, type RoomScene } from '../../shared/room.ts';
+import { footprint } from '../../shared/room-geometry.ts';
+import { personControls, roomOperatorControls } from './room-operator-controls.ts';
 import { embeddable, frameAddress, type AppSource, type SceneContent } from '../../shared/room-content.ts';
 import { liveStorage, screenKey, siteLabel } from './room-content.ts';
 
@@ -91,6 +92,19 @@ export async function startRoomApp() {
 }
 
 /** Choose an unoccupied starting position inside the room when space permits. Placement remains editable. */
+/** A spot for a new standing person: the free floor nearest the room's centre on a 0.25 m grid, at least 0.6 m from every
+ *  asset's footprint and every other person. */
+function freeSpotIn(scene: RoomScene, releases: Map<string, RoomRelease>) {
+  const { width, depth } = scene.room, boxes = scene.instances.flatMap(i => { const r = releases.get(i.release); return r ? [footprint(i, r).vertices] : []; });
+  const clear = (x: number, y: number) => boxes.every(v => { const xs = v.map(p => p[0]), ys = v.map(p => p[1]);
+    return Math.hypot(Math.max(0, Math.min(...xs) - x, x - Math.max(...xs)), Math.max(0, Math.min(...ys) - y, y - Math.max(...ys))) > .6; })
+    && scene.people.every(p => !p.stand || Math.hypot(p.stand.x - x, p.stand.y - y) > .6);
+  let best = { x: width / 2, y: depth / 2, heading: 90 }, d = Infinity;
+  for (let x = .5; x <= width - .5; x += .25) for (let y = .5; y <= depth - .5; y += .25) {
+    const e = Math.hypot(x - width / 2, y - depth / 2); if (e < d && clear(x, y)) { d = e; best = { x, y, heading: 90 }; }
+  }
+  return best;
+}
 function initialPlacement(scene: RoomScene, asset: RoomRelease, releases: Map<string, RoomRelease>) {
   const { width, depth } = scene.room;
   const bounds = (item: RoomInstance) => {
@@ -171,6 +185,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       const assumed=release?.joints.some(j=>j.assumed && j.locked && Object.hasOwn(values,j.id));
       void write('pose.apply',{instance:id,values,...(assumed?{allowAssumed:true}:{})},version);
     },
+    onPersonPlace: (id, spot) => { void write('person.set', { person: id, stand: spot }, placementVersion).then(ok => { if (!ok) view.setScene(scene, releases); }); },
     onPlace: (id, placement) => { void write('instances.move', { instance: id, ...placement }, placementVersion).then(ok => { if (!ok) view.setScene(scene, releases); }); },
     onError: message => tell(message, true),
   }, { api: apiRoot(first.id) });
@@ -313,9 +328,22 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     },key+"/"+f.key);
     return field.row;
   }
-  function bodySlider(item:RoomInstance,base:number,f:SliderSpec) {
-    return sceneSlider(f,item.id+"/body",n=>write("person.set",{host:item.id,body:{[f.key]:n}},base),
-      (draft,n)=>{if(draft.person?.host===item.id)draft.person.state.body[f.key]=n;});
+  function bodySlider(person:string,base:number,f:SliderSpec) {
+    return sceneSlider(f,person+"/body",n=>write("person.set",{person,body:{[f.key]:n}},base),
+      (draft,n)=>{const p=draft.people.find(q=>q.id===person);if(p)p.state.body[f.key]=n;});
+  }
+  /** A standing person's spot: east, north (metres) or facing (degrees), previewed while dragged. */
+  function spotSlider(person:string,base:number,f:SliderSpec) {
+    return sceneSlider(f,person+"/spot",n=>write("person.set",{person,stand:{[f.key]:n}},base),
+      (draft,n)=>{const st=draft.people.find(q=>q.id===person)?.stand;if(st)(st as unknown as Record<string,number>)[f.key]=n;});
+  }
+  const personContext=(base:number)=>({scene,releases,apiRoot:api,write,details,bodySlider:(p:string,f:SliderSpec)=>bodySlider(p,base,f),spotSlider:(p:string,f:SliderSpec)=>spotSlider(p,base,f)});
+  /** The standing person the selection names (PERSON_SELECTION + id), if any. */
+  const selectedPerson=()=>selected?.startsWith(PERSON_SELECTION) ? scene.people.find(p=>PERSON_SELECTION+p.id===selected) : undefined;
+  function personPanel(person:RoomPerson) {
+    const panel=section(person.label,...personControls({...personContext(scene.version),person}));
+    panel.prepend(h('p','rm-kicker','Standing person'));
+    return panel;
   }
   function cardFor(instance:string, part:string, popup?:HTMLElement):HTMLElement|null {
     const item=scene.instances.find(i=>i.id===instance), release=item && byRelease.get(item.release);
@@ -333,9 +361,9 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       }
       return card;
     }
-    if (part === '@operator' && scene.person?.host === instance) {
-      const card=componentPanel('Operator',item,part,close,pop,dock);
-      const fields=roomOperatorControls({item,release,scene,apiRoot:api,write,bodySlider:f=>bodySlider(item,base,f),embedded:true,details});
+    if (part === '@operator' && seatedAt(scene,instance)) {
+      const card=componentPanel(seatedAt(scene,instance)!.label,item,part,close,pop,dock);
+      const fields=roomOperatorControls({...personContext(base),item,release,embedded:true});
       card.append(fields);return addScopeLink(card);
     }
     if (!release.members.some(m=>m.id===part)) return null;
@@ -361,10 +389,11 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   }
   function hasInspector(item:RoomInstance | undefined, part:string | undefined) {
     if (!item || !part) return false;
-    if (part === '@operator') return scene.person?.host === item.id;
+    if (part === '@operator') return !!seatedAt(scene,item.id);
     return byRelease.get(item.release)?.members.some(m=>m.id===part) ?? false;
   }
   function pickComponent(id:string|null,part?:string,additional=false) {
+    if (id?.startsWith(PERSON_SELECTION)) { if (shell.classList.contains('rm-panel-closed')) open.click(); choose(id); return; }
     const item=scene.instances.find(i=>i.id===id);
     if (!item || !part || !hasInspector(item,part)) {choose(id);return;}
     if (additional || shell.classList.contains('rm-panel-closed')) {
@@ -438,7 +467,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     cancelLayoutDrag?.();
     scene = next;
     poseGesture?.accept(next);
-    if (selected && !current()) { selected = null; member = ''; }
+    if (selected && !current() && !selectedPerson()) { selected = null; member = ''; }
     if (member && !hasInspector(current(),member)) member='';
     for (const [frame, ref] of [...popouts]) {
       const card=cardFor(ref.instance,ref.part,frame);
@@ -524,8 +553,17 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       }
       const add = action('Add object', () => { addId = ''; library = true; renderPanel(); }, 'plus', 'rm-primary rm-wide');
       const list = section('Scene objects', rows, add);
-      const item = current(), release = item && byRelease.get(item.release);
-      scroll.replaceChildren(list, ...(item && release ? inspect(item, release) : roomProperties()));
+      // the people: seated ones open their station's Operator card, standing ones their own panel
+      const people = h('div', 'rm-object-list');
+      for (const p of scene.people) {
+        const host = p.seat !== undefined ? scene.instances.find(i => i.id === p.seat) : undefined;
+        people.append(objectRow('person', p.label, host ? 'Seated at ' + host.label : 'Standing', host ? selected === host.id && member === '@operator' : selected === PERSON_SELECTION + p.id,
+          () => host ? choose(host.id, '@operator') : choose(PERSON_SELECTION + p.id)));
+      }
+      const addPerson = action('Add a standing person', () => void write('person.add', { stand: freeSpot() }, scene.version), 'plus', 'rm-wide');
+      const crowd = section('People', people, ...(scene.people.length < ROOM_PEOPLE_MAX && byRelease.size && releases.some(r => r.seat) ? [addPerson] : []));
+      const item = current(), release = item && byRelease.get(item.release), standing = selectedPerson();
+      scroll.replaceChildren(list, crowd, ...(standing ? [personPanel(standing)] : item && release ? inspect(item, release) : roomProperties()));
     }
     if (poseGesture && (!poseGesture.card.isConnected || poseGesture.card.closest('[hidden],[inert]'))) poseGesture.cancel();
     scroll.scrollTop = position;
@@ -545,6 +583,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     if (info) { btn.title = info; }
     if (active) btn.append(h('i', 'rm-selected-dot')); return btn;
   }
+  const freeSpot = () => freeSpotIn(scene, byRelease);
   function libraryPanel() {
     const panel = h('div', 'rm-section');
     panel.append(h('div', 'rm-section-head', h('h2', 'rm-heading', 'Add object'), iconAction('Close object library', () => { library = false; renderPanel(); }, 'close')));
@@ -674,7 +713,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     if (screens && isolated) controls.append(screens);
     const parts = release.members.filter(m => m.kind==='part');
     if (parts.length) {
-      const pick = select('Selected component', [{ value: '', label: 'Whole object' }, ...(scene.person?.host === item.id ? [{value:'@operator',label:'Operator'}] : []), ...parts.map(m => ({ value: m.id, label: plainLabel(m.label) }))], member);
+      const pick = select('Selected component', [{ value: '', label: 'Whole object' }, ...(seatedAt(scene,item.id) ? [{value:'@operator',label:seatedAt(scene,item.id)!.label}] : []), ...parts.map(m => ({ value: m.id, label: plainLabel(m.label) }))], member);
       pick.onchange = () => choose(item.id, pick.value);
       controls.append(details(prefix + 'components', 'Components', [field('Selected component', pick)], String(parts.length)));
     }
@@ -686,7 +725,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       controls.append(details(prefix + 'joints', 'Adjustments', [field('Joint', picker), jointForm(item, joint)], String(joints.length)));
     }
     if (view.lampCount(item.id)) controls.append(lampControls(item));
-    if (release.seat) controls.append(roomOperatorControls({item,release,scene,apiRoot:api,write,bodySlider:f=>bodySlider(item,version,f),details}));
+    if (release.seat) controls.append(roomOperatorControls({...personContext(version),item,release}));
     const versions = select('Installed release', releases.filter(r => !r.retained || r.id === release.id).map(r => ({ value: r.id, label: shortRelease(r) })), release.id);
     const swap = action('Swap release', () => {
       void write('instances.swap', { instance: item.id, release: versions.value }, version).then(ok => { if (!ok) { versions.value = item.release; swap.disabled = true; } });
@@ -980,7 +1019,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       const release = byRelease.get(item.release);
       const points = (release?.members ?? []).filter(m => m.id !== 'floor').map(m => ({ value: m.id, label: m.label }));
       const choices = [{ value: 'floor', label: 'Floor anchor' }, ...points];
-      if (allowEye && scene.person?.host === item.id) choices.splice(1, 0, { value: '@eye', label: 'Seated eye' });
+      if (allowEye && seatedAt(scene,item.id)) choices.splice(1, 0, { value: '@eye', label: 'Seated eye' });
       ref.instance = item.id; if (!choices.some(p => p.value === ref.member)) ref.member = 'floor';
       return choices;
     };
@@ -996,7 +1035,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     const output = h('div', 'rm-distance', h('span', null, 'Spatial distance'), h('output', null, 'Measuring…'));
     panel.append(a, b, output);
     const token = measurementToken, version = scene.version, eye = from.member === '@eye';
-    void command<Distance>(eye ? 'person.measure' : 'measure.distance', eye ? { to } : { from, to }).then(reply => {
+    void command<Distance>(eye ? 'person.measure' : 'measure.distance', eye ? { person: seatedAt(scene, from.instance)?.id ?? '', to } : { from, to }).then(reply => {
       if (token !== measurementToken || reply.version !== version) return;
       const { result } = reply;
       const value = output.querySelector('output')!; value.textContent = metres(result.metres); value.title = result.metres + ' m';

@@ -655,7 +655,7 @@ try {
   await page.call("Input.insertText", { text: String(original + step) });
   await pressKey(page, "Tab", 9);
   await nextRevision();
-  assert.equal(snapshot.person?.state.body.stature, original + step);
+  assert.equal(snapshot.people.find((p) => p.seat === "station-a")?.state.body.stature, original + step);
 
   await pick(page, "station-b", "C_joy_lever_R");
   await dragThumb(page);
