@@ -236,7 +236,7 @@ export class RoomOrbit {
     this.moving = moving;
   }
   /** Renders so far: all, and those only for live pictures (test hook and measurements). */
-  counts() { return { renders: this.renders, content: this.contentRenders, part: this.partRenders, renderMs: this.renderMs, movingRatio: this.movingRatio }; }
+  counts() { return { renders: this.renders, content: this.contentRenders, part: this.partRenders, renderMs: this.renderMs }; }
   /** Measurement hook (local installations): `n` renders, each waited for on the GPU (a one-pixel read), with the
    *  given pixel ratio and shadow-map updates on or off; ms per render and the last render's counts. */
   bench(n: number, o: { pixelRatio?: number; shadows?: boolean; hide?: string[]; antialias?: boolean } = {}) {
@@ -674,11 +674,7 @@ export class RoomOrbit {
   private bufferValid = false;
   /** The pixel ratio of a still view, and the one while the camera moves (at most 1: a quarter of the pixels at DPR 2). */
   private readonly sharpRatio = Math.min(devicePixelRatio, 2);
-  private movingRatio = Math.min(this.sharpRatio, 1);
-  /** A device that still cannot keep up while moving (most of `slowFrames` moving frames in a row slower than
-   *  `slowMs`) moves at a lower ratio from then on, step by step, down to `minMovingRatio`; a still view stays sharp. */
-  static slowMs = 22; static slowFrames = 20; static minMovingRatio = .6;
-  private slow = 0; private movingFrames = 0; private lastFrameAt = 0;
+  private readonly movingRatio = Math.min(this.sharpRatio, 1);
   static settleMs = 160;
   static pauseMs = 250;
   private moving = false;
@@ -689,18 +685,8 @@ export class RoomOrbit {
   private shadowsDirty = true;
   private schedule() {
     if (this.frame || !this.visible || this.lost) return;
-    this.frame = requestAnimationFrame(now => {
+    this.frame = requestAnimationFrame(() => {
       this.frame=0;
-      // moving frames in a row: how many of them came late (the frame before was a moving one too)
-      if (this.moving && this.lastFrameAt && now - this.lastFrameAt < 100) {
-        this.movingFrames++; if (now - this.lastFrameAt > RoomOrbit.slowMs) this.slow++;
-        if (this.movingFrames >= RoomOrbit.slowFrames) {
-          if (this.slow > this.movingFrames * .6 && this.movingRatio > RoomOrbit.minMovingRatio)
-            this.movingRatio = Math.max(RoomOrbit.minMovingRatio, +(this.movingRatio * .8).toFixed(2));
-          this.movingFrames = 0; this.slow = 0;
-        }
-      }
-      this.lastFrameAt = this.moving ? now : 0;
       if (!this.visible || !this.drawing) return;
       const contentOnly = !this.fullPending, rect = contentOnly && !this.contentWhole ? this.contentRect : null;
       this.fullPending = false; this.contentRect = null; this.contentWhole = false;
