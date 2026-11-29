@@ -127,31 +127,27 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   const home=brand();home.classList.add('rm-home-symbol');
   const railTop=h('div','rm-brand-row',home,selector.node,hide);
   const scroll = h('div', 'rm-scroll'), stage = h('div', 'room-viewport'), live = h('span', 'rm-live', 'Connecting');
-  const scope = roomScope(focusAsset);
+  // the drawing has no heading or footer bar (all its height is the view): its scope, help and status live in the panel
+  const scope = roomScope(id => { if (matchMedia('(max-width: 700px)').matches) hide.click(); return focusAsset(id); });
   const viewHelp = h('span', 'rm-view-help');
   const versionText = h('span', 'rm-version');
-  const stageFoot = h('footer', 'rm-stage-foot', viewHelp, h('div', 'rm-status', live, versionText));
+  const status = h('div', 'rm-panel-status', viewHelp, h('div', 'rm-status', live, versionText));
   const notice = h('div', 'rm-notice'); notice.hidden = true; notice.setAttribute('role', 'status');
-  const drawing = h('main', 'rm-drawing', scope.node, stage, stageFoot, notice);
+  const drawing = h('main', 'rm-drawing', stage, notice);
   drawing.style.isolation='isolate';
   drawing.tabIndex=-1;
   const tabs = h('div', 'rm-tabs');
   const layoutTab = action('Layout', () => changeTab('layout'), 'layers'), measureTab = action('Measure', () => changeTab('measure'), 'measure');
   const assessTab = action('Assessment', () => changeTab('assessment'));
   tabs.append(layoutTab, measureTab, assessTab);
-  // One toggle in the view controls switches the drawing between the 2D plan and the 3D view.
-  const modeButton = (label: string, target: typeof mode, name: string) => {
-    const b = h('button', 'rm-mode-option', label); b.type = 'button'; b.title = name; b.setAttribute('aria-label', name);
-    b.onclick = () => { if (mode !== target) void setMode(target); }; return b;
-  };
-  const plan2d = modeButton('2D', 'plan', '2D plan'), view3d = modeButton('3D', '3d', '3D view');
-  const modeToggle = h('div', 'rm-mode-toggle', plan2d, view3d);
-  modeToggle.setAttribute('role', 'group'); modeToggle.setAttribute('aria-label', 'View');
+  // One toggle in the view controls: pressed, the drawing is the 3D view; released, the 2D floor plan.
+  const modeToggle = h('button', 'rm-mode-toggle', '3D'); modeToggle.type = 'button'; modeToggle.setAttribute('aria-label', '3D view');
+  modeToggle.onclick = () => void setMode(mode === '3d' ? 'plan' : '3d');
   const fit = iconAction('Fit room to view', () => view.fit(), 'fit');
   const undo = iconAction('Undo latest change', () => void write('undo', {}), 'undo');
   const toolbar=h('div','rm-workspace-toolbar');
   const nav=h('div','rm-panel-foot',fit,undo);
-  pane.append(railTop,tabs,scroll,h('footer','rm-panel-tools',nav,toolbar));
+  pane.append(railTop,scope.node,tabs,scroll,h('footer','rm-panel-tools',status,nav,toolbar));
   const shell = h('div', 'rm-shell', pane, resize, drawing, open); document.body.replaceChildren(shell);
   wirePanel(shell, pane, resize, open, hide);
   let placementVersion = scene.version;
@@ -189,7 +185,8 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     const fitLabel=focused?'Fit asset to view':'Fit room to view';
     fit.title=fitLabel;fit.setAttribute('aria-label',fitLabel);
     modeToggle.dataset.mode = mode;
-    plan2d.setAttribute('aria-pressed', String(mode === 'plan')); view3d.setAttribute('aria-pressed', String(mode === '3d'));
+    modeToggle.setAttribute('aria-pressed', String(mode === '3d'));
+    modeToggle.title = mode === '3d' ? '3D view (press for the floor plan)' : 'Floor plan (press for the 3D view)';
     viewHelp.textContent = helpText();
   }
   function helpText() {

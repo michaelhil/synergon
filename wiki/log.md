@@ -677,3 +677,12 @@ The frame layer was `overflow: hidden`, which a page can still scroll; the frame
 it 142–302 px wider than the stage, and in Firefox a framed page scrolling itself into view scrolled the layer, so every
 frame moved off the hole cut for it. The layer is now `overflow: clip` (and resets any scroll), and the live-content check
 fails when the layer can be scrolled.
+
+## 2026-11-29 · The drawing uses the whole window height
+
+At the owner's request the title bar above the drawing ("Whole scene ▾ · 3D view · 8 × 6 m") and the status bar below it
+("Drag to orbit · Scroll to zoom", live, revision) are gone: the scope picker with the view and room size is a compact row
+under the scene name in the left panel, the help, live state and revision a line at the panel's foot. On a phone, picking
+a scope closes the panel so the drawing shows. The floating view tools are half see-through (solid on hover), and 2D/3D is
+one **3D** toggle, highlighted in the 3D view (the default) like the lamp in the lighting view
+([room layout](50-implementation/room-layout.md)).

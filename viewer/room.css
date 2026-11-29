@@ -95,27 +95,28 @@
 .rm-panel-foot { min-height: 60px; flex: none; display: flex; align-items: center; gap: 6px; padding: 10px 17px; border-top: 1px solid #d8ded3; background: #f4f6ef; }
 .rm-panel-foot > :last-child { margin-left: auto; }
 .rm-drawing { position: relative; min-width: 0; grid-column: 2; grid-row: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--rm-board); }
-.rm-stage-head { display: flex; align-items: center; justify-content: space-between; flex: none; min-height: 82px; padding: 22px clamp(18px, 3vw, 48px) 0; }
-.rm-stage-title { font: 500 clamp(25px, 2.6vw, 36px)/1.08 "Iowan Old Style", "Palatino Linotype", Georgia, serif; letter-spacing: -.045em; color: #304438; }
-.rm-stage-size { margin-top: 4px !important; font-size: 12px; letter-spacing: .03em; color: #68796b; }
+.rm-view-row { position: relative; z-index: 6; flex: none; padding: 9px 18px 9px 22px; border-bottom: 1px solid var(--rm-faint); }
+.rm-view-row .rm-scope-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.rm-view-row .rm-scope-path { flex: 1 1 auto; }
+.rm-view-title { font-size: 14px; font-weight: 620; line-height: 1.3; color: var(--rm-ink); }
+.rm-view-size { flex: none; margin: 0 !important; font-size: 11px; letter-spacing: .02em; color: #68796b; white-space: nowrap; }
 .room-viewport { position: relative; width: 100%; flex: 1; min-height: 0; overflow: hidden; }
-.rm-stage-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex: none; min-height: 37px; padding: 0 20px; border-top: 1px solid #d7ddd1; color: #596c5f; background: #eff1e9; font-size: 11px; }
+.rm-panel-status { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 3px 10px; padding: 6px 17px; border-top: 1px solid #d8ded3; color: #596c5f; background: #f4f6ef; font-size: 11px; }
 .rm-status, .rm-live { display: inline-flex; align-items: center; gap: 7px; }
 .rm-status { gap: 12px; white-space: nowrap; margin-left: auto; }
 .rm-connected::before { content: ''; background: #578362; }
 .rm-version { border-left: 1px solid #cbd4c8; padding-left: 12px; font-variant-numeric: tabular-nums; }
-.rm-notice { position: absolute; z-index: 6; bottom: 98px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; min-width: 200px; width: max-content; max-width: min(530px, calc(100% - 24px)); padding: 8px 8px 8px 14px; background: #fff; color: var(--rm-ink); border: 1px solid #b4c3b4; border-radius: 6px; box-shadow: 0 4px 16px #233b2715; }
+.rm-notice { position: absolute; z-index: 6; bottom: 64px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; min-width: 200px; width: max-content; max-width: min(530px, calc(100% - 24px)); padding: 8px 8px 8px 14px; background: #fff; color: var(--rm-ink); border: 1px solid #b4c3b4; border-radius: 6px; box-shadow: 0 4px 16px #233b2715; }
 .rm-notice.rm-error { border-color: #c7a58c; background: #fff9ef; }
-/* The first-visit note sits under the stage title, clear of the furnished room. */
-@media (min-width: 761px) { .rm-notice.rm-notice-top { top: 96px; bottom: auto; } }
-@media (max-width: 760px) { .rm-notice.rm-notice-top { top: 72px; bottom: auto; } }
+/* The first-visit note sits at the top of the drawing, clear of the furnished room. */
+@media (min-width: 761px) { .rm-notice.rm-notice-top { top: 16px; bottom: auto; } }
+@media (max-width: 760px) { .rm-notice.rm-notice-top { top: 64px; bottom: auto; } }
 .rm-notice .rm-icon-action { flex: none; }
 .rm-grip { position: absolute; z-index: 7; top: 0; bottom: 0; left: calc(var(--rm-panel-width) - 3px); width: 7px; touch-action: none; cursor: col-resize; }
 .rm-grip::before { content: ''; position: absolute; top: 47%; left: 2px; width: 3px; height: 28px; background: #b9c5b7; border-radius: 3px; }
 .rm-grip:hover::before, .rm-snap .rm-grip::before { background: var(--rm-accent); }
 .rm-button.rm-reopen { display: none; position: absolute; top: 22px; left: 14px; z-index: 4; background: var(--rm-paper); border-color: #c9d4c7; }
 .rm-panel-closed .rm-reopen { display: inline-flex; }
-.rm-panel-closed .rm-stage-head { padding-left: 65px; }
 .rm-backdrop { display: none; }
 .rm-directory, .rm-loading { height: 100dvh; overflow: auto; padding: clamp(24px, 5vw, 70px); background: var(--rm-paper); }
 .rm-loading { display: grid; align-content: start; justify-items: start; gap: 30px; }
@@ -142,17 +143,12 @@
   .rm-grip { display: none; }
   .rm-backdrop { display: block; position: absolute; inset: 0; z-index: 4; background: #22392e33; border: 0; border-radius: 0; }
   .rm-panel-closed .rm-backdrop { display: none; }
-  .rm-stage-head { min-height: 67px; padding-top: 14px; }
   .rm-button.rm-reopen { top: 17px; }
-  .rm-stage-foot { padding: 0 12px; gap: 7px; min-height: 35px; }
-  .rm-view-help { font-size: 10px; }
   .rm-brand-row { min-height: 58px; }
   .rm-notice { position: fixed; z-index: 9; bottom: 9px; width: calc(100% - 20px); }
 }
 @media (max-height: 580px) {
   .rm-brand-row { min-height: 43px; }
-  .rm-stage-head { min-height: 51px; padding-top: 8px; }
-  .rm-stage-size { margin-top: 0 !important; }
   .rm-panel-foot { min-height: 43px; padding-top: 4px; padding-bottom: 4px; }
 }
 
@@ -237,7 +233,7 @@
 .rm-scope-trigger:hover h1 {color:var(--rm-accent)}
 .rm-scope-back.rm-button {border:none;background:transparent;padding:4px 0;color:var(--rm-muted);font-size:13px;white-space:nowrap}
 .rm-scope-back[hidden],.rm-floating-card[hidden] {display:none}
-.rm-scope-menu {position:absolute;left:0;top:calc(100% + 5px);min-width:205px;max-width:min(340px,75vw);max-height:48vh;overflow:auto;padding:5px;border:1px solid var(--rm-faint);background:var(--rm-paper);border-radius:6px;box-shadow:0 5px 15px #243a2f20}
+.rm-scope-menu {position:absolute;left:0;top:calc(100% + 5px);min-width:205px;max-width:min(340px,calc(var(--rm-panel-width, 302px) - 30px),75vw);max-height:48vh;overflow:auto;padding:5px;border:1px solid var(--rm-faint);background:var(--rm-paper);border-radius:6px;box-shadow:0 5px 15px #243a2f20}
 .rm-scope-option.rm-button {width:100%;text-align:left;justify-content:flex-start;white-space:normal;border:0;background:transparent;font-size:13px}
 .rm-scope-option.rm-button:is(:hover,:focus-visible,[aria-pressed=true]) {background:var(--rm-tint)}
 .rm-scope-option span {flex:1}
@@ -246,7 +242,7 @@
 .rm-card-scope:hover,.rm-card-scope:focus-visible {text-decoration:underline;color:var(--rm-accent)}
 .rm-card-scope .rm-icon {width:10px;height:10px;margin-left:4px;vertical-align:middle}
 
-.rm-stage-head:has(.rm-scope-selector[open]) {position:relative;z-index:25}
+.rm-view-row:has(.rm-scope-selector[open]) {z-index:25}
 
 /* Lighting controls: on/off checkboxes and colour rows in the room and asset panels */
 .room-app .rm-check { display: flex; justify-content: flex-start; align-items: center; gap: 8px; min-height: 24px; font-size: 13px; color: var(--rm-ink); cursor: pointer; }
@@ -255,10 +251,8 @@
 .rm-colour-row input[type="color"]:disabled { cursor: default; opacity: .85; }
 .rm-colour-row input[type="color"] { width: 34px; height: 26px; padding: 0 2px; border: 1px solid #c6d0c6; border-radius: 5px; background: #fff; cursor: pointer; }
 .rm-colour-row .rm-button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
-/* The lighting view: the whole drawing area goes dark (heading included), so there is no seam above the 3D view. */
+/* The lighting view: the whole drawing area goes dark, so there is no seam around the 3D view. */
 .rm-drawing.rm-drawing-dim { background: #262b28; }
-.rm-drawing-dim :is(.rm-stage-title, .rm-stage-size, .rm-scope-back) { color: #e9ece6; }
-.rm-drawing-dim .rm-scope-path > .rm-icon, .rm-drawing-dim .rm-scope-trigger .rm-icon { color: #9aa69c; }
 /* A lighting change while this viewer shows daylight: a dot on the lamp button. */
 .rw-tool.rw-tool-dot { position: relative; }
 .rw-tool.rw-tool-dot::after { content: ""; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: #d9861c; box-shadow: 0 0 0 2px #fff; }

@@ -249,7 +249,7 @@ if (import.meta.main) {
         const roomPage = await browser.page(`${origin}${base}workspaces/${sceneId}`);
         await roomPage.viewport(1600, 1000);
         await roomPage.waitFor("document.querySelector('#room-controls') && document.querySelector('.rv-plan [data-instance]')", "the room editor on a scene page");
-        await roomPage.evaluate("document.querySelector('.rm-mode-option[aria-label=\"3D view\"]')?.click()");
+        await roomPage.evaluate("document.querySelector('.rm-mode-toggle[aria-pressed=\"false\"]')?.click()");
         seated = !!(await roomPage.waitFor("!!document.querySelector('[data-seated-host]')", "the operator and pinned geometry in the scene", process.env.CI ? 150000 : 60000).catch((e: any) => { errors.push("scene page: " + e.message); return false; }));
         errors.push(...roomPage.errors.map(e => "room editor console: " + e));
         await roomPage.close();

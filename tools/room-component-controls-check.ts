@@ -387,10 +387,12 @@ async function checkScope(page: Page, browser: Browser, base: string, path: stri
     await mobile.evaluate("document.querySelector('.rv-stage').classList.contains('rv-no-labels')"),
     "Label settings leaked to a second viewer",
   );
+  await clickControl(mobile, '.rm-reopen');   // the view's scope is in the panel
   await clickControl(mobile, '[aria-label="View scope"]');
   await clickControl(mobile, '.rm-scope-menu [aria-label="Focus on Station B"]');
   await isolated(mobile);
   assert(await mobile.evaluate("document.querySelector('.rm-shell').classList.contains('rm-panel-closed')"));
+  await clickControl(mobile, '.rm-reopen');   // the way back is in the panel's view row
   await clickControl(mobile, back);
   await mobile.waitFor(
     element('.rv-stage[data-view="plan"]:not([data-focused-asset]) [data-instance="station-a"] .rv-part'),

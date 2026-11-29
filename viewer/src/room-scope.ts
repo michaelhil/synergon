@@ -1,11 +1,12 @@
-// The view title is also its navigation. Changing scope only changes this viewer.
+// The view row at the top of the panel: what the drawing shows (whole scene or one asset) is also its navigation, with the
+// view and the room size beside it. Changing scope only changes this viewer.
 import type { RoomScene } from "../../shared/room.ts";
 import { h } from "./dom.ts";
 import { action, icon } from "./room-controls.ts";
 
 export function roomScope(open:(instance:string | null)=>Promise<void>) {
   const name=h("span",null,"Whole scene");
-  const heading=h("h1","rm-stage-title",name,icon("chevron"));
+  const heading=h("h2","rm-view-title",name,icon("chevron"));
   const summary=h("summary","rm-scope-trigger",heading);
   summary.setAttribute("aria-label","View scope");
   summary.title="View the whole scene or show one asset";
@@ -15,8 +16,8 @@ export function roomScope(open:(instance:string | null)=>Promise<void>) {
   back.setAttribute("aria-label","Return to whole scene");
   const divider=icon("next"), path=h("nav","rm-scope-path",back,divider,selector);
   path.setAttribute("aria-label","View navigation");
-  const subtitle=h("p","rm-stage-size");
-  const node=h("header","rm-stage-head",h("div","rm-scope-head",path,subtitle));
+  const subtitle=h("p","rm-view-size");
+  const node=h("div","rm-view-row",h("div","rm-scope-head",path,subtitle));
   let focus:string|null=null, objects:RoomScene["instances"]=[], menuDirty=true;
   function activate(id:string|null) {
     selector.open=false;
