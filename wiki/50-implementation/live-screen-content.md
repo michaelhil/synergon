@@ -47,7 +47,7 @@ Whether a screen is **offered** (can show content) comes from the release's own 
 
 **The next participant.** *Operator desk › Screens › Restart*. A note says "Restarted Off-site power restoration. A fresh run starts within 30 s." with *Undo*, and the screens say *Starting…* while Leitbild prepares the fresh run, so press it before the participant sits down. *Undo* brings the earlier run back.
 
-**Returning.** Open the scene: the screens say *Starting…* and then show the same run where it was left. A Leitbild run continues until *Restart*, or until it has stood unwatched for 24 hours.
+**Returning.** Open the scene: the screens say *Starting…* and then show the same run where it was left. A Leitbild run continues until *Restart*, or until it has stood unwatched for 6 hours (sooner when Leitbild needs the room for a new run: the least recently used unwatched runs go first).
 
 **Any web page.** *Shows › Web address…*, paste the link, *Load*. Without a chosen screen it goes to the asset's largest screen, and a note says which ("YouTube video on Large display, left", with *Undo*). A page you add yourself loads at once in your browser, and so does a page from a **trusted site** (today `ife.no` and `fieldwork.mightwork.ai`) in every browser. For any other site, in anyone else's browser and for pages an agent adds, the screen first shows its name (for example *YouTube video*) with "Select it, then press Show", and the screen's card says *Content from www.youtube-nocookie.com* with **Show**: one click per site per browser, remembered for every scene of this installation. Pages are named for people: *YouTube video*, *Vimeo video*, or the host without "www.".
 
@@ -145,6 +145,15 @@ alone at 56. The fix is Leitbild's: stop map repaints and DOM updates at `rate 0
 still cost about 9 ms of a sharp lighting-view frame (0.7 ms each); combining a desk's screens into one or two lights is
 the next lever, a visible change to decide with the owner.
 
+**Leitbild rests (2026-11-29, Leitbild 55c6f5001).** At `rate 0` a Leitbild page now holds back its animation-frame
+requests and pauses its document's animations (the alert icons' flashing recalculated style on every frame, and each
+map's overlay asked for a frame on every frame); its shared connection tells the server to rest once every page sharing
+it is out of sight, and the server sends one catch-up batch when a screen wakes. On production, six frames of one run at
+`rate 0`: renderer CPU 34–37 % → 0.9–1.1 %, socket 60 kB/s → 0, no layouts or style recalculations, renderer memory
+1.9 GB → 0.5–1.0 GB; a woken screen is current again after 0.08–0.28 s. Orbiting the furnished demo with all nine
+screens (headless Chrome, 1470 × 790, median of 3 on production): 58 fps, p95 16.8 ms (33 ms before on the same harness
+locally), with one late frame of 50–67 ms per 8 s orbit left. While shown, a Leitbild page still costs about as before.
+
 ## The demo starts with content
 
 A furnished demo scene (**Open demo**, `demo.open`, the `demo` template, and the furnished example of a new installation) starts with content already on its screens, so a visitor sees a live room without choosing anything. A demo scene (one in the hidden Demo workspace) also opens in the **lighting view**, the daylight dimmed so the screens and lamps light the room; the lamp button turns it off as usual. Own scenes open in daylight, as before.
@@ -236,7 +245,7 @@ Rules for app authors:
 - Each page is laid out 1,280 CSS px wide at the screen's own aspect (a full-HD panel at 150 % scaling); design for that.
 - If a run advances without viewers, say so in your list.
 
-Leitbild's side: a reserved workspace with a fixed id, framing scoped to its run and embed pages, the self-healing run page, the curated neutral list, the greeting and limits (at most 6 watched runs; a run is unloaded 30 s after its last frame closes and deleted after 24 h unwatched; 30 new runs an hour per address). These changes live in Leitbild's own repository.
+Leitbild's side: a reserved workspace with a fixed id, framing scoped to its run and embed pages, the self-healing run page, the curated neutral list, the greeting and limits (at most 6 watched runs; a run is unloaded 30 s after its last frame closes and deleted after 6 h unwatched, or sooner when a new run needs the storage room; 30 new runs an hour per address). These changes live in Leitbild's own repository.
 
 ## Security rules
 

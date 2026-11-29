@@ -1,5 +1,5 @@
 // What orbiting costs with live screen content, on a running Synergon (local or public) and an existing scene, in
-// headless or headed Chrome (headed: real site isolation and the real compositor; the window is opened on screen).
+// headless or headed Chrome (headed: real site isolation and the real compositor; on macOS the window opens in the background, behind other work).
 // Per variant (which screens show content, the lighting view, the Settings switch) the camera is first still, then
 // orbits (a slow continuous drag), and a performance trace of the orbit is summarised: busy time per process and
 // thread, and the costliest events (self time) on the busiest threads. Content variants are set with content.set from
@@ -9,7 +9,7 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { Page } from "./render.ts";
 
 const arg = (name: string, fallback: string) => { const i = process.argv.indexOf("--" + name); return i >= 0 ? process.argv[i + 1]! : fallback; };
@@ -36,9 +36,12 @@ const flags = ["--no-first-run", "--no-default-browser-check", "--remote-debuggi
   "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", `--window-size=${W},${H + (HEADED ? 88 : 0)}`, "--window-position=0,0",
   "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling",
   ...arg("chrome-flags", "").split(/\s+/).filter(Boolean)];
-const child = spawn(chrome(), [...(HEADED ? [] : ["--headless=new", "--hide-scrollbars", "--force-device-scale-factor=1"]), ...flags, "about:blank"], { stdio: "ignore", detached: true });
+// headed on macOS: opened in the background (open -g), behind whatever is in front, so it never takes focus from other work
+const BG = HEADED && process.platform === "darwin";
+const child = BG ? spawn("open", ["-g", "-n", "-a", chrome().replace(/\/Contents\/MacOS\/[^/]+$/, ""), "--args", ...flags, "about:blank"], { stdio: "ignore" })
+  : spawn(chrome(), [...(HEADED ? [] : ["--headless=new", "--hide-scrollbars", "--force-device-scale-factor=1"]), ...flags, "about:blank"], { stdio: "ignore", detached: true });
 // the browser goes with this process, however it ends
-const reap = () => { try { process.kill(-child.pid!, "SIGKILL"); } catch { /* gone */ } };
+const reap = () => { try { if (BG) spawnSync("pkill", ["-9", "-f", "--", `user-data-dir=${profile}`]); else process.kill(-child.pid!, "SIGKILL"); } catch { /* gone */ } };
 process.on("exit", reap); process.on("SIGINT", () => process.exit(130)); process.on("SIGTERM", () => process.exit(143));
 let port = 0;
 for (let i = 0; i < 1200 && !port; i++) { try { port = Number((await Bun.file(join(profile, "DevToolsActivePort")).text()).split("\n")[0]); } catch { await sleep(25); } }
@@ -99,7 +102,7 @@ async function open(variant: string): Promise<Page> {
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
   const p = new Page(ws, target.id, port);
   await p.call("Runtime.enable"); await p.call("Page.enable"); await p.call("Performance.enable");
-  if (HEADED) await p.call("Page.bringToFront");
+  if (HEADED && !BG) await p.call("Page.bringToFront");
   if (!HEADED) await p.call("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
   await p.call("Page.navigate", { url: SITE + "/" });
   await sleep(500);
@@ -257,8 +260,7 @@ try {
   }
 } finally {
   await setContent(FULL).catch(e => console.log("restore: " + e));
-  B.close(); child.kill(); await sleep(300);
-  try { process.kill(-child.pid!, "SIGKILL"); } catch { /* gone */ }
+  B.close(); await sleep(300); reap();
   rmSync(profile, { recursive: true, force: true });
 }
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ site: SITE, headed: HEADED, size: [W, H], dpr: HEADED ? "native" : DPR, seconds: SECONDS, results }, null, 2));

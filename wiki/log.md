@@ -656,3 +656,16 @@ shadow-map and drawn shaders built in the background and two load-time computati
 results), the operator is seated in 1.78 s (2.63 s before; headless Chrome, median of 5) and whole in 2.00 s; the person's
 bytes before its first picture fell from 9.0 to 5.2 MB, main-thread long tasks from 560 to 404 ms. Details and what is left:
 [the person in the viewer](50-implementation/person-in-viewer.md#startup-in-the-room-the-operator-first-from-its-smaller-texture-levels-2026-11-29).
+
+## 2026-11-29 · Leitbild screens rest out of sight; new demos always get their run
+
+Leitbild (release 55c6f5001) now really rests when Synergon tells a screen `rate 0`: no animation frames, paused
+animations, a resting connection with one catch-up on return. On production its six views of one run use about 1 % CPU at
+rest instead of 34–37 %, send nothing, and are current again 0.1–0.3 s after they come back into view; orbiting the
+furnished demo with all nine screens holds 58 fps with a p95 of 16.8 ms (headless, production). The same day every new demo
+showed "This view could not start" on its Leitbild screens: the shared screens' workspace had reached its 2 GB storage
+budget with runs kept 24 h. Leitbild now deletes the least recently used unwatched runs to make room for a new one, keeps
+an unwatched run 6 h and sweeps every 15 min ([live screen content](50-implementation/live-screen-content.md#running-cost-orbiting-and-a-still-camera)).
+`tools/startup-measure.ts` and `tools/live-orbit-measure.ts` no longer take focus: headless by default, `--headed` opens a
+background window on macOS. Headless cold loads with live screens are far slower than headed ones on production (operator
+18–20 s against 2.6 s), and a background window is throttled by macOS, so neither stands in for the other.
