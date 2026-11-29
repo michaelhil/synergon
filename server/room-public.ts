@@ -12,6 +12,7 @@ import { openPublicRoomLibrary } from "./room-public-library.ts";
 import { blockKey, LOCAL_HOSTS, RateWindow, visitorKey } from "./http-guards.ts";
 import { loadLiveApps } from "./live-apps.ts";
 import { LIVE } from "../shared/room-content.ts";
+import { chooseEncoding, compressAnswer, fileCache } from "./compress.ts";
 
 const fail = (status: number, code: string, message: string) =>
   Response.json({ ok: false, error: { code, message } }, { status, headers: { "cache-control": "no-store" } });
@@ -51,6 +52,7 @@ const api = createRoomApi({
 });
 const sweep = setInterval(() => windows.forEach(w => w.sweep()), 60_000);
 const streams = new Set<{ visitor: string; block: string }>();
+const encodedFile = fileCache();
 
 async function handle(req: Request, ip: string): Promise<Response> {
   const url = new URL(req.url);
@@ -63,10 +65,11 @@ async function handle(req: Request, ip: string): Promise<Response> {
     if (!["GET", "HEAD"].includes(req.method)) return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
     const asset = files.get(url.pathname);
     if (!asset) return new Response("Unknown library file", { status: 404 });
-    const file = Bun.file(asset);
-    return new Response(req.method === "HEAD" ? null : file, { headers: {
+    const file = Bun.file(asset), encoding = chooseEncoding(req.headers.get("accept-encoding"));
+    const packed = encoding ? await encodedFile(asset, encoding) : null;
+    return new Response(req.method === "HEAD" ? null : packed ?? file, { headers: {
       "content-type": file.type || "application/octet-stream", "cache-control": "public, max-age=31536000, immutable",
-      "content-length": String(file.size),
+      "content-length": String(packed ? packed.byteLength : file.size), vary: "Accept-Encoding", ...(packed ? { "content-encoding": encoding! } : {}),
     } });
   }
   const path = url.pathname.replace(/\/$/, "");
@@ -84,7 +87,7 @@ async function handle(req: Request, ip: string): Promise<Response> {
   }
   const inner = new Request(url, req);
   visitors.set(inner, { visitor, block });
-  if (req.method !== "GET" || !path.endsWith("/live")) return api.fetch(inner);
+  if (req.method !== "GET" || !path.endsWith("/live")) return compressAnswer(req, await api.fetch(inner));
   if (streams.size >= LIMITS.streamsTotal) return fail(503, "too_many_streams", "The live connection limit has been reached.");
   const places = [...streams];
   if (places.filter(p => p.visitor === visitor).length >= LIMITS.streamsPerVisitor || places.filter(p => p.block === block).length >= LIMITS.streamsPerBlock)

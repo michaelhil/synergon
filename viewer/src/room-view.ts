@@ -4,6 +4,7 @@ import { RoomPlan, type Drawing, type Lighting, type RoomMeasurement, type RoomV
 import type { RoomOrbit } from "./room-orbit-renderer.ts";
 import { mountLiveContent } from "./room-frames.ts";
 import type { RoomAvatar } from "./room-person-renderer.ts";
+import { personPackageUrl, prefetchPerson } from "./room-person-prefetch.ts";
 import type { CameraPreset, RoomViewLink } from "./room-camera-state.ts";
 import type { RoomInstance, RoomPoint, RoomRelease, RoomScene } from "../../shared/room.ts";
 import type { JointValue } from "../../shared/pose.ts";
@@ -109,6 +110,13 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     live.paint();
   }
 
+  /** In 3D, the seated operator's code and files are asked for at once, beside the scene's models (room-person-prefetch.ts). */
+  function warmPerson() {
+    const seated=scene?.person, host=seated && scene?.instances.find(i=>i.id===seated.host), release=host && releases.find(r=>r.id===host.release);
+    if (mode!=="3d" || disposed || !seated || !release || (focused && host.id!==focused)) return;
+    void import("./room-person-renderer.ts").then(m=>{ if (orbit && !disposed) m.warmPersonLoaders(orbit.renderer); }).catch(()=>{});
+    prefetchPerson(personPackageUrl(release,seated),seated.state.tone);
+  }
   async function syncPerson() {
     const seated=scene?.person, obj=scene?.instances.find(i=>i.id===seated?.host), model=obj && models.get(obj.id);
     const key=(mode==="3d" && orbit && seated && model && obj && (!focused || obj.id===focused)) ? JSON.stringify([model.release.id,obj.id,obj.pose,seated.state]) : "";
@@ -143,6 +151,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
 
   function assetsChanged() {
     if (!scene || disposed) return;
+    warmPerson();
     for (const [id,model] of models) {
       if (!scene.instances.some(i=>i.id===id && i.release===model.release.id)) { model.dispose(); models.delete(id); }
     }
@@ -179,6 +188,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     mode=next; live.viewChanged(); plan.cancel(); plan.svg.style.display=mode==="plan" ? "block" : "none";
     stage.dataset.view=mode; orbitHost.hidden=mode!=="3d";
     orbit?.show(mode==="3d");
+    if (next==="3d") warmPerson();
     if (next==="3d" && !orbit) {
       orbitLoading ??= (async()=>{
         setBusy("3d","Opening the 3D view.");

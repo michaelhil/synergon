@@ -35,7 +35,14 @@ export async function buildRoomRelease(out: string) {
   if ((page.match(/<head>/g) ?? []).length !== 1) throw new Error("viewer/room.html needs exactly one <head>");
   // Live screen content: frames may load only the apps' origins and the allowed sites (a framed page cannot navigate
   // its frame anywhere else). Caddy serves these files as they are, so the policy is a meta tag.
-  writeFileSync(join(out, "index.html"), page.replace("<head>", "<head>\n" + frameSrcMeta()).replace('src="/room-entry.js"', 'src="/release-entry.js?v=' + tag + '"'));
+  // The scripts a scene page runs at once (the room app and what it imports statically) are asked for with the page,
+  // not one import level after another; a page that is not a scene page ignores them (they are cached for later).
+  // ... and the 3D view's chunk, which a scene page opens at once (found by the canvas label it sets)
+  const orbit = bundle.outputs.map(o => basename(o.path)).find(f => f !== "room-entry.js" && readFileSync(join(out, f), "utf8").includes("Orbiting 3D room layout"));
+  const preload = [...new Set([...staticChunks(out, "room-entry.js"), ...(orbit ? staticChunks(out, orbit) : [])])].map(f => "/" + f + (f === "room-entry.js" ? "?v=" + tag : "")).join(" ");
+  if (!page.includes("\n  <script>/* A scene page")) throw new Error("viewer/room.html lacks the scene page's early script");
+  writeFileSync(join(out, "index.html"), page.replace("<head>", "<head>\n" + frameSrcMeta()).replace("\n  <script>/* A scene page", '\n  <script data-preload="' + preload + '">/* A scene page')
+    .replace('src="/room-entry.js"', 'src="/release-entry.js?v=' + tag + '"'));
   // One guide for both installations; its local-only section says so itself.
   copyFileSync(join(view, "room-guide.txt"), join(out, "llms.txt"));
   const guide = "workstation-screening.md", source = join(ROOT, "wiki", "85-standards", guide);
@@ -59,6 +66,18 @@ export async function buildRoomRelease(out: string) {
     writeFileSync(join(out, "server", "room-catalog.json"), JSON.stringify(pins));
     return { format: ROOM_SCHEMA, releases: pins };
   } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+
+/** A bundle file and every chunk it imports statically, transitively (minified ESM: `import{...}from"./x.js"`). */
+export function staticChunks(dir: string, entry: string): Set<string> {
+  const seen = new Set<string>(), queue = [entry];
+  while (queue.length) {
+    const file = queue.shift()!;
+    if (seen.has(file) || !existsSync(join(dir, file))) continue;
+    seen.add(file);
+    for (const m of readFileSync(join(dir, file), "utf8").matchAll(/(?:^|[;}\n])\s*import\s*(?:[\w$*{}\s,]+from\s*)?"\.\/([\w.-]+\.js)"/g)) queue.push(m[1]!);
+  }
+  return seen;
 }
 
 /** Exercise writes only on the fresh loopback installation started by tools/dist.ts. */

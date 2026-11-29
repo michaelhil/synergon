@@ -16,6 +16,7 @@ import {
 } from "./room-content.ts";
 import type { PlacedAsset, ScreenLook } from "./room-assets-renderer.ts";
 import type { RoomOrbit } from "./room-orbit-renderer.ts";
+import { earlyFetch } from "./room-early.ts";
 
 /** The viewer's constants for live content (the shared ones are `LIVE` in shared/room-content.ts). */
 export const FRAMES = {
@@ -284,7 +285,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (!o.api || disposed) return;
     const epoch = ++listEpoch;
     try {
-      const r = await fetch(o.api + "/content", { cache: "no-store" });
+      const r = await earlyFetch(o.api + "/content", { cache: "no-store" });
       if (!r.ok) return;
       const json = await r.json() as ContentListResult;
       if (epoch !== listEpoch || disposed || !json || !Array.isArray(json.screens) || !Array.isArray(json.apps)) return;
