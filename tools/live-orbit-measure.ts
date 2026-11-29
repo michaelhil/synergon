@@ -37,6 +37,9 @@ const flags = ["--no-first-run", "--no-default-browser-check", "--remote-debuggi
   "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling",
   ...arg("chrome-flags", "").split(/\s+/).filter(Boolean)];
 const child = spawn(chrome(), [...(HEADED ? [] : ["--headless=new", "--hide-scrollbars", "--force-device-scale-factor=1"]), ...flags, "about:blank"], { stdio: "ignore", detached: true });
+// the browser goes with this process, however it ends
+const reap = () => { try { process.kill(-child.pid!, "SIGKILL"); } catch { /* gone */ } };
+process.on("exit", reap); process.on("SIGINT", () => process.exit(130)); process.on("SIGTERM", () => process.exit(143));
 let port = 0;
 for (let i = 0; i < 1200 && !port; i++) { try { port = Number((await Bun.file(join(profile, "DevToolsActivePort")).text()).split("\n")[0]); } catch { await sleep(25); } }
 if (!port) throw new Error("Chrome did not open a debugging port");

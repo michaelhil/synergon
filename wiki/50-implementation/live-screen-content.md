@@ -2,7 +2,7 @@
 title: Live screen content
 tldr: The screens of a scene's assets can show a live web page instead of their built-in picture (a Leitbild scenario on the desk, a clip on the wall display, a Fieldwork camera drawn onto a rig's curved monitor from the pictures it sends). The scene stores what each screen shows; every viewer follows at once; people operate a screen with Use; agents use the content.* commands and read back what each viewer reports.
 status: living
-updated: 2026-11-28
+updated: 2026-11-29
 tags: [implementation, viewer, server, agents, security, live-content]
 ---
 
@@ -78,7 +78,7 @@ The rigs' monitors are curved (a 49-inch 1800R sheet bends almost 10 cm out of a
 - **The page says it can.** `ready {pixels: true}`; Synergon answers with the size it wants in device pixels (about 1,600 per metre of the screen's width measured along the curve, at most 2,048: the rig monitor gets 1,915 × 543) and the rate.
 - **Each picture goes into the screen's own material**, as its glowing picture, on the curved mesh with its own texture coordinates (top row first; no flip). So it follows the curve, is tone-mapped and dimmed like a built-in picture (*Screens glow* and the lamps view apply), is hidden behind whatever is nearer (the seat, the operator), and is part of the canvas, so *Save picture* includes it without tab capture. Selecting the screen does not tint it.
 - **The frame stays**, parked: full size, transparent and inert under the 3D view, so the page keeps running, and *Use* raises it flat in front of the view as on a flat screen (in the room view the camera turns square to the screen; *Done* parks it again).
-- **One content tick.** An arriving picture is only kept (a newer one replaces it and the older is closed). A tick, at most 10 a second (30 when a large screen fills a third of the operator's-eye view), uploads every waiting picture and asks for one redraw, and only if one of those screens is in sight; that redraw skips the shadow update and the label rebuild. While the camera moves, pictures are uploaded and simply appear in the next frame. No partial redraws, so no seams at fractional pixel ratios.
+- **One content tick.** An arriving picture is only kept (a newer one replaces it and the older is closed). A tick, at most 10 a second (30 when a large screen fills a third of the operator's-eye view), uploads every waiting picture and asks for one redraw, and only if one of those screens is in sight; that redraw skips the shadow update and the label rebuild and draws only the part of the view the picture screens' boxes cover (the rest of the kept drawing buffer stands; measured pixel-identical to a full redraw at pixel ratios 1, 1.25 and 2). While the camera moves, pages are paused (below) and pictures simply appear in the next frame.
 - **Out of sight**, facing away, out of the view's scope or in the plan, a picture page is told `rate 0` once it has sent its first picture; it sends nothing and nothing is redrawn.
 - **Screen light.** In the lamps view a screen's area light takes the picture's mean colour (`avg`, the page's own estimate: no read-back), smoothed, at most twice a second, and only when it moved; the default colour returns when the picture stops.
 - **Safety and housekeeping.** Pictures only from the frame's own window and origin, only `ImageBitmap`s of the agreed size, at most rate + 2 a second; every bitmap is closed (the last one is kept until the next arrives, so a lost graphics context can upload it again). A picture that cannot be uploaded (a tainted canvas) turns that page to the frame path on a flat screen, or to the plate on a curved one.
@@ -100,6 +100,50 @@ The rigs' monitors are curved (a 49-inch 1800R sheet bends almost 10 cm out of a
 - Chrome as a whole (all processes, the picture pages included) went from 4 % with no content to 23 % (pattern) and 39 % (two Fieldwork 3D cameras) at 10 a second; most of that is the pages drawing their own pictures, not Synergon.
 - Picture memory is an estimate: the texture with its mipmaps plus the one bitmap kept for a context restore. Desk and wall screens get up to 2,048 px wide pictures. Smaller pictures or a 5-a-second cap are the first levers if memory or the 30-a-second case ever matters; none was needed.
 - 30 a second applies only to a large screen in the operator's-eye view (and to the page in *Use*); everywhere else it is 10.
+
+## Running cost: orbiting and a still camera
+
+Measured 2026-11-29 on the development Mac (Apple M2, Metal, on mains power) in **headed** Chrome (a visible window,
+real site isolation and compositor; 1,470 × 790 at device pixel ratio 2, the largest window this display gives) on a
+fresh demo scene framing the production apps: 5 Leitbild views on the desk, the Leitbild map on the wall, ife.no on the
+freestanding display, two Fieldwork cameras on the rig monitors, lighting view on. Each case in a fresh browser, median
+of 3 (`bun tools/live-orbit-measure.ts`). Still camera unchanged: 60 fps, Synergon idle at about 1 % of main thread
+without pictures and 4–5 % with the two Fieldwork pictures (10 part renders a second).
+
+| Orbiting, 5 s drag | Before (b9b8711) | After |
+|---|---|---|
+| All 9 screens | 17.7 fps, p95 102 ms | 52 fps, p95 34 ms |
+| Desk only (5 Leitbild views) | 21 fps, p95 83 ms | 53 fps, p95 33 ms |
+| Live content off | 24 fps, p95 67 ms | 60 fps, p95 18 ms |
+| ife.no alone / Fieldwork alone / desk without its map (one run) | — | 60 / 60 / 57 fps, p95 18–19 ms |
+
+**What cost the time.** Not the frames' placement or style work (≤ 1 % of Synergon's main thread) and not the picture
+uploads: the GPU. Synergon's own render in the lighting view took 26–28 ms on the GPU per frame at pixel ratio 2 (9 ms
+in daylight): the 13 screen area lights about 17 ms of it, the 8 spot lights about 7, the shadow maps redrawn on every
+frame about 2–3. A GPU that busy also made the browser's compositor wait for every frame's surface
+(`IOSurfaceImageBacking::WaitForCommandsToBeScheduled`, 300–600 ms in each second of orbiting). So even with live
+content off the lighting view orbited at about 24–33 fps.
+
+**What changed.**
+- *Shadow maps stay while only the camera moves* (orbit, zoom, the eye's look, a glide): no light and no shadow caster
+  moved, and the shadow cameras do not follow the view. Anything else redraws them as before.
+- *A moving camera draws at pixel ratio 1* (a quarter of the pixels at ratio 2) and sharp again 160 ms after it stops;
+  a single step (a preset, a fit) stays sharp, and *Save picture* is always sharp. Frames are placed in CSS pixels, so
+  they do not move. (An adaptive step below 1 was tried and dropped: other pages' stalls set it off, and every change
+  reallocates the drawing buffer.)
+- *Area lights skip points behind them first*: three's area-light code returned nothing there, but only after its
+  table look-ups and set-up; the same test now comes first (same picture; most of the room lies behind most screens).
+  Lighting view 26.7 → 21 ms per sharp frame.
+- *Pages pause while the camera keeps moving*: after 250 ms of continuous movement every settled page is told `rate 0`
+  (the screen keeps its last picture; the page in *Use* excepted) and its rate again when the camera stops.
+- *A picture redraws only the picture screens' part of the view* (above).
+
+**What is left.** With Leitbild on the desk orbiting runs at 52–53 fps with a p95 of 33 ms: Leitbild's six views share
+one renderer process, whose main thread stays 25–30 % busy at `rate 0` (style recalculation, map animation frames up to
+57 ms), and its late frames hold the compositor. Leitbild alone without its map views orbits at 57 fps, the two maps
+alone at 56. The fix is Leitbild's: stop map repaints and DOM updates at `rate 0`. In Synergon, the 13 screen lights
+still cost about 9 ms of a sharp lighting-view frame (0.7 ms each); combining a desk's screens into one or two lights is
+the next lever, a visible change to decide with the owner.
 
 ## The demo starts with content
 

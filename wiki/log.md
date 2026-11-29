@@ -2,7 +2,7 @@
 title: Project log
 tldr: The dated, append-only record of the project - from the owner's first request through planning, plan approval, implementation, the owner's mid-run requests, the model reviews, the viewer redesign, the usage-limit interruption and recovery, to the final fixes. Newest entries at the bottom; append, never rewrite.
 status: living
-updated: 2026-11-26
+updated: 2026-11-29
 tags: [meta, log, history]
 ---
 
@@ -639,3 +639,7 @@ At the owner's request the rigs' curved monitors can show live content, properly
 ## 2026-11-29 · A scene opens faster
 
 Opening the demo scene was measured end to end in a real browser (`tools/startup-measure.ts`, milestones read from the page, so the public site is measured unchanged) and made faster on the critical path: the server now compresses its library files and JSON answers (Caddy compresses only static files); the scene's data and the release's scripts are asked for at once with the page; the operator's code and files are asked for together as soon as the 3D view opens, its geometry is decoded in workers and the texture transcoder starts early; arriving models are shown once their shaders are built in the background. Behind a local stand-in for the public site at its measured link speed: first 3D frame 524 → 295 ms, every model drawn 878 → 582 ms, operator seated 3.6 → 2.6 s, 1.6 MB less moved; the first live screen 1.43 → 0.77 s. The operator's 9 MB package is now the floor of a cold open ([timeline and performance](50-implementation/timeline-and-performance.md#opening-a-scene)).
+
+## 2026-11-29 · Orbiting with live screens: about 3× the frame rate
+
+The furnished demo (9 live screens, lighting view) orbited at about 18–28 frames a second in headed Chrome on the development Mac; the owner's gate is 60. Traces showed the GPU, not the main thread: Synergon's own lighting-view render took 26–28 ms per frame at pixel ratio 2 (13 screen area lights about 17 ms, 8 spot lights about 7, shadow maps redrawn every frame 2–3), and a GPU that busy made the compositor wait on every frame's surface. Five changes: shadow maps are kept while only the camera moves; a moving camera draws at pixel ratio 1 and sharp again 160 ms after it stops; area lights skip points behind them before their set-up (same picture); live pages are told `rate 0` during a sustained movement; a picture redraws only the picture screens' part of the view (pixel-identical). After, median of 3 in the same conditions: all 9 screens 17.7 → 52 fps (p95 102 → 34 ms), desk only 21 → 53, live content off 24 → 60 fps (p95 18 ms); ife.no or Fieldwork alone 60. What is left is Leitbild's: its six views keep its renderer 25–30 % busy at `rate 0` and their late frames hold the compositor (p95 33 ms). The still camera is unchanged ([live screen content](50-implementation/live-screen-content.md#running-cost-orbiting-and-a-still-camera), [failures and fixes F-34](60-lessons/failures-and-fixes.md#f-34--orbit-performance-was-measured-in-daylight-on-battery-and-on-a-shared-machine)). `tools/live-orbit-measure.ts` repeats the measurements.

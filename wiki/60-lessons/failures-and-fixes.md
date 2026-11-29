@@ -2,7 +2,7 @@
 title: Failures and fixes
 tldr: Every failure of the project as a numbered incident (F-01 to F-33), each with what happened, who found it, the cause, the fix, the guard that now prevents it and its status. Starts with the missing left joystick.
 status: living
-updated: 2026-11-28
+updated: 2026-11-29
 tags: [lessons, failures, checks, review, planning, viewer]
 ---
 
@@ -428,3 +428,11 @@ IDs are stable. Check names refer to the list printed by `bun run check` (see [.
 - **Fix.** The check waits for the right condition instead: after opening or reloading a scene, until the operator is seated and two frames have been drawn; after the first screen shows its page, until two frames have been drawn; after a view turn, until the screens stop moving; and it records every notice text as it appears (a MutationObserver), so a notice that hides itself is not raced. No assertion was loosened or skipped. One viewer fix: it sent its screen reports exactly one second apart, the server's limit measured on arrival, so any network delay over 0.1 s got a 429 (a console error, and the report was lost until the next change); it now sends at most one every 1.5 s. The check takes 8 to 15 minutes in a local reproduction of the runner, so on CI `bun run check` allows it 18 minutes (was 4) and both workflows 40 minutes (was 20).
 - **Guard.** The comment on `frames()` in the check explains the stall. Lesson: on a slow runner, find what the page is doing during a timeout (a CPU profile showed `getProgramInfoLog`) before stretching it.
 - **Status.** Fixed: three software-WebGL runs in a row and a normal run pass.
+
+### F-34 — Orbit performance was measured in daylight, on battery and on a shared machine
+
+- **What happened.** The picture-path measurements (28 November) showed 60 fps while orbiting, but the owner saw about 20 fps in the demo. Three things differed: the demo opens in the **lighting view** (13 screen area lights, 8 spot lights), which the measurement scene did not use; the frames' pages were fakes or local, not the production apps; and the numbers were headless. While re-measuring, the Mac's battery reached 9 % and **Chrome capped every page at 30 fps** (even an empty one), the display dimmed (headed Chrome throttles), and the other investigators' browsers ran at the same time: runs swung between 8 and 60 fps.
+- **Found by.** A headed CDP trace (the compositor 92 % busy waiting for the GPU) and a render timed until the GPU finished (26–28 ms in the lighting view, 9 ms in daylight); `pmset -g batt` and `ps`.
+- **Fix.** The GPU work was cut (see [live screen content](../50-implementation/live-screen-content.md#running-cost-orbiting-and-a-still-camera)). Measurements were re-taken on mains power, with `caffeinate -d`, in a window the coordinator cleared, each case in a fresh browser, median of 3, before and after on the same machine state.
+- **Guard.** `tools/live-orbit-measure.ts` measures the real demo (lighting view on, production apps) headed and headless, with traces and a GPU-waited render benchmark (`--bench`); it kills its browser on any exit. Lesson: measure the scene the owner opens, in the view it opens in, on mains power, alone on the machine.
+- **Status.** Fixed for Synergon's own cost (content off: 24 → 60 fps). Leitbild's work at `rate 0` remains (p95 33 ms with Leitbild on the desk).
