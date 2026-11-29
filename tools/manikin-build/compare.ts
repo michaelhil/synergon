@@ -16,6 +16,7 @@ import sharp from "sharp";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { joinKtx2 } from "../../shared/ktx2-levels.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
 const args = process.argv.slice(2), opt = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
@@ -37,13 +38,17 @@ const run = (cmd: string, argv: string[], cwd?: string) => { const r = spawnSync
 async function stage(name: string, as = name, tone?: string) {
   const src = join(ASSETS, name), dst = join(STAGED, as), m = JSON.parse(readFileSync(join(src, `${name}.avatar.json`), "utf8"));
   rmSync(dst, { recursive: true, force: true }); mkdirSync(join(dst, "maps"), { recursive: true });
+  // textures in two parts (asset contract 14.6): the lab viewer gets every KTX2 file whole
+  const tops: Record<string, string> = m.progressive?.top ?? {};
+  const whole = (p: string) => { const first = new Uint8Array(readFileSync(join(src, p))); return tops[p] ? joinKtx2(first, new Uint8Array(readFileSync(join(src, tops[p])))) : first; };
   // shape files: the packed numbers in the lab's layout
   for (const b of [m.shape.bake].flat()) { cpSync(join(STAGE_DATA, `${name}--${b.file}`), join(dst, b.file)); for (const k of ["encoding", "base", "deltas", "quantisation"]) delete b[k]; }
   // side maps: masks as they are, KTX2 transcoded to PNG
   const side = (p: string) => {
     if (p.endsWith(".png")) { cpSync(join(src, p), join(dst, p)); return p; }
     const png = `maps/${basename(p).replace(/\.ktx2$/, ".png")}`;
-    run(KTX, ["extract", "--transcode", "rgba8", join(src, p), join(dst, png)]);
+    const tmp = join(dst, "maps", "whole-" + basename(p)); writeFileSync(tmp, whole(p));
+    run(KTX, ["extract", "--transcode", "rgba8", tmp, join(dst, png)]); rmSync(tmp);
     return png;
   };
   for (const slot of m.wardrobe?.slots ?? []) for (const g of slot.garments) for (const k of ["bodyMask", "cover"]) if (g[k]) g[k] = side(g[k]);
@@ -54,15 +59,16 @@ async function stage(name: string, as = name, tone?: string) {
   if (!existsSync(join(STAGED, "clips", sex))) cpSync(join(ASSETS, "clips", sex), join(STAGED, "clips", sex), { recursive: true });
   // the GLB as committed, or with a tone's textures swapped in
   const glbOut = join(dst, `${as}.glb`);
-  if (!tone) cpSync(join(src, m.glb), glbOut);
+  if (!tone) { cpSync(join(src, m.glb), glbOut); for (const im of m.progressive?.images ?? []) { mkdirSync(dirname(join(dst, im)), { recursive: true }); writeFileSync(join(dst, im), whole(im)); } }
   else {
     const t = m.tones.list.find((x: any) => x.id === tone); if (!t) throw new Error(`${name}: no tone ${tone}`);
     const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
     const doc = await io.read(join(src, m.glb));
+    for (const tx of doc.getRoot().listTextures()) if (tx.getURI() && tops[tx.getURI()]) tx.setImage(whole(tx.getURI()) as Uint8Array<ArrayBuffer>);   // whole, and embedded on writing
     for (const [key, file] of Object.entries<string>(t.textures)) {
       const [mat, slot] = key.split("."), mt = doc.getRoot().listMaterials().find((x) => x.getName() === mat)!;
       const tex = slot === "baseColor" ? mt.getBaseColorTexture() : slot === "normal" ? mt.getNormalTexture() : mt.getMetallicRoughnessTexture();
-      tex!.setImage(new Uint8Array(readFileSync(join(src, file))));
+      tex!.setImage(whole(file) as Uint8Array<ArrayBuffer>);
     }
     for (const [mat, f] of Object.entries<any>(t.gltfMaterials ?? {})) { const mt = doc.getRoot().listMaterials().find((x) => x.getName() === mat)!; if (f.baseColorFactor) mt.setBaseColorFactor(f.baseColorFactor); if (f.roughnessFactor !== undefined) mt.setRoughnessFactor(f.roughnessFactor); if (f.metallicFactor !== undefined) mt.setMetallicFactor(f.metallicFactor); }
     for (const [k, v] of Object.entries<any>(t.materials ?? {})) m.materials[k] = v;

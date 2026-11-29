@@ -232,6 +232,22 @@ class = "invented"
 tier = "cosmetic"
 evidence = "toktx --uastc_rdo_l: rate-distortion lambda for UASTC. 2.0 makes the trousers' 1024 fold map 0.46 MB after Zstandard (1.0: 0.53 MB, 4.0: 0.42 MB; the plain UASTC file would be about 1.4 MB); checked in the look comparison of the key shots."
 
+[texture.first_drop_levels]
+value = 1
+unit = "count"
+range = 1
+class = "invented"
+tier = "cosmetic"
+evidence = "Textures in two parts (tools/manikin-build/progressive.ts): the first part leaves out this many of the largest mip levels and is drawn while the rest arrives. 1 = half the width and height, about 30 % of a texture's bytes (operator-m: 1.5 of 4.9 MB). Measured 2026-11-29 (work notes, 45 ms / 48 Mbit/s, median of 5): 1 level, operator seated 1.74 s and whole 2.04 s; 2 levels (a quarter, 0.5 MB), seated 1.61 s and whole 2.05 s, with skin, stubble and the headset ring visibly softer in the side view at working distance for those 0.44 s. With 1 the first picture differs from the whole one only in close views (the skin and the cap weave a little softer)."
+
+[texture.split_min_bytes]
+value = 65536
+unit = "count"
+range = 32768
+class = "invented"
+tier = "cosmetic"
+evidence = "Smaller KTX2 files stay whole: a second request for a few kilobytes saves less than it costs (the cap's 37 and 43 kB maps)."
+
 [texture.zstd_level]
 value = 19
 unit = "count"

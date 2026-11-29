@@ -3,7 +3,8 @@
 // rebuilt here and are exempt from the determinism check: every file is verified against the SHA-256 in its package's
 // PROVENANCE.json instead. Checked:
 //   packaging   assets/manikin/params/packaging.toml: complete parameter records (generator/params.ts)
-//   files       each package's files exist, match PROVENANCE.json, nothing unlisted; every file the manifests name exists
+//   files       each package's files exist, match PROVENANCE.json, nothing unlisted; every file the manifests name exists;
+//               every texture's first part joins with its top part to a whole KTX2 (asset contract 14.6)
 //   budgets     download (as sent), tone, clips, triangles, draw calls, GPU texture memory against packaging.toml
 //   glTF        Khronos validator: no error or warning beyond those PROVENANCE.json accepts (inherited from the lab)
 //   licences    every package and source carries a licence; CREDITS.md credits every CC-BY author and the CMU terms
@@ -14,6 +15,7 @@ import { createRequire } from "node:module";
 import { join, normalize, relative } from "node:path";
 import { loadParams } from "../generator/params.ts";
 import { packageInfo, sha256 } from "./manikin-build/package-info.ts";
+import { joinKtx2, splittable, topSize } from "../shared/ktx2-levels.ts";
 
 export interface Result { ok: boolean | "warn"; name: string; summary: string; details: string[] }
 
@@ -80,6 +82,14 @@ export async function manikinChecks(root: string): Promise<Result[]> {
     }
     for (const p of walk(dir)) { const rel = relative(dir, p); if (!lstatSync(p).isDirectory() && rel !== "PROVENANCE.json" && !prov.files?.[rel]) fileProblems.push(`${name}/${rel}: not listed in PROVENANCE.json`); }
     const info = packageInfo(dir, name);
+    // textures in two parts (asset contract 14.6): every first part a KTX2 that its top part completes
+    for (const [first, top] of Object.entries<string>(m.progressive?.top ?? {})) {
+      try {
+        const f = new Uint8Array(readFileSync(join(dir, first))), t = new Uint8Array(readFileSync(join(dir, top))), w = joinKtx2(f, t), size = topSize(t);
+        if (splittable(w, size.drop) !== true || new DataView(w.buffer).getUint32(20, true) !== size.width) fileProblems.push(`${name}/${first}: does not join with ${top} to a whole KTX2`);
+      } catch (e: any) { fileProblems.push(`${name}/${first} + ${top}: ${e.message}`); }
+    }
+    for (const im of m.progressive?.images ?? []) if (!existsSync(join(dir, im))) fileProblems.push(`${name}: progressive.images names ${im}, which does not exist`);
     for (const f of info.missing) fileProblems.push(`${name}: the manifest names ${f}, which does not exist`);
     // budgets
     const isDefault = name === "operator-m", limit = lim(isDefault ? "budget.default_person_bytes" : "budget.person_bytes");
@@ -95,7 +105,7 @@ export async function manikinChecks(root: string): Promise<Result[]> {
     const st = Object.entries(info.styles).map(([s, x]) => `${s} ${x.triangles} tris, ${x.drawCalls} calls, ${(x.gpuTextureBytes / 1e6).toFixed(0)} MB GPU`).join("; ");
     summary.push(`${name} ${(info.transferBytes / 1e6).toFixed(2)} MB (${st})`);
     // glTF validator
-    const rep = await validator.validateBytes(new Uint8Array(readFileSync(join(dir, m.glb))), { maxIssues: 500 });
+    const rep = await validator.validateBytes(new Uint8Array(readFileSync(join(dir, m.glb))), { maxIssues: 500, externalResourceFunction: (uri: string) => Promise.resolve(new Uint8Array(readFileSync(join(dir, decodeURIComponent(uri))))) });   // the image files beside the GLB (textures/, asset contract 14.6)
     const issues = [...new Set<string>(rep.issues.messages.filter((x: any) => x.severity <= 1 && x.code !== "IMAGE_UNRECOGNIZED_FORMAT" && !(x.code === "VALUE_NOT_IN_LIST" && /^\/images\/\d+\/mimeType$/.test(x.pointer ?? ""))).map((x: any) => `${x.code} ${x.pointer ?? ""}`))];
     const accepted = new Set<string>(prov.validator?.accepted ?? []);
     for (const i of issues) if (!accepted.has(i)) gltfProblems.push(`${name}: ${i}`);

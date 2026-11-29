@@ -2,7 +2,7 @@
 title: The asset contract
 tldr: What an asset must satisfy - units, axes, names, parameter records, spec, component modules, materials, GLB, description file, posing and budgets for the rig; and, in section 14, for a character asset (the manikin) - axes, joint names, skins, shape files, compression, budgets and credits.
 status: living
-updated: 2026-11-28
+updated: 2026-11-29
 tags: [contract, format, glb, manifest, parameters]
 ---
 
@@ -395,7 +395,9 @@ assets/manikin/
   params/runtime*.toml             the viewer's run-time numbers; owner: the viewer
   operator-m/, operator-f/         the dressed operator (VD/REVIEW-10), one per sex
     <name>.avatar.json             the manifest (lab format v0.4/0.5, plus tones, encoding, provenance, packaging)
-    <name>.glb                     skeleton, skinned meshes, GPU morph targets, materials, the default tone's textures
+    <name>.glb                     skeleton, skinned meshes, GPU morph targets, materials; its images by URI:
+    textures/*.ktx2                the default tone's textures, the GLB's images moved out byte for byte (14.6)
+    **/*.top.bin                   the top part of each KTX2 file in two parts (14.6, "First and top parts")
     <name>.shape.bin               the body's shape file;  <name>.wear.shape.bin: garments', props' and hair's
     maps/mask_*.png, cover_*.png   body-hide masks and cover maps (PNG: the viewer combines them on a canvas)
     maps/*.ktx2                    the posed fold map of the seated trousers
@@ -474,7 +476,8 @@ Rest transforms are translation and rotation only; at most 256 joints (`JOINTS_0
 - The material name selects the viewer's recipe, as in the lab: `skin*`, `eye*`, `lashes*`, `hair*`, `cloth*`,
   `prop*`, `glasses*`, `clay*`; the manifest's `materials` block holds what glTF cannot say (skin micro-normal, iris
   colours, cloth detail maps and their scale, clear coat).
-- Textures are KTX2 (`KHR_texture_basisu`): colour maps ETC1S (sRGB), normal maps and the props' occlusion-roughness-
+- Textures are KTX2 (`KHR_texture_basisu`), in files beside the GLB (`textures/`, the GLB names them by URI; inside the
+  GLB they kept the server from compressing its geometry): colour maps ETC1S (sRGB), normal maps and the props' occlusion-roughness-
   metal maps UASTC (linear), occlusion-roughness maps without metal ETC1S; mipmaps in the file, box-filtered. Masks
   and covers stay PNG.
 - **Tones** (`tones` block, dressed packages): one geometry, three skin tones (`light` the default, `medium`, `dark`).
@@ -487,6 +490,22 @@ Rest transforms are translation and rotation only; at most 256 joints (`JOINTS_0
 - One outfit, as the designer passed it: work shirt, work trousers, safety trainer and cap always worn; glasses and
   headset optional; the collar band (in the lab merged into the trainer's mesh, one draw call fewer); the women's hair under the cap. Colourways are factors on neutral
   textures. Nothing outside this set is packaged.
+
+**First and top parts.** So the operator can be drawn before all of its texture bytes have arrived, every KTX2 file of a
+dressed package of at least `texture.split_min_bytes` (64 kB) is stored in two parts (`tools/manikin-build/progressive.ts`,
+the last step of `pack.ts`; the layout in `shared/ktx2-levels.ts`):
+
+| Part | File | Content |
+|---|---|---|
+| First | the KTX2 file's own name (`textures/skin8_m_light.ktx2`, `maps/…`, `tones/…`, `../shared/maps/…`) | a complete, valid KTX2 of the levels below the `texture.first_drop_levels` (1) largest: half the width and height, the same data format, key/value and supercompression data (less the dropped levels' image descriptors) and the same level bytes, so it transcodes to exactly the smaller levels of the whole texture |
+| Top | `<name>.top.bin` | `KTX2TOP1`: the whole texture's width and height, the dropped levels' index entries and BasisLZ image descriptors, and their bytes |
+
+First and top part joined (`joinKtx2`) are the original KTX2 file byte for byte; the packer checks this for every file. The
+manifest's `progressive` block lists the GLB's image files (`images`, so a loader can ask for them before the GLB has
+arrived) and each split file's top part (`top`). A reader that ignores the block (any glTF reader, the GLB alone) gets
+half-size textures. The room viewer draws the operator from the first parts and then replaces every texture by the whole
+one (`Avatar.completeTextures`); from then on the picture is the one whole textures give, to the pixel. Only BasisLZ and
+Zstandard files of one layer and face are split (their levels need no alignment); PNG masks and covers stay whole.
 
 ### 14.7 Compression
 
@@ -503,11 +522,11 @@ transcoder (`basis_transcoder.js`, `.wasm`).
 
 Checked by `bun run check` (`tools/manikin-check.ts`) against `assets/manikin/params/packaging.toml`:
 
-| Quantity | Limit | As packed, 2026-11-25 |
+| Quantity | Limit | As packed, 2026-11-25 (textures split 2026-11-29) |
 |---|---|---|
-| First person's download (dressed man, light tone), as the server sends it | ≤ 10 MB | 9.33 MB (9.60 MB on disk) |
-| Any other person | ≤ 10 MB | dressed woman 9.66 MB; clay man 5.19 MB, clay woman 5.20 MB |
-| Another tone | ≤ 2 MB | 0.70–0.74 MB |
+| First person's download (dressed man, light tone), as the server sends it, first and top parts | ≤ 10 MB | 9.37 MB (9.64 MB on disk; was 9.33 before the textures were split, 2026-11-29) |
+| Any other person | ≤ 10 MB | dressed woman 9.71 MB (9.66 whole); clay man 5.19 MB, clay woman 5.20 MB |
+| Another tone (first and top parts) | ≤ 2 MB | 0.70–0.74 MB |
 | Motion clips of one sex, all | ≤ 8 MB, one clip loaded when played | men 2.99 MB (32 files), women 2.14 MB (26) |
 | Triangles of the most an outfit can draw | ≤ 120,000 | 72,771 (dressed man), 74,544 (woman), 112,574 / 112,736 (clay) |
 | Draw calls of the same | ≤ 12 | 11, 12, 4, 4 |
@@ -518,7 +537,7 @@ Checked by `bun run check` (`tools/manikin-check.ts`) against `assets/manikin/pa
 The work shirt and the work trousers are CC BY 4.0 and must be credited wherever the dressed manikin is shown (the
 line is in `CREDITS.md`); the motion clips carry the CMU motion-capture terms and credit line. `bun run check` fails
 on: a file that differs from its `PROVENANCE.json` checksum, or is unlisted, or is a symbolic link; a manifest naming
-a missing file; a budget broken; a glTF validator error or warning the provenance does not accept as inherited from
+a missing file; a budget broken (texture bytes counted with both parts, GPU memory at the whole texture's size); a glTF validator error (the validator reads the image files beside the GLB) or warning the provenance does not accept as inherited from
 the lab; a package or source without a licence, or a CC-BY author missing from `CREDITS.md`; a banned name in any file
 or file name, binaries included. The committed binaries are exempt from the determinism check (section 8): they are
 built on a Mac from the lab and are verified by checksum instead of rebuilt.

@@ -26,6 +26,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { loadParams } from "../../generator/params.ts";
 import { packageInfo, readGlb, sha256 } from "./package-info.ts";
+import { progressivePackage, validatorIssues as validatorWithImages } from "./progressive.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
 const args = process.argv.slice(2), opt = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
@@ -525,13 +526,15 @@ if (import.meta.main) {
   // provenance per package, and the budgets
   let failed = 0;
   for (const d of done) {
+    // last step: the textures out of the GLB and in two parts (progressive.ts; asset contract 14.6)
+    const parts = await progressivePackage(join(OUT, d.name), d.name);
     const info = packageInfo(join(OUT, d.name), d.name), isDefault = d.name === "operator-m", b = budgets(info, isDefault);
     const files: Record<string, { bytes: number; sha256: string }> = {};
     const walk = (dir: string) => { for (const f of readdirSync(dir)) { const p = join(dir, f); if (statSync(p).isDirectory()) walk(p); else if (f !== "PROVENANCE.json") files[relative(join(OUT, d.name), p)] = { bytes: statSync(p).size, sha256: sha256(new Uint8Array(readFileSync(p))) }; } };
     walk(join(OUT, d.name));
     for (const f of info.core.filter((x) => x.path.startsWith("../"))) files[f.path] = { bytes: f.bytes, sha256: f.sha256 };
     const tones = d.def.tones?.map((t) => t.lab);
-    const vNow = await validatorIssues(new Uint8Array(readFileSync(join(OUT, d.name, `${d.name}.glb`)))), vLab = await validatorIssues(new Uint8Array(readFileSync(join(PKG, d.def.lab, d.m.glb.replace(d.name, d.def.lab)))));
+    const vNow = await validatorWithImages(join(OUT, d.name), d.name), vLab = await validatorIssues(new Uint8Array(readFileSync(join(PKG, d.def.lab, d.m.glb.replace(d.name, d.def.lab)))));
     writeJson(join(OUT, d.name, "PROVENANCE.json"), {
       package: d.name,
       what: d.def.kind === "dressed" ? `the dressed operator (${d.def.sex === "m" ? "man" : "woman"}), three skin tones on one geometry; passed by the visual designer in VD/REVIEW-10 (L4- at 1.5-4 m, L3 head at 1.2 m)` : `the clay figure (${d.def.sex === "m" ? "man" : "woman"}); passed by the visual designer in VD/REVIEW-08 (L3, the mannequin class)`,
@@ -546,6 +549,7 @@ if (import.meta.main) {
         tools: { "@gltf-transform/core": "4.5.1", "@gltf-transform/functions": "4.5.1", "@gltf-transform/extensions": "4.5.1", meshoptimizer: "1.1.1", toktx: toktxVersionCached },
         settings: Object.fromEntries([...P.records.values()].filter((r) => !r.key.startsWith("budget.")).map((r) => [r.key, r.given])),
         textures: STAGE[d.name].textures,
+        ...(parts ? { progressive: { command: "tools/manikin-build/progressive.ts (run by pack.ts)", settings: parts.settings, log: parts.log } } : {}),
         log: d.log,
       },
       validator: { accepted: vNow, lab: vLab, note: "Khronos glTF validator 2.0.0-dev.3.10 errors and warnings (less 'cannot read meshopt / KTX2'). The lab GLB has the same ones (eyeballs: a base-colour texture the eye recipe maps itself, without TEXCOORD_0; normal maps without tangents, which three.js generates); `bun run check` fails on any other." },

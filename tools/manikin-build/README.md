@@ -69,13 +69,27 @@ MANIKIN_LAB=<main checkout>/work/avatar-lab bun tools/manikin-build/compare.ts [
 bun run check                                                            # checksums, budgets, licences, names, symlinks
 ```
 
-`pack.ts` writes `assets/manikin/<package>/` (manifest, GLB, shape files, side maps, tones, `PROVENANCE.json`),
+`pack.ts` writes `assets/manikin/<package>/` (manifest, GLB, its images under `textures/`, shape files, side maps, tones,
+`PROVENANCE.json`),
 `assets/manikin/clips/<sex>/` and `assets/manikin/shared/maps/`, and stops if a budget is broken. What it changes
 against the lab packages, and why, is in the asset contract (`wiki/40-method/asset-contract.md`, "Character
 assets"); every number is a record in `assets/manikin/params/packaging.toml`. `compare.ts` stages a lab-format copy
 under the lab checkout's `work/manikin-compare/` (the lab viewer reads only `work/`), renders the designer's key
 shots C1, B1, F1 and F5 from both with `work/avatar-lab/viewer/packet.ts`, and writes `report.json` with the
 pixel differences and difference images.
+
+## Stage 3: textures in two parts (the last step of `pack.ts`)
+
+`progressive.ts` moves the GLB's images into `textures/` byte for byte (the geometry is unchanged; the check decodes every
+accessor before and after) and cuts every KTX2 file of 64 kB or more into a first part (a valid KTX2 of the smaller mip
+levels, under the file's own name) and a top part (`*.top.bin`), recorded in the manifest's `progressive` block; the two
+join to the original file byte for byte (`shared/ktx2-levels.ts`, checked for every file). `pack.ts` runs it on each
+package before writing `PROVENANCE.json`; on its own it updates a committed package's files, budget and validator reading
+in `PROVENANCE.json` and leaves a package that already has the block alone:
+
+```
+bun tools/manikin-build/progressive.ts [--only operator-m,operator-f]
+```
 
 ## What is not here
 

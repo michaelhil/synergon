@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join, normalize } from "node:path";
+import { topSize } from "../../shared/ktx2-levels.ts";
 
 export const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
@@ -44,6 +45,11 @@ export function imageInfo(b: Uint8Array): { kind: "ktx2" | "png" | "jpeg"; width
 
 /** GPU bytes of one texture, an upper bound: KTX2 at 1 byte per texel (BC7 / ASTC 4x4 after transcoding), PNG and
  *  JPEG at 4 (RGBA8); a full mipmap chain (4/3) for every texture, whether it carries its levels or the GPU makes them. */
+/** A KTX2 first part's info as the whole texture it becomes with its top part (shared/ktx2-levels.ts). */
+export function wholeInfo(first: Uint8Array, top: Uint8Array | null): ReturnType<typeof imageInfo> {
+  const info = imageInfo(first); if (!top) return info;
+  const t = topSize(top); return { ...info, width: t.width, height: t.height, levels: info.levels + t.drop };
+}
 export function gpuBytes(info: ReturnType<typeof imageInfo>): number {
   return Math.ceil(info.width * info.height * (info.kind === "ktx2" ? 1 : 4) * 4 / 3);
 }
@@ -89,8 +95,14 @@ export function packageInfo(dir: string, name: string): PackageInfo {
   for (const mat of Object.values<any>(m.materials ?? {})) { if (mat?.detailNormal) side.add(mat.detailNormal); if (mat?.poseNormal?.posed) side.add(mat.poseNormal.posed); for (const v of Object.values<any>(mat?.maps ?? {})) side.add(v); }
   const sideFiles = [...side].map(file);
   core.push(...sideFiles);
+  // textures in two parts (manifest `progressive`): the GLB's image files and every split file's top part are needed too
+  const tops: Record<string, string> = m.progressive?.top ?? {}, topOf = (p: string) => tops[p] ? file(tops[p]) : null;
+  const imageFiles = new Map<string, ReturnType<typeof file>>();
+  for (const im of json.images ?? []) if (im.uri !== undefined && !imageFiles.has(im.uri)) imageFiles.set(im.uri, file(im.uri));
+  core.push(...imageFiles.values());
+  for (const f of [...imageFiles.values(), ...sideFiles]) { const t = topOf(f.path); if (t) core.push(t); }
   const tones: PackageInfo["tones"] = {};
-  for (const t of m.tones?.list ?? []) if (t.id !== m.tones.default) tones[t.id] = Object.values<string>(t.textures ?? {}).map((p) => strip(file(p)));
+  for (const t of m.tones?.list ?? []) if (t.id !== m.tones.default) tones[t.id] = Object.values<string>(t.textures ?? {}).flatMap((p) => [file(p), topOf(p)].filter((x) => !!x).map((x) => strip(x!)));
   const clipPaths = new Set<string>();
   for (const c of m.clips ?? []) { if (c.source && c.source !== "glb") clipPaths.add(c.source); for (const p of Object.values<string>(c.perBody ?? {})) clipPaths.add(p); }
   const clips = [...clipPaths].map((p) => strip(file(p)));
@@ -98,10 +110,12 @@ export function packageInfo(dir: string, name: string): PackageInfo {
   // geometry and textures of the GLB, per style
   const nodesWithMesh = (json.nodes ?? []).filter((n: any) => n.mesh !== undefined);
   const meshTris = (mi: number) => (json.meshes[mi].primitives as any[]).reduce((s, p) => s + (p.indices !== undefined ? json.accessors[p.indices].count : json.accessors[p.attributes.POSITION].count) / 3, 0);
-  const images: { info: ReturnType<typeof imageInfo> }[] = (json.images ?? []).map((im: any) => { const bv = json.bufferViews[im.bufferView]; return { info: imageInfo(bin.subarray(bv.byteOffset ?? 0, (bv.byteOffset ?? 0) + bv.byteLength)) }; });
+  const images: { info: ReturnType<typeof imageInfo> }[] = (json.images ?? []).map((im: any) => {
+    if (im.uri !== undefined) { const f = imageFiles.get(im.uri)!; return { info: wholeInfo(f.data, topOf(im.uri)?.data ?? null) }; }
+    const bv = json.bufferViews[im.bufferView]; return { info: imageInfo(bin.subarray(bv.byteOffset ?? 0, (bv.byteOffset ?? 0) + bv.byteLength)) }; });
   const textureImage = (ti: number) => { const t = json.textures[ti]; return t.extensions?.KHR_texture_basisu?.source ?? t.source; };
   const materialImages = (mi: number | undefined) => { if (mi === undefined) return []; const mt = json.materials[mi], out: number[] = []; const add = (x: any) => { if (x?.index !== undefined) out.push(textureImage(x.index)); }; add(mt.pbrMetallicRoughness?.baseColorTexture); add(mt.pbrMetallicRoughness?.metallicRoughnessTexture); add(mt.normalTexture); add(mt.occlusionTexture); add(mt.emissiveTexture); for (const e of Object.values<any>(mt.extensions ?? {})) for (const v of Object.values<any>(e)) add(v); return out; };
-  const sideGpu = sideFiles.filter((f) => f.data.byteLength && !/\/(mask|cover)_[^/]*$/.test(f.path)).reduce((s, f) => s + gpuBytes(imageInfo(f.data)), 0);
+  const sideGpu = sideFiles.filter((f) => f.data.byteLength && !/\/(mask|cover)_[^/]*$/.test(f.path)).reduce((s, f) => s + gpuBytes(wholeInfo(f.data, topOf(f.path)?.data ?? null)), 0);
   const maskSize = Math.max(0, ...sideFiles.filter((f) => f.data.byteLength && /\/(mask|cover)_[^/]*$/.test(f.path)).map((f) => imageInfo(f.data).width));
   const styles: PackageInfo["styles"] = {};
   for (const [sid, st] of Object.entries<any>(m.styles ?? { default: {} })) {
