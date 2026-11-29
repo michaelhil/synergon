@@ -17,7 +17,7 @@
 //              draws the operator whole at once and so never sets the attribute)
 //   screen1    the first live screen showing                screens  all of them showing
 //   ready      everything above and the progress card gone
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -103,12 +103,15 @@ async function launch(profile: string) {
   const flags = ["--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1600,1000",
     "--force-device-scale-factor=2", "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-features=Translate,OptimizationHints,MediaRouter", ...(HEADLESS ? ["--headless=new"] : []), "about:blank"];
-  const child = spawn(chrome(), flags, { stdio: "ignore", detached: true });
+  // headed on macOS: opened in the background (open -g) at the screen's far corner, so it never takes focus from other work
+  const bg = !HEADLESS && process.platform === "darwin";
+  const app = chrome().replace(/\/Contents\/MacOS\/[^/]+$/, "");
+  const child = bg ? spawn("open", ["-g", "-n", "-a", app, "--args", "--window-position=3000,2000", ...flags], { stdio: "ignore" }) : spawn(chrome(), flags, { stdio: "ignore", detached: true });
   let port = 0;
   for (let i = 0; i < 1200 && !port; i++) { try { port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]); } catch { await sleep(25); } }
   const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json() as { webSocketDebuggerUrl: string };
   const cdp = await Cdp.open(version.webSocketDebuggerUrl);
-  return { cdp, close: async () => { cdp.close(); try { process.kill(-child.pid!, "SIGKILL"); } catch { /* gone */ } await sleep(300); } };
+  return { cdp, close: async () => { cdp.close(); try { if (bg) spawnSync("pkill", ["-9", "-f", "--", `user-data-dir=${profile}`]); else process.kill(-child.pid!, "SIGKILL"); } catch { /* gone */ } await sleep(300); } };
 }
 
 interface Req { url: string; type: string; mime: string; status: number; bytes: number; body: number; cache: string; start: number; end: number; protocol?: string; encoding?: string }
