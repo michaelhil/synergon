@@ -1,9 +1,9 @@
-// What opening a scene costs, from the address to fully ready, measured in a real Chrome (headed by default) over CDP:
+// What opening a scene costs, from the address to fully ready, measured in a real Chrome (headless by default; --headed for a visible window) over CDP:
 // cold (a fresh profile) and warm (a second tab in the same profile). Per run: the milestones below (ms from the
 // navigation's start), bytes by type and cache state, main-thread long tasks and the time the page spent in WebGL
 // shader compile and link calls. Prints a table of medians and writes JSON (and, with --trace, one Chrome trace).
 //
-//   bun tools/startup-measure.ts --url <scene link> [--runs 3] [--headless] [--json <file>] [--trace <dir>]
+//   bun tools/startup-measure.ts --url <scene link> [--runs 3] [--headed] [--json <file>] [--trace <dir>]
 //   bun tools/startup-measure.ts --home <origin> ...      the homepage's Open demo (each click resets the browser's demo
 //                                                         scene, which on a site with demo content starts new app runs)
 //
@@ -24,7 +24,7 @@ import { join } from "node:path";
 import { readdirSync, existsSync } from "node:fs";
 
 const arg = (name: string, fallback = "") => { const i = process.argv.indexOf("--" + name); return i >= 0 ? process.argv[i + 1]! : fallback; };
-const URL_ = arg("url"), HOME = arg("home"), RUNS = Number(arg("runs", "3")), HEADLESS = process.argv.includes("--headless");
+const URL_ = arg("url"), HOME = arg("home"), RUNS = Number(arg("runs", "3")), HEADLESS = !process.argv.includes("--headed");   // headless unless asked: a headed window takes focus from the owner's work
 const JSON_OUT = arg("json"), TRACE = arg("trace"), TIMEOUT = Number(arg("timeout", "90000")), SCREENS = Number(arg("screens", "-1"));
 const WARM = Number(arg("warm", "1"));
 const NOSCREENS = process.argv.includes("--no-screens");
