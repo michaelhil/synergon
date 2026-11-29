@@ -61,7 +61,7 @@ export function newRoom(id: string, name: string, catalog: RoomCatalog, template
 const SCENE_NUMBERS = stripRuntime(rawScene) as { demo: Record<string, { at: [number, number]; heading: number }> };
 /** The people of a furnished demo: the operator in Station A (the default person), a second operator in Station B and, when
  *  the library has a desk, two people standing at the desk's front, one pointing at its left big screen and looking at it,
- *  the other looking at the first (a conversation about what the screen shows). Positions and headings: runtime-scene.toml [demo.*]. */
+ *  the other looking at the screen pointed at (a conversation about what it shows). Positions and headings: runtime-scene.toml [demo.*]. */
 function demoPeople(scene: RoomScene, catalog: RoomCatalog, station: RoomRelease, desk: boolean): RoomPerson[] {
   // every person of the demo in the light skin tone (the owner's choice, 2026-11-29); varied by sex, body and what they wear
   const base = { ...catalog.defaultPerson!({ release: station.id }), tone: "light" };
@@ -73,7 +73,7 @@ function demoPeople(scene: RoomScene, catalog: RoomCatalog, station: RoomRelease
     const stand = (key: string, aims: StandAims): StandSpot => { const d = SCENE_NUMBERS.demo[key]; return { x: d.at[0], y: d.at[1], heading: d.heading, release: station.id, aims }; };
     people.push(
       { id: "standing-1", label: "Standing person 1", stand: stand("standing_1", { look: screen, right_hand: { mode: "point", target: screen } }), state: { ...as({ preset: "P50 man", tone: "light", glasses: false, headset: false }), posture: STANDING } },
-      { id: "standing-2", label: "Standing person 2", stand: stand("standing_2", { look: { person: "standing-1" } }), state: { ...as({ preset: "Median woman", sex: "female", tone: "light", glasses: false, headset: false }), posture: STANDING } });
+      { id: "standing-2", label: "Standing person 2", stand: stand("standing_2", { look: screen }), state: { ...as({ preset: "Median woman", sex: "female", tone: "light", glasses: false, headset: false }), posture: STANDING } });
   }
   return people;
 }

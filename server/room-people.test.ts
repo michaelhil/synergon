@@ -40,7 +40,7 @@ test("the demo starts with four people: two seated operators and two standing at
   // the pointed screen is in front of the pointing person's eyes and above the desk
   const screen = s.call("person.measure", { person: "standing-1", to: { instance: "desk-a", member: "S_big_screen_L" } });
   expect(screen.metres).toBeGreaterThan(1); expect(screen.metres).toBeLessThan(2.2);
-  expect(two.stand?.aims?.look).toEqual({ person: "standing-1" });
+  expect(two.stand?.aims?.look).toEqual({ instance: "desk-a", member: "S_big_screen_L" });
 });
 
 test("person commands: add seated and standing, move, aim at a screen and a person, remove, undo per person", () => {

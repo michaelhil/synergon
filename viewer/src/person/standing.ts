@@ -24,7 +24,7 @@ export interface StandResult {
   lift: number;
   /** the point the eyes fixate (the look target), or null */
   gaze: V3 | null;
-  report: { head_yaw_deg: number; head_pitch_deg: number; chest_yaw_deg: number; point: Partial<Record<"l" | "r", { tip_error_mm: number; direction_error_deg: number; reach_share: number }>> };
+  report: { head_yaw_deg: number; head_pitch_deg: number; chest_yaw_deg: number; eye_in_head_deg?: number; point: Partial<Record<"l" | "r", { tip_error_mm: number; direction_error_deg: number; reach_share: number }>> };
 }
 interface Dof { id: string; joint: string; axis: number[]; min: number; max: number }
 
@@ -140,6 +140,8 @@ export class Stander {
         report.head_pitch_deg = this.solve1(v, pitchIds, HD.pitch_shares, wp, () => head()[1], HD.iterations);
       }
     }
+    // what is left to the eyes: the angle between where the head faces and the look target
+    if (look) { this.fk(v); const f = this.dir("head", [0, 0, 1]), g = norm(sub(look, this.eyeMid())); report.eye_in_head_deg = Math.round(Math.acos(clamp(dot(norm(f), g), -1, 1)) / RAD * 10) / 10; }
     // 3. a pointing arm: the index fingertip toward the target at reach_share of the arm's length, the finger along the line;
     //    a hanging arm: the palm toward the thigh, a hand's gap from it, the fingers relaxed
     for (const s of ["l", "r"] as const) {
