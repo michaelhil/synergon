@@ -745,3 +745,9 @@ the lighting view: 57.4–58.1 fps, p95 16.8 ms; zoomed in on the standing pair 
 designer found the reported faults in none of 52 pictures, still or moving, and no change at the moment the view settles;
 to be confirmed on the public site after the release. [The light in the 3D view](50-implementation/lighting.md).
 
+
+## 2026-11-29 · Released: one light whether the view moves or not
+
+Release 420e211 on the public site. A frame strip across a drag and its stop on a fresh demo, from the default view and
+zoomed in on the standing pair: the moving frames keep the still frame's mean colour within 0.2 levels and the frame after
+the stop equals the still frame on the people (the only settled difference was a selection the test's click made).
