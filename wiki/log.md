@@ -778,3 +778,9 @@ WebKit side by side, eleven cameras, still and moving, both lights): pass, the t
 weave's threads; orbiting the demo, alternated with the release on the same machine, is unchanged (56.7–59.6 fps against
 57.0–59.7, p95 16.8 ms). [The light in the 3D
 view](50-implementation/lighting.md#firefox-the-inside-out-garments).
+
+## 2026-11-29 · Released: the same people and monitors in Firefox, Chrome and Safari
+
+Release 6809aab on the public site. A fresh demo at the standing pair, headless on this Mac's GPU: Firefox and the Safari
+engine draw the same picture (0.8 % of pixels differ by more than 8 levels, the moving live screens); before the fix the
+browser check found 48.8 % of Firefox's blocks wrong.
