@@ -131,10 +131,11 @@ Orbiting the furnished demo with all nine live screens, headless Chrome, 1470 ×
 
 What it took (measured with `bench()` while toggling lights in the page): of the people's 15.6 ms in a lighting-view
 frame, the key light's soft-shadow filter on the people took about 5 ms, the screens' and strips' rectangular lights 4.7
-ms, the desk lamps' shadows 2 ms. **While the view moves** the people now draw a quicker look (`personQuick`, set before
-every render by the orbit's `onDraw`): their shadows from the contact disc's few taps instead of the soft-shadow search,
-and without the rectangular lights. A still view, a picture and every check draw the whole look; the switch back comes
-with the sharp render the orbit already does when the camera stops (`settleMs`). Garments without sheen
+ms, the desk lamps' shadows 2 ms. While the view moved the people then drew a quicker look (`personQuick`: shadows from a
+few taps, no rectangular lights). **That switch is gone since the lighting review of 2026-11-29**: the owner saw the
+people's light change on every zoom or pan. The same frame rate now comes from a cheaper constant look for everything
+([the light in the 3D view](lighting.md)): the area lights exact only near their screens, spot lights only where they
+reach, the people's soft shadow in the key's real frustum. Garments without sheen
 (`clothLite`, below) changed the frame time within the noise; skinning the still people once on the CPU gained nothing
 measurable and was not kept.
 

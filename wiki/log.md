@@ -729,3 +729,19 @@ and back-scatter damped (red cheeks, necks and ears under eight spot lights). Fi
 working distance in the lighting view (L4−); close views stay open (the women's hair shell and mouth, the small
 operator's inner fingers). [Several people](50-implementation/several-people.md#the-visual-review).
 
+## 2026-11-29 · One light whether the view moves or not; the people's weird shadows found
+
+The owner: "when i zoom or pan, the lighting changes and then goes back (on the people) ... some of the shadows look a bit
+weird". The change was the people's quicker look while the camera moved (no screen light, four-tap shadows), switched back
+160 ms after it stopped: removed; a check now holds a moving camera's picture equal to the still one in both lights. The
+weird shadows had two causes: in the room the people's soft-shadow filter ran with a 1 m frustum instead of the key
+light's (a 4 cm bias, discs ten times too wide, a receiver slope constant per triangle: faceted, stepped edges), and it
+also filtered the desk lamps' perspective shadows. Now it works in the key's fitted frustum (4 mm texels instead of 7.8)
+and lamps' shadows are filtered as on the rig. The frame rate came from a constant cheaper look for everything: the
+screens' area lights exact only within 1.25 diagonals and a widened sphere light farther away, spot lights only where they
+reach, no key filter on cloth turned away from the key. The lighting view's ceiling downlights share one shadow (floors
+and assets; the rigs and the people's feet no longer float). Orbiting the demo with four people and nine live screens in
+the lighting view: 57.7–58.0 fps, p95 16.8 ms; zoomed in on the standing pair 56.9–57.2 fps, p95 16.8 ms. An independent
+designer found the reported faults in none of 52 pictures, still or moving, and no change at the moment the view settles;
+to be confirmed on the public site after the release. [The light in the 3D view](50-implementation/lighting.md).
+

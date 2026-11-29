@@ -15,7 +15,9 @@ const f = (x: number) => x.toFixed(4);
  *  model (diffuse, specular, clear coat, sheen; the skin's wrapped diffuse): its irradiance L A cos(e) cos(r) / (pi s^2) with
  *  s^2 = d^2 + diag^2 / 6, the far-field form factor with the distance softened so that it meets the exact integral of a
  *  rectangle seen square-on within 1 % from one diagonal out (d^2 alone is 7 % high at 1.5 diagonals); its highlight widened
- *  by the light's apparent size (alpha + r / 2d, Karis 2013), as an area light's highlight is wider than a point's. One BRDF
+ *  by the light's apparent size (alpha + r / d: as Karis 2013, but wide enough that the highlight's peak on a glossy surface
+ *  does not exceed the light's own brightness; with r / 2d a screen's reflection on another screen's glass was four times too
+ *  bright and washed its picture out). One BRDF
  *  evaluation instead of two or three LTC integrals. `synA` is the light's normal on its lit side with its area as length. */
 const AREA_HEAD = `vec3 synA = cross( rectCoords[ 1 ] - rectCoords[ 0 ], rectCoords[ 3 ] - rectCoords[ 0 ] ), synToL = lightPos - position;
 		if ( dot( synA, position - rectCoords[ 0 ] ) < 0.0 ) return; // ${MARK}
@@ -25,9 +27,9 @@ const AREA_HEAD = `vec3 synA = cross( rectCoords[ 1 ] - rectCoords[ 0 ], rectCoo
 			IncidentLight synI; synI.direction = synToL / synD; synI.visible = true;
 			synI.color = lightColor * ( max( dot( synA, - synI.direction ), 0.0 ) / synS2 );
 			PhysicalMaterial synM = material;
-			synM.roughness = sqrt( min( 1.0, pow2( material.roughness ) + 0.5 * synSize ) );
+			synM.roughness = sqrt( min( 1.0, pow2( material.roughness ) + synSize ) );
 			#ifdef USE_CLEARCOAT
-			synM.clearcoatRoughness = sqrt( min( 1.0, pow2( material.clearcoatRoughness ) + 0.5 * synSize ) );
+			synM.clearcoatRoughness = sqrt( min( 1.0, pow2( material.clearcoatRoughness ) + synSize ) );
 			#endif
 			RE_Direct_Physical( synI, geometryPosition, normal, geometryViewDir, geometryClearcoatNormal, synM, reflectedLight );
 			return;

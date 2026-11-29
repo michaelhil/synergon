@@ -142,8 +142,10 @@ content off the lighting view orbited at about 24–33 fps.
 one renderer process, whose main thread stays 25–30 % busy at `rate 0` (style recalculation, map animation frames up to
 57 ms), and its late frames hold the compositor. Leitbild alone without its map views orbits at 57 fps, the two maps
 alone at 56. The fix is Leitbild's: stop map repaints and DOM updates at `rate 0`. In Synergon, the 13 screen lights
-still cost about 9 ms of a sharp lighting-view frame (0.7 ms each); combining a desk's screens into one or two lights is
-the next lever, a visible change to decide with the owner.
+still cost about 9 ms of a sharp lighting-view frame (0.7 ms each). Since 2026-11-29 each is integrated exactly only within
+1.25 of its diagonals and is a sphere light of the same power farther away (the frame 15.6 → 11.8 ms at pixel ratio 1;
+[the light in the 3D view](lighting.md)); combining a desk's screens into one or two lights remains a further, visible
+lever.
 
 **Leitbild rests (2026-11-29, Leitbild 55c6f5001).** At `rate 0` a Leitbild page now holds back its animation-frame
 requests and pauses its document's animations (the alert icons' flashing recalculated style on every frame, and each
