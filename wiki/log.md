@@ -751,3 +751,30 @@ to be confirmed on the public site after the release. [The light in the 3D view]
 Release 420e211 on the public site. A frame strip across a drag and its stop on a fresh demo, from the default view and
 zoomed in on the standing pair: the moving frames keep the still frame's mean colour within 0.2 levels and the frame after
 the stop equals the still frame on the people (the only settled difference was a selection the test's click made).
+
+## 2026-11-29 · Firefox: the garments drawn inside out; a screen lit its own housing
+
+The owner, in Zen (Firefox) after release 420e211: "shadows still weird": dark blotches and faceted patches on the
+standing pair's shirts, collars and caps, the shirts almost see-through; Chrome and Safari were clean. Bisected in
+headless Firefox on the Mac's GPU, switching one thing off at a time: not the shadows, not any light, not the garments' own
+maps, but their tiling weave detail, which sampled pure black. Firefox on a Mac offers neither ETC2 nor ASTC, so the
+person's Basis textures become BC1 there, and WebGL refuses a BC1 level that is not whole 4 × 4 blocks: the two shared
+weave maps were 1024 × 1011 and 1024 × 1026 texels (178 refused uploads per page), and a black normal map turns the
+shading normal inside out. Fixed in the package: the packer makes every texture whole blocks at both parts' largest level
+and refuses anything else (`pack.ts --shared-maps` re-encoded the two maps: 1024 × 1008 and 1024 × 1024); scenes pinned to
+an earlier build get such a texture transcoded to plain RGBA instead. Guards: the manikin check (every KTX2 in whole
+blocks) and `tools/room-browsers-check.ts` in `bun run check` (Chrome, Chrome offered only Firefox's texture formats, and
+Firefox and WebKit when Playwright's builds are installed); it failed before the fix with 48.8 % of the picture wrong, now
+no block is off by more than 1. Playwright 1.57.0 is now a development dependency.
+
+The owner, in Safari: "weirdness at the edges of the monitors": a bright strip down each side of a station monitor's
+curved back. Its own screen light did it, in every browser and since the screens had lights (also in a build of 1b43092):
+the light is a flat rectangle at the middle of the curve's depth, and the curve's edges and the housing behind them stood
+up to 4 cm in front of it. An area light now lights nothing within 6 cm in front of it inside its outline
+(`[area] own_depth`, `own_margin`), in its near field only. The second design review found an arc down the same
+monitor backs: the hard switch to the far field's sphere light of 420e211 (gone with every area light exact); the far
+field now fades in between 1.0 and 1.25 diagonals (`far_blend`). Third design review (44 pictures, Firefox, Chrome and
+WebKit side by side, eleven cameras, still and moving, both lights): pass, the three identical. Chrome's and WebKit's pictures change only there and in the
+weave's threads; orbiting the demo, alternated with the release on the same machine, is unchanged (56.7–59.6 fps against
+57.0–59.7, p95 16.8 ms). [The light in the 3D
+view](50-implementation/lighting.md#firefox-the-inside-out-garments).

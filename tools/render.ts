@@ -28,7 +28,7 @@ import { startServer, buildDir } from "./serve.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function findChrome(): string {
+export function findChrome(): string {
   if (process.env.SYNERGON_CHROME) return process.env.SYNERGON_CHROME;
   const cache = join(homedir(), "Library", "Caches", "ms-playwright");
   const dirs = existsSync(cache) ? readdirSync(cache).sort().reverse() : [];

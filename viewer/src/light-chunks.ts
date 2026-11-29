@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { LIGHTING } from "./room-lighting-params.ts";
 
 const C = THREE.ShaderChunk as Record<string, string>;
-const MARK = "synergon: behind the light";
+const MARK = "synergon: behind the light", OWN = "synergon: its own housing";
 const f = (x: number) => x.toFixed(4);
 
 /** Before an area light's LTC integrals: nothing behind its plane (three bails out there too, but after its table look-ups);
@@ -17,8 +17,14 @@ const f = (x: number) => x.toFixed(4);
  *  rectangle seen square-on within 1 % from one diagonal out (d^2 alone is 7 % high at 1.5 diagonals); its highlight widened
  *  by the light's apparent size (alpha + r / d: as Karis 2013, but wide enough that the highlight's peak on a glossy surface
  *  does not exceed the light's own brightness; with r / 2d a screen's reflection on another screen's glass was four times too
- *  bright and washed its picture out). One BRDF
- *  evaluation instead of two or three LTC integrals. `synA` is the light's normal on its lit side with its area as length. */
+ *  bright and washed its picture out). One BRDF evaluation instead of two or three LTC integrals. Between far_blend and
+ *  far_field diagonals the sphere fades in over the integrals (a hard switch drew an arc where the two differ, down the back
+ *  of the stations' monitors under the wall display); a separate block, so that the far and near paths compile as before
+ *  (with one shared block the people cost 10 % more on the GPU). Nor does a light reach its own screen and housing: a point
+ *  less than own_depth in front of its plane and inside its rectangle grown by own_margin. A curved screen's flat light
+ *  stands at the middle of the curve's depth, so the curve's edges, and the housing's back behind them, were in front of
+ *  it: the screen lit its own back panel in two bright strips of its picture's colour (the owner, 2026-11-29, in Safari; in
+ *  every browser since the screens had lights). `synA` is the light's normal on its lit side with its area as length. */
 const AREA_HEAD = `vec3 synA = cross( rectCoords[ 1 ] - rectCoords[ 0 ], rectCoords[ 3 ] - rectCoords[ 0 ] ), synToL = lightPos - position;
 		if ( dot( synA, position - rectCoords[ 0 ] ) < 0.0 ) return; // ${MARK}
 		float synD2 = dot( synToL, synToL ), synDiag2 = 4.0 * ( dot( halfWidth, halfWidth ) + dot( halfHeight, halfHeight ) );
@@ -34,6 +40,22 @@ const AREA_HEAD = `vec3 synA = cross( rectCoords[ 1 ] - rectCoords[ 0 ], rectCoo
 			RE_Direct_Physical( synI, geometryPosition, normal, geometryViewDir, geometryClearcoatNormal, synM, reflectedLight );
 			return;
 		}
+		if ( synD2 > ${f(LIGHTING.area.far_blend ** 2)} * synDiag2 ) { // synergon: the far field fades in
+			float synFar = smoothstep( ${f(LIGHTING.area.far_blend ** 2)}, ${f(LIGHTING.area.far_field ** 2)}, synD2 / synDiag2 );
+			float synS2 = synD2 + synDiag2 / 6.0, synD = sqrt( synD2 ), synSize = 0.5 * sqrt( synDiag2 ) / synD;
+			IncidentLight synI; synI.direction = synToL / synD; synI.visible = true;
+			synI.color = synFar * lightColor * ( max( dot( synA, - synI.direction ), 0.0 ) / synS2 );
+			PhysicalMaterial synM = material;
+			synM.roughness = sqrt( min( 1.0, pow2( material.roughness ) + synSize ) );
+			#ifdef USE_CLEARCOAT
+			synM.clearcoatRoughness = sqrt( min( 1.0, pow2( material.clearcoatRoughness ) + synSize ) );
+			#endif
+			RE_Direct_Physical( synI, geometryPosition, normal, geometryViewDir, geometryClearcoatNormal, synM, reflectedLight );
+			lightColor *= 1.0 - synFar;
+		}
+		// in the near field only: its own sheet and housing are well within one diagonal of it
+		if ( dot( synA, - synToL ) < ${f(LIGHTING.area.own_depth)} * length( synA ) && abs( dot( synToL, halfWidth ) ) < dot( halfWidth, halfWidth ) + ${f(LIGHTING.area.own_margin)} * length( halfWidth )
+			&& abs( dot( synToL, halfHeight ) ) < dot( halfHeight, halfHeight ) + ${f(LIGHTING.area.own_margin)} * length( halfHeight ) ) return; // ${OWN}
 		`;
 /** RE_Direct_Physical is defined after the area light's function: declared ahead so the far field can call it. */
 const AREA_FN = "void RE_Direct_RectArea_Physical(";

@@ -15,7 +15,7 @@ test("the light chunks are patched once, in every place", () => {
   patchLightChunks();
   expect(C.lights_physical_pars_fragment).toBe(pars);
   expect(C.lights_fragment_begin).toBe(begin);
-  for (const mark of ["synergon: behind the light", "synergon: far field", "void RE_Direct_Physical( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight );"])
+  for (const mark of ["synergon: behind the light", "synergon: its own housing", "synergon: far field", "synergon: the far field fades in", "void RE_Direct_Physical( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight );"])
     expect(pars).toContain(mark);
   expect(begin.match(/synergon: lit only/g)?.length).toBe(2);           // spot and point lights
   expect(begin).toContain("synergon: the ceiling's shadow");

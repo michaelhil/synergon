@@ -4,7 +4,8 @@
 // PROVENANCE.json instead. Checked:
 //   packaging   assets/manikin/params/packaging.toml: complete parameter records (generator/params.ts)
 //   files       each package's files exist, match PROVENANCE.json, nothing unlisted; every file the manifests name exists;
-//               every texture's first part joins with its top part to a whole KTX2 (asset contract 14.6)
+//               every texture's first part joins with its top part to a whole KTX2 (asset contract 14.6); every KTX2,
+//               stored and joined, in whole 4 x 4 blocks (BC1 and BC7 refuse anything else: Firefox on a Mac)
 //   budgets     download (as sent), tone, clips, triangles, draw calls, GPU texture memory against packaging.toml
 //   glTF        Khronos validator: no error or warning beyond those PROVENANCE.json accepts (inherited from the lab)
 //   licences    every package and source carries a licence; CREDITS.md credits every CC-BY author and the CMU terms
@@ -25,6 +26,14 @@ function walk(dir: string, out: string[] = []): string[] {
   if (!existsSync(dir)) return out;
   for (const f of readdirSync(dir)) { if (f === "node_modules" || f === ".DS_Store") continue; const p = join(dir, f), st = lstatSync(p); out.push(p); if (st.isDirectory() && !st.isSymbolicLink()) walk(p, out); }   // the build tools' own installed packages are not ours
   return out;
+}
+
+/** A KTX2 whose largest level is not whole 4 x 4 blocks: a browser that transcodes Basis to BC1 or BC7 (Firefox on a Mac,
+ *  desktops on Windows and Linux) refuses it, the texture never completes and samples black (2026-11-29: the weave maps
+ *  turned every garment's normal inside out in Firefox; tools/manikin-build/pack.ts blockAlign). */
+function wholeBlocks(ktx: Uint8Array): string | null {
+  const dv = new DataView(ktx.buffer, ktx.byteOffset, ktx.byteLength), w = dv.getUint32(20, true), h = dv.getUint32(24, true);
+  return w % 4 || h % 4 ? `${w} x ${h} texels is not whole 4 x 4 blocks (BC1 and BC7 refuse it)` : null;
 }
 
 export async function manikinChecks(root: string): Promise<Result[]> {
@@ -87,6 +96,7 @@ export async function manikinChecks(root: string): Promise<Result[]> {
       try {
         const f = new Uint8Array(readFileSync(join(dir, first))), t = new Uint8Array(readFileSync(join(dir, top))), w = joinKtx2(f, t), size = topSize(t);
         if (splittable(w, size.drop) !== true || new DataView(w.buffer).getUint32(20, true) !== size.width) fileProblems.push(`${name}/${first}: does not join with ${top} to a whole KTX2`);
+        const bad = wholeBlocks(w); if (bad) fileProblems.push(`${name}/${first} joined with ${top}: ${bad}`);
       } catch (e: any) { fileProblems.push(`${name}/${first} + ${top}: ${e.message}`); }
     }
     for (const im of m.progressive?.images ?? []) if (!existsSync(join(dir, im))) fileProblems.push(`${name}: progressive.images names ${im}, which does not exist`);
@@ -132,6 +142,8 @@ export async function manikinChecks(root: string): Promise<Result[]> {
     summary.push(`clips/${sex} ${(bytes / 1e6).toFixed(2)} MB`);
   }
   for (const p of walk(join(base, "shared"))) if (!lstatSync(p).isDirectory() && !referencedShared.has(normalize(p))) fileProblems.push(`${relative(base, p)}: in shared/, used and checksummed by no package`);
+  // every KTX2 as stored (a first part, or a texture kept whole) in whole 4 x 4 blocks; the joined ones are checked above
+  for (const p of walk(base)) if (p.endsWith(".ktx2")) { const bad = wholeBlocks(new Uint8Array(readFileSync(p))); if (bad) fileProblems.push(`${relative(base, p)}: ${bad}`); }
   if (!credits) licenceProblems.push("assets/manikin/CREDITS.md missing");
 
   add(!fileProblems.length, "manikin files", fileProblems.length ? `${fileProblems.length} problem(s)` : `${packages.length} packages and the clips match their PROVENANCE.json checksums (committed binaries: verified, not rebuilt; the build needs the lab and a Mac)`, fileProblems);

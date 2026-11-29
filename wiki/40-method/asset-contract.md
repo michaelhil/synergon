@@ -479,7 +479,11 @@ Rest transforms are translation and rotation only; at most 256 joints (`JOINTS_0
 - Textures are KTX2 (`KHR_texture_basisu`), in files beside the GLB (`textures/`, the GLB names them by URI; inside the
   GLB they kept the server from compressing its geometry): colour maps ETC1S (sRGB), normal maps and the props' occlusion-roughness-
   metal maps UASTC (linear), occlusion-roughness maps without metal ETC1S; mipmaps in the file, box-filtered. Masks
-  and covers stay PNG.
+  and covers stay PNG. **Every texture's width and height are whole 4 × 4 blocks at both parts' largest level** (a
+  multiple of 8 with one level dropped): a browser without ETC2 and ASTC (Firefox on a Mac, desktops on Windows and Linux)
+  transcodes Basis to BC1/BC3/BC7, and WebGL refuses any other size there; the texture then samples black
+  ([the light in the 3D view](../50-implementation/lighting.md#firefox-the-inside-out-garments)). The packer resamples to
+  the nearest such size (a tiling map across its wrapped edges) and refuses to write anything else; `bun run check` too.
 - **Tones** (`tones` block, dressed packages): one geometry, three skin tones (`light` the default, `medium`, `dark`).
   A tone names the KTX2 files that replace a texture (`"<material>.<slot>"` → file; none for the default tone, whose
   textures are the GLB's), the complete manifest entries of the materials it changes (replace, do not merge), and the

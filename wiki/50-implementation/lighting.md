@@ -1,6 +1,6 @@
 ---
 title: The light in the 3D view
-tldr: Every light, shadow and per-material lighting trick of the scene viewer, what each costs and why it is set as it is. Since the review of 2026-11-29 the people draw one look whether the camera moves or not, their soft shadows work in the key light's real frustum, the screens' area lights are exact only near them, and the ceiling lights share one shadow.
+tldr: Every light, shadow and per-material lighting trick of the scene viewer, what each costs and why it is set as it is. Since the review of 2026-11-29 the people draw one look whether the camera moves or not, their soft shadows work in the key light's real frustum, the screens' area lights are exact only near them, and the ceiling lights share one shadow; Firefox's inside-out garments were two weave maps of a size its texture format refuses, and a screen no longer lights its own housing.
 status: draft
 updated: 2026-11-29
 tags: [viewer, rendering, performance, manikin, lighting]
@@ -22,8 +22,88 @@ tags: [viewer, rendering, performance, manikin, lighting]
   farther away each is a small sphere light of the same power through the material's own model. Spot lights are evaluated
   only where they reach. Orbiting the demo (four people, nine live screens, lighting view, 1470 × 790 at DPR 2):
   57.4–58.1 fps, p95 16.8 ms; zoomed in on the standing pair 55.9–57.2 fps, p95 16.8 ms.
+- **Firefox** drew the garments inside out (the owner's "shadows still weird" of 2026-11-29): two weave maps of a size
+  WebGL refuses in the texture format Firefox on a Mac gets; they sampled black. Fixed in the package and guarded
+  ([below](#firefox-the-inside-out-garments)).
+- **A screen lit the back of its own curved housing** in two bright strips (Safari, Chrome, Firefox alike): no longer
+  ([below](#the-monitors-backs-a-screen-lit-its-own-housing)).
 - **Numbers:** `assets/manikin/params/runtime-lighting.toml` (the room's light), `runtime-person.toml` `[shadow]`,
   `[look]`, `[standing.contact]` (the people's).
+
+## Firefox: the inside-out garments
+
+The owner, in Zen (Firefox) on a Mac, after release 420e211: "shadows still weird": the standing pair's shirts, collars
+and caps in irregular dark blotches and faceted light and dark patches, the shirts almost see-through. Chrome drew them
+right. **Not a shadow or a light at all**, found by switching things off one at a time in headless Firefox on the Mac's GPU:
+neither the people's shadows, nor any kind of light, nor the garments' own normal or colour maps changed the picture;
+leaving out the garments' tiling weave (`materials.ts` `addDetail`) made it clean. The weave map sampled pure black there.
+
+- **Why only Firefox.** The person's textures are Basis (KTX2), transcoded on load to a format the browser offers. Chrome
+  and Safari on a Mac offer ETC2 and ASTC; Firefox there offers only S3TC (BC1-BC3) and RGTC, so it gets BC1. WebGL takes
+  a BC1 (or BC7) texture only in whole 4 × 4 blocks at its largest level, and the two shared weave maps were 1024 × 1011
+  (denim: trousers, cap) and 1024 × 1026 (linen: shirt) texels, their first parts 512 × 505 and 512 × 513: every upload
+  was refused (`texStorage2D`: INVALID_OPERATION, 178 refusals per page), the texture never completed and sampled black.
+  Black decodes to the tangent-space normal (−1, −1, −1): the shading normal turned inside out, mixed with the per-triangle
+  screen-derivative frame of garments without tangents. Hence lit where they face away (the "glassy" sleeve), dark where
+  they face the light, and facets. Chrome, Safari and every other texture were never affected; desktops on Windows and
+  Linux, which transcode to BC7 or BC1 too, would have shown the same.
+- **Brighter overall in Firefox?** No: the earlier comparison pictures were at different zooms (the wheel steps differ).
+  At the same camera Firefox and Chrome now differ by at most 1 level in any 24-pixel block, room included.
+- **The fix, at the source:** the packer (`tools/manikin-build/pack.ts` `blockAlign`) makes every texture whole blocks at
+  both parts' largest level, resampling a tiling map across its wrapped edges, and refuses to write anything else; the
+  two maps are now 1024 × 1008 and 1024 × 1024 (`pack.ts --shared-maps`, recorded in both packages' PROVENANCE.json).
+  Scenes pinned to an earlier build still name the old maps, so the person's KTX2 loader (`avatar.ts` `PartsLoader`)
+  transcodes a texture that came out as a block format of a size WebGL refuses again to plain RGBA (about 5 MB more GPU
+  memory per map, only in such a browser and only for such a file). In Chrome and Safari neither path changes a thing but
+  the weave maps' 1.3 % and 0.2 % resampling: Chrome's picture of the pair before and after differs in 0.7 % of its pixels
+  by more than 4 levels (the weave's threads shifted), invisibly.
+- **Guards.** `tools/manikin-check.ts`: every KTX2, stored and joined, in whole 4 × 4 blocks. `tools/room-browsers-check.ts`
+  (in `bun run check`): the pair from the owner's viewpoint in both lights, in Chrome, in Chrome offered only Firefox's
+  texture formats (it then takes exactly Firefox's path: the same 48.8 % of blocks wrong before the fix, the same refusals),
+  and in Firefox and WebKit when Playwright's builds are installed; it fails on any refused texture upload or a picture
+  that differs from Chrome's. Before the fix it failed: 48.8 % (lighting view) and 42.3 % (daylight) of the blocks off by
+  up to 166 levels; after it, none off by more than 1.
+- **Cost:** none. The release (26f3a8d) and this change alternated twice on the same machine within one quarter hour
+  (headless Chrome, the demo with four people and nine live screens, 1470 × 790 at DPR 2, 6 s orbits): default view,
+  lighting view 58.0–59.7 → 57.9–59.6 fps; daylight 57.4–59.4 → 59.0–59.3; zoomed in on the pair, lighting view 57.0–58.4
+  → 56.7–58.3; daylight 58.0–59.6 → 57.9–59.6; p95 16.8 ms in every run. The GPU timer at the pair, pixel ratio 1:
+  17.25–17.26 → 16.84–16.98 ms.
+- **Review:** round F1 (`work/lighting/firefox/packet-ff-r1/`, not committed): an independent designer compared Firefox
+  and Chrome side by side at eight cameras (the owner's viewpoint and a wider one, the pair at 1.5–3 m, the seated
+  operators at 1.6 and 4 m), still and moving, in both lights: the people identical in the two browsers, no blotches,
+  faceting or see-through cloth, still and moving alike (one difference was a selection the capture's drag left on a
+  joystick in Firefox; gone without it). Round F2 (three browsers, the monitors' backs added) found the far field's arc on the monitor backs (fixed above) and
+  selections the capture's drags had left. Round F3 (`packet-ff-r4/`, 44 triptychs: Firefox, Chrome, WebKit; eleven
+  cameras, still and moving, both lights): **pass**: the three browsers identical in tone, texture, shading, shadows and
+  highlights; no blotches, see-through cloth, strips, seams or glows; still and moving alike. The designer's other findings are the
+  same in every browser and older than this change: grey-lavender skin in shadow under the lamps, hard hair edges, the
+  raised arm's cuff and shoulder, weak contact shadows under the standing pair, almost black hair and shirt backs from
+  behind under the lamps.
+- **Safari's engine:** WebKit (Playwright's build, on the Mac's GPU) takes Chrome's texture path (ASTC and ETC2) and was
+  never affected: before and after its pictures change exactly as Chrome's do (the weave's threads), and it matches Chrome
+  within 1 level per block.
+
+## The monitors' backs: a screen lit its own housing
+
+The owner, in Safari the same day: "some weirdness at the edges of the monitors": the back of a station's curved monitor
+showed a bright cream strip down each side. Switching lights off one at a time: only the monitor's own screen light made
+them (with every other light off they stayed, with it off they went), in their colour the mean colour of its live
+picture. A screen's light is a flat rectangle at the middle of its sheet's depth (`room-assets-renderer.ts` `screenLight`:
+the box centre, 1 cm forward); the stations' monitor is curved, 9.8 cm deep from its middle to its edges, so the curve's
+edges and the housing's back behind them stood up to 4 cm in front of the light's plane, and the plane test that keeps a
+light off what is behind it let it light them. Not new: the same in a build of 1b43092 and since the screens had lights,
+in every browser. **Fix:** an area light lights nothing less than `[area] own_depth` (6 cm) in front of its plane inside its
+rectangle grown by `own_margin` (3 cm): its own sheet and housing (`light-chunks.ts`, one test before the integrals). The
+light stays where it was, so its light on the operator, the desk and the room is unchanged: Chrome's pictures of the pair,
+the operator's face over the monitor and the desk's screens are identical before and after (at most 1 level; elsewhere only
+the live pictures' own movement differs); only the monitors' backs change.
+
+The designer's second review then found a curved hard-edged arc down the same monitor backs under the lamps, in all three
+browsers. Not the housing: with every area light integrated exactly (`far_field` raised to 100) it was gone. It was the
+switch, new in 420e211, from the exact integral to the far field's sphere light, where the wall display's far field begins
+(2.3 m from it); on a receiver at a grazing angle the two differ by up to 30 levels. The far field now fades in between
+1.0 and 1.25 diagonals (`[area] far_blend`), in a block of its own before the integrals: no measurable cost (the GPU timer at the pair: 16.7–16.9 / 38.0–38.2 ms at pixel ratio 1 / 2, against 16.8–17.0 / 38.0–38.7 without it); a band beyond 1.25, or one block shared with the far field, had cost 1.7 / 4–7 ms: the monitor back then differs from the all-exact picture by at most 1 level
+on average (0.4 % of pixels by more than 4).
 
 ## The lights
 
@@ -53,7 +133,9 @@ person's own materials (`person/shaders.ts`, `person/materials.ts`):
 - **Area lights:** nothing behind the light's plane; beyond `far_field` (1.25) diagonals the light is a sphere of the same
   power shaded by the material's own model, its irradiance the far-field form factor A cos cos / π(d² + diag²/6) (within
   1 % of the exact integral of a rectangle square-on from one diagonal out: `light-chunks.test.ts`), its highlight widened by
-  the light's apparent size (α + r/2d). A clear coat's own third integral only within one diagonal.
+  the light's apparent size (α + r/2d). From `far_blend` (1.0) to `far_field` diagonals the exact integral fades into the
+  sphere (a hard switch drew an arc where they differ: below). Nothing within `own_depth` (6 cm) in front of the light
+  inside its outline: its own screen and housing. A clear coat's own third integral only within one diagonal.
 - **Spot and point lights** whose cone or range does not reach a point are not evaluated there (three evaluated every light
   everywhere with a zero colour).
 - **The person's soft shadow** (contact-hardening, lab `studio.ts`) for the directional key only, in its real frustum

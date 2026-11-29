@@ -538,6 +538,16 @@
     "19 images moved out of the GLB into textures/ byte for byte (6558048 -> 2086848 bytes; every accessor and image decodes the same)",
     "24 KTX2 files split before their 1 largest mip level(s) into a first part (a KTX2 of the smaller levels) and a top part (*.top.bin); 4 under 65536 bytes kept whole; every pair joins to the original byte for byte"
    ]
+  },
+  "shared_maps": {
+   "command": "bun tools/manikin-build/pack.ts --shared-maps",
+   "repository_revision": "26f3a8d0fd49e32cb9f55fb86db8fc737da9c780",
+   "toktx": "toktx v4.4.2",
+   "why": "whole 4 x 4 blocks at both parts' largest level (pack.ts blockAlign): Firefox on a Mac transcodes Basis to BC1 and refused the 1024 x 1011 and 1024 x 1026 levels, so the weave sampled black",
+   "log": [
+    "../shared/maps/fabric_denim_n.ktx2: 1024 x 1011 -> 1024 x 1008 (217650 bytes, first part 74385)",
+    "../shared/maps/fabric_linen_n.ktx2: 1024 x 1026 -> 1024 x 1024 (217224 bytes, first part 70831)"
+   ]
   }
  },
  "validator": {
@@ -807,25 +817,25 @@
    "sha256": "7257598a3bfe2164614bccf015e620198d076277d0bffb7f69ae8ffc33a79739"
   },
   "../shared/maps/fabric_denim_n.ktx2": {
-   "bytes": 75986,
-   "sha256": "60e4d29c8d5536ce626ee8abef52afc7219e0a6bf784061ebacc9745e93614c5"
+   "bytes": 74385,
+   "sha256": "4b01332282f11354e32b4871be14a13c9a8111a408815564d1f110f76dd5cdbd"
   },
   "../shared/maps/fabric_linen_n.ktx2": {
-   "bytes": 70552,
-   "sha256": "6151c405aef535200b0684d5d63d63ee38c5fa65e4fc93739f8f84632ddea2e5"
+   "bytes": 70831,
+   "sha256": "ededc0ac4d0daa8df3d95c2b787aeef31ebcb8149d88b76803c18bc11f6e952c"
   },
   "../shared/maps/fabric_denim_n.top.bin": {
-   "bytes": 144642,
-   "sha256": "b6314a56617b0e1ce75034076a011819094acfc8675c3e1b1964df810ae9d080"
+   "bytes": 143289,
+   "sha256": "ffa1d2dea5d4dd4daa8119156856664aabd0bb6c81b26fe45eaa092d1d9a52d2"
   },
   "../shared/maps/fabric_linen_n.top.bin": {
-   "bytes": 146442,
-   "sha256": "74ae89c3f1f1965bf9e240c4b36954df01784df46b542c5fa2a88c4ea856bf56"
+   "bytes": 146417,
+   "sha256": "9c61743480fee74e5efac337eb53234465bc5372f8acaafa6fed957dcaeaf1ac"
   }
  },
  "budget": {
-  "transfer_bytes": 9708297,
-  "core_bytes": 9982410,
+  "transfer_bytes": 9705597,
+  "core_bytes": 9979710,
   "core": [
    {
     "path": "operator-f.avatar.json",
@@ -894,8 +904,8 @@
    },
    {
     "path": "../shared/maps/fabric_denim_n.ktx2",
-    "bytes": 75986,
-    "sha256": "60e4d29c8d5536ce626ee8abef52afc7219e0a6bf784061ebacc9745e93614c5"
+    "bytes": 74385,
+    "sha256": "4b01332282f11354e32b4871be14a13c9a8111a408815564d1f110f76dd5cdbd"
    },
    {
     "path": "maps/garment_trousers_work_fold_seat_n.ktx2",
@@ -904,8 +914,8 @@
    },
    {
     "path": "../shared/maps/fabric_linen_n.ktx2",
-    "bytes": 70552,
-    "sha256": "6151c405aef535200b0684d5d63d63ee38c5fa65e4fc93739f8f84632ddea2e5"
+    "bytes": 70831,
+    "sha256": "ededc0ac4d0daa8df3d95c2b787aeef31ebcb8149d88b76803c18bc11f6e952c"
    },
    {
     "path": "textures/skin8_f_light.ktx2",
@@ -1079,8 +1089,8 @@
    },
    {
     "path": "../shared/maps/fabric_denim_n.top.bin",
-    "bytes": 144642,
-    "sha256": "b6314a56617b0e1ce75034076a011819094acfc8675c3e1b1964df810ae9d080"
+    "bytes": 143289,
+    "sha256": "ffa1d2dea5d4dd4daa8119156856664aabd0bb6c81b26fe45eaa092d1d9a52d2"
    },
    {
     "path": "maps/garment_trousers_work_fold_seat_n.top.bin",
@@ -1089,8 +1099,8 @@
    },
    {
     "path": "../shared/maps/fabric_linen_n.top.bin",
-    "bytes": 146442,
-    "sha256": "74ae89c3f1f1965bf9e240c4b36954df01784df46b542c5fa2a88c4ea856bf56"
+    "bytes": 146417,
+    "sha256": "9c61743480fee74e5efac337eb53234465bc5372f8acaafa6fed957dcaeaf1ac"
    }
   ],
   "tones": {

@@ -44,9 +44,31 @@ const fileOf = new WeakMap<object, string>();
 /** Material slots a glTF or tone texture can sit in. */
 const TEXTURE_SLOTS = ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap", "alphaMap", "clearcoatMap", "clearcoatRoughnessMap", "clearcoatNormalMap", "sheenColorMap", "sheenRoughnessMap", "specularIntensityMap", "specularColorMap", "transmissionMap", "thicknessMap", "anisotropyMap", "iridescenceMap"];
 const bare = (url: string) => url.replace(/[?&]v=[^&]*$/, "");
+/** Block formats WebGL takes only in whole 4 x 4 blocks at the largest level (BC1-BC3, BC7, RGTC). */
+const BLOCK_FORMATS = new Set<number>([THREE.RGB_S3TC_DXT1_Format, THREE.RGBA_S3TC_DXT1_Format, THREE.RGBA_S3TC_DXT3_Format, THREE.RGBA_S3TC_DXT5_Format,
+  THREE.RGBA_BPTC_Format, THREE.RGB_BPTC_SIGNED_Format, THREE.RGB_BPTC_UNSIGNED_Format, THREE.RED_RGTC1_Format, THREE.SIGNED_RED_RGTC1_Format, THREE.RED_GREEN_RGTC2_Format, THREE.SIGNED_RED_GREEN_RGTC2_Format]);
+/** A KTX2 loader that transcodes to plain RGBA only (made when first needed). */
+let plainLoader: KTX2Loader | null = null;
 class PartsLoader extends KTX2Loader {
   load(url: string, onLoad?: (t: THREE.CompressedTexture) => void, onProgress?: (e: ProgressEvent) => void, onError?: (e: unknown) => void) {
     super.load(url, (t: any) => { fileOf.set(t.source, bare(url)); onLoad?.(t); }, onProgress, onError);
+  }
+  /** Where a browser has neither ETC2 nor ASTC (Firefox on a Mac; desktops on Windows and Linux), Basis is transcoded to
+   *  BC1, BC3 or BC7, and WebGL refuses their largest level unless it is whole 4 x 4 blocks: the texture never completes and
+   *  samples black. Packages since 2026-11-29 have whole blocks only (tools/manikin-build/pack.ts blockAlign); a scene pinned
+   *  to an earlier build still names the two weave maps of 1024 x 1011 and 1024 x 1026 texels, which turned every garment's
+   *  normal inside out there. Such a texture is transcoded again to plain RGBA (larger on the GPU, drawn the same). */
+  async _createTexture(buffer: ArrayBuffer, config: object = {}): Promise<THREE.CompressedTexture> {
+    const dv = new DataView(buffer), w = buffer.byteLength >= 28 ? dv.getUint32(20, true) : 4, h = buffer.byteLength >= 28 ? dv.getUint32(24, true) : 4;
+    const copy = w % 4 || h % 4 ? buffer.slice(0) : null;      // the transcoder's worker takes the buffer itself
+    const t: THREE.CompressedTexture = await (KTX2Loader.prototype as any)._createTexture.call(this, buffer, config);
+    if (!copy || !BLOCK_FORMATS.has(t.format as number)) return t;
+    t.dispose();
+    if (!plainLoader) {
+      plainLoader = new KTX2Loader(manager).setTranscoderPath(this.transcoderPath).setWorkerLimit(1);
+      plainLoader.workerConfig = { astcSupported: false, astcHDRSupported: false, etc1Supported: false, etc2Supported: false, dxtSupported: false, bptcSupported: false, pvrtcSupported: false };
+    }
+    return (plainLoader as any)._createTexture(copy);
   }
 }
 let ktx2: KTX2Loader | null = null;

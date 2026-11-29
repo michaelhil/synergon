@@ -114,6 +114,9 @@ holds for every body. Numbers: `runtime-person.toml` `[standing.*]`.
 - `server/room-people.test.ts`: the demo's four (seats, standing eyes on the floor at standing height, the screen in
   front), the commands, undo per person, aims that wait, migration of a stored /1 record with its history, a /1 scene of a
   project file, and what an older installation would refuse.
+- `tools/room-browsers-check.ts` (in `bun run check`): the standing pair from the owner's viewpoint drawn alike in Chrome,
+  Chrome offered only Firefox's texture formats, and Firefox and WebKit when Playwright's builds are installed; no refused
+  texture upload ([the light in the 3D view](lighting.md#firefox-the-inside-out-garments)).
 - `tools/room-people-check.ts` (in `bun run check`): the demo in headless Chrome: four drawn, the standing soles within
   1 mm of the floor, no skin point inside any asset part's box, the eyes within 15° of the head and the pointing finger
   on its line, the plan markers, a drag that moves a person, its panel, add and remove reaching the open view.

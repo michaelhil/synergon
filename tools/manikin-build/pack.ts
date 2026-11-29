@@ -1,4 +1,4 @@
-// bun tools/manikin-build/pack.ts [--only operator-m,operator-f,clay-m,clay-f] [--no-clips] [--lab <dir>] [--toktx <file>]
+// bun tools/manikin-build/pack.ts [--only operator-m,operator-f,clay-m,clay-f] [--no-clips] [--shared-maps] [--lab <dir>] [--toktx <file>]
 //
 // Packs the avatar lab's passed manikin packages into the product packages under assets/manikin/ (Mac only: it needs
 // KTX-Software's toktx; see README.md). Every number it uses is a record in assets/manikin/params/packaging.toml.
@@ -27,6 +27,7 @@ import { createRequire } from "node:module";
 import { loadParams } from "../../generator/params.ts";
 import { packageInfo, readGlb, sha256 } from "./package-info.ts";
 import { progressivePackage, validatorIssues as validatorWithImages } from "./progressive.ts";
+import { joinKtx2, splitKtx2 } from "../../shared/ktx2-levels.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
 const args = process.argv.slice(2), opt = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
@@ -80,19 +81,57 @@ function roundWeights(a: Float32Array, n: number, bits: number) {
   }
 }
 const run = (cmd: string, argv: string[]) => { const r = spawnSync(cmd, argv, { encoding: "utf8" }); if (r.status !== 0) throw new Error(`${basename(cmd)} ${argv.join(" ")} failed:\n${r.stderr || r.stdout}`); return r.stdout; };
-const toktxVersion = () => run(TOKTX, ["--version"]).trim();
+/** toktx 4.4.2 writes its version to standard error. */
+const toktxVersion = () => { const r = spawnSync(TOKTX, ["--version"], { encoding: "utf8" }); return (r.stdout || r.stderr).trim(); };
 const writeJson = (f: string, v: unknown) => writeFileSync(f, JSON.stringify(v, null, 1) + "\n");
 const rel = (f: string) => relative(ROOT, f).split("\\").join("/");
 
 // ---------------------------------------------------------------------------------------------------------------------
 // textures: toktx with a cache keyed by the input bytes and the exact options
-function ktx2(image: Uint8Array, mime: string, codec: Codec, srgb: boolean): Uint8Array {
+/** Width and height of a PNG or JPEG image (its header). */
+export function imageSize(image: Uint8Array): { width: number; height: number } {
+  const dv = new DataView(image.buffer, image.byteOffset, image.byteLength);
+  if (dv.getUint32(0) === 0x89504e47) return { width: dv.getUint32(16), height: dv.getUint32(20) };
+  if (dv.getUint16(0) !== 0xffd8) throw new Error("not a PNG or JPEG image");
+  for (let at = 2; at + 9 < image.byteLength;) {
+    const marker = dv.getUint16(at), len = dv.getUint16(at + 2);
+    if (marker >= 0xffc0 && marker <= 0xffcf && ![0xffc4, 0xffc8, 0xffcc].includes(marker)) return { width: dv.getUint16(at + 7), height: dv.getUint16(at + 5) };
+    at += 2 + len;
+  }
+  throw new Error("JPEG without a frame header");
+}
+/** Every texture's width and height a multiple of this: the first part (progressive.ts) leaves out first_drop_levels mip
+ *  levels, and both parts' largest level must be whole 4 x 4 blocks. A browser that transcodes Basis to S3TC/BC1 or BC7
+ *  (Firefox on a Mac, which has neither ETC2 nor ASTC; desktop browsers on Windows and Linux) refuses a level 0 that is not:
+ *  the texture is then never complete and samples black (2026-11-29: the 1024 x 1011 denim weave turned every garment's
+ *  normal inside out in Firefox). */
+export const blockAlign = () => 4 << num("texture.first_drop_levels");
+const aligned = (n: number, a: number) => Math.max(a, Math.round(n / a) * a);
+/** A tiling image resampled to whole blocks (blockAlign) across its wrapped edges: three by three copies resampled together
+ *  and the middle one cut out, as a lossless PNG. An image already whole blocks comes back as it is. */
+export async function alignTile(image: Uint8Array): Promise<{ image: Uint8Array; mime: string }> {
+  const { width, height } = imageSize(image), a = blockAlign(), w = aligned(width, a), h = aligned(height, a);
+  if (w === width && h === height) return { image, mime: image[0] === 0x89 ? "image/png" : "image/jpeg" };
+  const { default: sharp } = await import("sharp");
+  const raw = await sharp(image).removeAlpha().raw().toBuffer({ resolveWithObject: true }), c = raw.info.channels;
+  const big = Buffer.alloc(9 * width * height * c);
+  for (let y = 0; y < 3 * height; y++) for (let k = 0; k < 3; k++) raw.data.copy(big, (y * 3 * width + k * width) * c, (y % height) * width * c, ((y % height) + 1) * width * c);
+  const out = await sharp(big, { raw: { width: 3 * width, height: 3 * height, channels: c } }).resize(3 * w, 3 * h, { kernel: "lanczos3", fit: "fill" })
+    .extract({ left: w, top: h, width: w, height: h }).png({ compressionLevel: 9 }).toBuffer();
+  return { image: new Uint8Array(out), mime: "image/png" };
+}
+function ktx2(image: Uint8Array, mime: string, codec: Codec, srgb: boolean, tiling = false): Uint8Array {
   const settings = codec === "etc1s"
     ? ["--encode", "etc1s", "--clevel", String(num("texture.etc1s_level")), "--qlevel", String(num("texture.etc1s_quality"))]
     : ["--encode", "uastc", "--uastc_quality", String(num("texture.uastc_quality")), "--uastc_rdo_l", String(num("texture.uastc_rdo_lambda")), "--zcmp", String(num("texture.zstd_level"))];
   // mipmaps with a box filter, as WebGL's generateMipmap made them for the lab's JPEG and PNG textures (toktx's default
   // lanczos4 rings around thin features: the headset's metal rails read differently in the 1.2 m head shot)
-  const opts = ["--t2", ...settings, "--genmipmap", "--filter", "box", "--assign_oetf", srgb ? "srgb" : "linear"];
+  // a size that is not whole blocks at both parts' largest level is resampled to the nearest that is (a tiling map is
+  // aligned before, by alignTile, so that it still tiles: toktx 4.4.2 resamples with clamped edges and refuses --wmode)
+  const { width, height } = imageSize(image), a = blockAlign(), w = aligned(width, a), h = aligned(height, a);
+  if (tiling && (w !== width || h !== height)) throw new Error(`a tiling map of ${width} x ${height}: align it with alignTile first`);
+  const resize = w !== width || h !== height ? ["--resize", `${w}x${h}`] : [];
+  const opts = ["--t2", ...settings, "--genmipmap", "--filter", "box", ...resize, "--assign_oetf", srgb ? "srgb" : "linear"];
   const key = sha256(new Uint8Array(Buffer.concat([Buffer.from(image), Buffer.from(opts.join(" ") + toktxVersionCached)]))).slice(0, 32);
   mkdirSync(CACHE, { recursive: true });
   const out = join(CACHE, key + ".ktx2");
@@ -102,7 +141,9 @@ function ktx2(image: Uint8Array, mime: string, codec: Codec, srgb: boolean): Uin
     run(TOKTX, [...opts, "--threads", "8", out, inp]);
     rmSync(inp);
   }
-  return new Uint8Array(readFileSync(out));
+  const bytes = new Uint8Array(readFileSync(out)), dv = new DataView(bytes.buffer, bytes.byteOffset);
+  if (dv.getUint32(20, true) % a || dv.getUint32(24, true) % a) throw new Error(`KTX2 of ${width} x ${height} came out ${dv.getUint32(20, true)} x ${dv.getUint32(24, true)}, not whole ${a / 4} x 4-texel blocks`);
+  return bytes;
 }
 let toktxVersionCached = "";
 
@@ -425,6 +466,8 @@ async function packPackage(name: string, clipSources: Map<string, string>) {
 
   // 5. side maps: masks and covers stay PNG (the viewer combines them on a canvas); normal maps become KTX2
   if (existsSync(join(labDir, "maps"))) mkdirSync(join(out, "maps"), { recursive: true });
+  const tiles = new Map<string, { image: Uint8Array; mime: string }>();
+  for (const p of SHARED_MAPS) if (existsSync(join(labDir, p))) tiles.set(p, await alignTile(new Uint8Array(readFileSync(join(labDir, p)))));
   const rewrite = (p: string): string => {
     if (!p.startsWith("maps/")) return p;
     if (/^maps\/(mask|cover)_.*\.png$/.test(p)) { copyFileSync(join(labDir, p), join(out, p)); return p; }
@@ -433,7 +476,7 @@ async function packPackage(name: string, clipSources: Map<string, string>) {
     const target = join(out, dest); mkdirSync(dirname(target), { recursive: true });
     if (shared && sharedSources.has(dest)) {
       if (sharedSources.get(dest) !== sha256(img)) throw new Error(`${dest}: the two sexes' copies differ; it cannot be shared`);
-    } else { writeFileSync(target, ktx2(img, /\.png$/i.test(p) ? "image/png" : "image/jpeg", r.codec, r.srgb)); sharedSources.set(dest, sha256(img)); }
+    } else { const t = tiles.get(p); writeFileSync(target, t ? ktx2(t.image, t.mime, r.codec, r.srgb, true) : ktx2(img, /\.png$/i.test(p) ? "image/png" : "image/jpeg", r.codec, r.srgb)); sharedSources.set(dest, sha256(img)); }
     stage.maps[dest] = p;
     return dest;
   };
@@ -491,12 +534,41 @@ function budgets(info: ReturnType<typeof packageInfo>, isDefault: boolean) {
   return { limits: lim, problems };
 }
 
+/** `--shared-maps`: only the shared weave maps encoded again from the lab (as step 5 of a full pack makes them), in their two
+ *  parts, and the dressed packages' PROVENANCE.json files and budgets brought up to date; every other file stays as it is.
+ *  Used on 2026-11-29 to make the two maps whole 4 x 4 blocks (blockAlign) without encoding the packages again. */
+async function sharedMapsOnly() {
+  const drop = num("texture.first_drop_levels"), log: string[] = [];
+  for (const p of SHARED_MAPS) {
+    const dest = `../shared/maps/${basename(p).replace(/\.\w+$/, ".ktx2")}`, r = roleOf("side.detail"), srcs = new Set<string>();
+    for (const d of Object.values(PACKAGES).filter((x) => x.kind === "dressed")) for (const t of d.tones ?? []) srcs.add(sha256(new Uint8Array(readFileSync(join(PKG, t.lab, p)))));
+    if (srcs.size !== 1) throw new Error(`${p}: the lab packages' copies differ; it cannot be shared`);
+    const img = new Uint8Array(readFileSync(join(PKG, "operator-m", p))), t = await alignTile(img), whole = ktx2(t.image, t.mime, r.codec, r.srgb, true);
+    const parts = splitKtx2(whole, drop), back = joinKtx2(parts.first, parts.top);
+    if (sha256(back) !== sha256(whole)) throw new Error(`${dest}: first and top parts do not join to the original`);
+    const file = resolve(OUT, "operator-m", dest);
+    writeFileSync(file, parts.first); writeFileSync(file.replace(/\.ktx2$/, ".top.bin"), parts.top);
+    const { width, height } = imageSize(img), dv = new DataView(whole.buffer, whole.byteOffset);
+    log.push(`${dest}: ${width} x ${height} -> ${dv.getUint32(20, true)} x ${dv.getUint32(24, true)} (${whole.byteLength} bytes, first part ${parts.first.byteLength})`);
+  }
+  for (const [name, d] of Object.entries(PACKAGES).filter(([, x]) => x.kind === "dressed")) {
+    const dir = join(OUT, name), pf = join(dir, "PROVENANCE.json"), prov = JSON.parse(readFileSync(pf, "utf8")), info = packageInfo(dir, name), b = budgets(info, name === "operator-m");
+    for (const f of info.core.filter((x) => x.path.startsWith("../shared/"))) prov.files[f.path] = { bytes: f.bytes, sha256: f.sha256 };
+    prov.built.shared_maps = { command: "bun tools/manikin-build/pack.ts --shared-maps", repository_revision: revision(), toktx: toktxVersionCached, why: "whole 4 x 4 blocks at both parts' largest level (pack.ts blockAlign): Firefox on a Mac transcodes Basis to BC1 and refused the 1024 x 1011 and 1024 x 1026 levels, so the weave sampled black", log };
+    prov.budget = { ...prov.budget, transfer_bytes: info.transferBytes, core_bytes: info.coreBytes, core: info.core, totals: info.totals, limits: b.limits, problems: b.problems };
+    writeJson(pf, prov);
+    console.log(`${name} (${d.sex}): ${(info.transferBytes / 1e6).toFixed(2)} MB to download${b.problems.length ? "; OVER BUDGET: " + b.problems.join("; ") : ""}`);
+  }
+  console.log(log.join("\n"));
+}
+
 if (import.meta.main) {
   const t0 = performance.now();
   if (!existsSync(TOKTX)) { console.error(`toktx not found at ${TOKTX} (set MANIKIN_TOKTX)`); process.exit(1); }
   if (!existsSync(PKG)) { console.error(`lab packages not found at ${PKG} (set MANIKIN_LAB)`); process.exit(1); }
   await MeshoptEncoder.ready; await MeshoptDecoder.ready;
   toktxVersionCached = toktxVersion();
+  if (args.includes("--shared-maps")) { await sharedMapsOnly(); process.exit(0); }
   const only = opt("--only")?.split(",") ?? Object.keys(PACKAGES);
   const clipSources = new Map<string, string>(), done: Awaited<ReturnType<typeof packPackage>>[] = [];
   for (const name of only) { console.log(`packing ${name} …`); done.push(await packPackage(name, clipSources)); }
