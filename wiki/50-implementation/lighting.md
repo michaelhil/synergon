@@ -21,7 +21,7 @@ tags: [viewer, rendering, performance, manikin, lighting]
 - **Cost moved, not hidden:** the screens' area lights are integrated exactly only within 1.25 diagonals of the screen;
   farther away each is a small sphere light of the same power through the material's own model. Spot lights are evaluated
   only where they reach. Orbiting the demo (four people, nine live screens, lighting view, 1470 × 790 at DPR 2):
-  58 fps, p95 16.8 ms; zoomed in on the standing pair 56.9–57.2 fps, p95 16.8 ms.
+  57.4–58.1 fps, p95 16.8 ms; zoomed in on the standing pair 55.9–57.2 fps, p95 16.8 ms.
 - **Numbers:** `assets/manikin/params/runtime-lighting.toml` (the room's light), `runtime-person.toml` `[shadow]`,
   `[look]`, `[standing.contact]` (the people's).
 
@@ -78,9 +78,9 @@ Leitbild run, 6 s drags):
 
 | | before (with the quick look) | after |
 |---|---|---|
-| default view, lighting view | 57.3 fps, p95 16.8 ms | 57.7–58.0 fps, p95 16.8 ms |
+| default view, lighting view | 57.3 fps, p95 16.8 ms | 57.4–58.1 fps, p95 16.8 ms |
 | default view, daylight | 58.3 fps, p95 16.8 ms | 56.9–58.4 fps, p95 16.8 ms |
-| zoomed in on the standing pair (orbit, zoom 4), lighting view | 57.4 fps, p95 16.8 ms | 56.9–57.2 fps, p95 16.8 ms |
+| zoomed in on the standing pair (orbit, zoom 4), lighting view | 57.4 fps, p95 16.8 ms | 55.9–57.2 fps, p95 16.8 ms |
 | the same, daylight | 57.1 fps, p95 16.8 ms | 57.0–58.1 fps, p95 16.8 ms |
 
 Cold startup of the same demo (local, `tools/startup-measure.ts`, median of 3): every model drawn 418 → 414 ms, lighting

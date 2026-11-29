@@ -741,7 +741,7 @@ and lamps' shadows are filtered as on the rig. The frame rate came from a consta
 screens' area lights exact only within 1.25 diagonals and a widened sphere light farther away, spot lights only where they
 reach, no key filter on cloth turned away from the key. The lighting view's ceiling downlights share one shadow (floors
 and assets; the rigs and the people's feet no longer float). Orbiting the demo with four people and nine live screens in
-the lighting view: 57.7–58.0 fps, p95 16.8 ms; zoomed in on the standing pair 56.9–57.2 fps, p95 16.8 ms. An independent
+the lighting view: 57.4–58.1 fps, p95 16.8 ms; zoomed in on the standing pair 55.9–57.2 fps, p95 16.8 ms. An independent
 designer found the reported faults in none of 52 pictures, still or moving, and no change at the moment the view settles;
 to be confirmed on the public site after the release. [The light in the 3D view](50-implementation/lighting.md).
 
