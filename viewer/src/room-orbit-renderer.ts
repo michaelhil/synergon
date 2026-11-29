@@ -674,7 +674,11 @@ export class RoomOrbit {
   private bufferValid = false;
   /** The pixel ratio of a still view, and the one while the camera moves (at most 1: a quarter of the pixels at DPR 2). */
   private readonly sharpRatio = Math.min(devicePixelRatio, 2);
-  private readonly movingRatio = Math.min(this.sharpRatio, 1);
+  private readonly movingRatio = (() => {
+    // `?movingRatio=<0.5–2>` on a local installation only (measurements)
+    const asked = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) ? Number(new URLSearchParams(location.search).get("movingRatio")) : NaN;
+    return asked >= .5 && asked <= 2 ? Math.min(this.sharpRatio, asked) : Math.min(this.sharpRatio, 1);
+  })();
   static settleMs = 160;
   static pauseMs = 250;
   private moving = false;

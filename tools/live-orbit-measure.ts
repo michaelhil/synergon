@@ -78,6 +78,8 @@ const CONTENT: Record<string, () => unknown> = {
   all: () => FULL, day: () => FULL, off: () => FULL, still: () => FULL,
   leitbild: () => pick(i => i === "desk-a" || i === "wall-display"),
   desk: () => pick(i => i === "desk-a"),
+  desknomap: () => pick((i, s) => i === "desk-a" && s !== "S_big_screen_L"),
+  maps: () => pick((i, s) => (i === "desk-a" && s === "S_big_screen_L") || i === "wall-display"),
   ife: () => pick(i => i === "display-a"),
   fieldwork: () => pick(i => i.startsWith("station-")),
 };
@@ -99,7 +101,7 @@ async function open(variant: string): Promise<Page> {
   await p.call("Page.navigate", { url: SITE + "/" });
   await sleep(500);
   await p.evaluate(`localStorage.setItem("synergon.live.on", ${JSON.stringify(variant === "off" ? "0" : "1")})`);
-  await p.call("Page.navigate", { url: SITE + "/workspaces/" + SCENE });
+  await p.call("Page.navigate", { url: SITE + "/workspaces/" + SCENE + arg("query", "") });
   await p.waitFor("!!document.querySelector('.rv-orbit canvas') && document.querySelectorAll('.rv-orbit-tag').length >= 5", "the scene", 60_000);
   await p.evaluate(`(() => { window.__long = []; new PerformanceObserver(l => { for (const e of l.getEntries()) __long.push(e.duration); }).observe({ type: "longtask" }); })()`);
   return p;
