@@ -410,8 +410,8 @@ const SHADOW_VERTEX = must(C.shadowmap_vertex, NB, "shadowmap_vertex").replace(N
 /** personKey: the person's own soft key (designer, REVIEW-11; [look]), its irradiance (linear RGB; 0 = off), from the camera's side and
  *  above, no shadow; only the person's materials see it, so the rig is lit exactly as before. personLook: 1 the person's own look on
  *  (that key, the crease occlusion, the skin's saturation), 0 the materials as they were (for comparing). */
-export interface PersonUniforms { labContact: { value: THREE.Texture }; personShadowTan: { value: number }; personShadowHalf: { value: number }; personShadowRange: { value: number }; personNormalBias: { value: number }; personNear: { value: number }; personKey: { value: THREE.Color }; personLook: { value: number }; personWarm: { value: number }; personQuick: { value: number } }
-export const newPersonUniforms = (contact: THREE.Texture): PersonUniforms => ({ labContact: { value: contact }, personShadowTan: { value: SH.light_tan }, personShadowHalf: { value: 1 }, personShadowRange: { value: 1 }, personNormalBias: { value: SH.normal_bias }, personNear: { value: 0 }, personKey: { value: new THREE.Color(0, 0, 0) }, personLook: { value: 1 }, personWarm: { value: 0 }, personQuick: { value: 0 } });
+export interface PersonUniforms { labContact: { value: THREE.Texture }; personShadowTan: { value: number }; personShadowHalf: { value: number }; personShadowRange: { value: number }; personNormalBias: { value: number }; personNear: { value: number }; personKey: { value: THREE.Color }; personLook: { value: number }; personWarm: { value: number }; personScatter: { value: number }; personQuick: { value: number } }
+export const newPersonUniforms = (contact: THREE.Texture): PersonUniforms => ({ labContact: { value: contact }, personShadowTan: { value: SH.light_tan }, personShadowHalf: { value: 1 }, personShadowRange: { value: 1 }, personNormalBias: { value: SH.normal_bias }, personNear: { value: 0 }, personKey: { value: new THREE.Color(0, 0, 0) }, personLook: { value: 1 }, personWarm: { value: 0 }, personScatter: { value: 1 }, personQuick: { value: 0 } });
 
 // ---- the person's own look in the product's light (designer, REVIEW-11; numbers in [look]) -------------------------------------
 const LK = section("look");
@@ -452,9 +452,10 @@ export function patchPersonFragment(sh: { fragmentShader: string }) {
   if (f.includes("#include <clipping_planes_fragment>") && !f.includes("vPersonDist"))
     f = f.replace("void main() {", "uniform float personNear; varying float vPersonDist;\nvoid main() {").replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n\tif ( vPersonDist < personNear ) discard;");
   if (f.includes("#include <lights_fragment_maps>") && f.includes("#include <aomap_fragment>") && !f.includes("personKey"))
-    f = f.replace("void main() {", LOOK_DEFINES + "uniform vec3 personKey; uniform float personLook; uniform float personWarm; varying float vPersonCav;\nvoid main() {")
+    f = f.replace("void main() {", LOOK_DEFINES + "uniform vec3 personKey; uniform float personLook; varying float vPersonCav;\nvoid main() {")
       .replace("#include <lights_fragment_maps>", PERSON_KEY + "#include <lights_fragment_maps>").replace("#include <aomap_fragment>", "#include <aomap_fragment>" + PERSON_OCCLUSION);
-  sh.fragmentShader = f.includes("uniform float personQuick;") ? f : "uniform float personQuick;\n" + f;
+  // declared first: the skin's light functions (materials.ts) and the shadow filter use them before main()
+  sh.fragmentShader = f.includes("uniform float personQuick;") ? f : "uniform float personQuick; uniform float personWarm; uniform float personScatter;\n" + f;
 }
 /** Install the person's shader changes on one of its materials, after whatever recipe the material already has. */
 export function personShader<M extends THREE.Material>(m: M, U: PersonUniforms, tag = ""): M {

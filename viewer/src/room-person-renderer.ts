@@ -109,6 +109,7 @@ export class RoomAvatar {
     const av = this.avatar; if (!av) return;
     av.U.personKey.value.copy(colour).multiplyScalar(intensity * LOOK.key_share * (dimmed ? CONTACT.dim_key : 1)); av.U.personLook.value = 1;
     av.U.personWarm.value = dimmed ? CONTACT.lamps_desaturate : 0;      // the skin under the warm lamps of the lighting view
+    av.U.personScatter.value = dimmed ? CONTACT.lamps_scatter : 1;
   }
   /** While the view moves: the person's soft shadows as a few taps and without the rectangular lights (shaders.ts personQuick);
    *  a still view draws the whole look. */

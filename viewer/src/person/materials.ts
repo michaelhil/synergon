@@ -143,12 +143,12 @@ export function skin(src: any, opts: any, load: Loader): THREE.MeshPhysicalMater
     const pars = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
       "reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );",
       `float labNL = dot( geometryNormal, directLight.direction ), labNLs = dot( labSmoothNormal, directLight.direction );
-	vec3 labW = labScatter * labSkinStrength;
+	vec3 labW = labScatter * labSkinStrength * personScatter;
 	vec3 labN3 = mix( vec3( labNL ), vec3( labNLs ), K_SKIN_BLEND );
 	vec3 labWrap = saturate( ( labN3 + labW ) / ( ( 1.0 + labW ) * ( 1.0 + labW ) ) );
 	vec3 labIrr = labWrap * directLight.color;
 	vec3 labLT = normalize( directLight.direction + labSmoothNormal * K_SKIN_BACK_NORMAL );
-	labIrr += labScatter * directLight.color * pow( saturate( dot( geometryViewDir, - labLT ) ), K_SKIN_BACK_POWER ) * labBackScatter;
+	labIrr += labScatter * directLight.color * pow( saturate( dot( geometryViewDir, - labLT ) ), K_SKIN_BACK_POWER ) * labBackScatter * personScatter;
 	reflectedLight.directDiffuse += labIrr * diffuseBRDF * ( 1.0 - F );`);
     if (pars === THREE.ShaderChunk.lights_physical_pars_fragment) throw new Error("skin shader patch did not apply (three.js chunk changed)");
     sh.fragmentShader = sh.fragmentShader
