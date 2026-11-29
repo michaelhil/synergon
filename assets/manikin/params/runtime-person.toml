@@ -636,3 +636,37 @@ approach_angles = { value = [[0, 0], [15, 0], [30, 0], [45, 0], [15, 15], [15, -
 touch_lean_from = { value = 0.88, unit = "ratio", range = 0.04, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Forward spine lean starts near end reach to leave room to approach contact from a clear direction." }
 finger_contact_cos = { value = 0.5, unit = "ratio", range = 0.15, class = "invented", tier = "layout", evidence = "Limits fingertip capsule taper for oblique contact with a named surface." }
 point_tolerance = { value = 2, unit = "deg", range = 1, class = "assumed", basis = "convention", tier = "layout", evidence = "Allowance for a pointing solution whose index direction and the tip-to-target ray differ after the arm reaches its limit." }
+
+# ==================================================================================================================
+# [standing] the standing-person solver (standing.ts, 2026-11-29): the package's relaxed stand, the head and the trunk
+# turned toward a look target, a pointing arm; dof values on top of the RELAXED_STAND set, so the result is a dof pose
+# ==================================================================================================================
+[standing]
+base_pose = { value = 0, unit = "count", range = 0, class = "assumed", basis = "convention", tier = "layout", evidence = "standing.ts: index of the base pose in the order [RELAXED_STAND]: the package's own relaxed stand (manifest packet.poses.RELAXED_STAND.dofs, one dof set held on every person of the package, from the CMU-derived idle-stand take at 1.0 s): weight on the right leg, left knee relaxed 11 deg, arms hanging." }
+eye_fallback_up = { value = 0.0, unit = "m", range = 0.0, class = "invented", tier = "cosmetic", evidence = "standing.ts: offset of the eye point above the head joint for a skeleton without eye joints (none of the packages lacks them)." }
+
+[standing.head]
+comfort_deg = { value = 12, unit = "deg", range = 6, class = "assumed", basis = "literature", tier = "layout", evidence = "standing.ts: within this of straight ahead the eyes take most of a gaze change and the head little (eye-head coordination: small gaze shifts are made by the eyes; the seated solver's [operator.head] comfort_deg is 10)." }
+inside_share = { value = 0.35, unit = "ratio", range = 0.15, class = "assumed", basis = "literature", tier = "layout", evidence = "standing.ts: share of a gaze angle inside the comfort zone the head still takes (the seated solver's [operator.head] inside_share is 0.3)." }
+pitch_gain = { value = 0.8, unit = "ratio", range = 0.2, class = "assumed", basis = "by_eye", tier = "layout", evidence = "standing.ts: the head takes this share of the vertical angle beyond the comfort zone; the eyes take the rest (people look down at a screen more with the eyes than with the head)." }
+yaw_shares = { value = [0.3, 0.3, 0.4], unit = "ratio", range = 0.1, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "standing.ts: the head's turn split over neck_01, neck_02 and head (the seated solver's [operator.head] neck_share)." }
+pitch_shares = { value = [0.3, 0.3, 0.4], unit = "ratio", range = 0.1, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "standing.ts: the head's nod split over neck_01, neck_02 and head." }
+yaw_max = { value = 60, unit = "deg", range = 10, class = "assumed", basis = "literature", tier = "layout", evidence = "standing.ts: the most the neck turns the head from the chest (the package's neck_01, neck_02 and head rotation dofs allow 120 deg together; a comfortable active turn is about 60 deg)." }
+pitch_max = { value = 35, unit = "deg", range = 10, class = "assumed", basis = "literature", tier = "layout", evidence = "standing.ts: the most the neck nods the head up or down from the chest in this pose." }
+iterations = { value = 6, unit = "count", range = 3, class = "invented", tier = "cosmetic", evidence = "standing.ts: rounds of the head's turn and nod solved against the joints it moves." }
+
+[standing.trunk]
+yaw_from = { value = 35, unit = "deg", range = 10, class = "assumed", basis = "by_eye", tier = "layout", evidence = "standing.ts: a look target further than this to the side turns the chest too, not only the head (a person facing partly away turns the shoulders toward what they look at)." }
+yaw_share = { value = 0.5, unit = "ratio", range = 0.2, class = "assumed", basis = "by_eye", tier = "layout", evidence = "standing.ts: the chest takes this share of the turn beyond yaw_from; the neck the rest." }
+yaw_max = { value = 30, unit = "deg", range = 10, class = "assumed", basis = "literature", tier = "layout", evidence = "standing.ts: the most the spine turns the chest from the pelvis while the feet stay (the package's five spine rotation dofs allow 125 deg; standing comfortably about 30)." }
+spine_shares = { value = [0.1, 0.15, 0.2, 0.25, 0.3], unit = "ratio", range = 0.1, class = "assumed", basis = "literature", tier = "cosmetic", evidence = "standing.ts: the chest's turn split over spine_01 to spine_05, more in the thoracic joints (the lumbar spine turns little)." }
+
+[standing.point]
+reach_share = { value = 0.86, unit = "ratio", range = 0.08, class = "assumed", basis = "by_eye", tier = "layout", evidence = "standing.ts: the pointing fingertip goes this share of the arm's straight length (shoulder to fingertip) from the shoulder toward the target: the elbow stays a little bent, as in a relaxed pointing gesture." }
+lift_deg = { value = 0, unit = "deg", range = 10, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "standing.ts: the pointing line is raised this much above the straight shoulder-to-target line (0: straight)." }
+direction_weight = { value = 0.08, unit = "m", range = 0.05, class = "invented", tier = "layout", evidence = "standing.ts: weight of the index finger's direction against the fingertip's place in the arm's solve (metres per radian)." }
+rest_weight = { value = 0.004, unit = "m", range = 0.004, class = "invented", tier = "cosmetic", evidence = "standing.ts: weight that keeps the arm's dofs near the relaxed stand where the target allows (metres per radian)." }
+iterations = { value = 40, unit = "count", range = 20, class = "invented", tier = "cosmetic", evidence = "standing.ts: damped least-squares rounds of the pointing arm (shoulder flexion, abduction and rotation, elbow, forearm, wrist)." }
+damping = { value = 0.02, unit = "ratio", range = 0.02, class = "invented", tier = "cosmetic", evidence = "standing.ts: the damping of the arm's least-squares step, as a share of the largest diagonal term (Levenberg-Marquardt)." }
+step_deg = { value = 0.5, unit = "deg", range = 0.5, class = "invented", tier = "cosmetic", evidence = "standing.ts: the finite-difference step of the arm's Jacobian." }
+clavicle_elev = { value = 6, unit = "deg", range = 4, class = "assumed", basis = "literature", tier = "cosmetic", evidence = "standing.ts: the clavicle rises this much with an arm raised to point (scapulohumeral rhythm), scaled by how far the arm is raised above the horizontal." }

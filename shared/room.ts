@@ -6,7 +6,9 @@ import type { PersonState } from "./commands/doc.ts";
 import type { JointValue, JointType } from "./pose.ts";
 import type { SceneContent, SurfaceInfo } from "./room-content.ts";
 
-export const ROOM_SCHEMA = "synergon-room/1" as const;
+export const ROOM_SCHEMA = "synergon-room/2" as const;
+/** The format before several people (one `person`, seated at a host); read and migrated (migrateScene), never written. */
+export const ROOM_SCHEMA_V1 = "synergon-room/1" as const;
 
 export interface RoomOpening { offset: number; width: number }
 export interface RoomDimensions {
@@ -21,7 +23,37 @@ export interface RoomInstance {
   x: number; y: number; yaw: number;
   pose: Record<string, JointValue>;
 }
-export interface RoomPerson { host: string; state: PersonState }
+/** Where a standing person aims: a member of a placed asset (a screen's centre for an S_ screen) or another person (its eyes). */
+export type RoomTarget = { instance: string; member: string } | { person: string };
+export type StandHand = { mode: "rest" } | { mode: "point"; target: RoomTarget };
+export interface StandAims { look?: RoomTarget; left_hand?: StandHand; right_hand?: StandHand }
+/** A person standing on the room floor at x, y (east, north metres) facing heading (degrees, the yaw sense: 0 east, 90 north).
+ *  release: the installed station release whose person package draws and measures this person (a dependency like an
+ *  instance's release). */
+export interface StandSpot { x: number; y: number; heading: number; release: string; aims?: StandAims }
+/** One person of a scene: seated at a station (seat: its instance id; state.aims are that station's member ids) or standing
+ *  (stand; state.posture "standing"). Exactly one of seat and stand. */
+export interface RoomPerson { id: string; label: string; seat?: string; stand?: StandSpot; state: PersonState }
+export const STANDING = "standing";
+export const PERSON_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+/** The person seated at a station, if any. */
+export const seatedAt = (scene: Pick<RoomScene, "people">, instance: string) => scene.people.find(p => p.seat === instance);
+/** The exact releases a scene depends on: its instances' and its standing people's. */
+export function sceneReleases(scene: Pick<RoomScene, "instances" | "people">): string[] {
+  return [...new Set([...scene.instances.map(i => i.release), ...(scene.people ?? []).flatMap(p => p.stand ? [p.stand.release] : [])])];
+}
+/** A scene of format /1 (one `person` at a host) in format /2 (`people`); a /2 scene unchanged. The one person becomes
+ *  { id: "operator", label: "Operator", seat: host }. Throws on anything else. */
+export function migrateScene<T extends Record<string, unknown>>(raw: T): T {
+  if (!raw || raw.schema !== ROOM_SCHEMA_V1) return raw;
+  const { person, ...rest } = raw as Record<string, unknown> & { person?: { host?: unknown; state?: unknown } | null };
+  return { ...rest, schema: ROOM_SCHEMA, people: person ? [migratePerson(person)] : [] } as unknown as T;
+}
+/** The /1 person record ({host, state}) as a /2 person; null stays null. */
+export function migratePerson(p: { host?: unknown; state?: unknown } | null): RoomPerson {
+  if (!p || typeof p !== "object") return p as unknown as RoomPerson;
+  return { id: "operator", label: "Operator", seat: p.host as string, state: p.state as PersonState };
+}
 export interface RoomScene {
   schema: typeof ROOM_SCHEMA;
   id: string;
@@ -29,7 +61,8 @@ export interface RoomScene {
   version: number;
   room: RoomDimensions;
   instances: RoomInstance[];
-  person: RoomPerson | null;
+  /** The people in the scene, seated at stations or standing on the floor (at most ROOM_PEOPLE_MAX). */
+  people: RoomPerson[];
   /** The scene's artificial lighting; absent means DEFAULT_LIGHTING. Changed with lighting.set (people, agents, simulations). */
   lighting?: RoomLighting;
   /** What the scene's flat screens show (pages and app views); absent means nothing. Kept, undone, transferred and
@@ -60,6 +93,7 @@ export function effectiveLighting(scene: Pick<RoomScene, "lighting">): RoomLight
   return { ceiling: { ...DEFAULT_LIGHTING.ceiling, ...l?.ceiling }, screens: { ...DEFAULT_LIGHTING.screens, ...l?.screens },
     lamps: { ...DEFAULT_LIGHTING.lamps, ...l?.lamps }, ...(l?.instances ? { instances: l.instances } : {}) };
 }
+export const ROOM_PEOPLE_MAX = 8;
 export interface RoomRef { instance: string; member: string }
 export type RoomPoint = [number, number, number];
 export interface RoomMember { id: string; label: string; controls?: string[]; kind?: "datum" | "part" | "joint" }
