@@ -827,3 +827,14 @@ which HDBaseT fixes. The review moved the ports from a file beside the assets in
 the public server or a transferred project) and cut graph search, voltage drop and a cable card from the first step.
 [Cabling layer](50-implementation/cabling-layer.md), [D-63](20-decisions/decision-log.md#d-63).
 
+
+## 2026-11-30 · Released: the cabling layer
+
+Release 7666538 on the public site (the first attempt stopped before uploading: the build redrew two rig pictures whose
+captions carry the rig model's checksum, which the new port datums changed; they were committed and the second deploy
+passed its full check and live verification). On the public site: `/llms.txt` and `/api/commands` have the `layer.*`
+commands; a fresh demo has 24 cables, trays 2 % and 4 % full and the one deliberate problem (W011); `layer_set` over the
+public MCP endpoint turned W011 into HDBaseT, routed in the data tray at 13.6 m, with no problems left; opening the demo
+again kept its Leitbild run key; a headless browser opened the scene with `#layers=cabling` with the switch on, the
+equipment, trays, cables and legend drawn, and no page errors (outside apps blocked, so it started no Leitbild run).
+Leitbild's raised limits wait on its branch `synergon-demo-limits` for the owner's deploy.
