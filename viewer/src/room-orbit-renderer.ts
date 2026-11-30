@@ -120,8 +120,8 @@ export class RoomOrbit {
     host.append(this.renderer.domElement,this.tags);
     this.scene.add(this.room,this.furniture,this.people,this.overlay,this.sky,this.shadow,this.shadow.target);
     // the cabling layer's colours are the plan's (room-view.css --rv-cable-*)
-    const css = getComputedStyle(host), colour = (name: string) => css.getPropertyValue(name).trim() || "#7a857d";
-    this.cabling = new CablingMeshes(system => colour("--rv-cable-" + system), colour("--rv-path-3d"));
+    const colour = (name: string) => getComputedStyle(host).getPropertyValue(name).trim();
+    this.cabling = new CablingMeshes(system => colour("--rv-cable-" + system), () => colour("--rv-path-3d"));
     this.cabling.group.visible = false;
     this.scene.add(this.cabling.group);
     this.environment = this.buildEnvironment();

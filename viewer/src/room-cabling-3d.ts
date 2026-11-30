@@ -8,7 +8,7 @@ import type { RoomPoint } from "../../shared/room.ts";
 import { SIDE_STEP, SYSTEMS, sideways, type CablingList } from "./room-cabling.ts";
 
 /** Visual tube radius and sides, the sideways step between systems sharing a path (metres). */
-const RADIUS = .006, SIDES = 6, STEP = .016;
+const RADIUS = .006, SIDES = 6, STEP = .016, FALLBACK = "#7a857d";
 /** Room metres to the renderer's frame; a cord lying on the floor is lifted by its radius so that it is not half buried. */
 const world = ([x, y, z]: RoomPoint) => new THREE.Vector3(x, z >= -1e-4 && z < RADIUS ? RADIUS : z, -y);
 
@@ -76,16 +76,18 @@ export class CablingMeshes {
   private readonly cable = new Map<string, THREE.MeshBasicMaterial>();
   private readonly path: { faces: THREE.MeshBasicMaterial; edges: THREE.LineBasicMaterial };
   private data: CablingList | null = null;
+  private coloured = false;
 
-  /** `colour(system)`: the CSS colour of a system (room-view.css --rv-cable-*), `pathColour` the trays'. */
-  constructor(colour: (system: string) => string, pathColour: string) {
+  /** `colour(system)`: the CSS colour of a system (room-view.css --rv-cable-*, "" while the style sheet has not applied),
+   *  `pathColour()` the trays'. Read again at every drawing: the page's style sheet may arrive after the 3D view starts. */
+  constructor(private readonly colour: (system: string) => string, private readonly pathColour: () => string) {
     for (const system of [...SYSTEMS, "other"]) {
-      const c = new THREE.Color(colour(system));
+      const c = new THREE.Color(colour(system) || FALLBACK);
       this.cable.set(system, solid(c));
     }
     this.path = {
-      faces: solid(pathColour, { transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide }),
-      edges: new THREE.LineBasicMaterial({ color: pathColour, transparent: true, opacity: .6, toneMapped: false, fog: false }),
+      faces: solid(pathColour() || FALLBACK, { transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide }),
+      edges: new THREE.LineBasicMaterial({ color: pathColour() || FALLBACK, transparent: true, opacity: .6, toneMapped: false, fog: false }),
     };
     this.group.name = "cabling";
     this.group.add(this.drawn, this.warm);
@@ -98,6 +100,12 @@ export class CablingMeshes {
   }
   /** The drawing for a new layer.list reply (the same reply: nothing to do). */
   build(data: CablingList | null) {
+    // the colours, once the style sheet gives them (changing a colour builds no new shader)
+    if (!this.coloured) {
+      for (const [system, m] of this.cable) { const c = this.colour(system); if (c) m.color.set(c); }
+      const c = this.pathColour();
+      if (c) { this.path.faces.color.set(c); this.path.edges.color.set(c); this.coloured = true; }
+    }
     if (data === this.data) return;
     this.data = data;
     this.clear();
