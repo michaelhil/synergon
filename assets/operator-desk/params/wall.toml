@@ -118,3 +118,35 @@ class = "assumed"
 basis = "by_eye"
 tier = "cosmetic"
 evidence = "Each field of the rear is two panels side by side with a narrow joint on the centre line (IMG_1809, IMG_1813, IMG_1816)."
+
+# Ports of the desk (spec D_port_*): at the rear of the open equipment base, near the floor.
+[ports.power_y]
+value = -0.28
+unit = "m"
+class = "invented"
+tier = "layout"
+evidence = "Where the power cord leaves the base: behind the larger stand-in equipment box (wall.equipment)."
+
+[ports.data_y]
+value = 0.26
+unit = "m"
+class = "invented"
+tier = "layout"
+evidence = "Where the network cords leave the base: behind the smaller stand-in equipment box (wall.equipment)."
+
+[ports.height]
+value = 0.05
+unit = "m"
+class = "assumed"
+basis = "convention"
+tier = "layout"
+evidence = "Cords leave the open base at its floor plate, just above the room floor."
+
+[ports.power_load]
+value = 400
+unit = "W"
+range = 120
+class = "assumed"
+basis = "standard_default"
+tier = "layout"
+evidence = "Sum of typical nameplate values of what the desk powers: three small desk displays (3 x 22 W = 66 W), two large wall displays (2 x 90 W = 180 W), three KVM receivers (3 x 8 W = 24 W), the two-column lift while it runs (100 W) and the canopy's light strip and spots (30 W): 400 W."

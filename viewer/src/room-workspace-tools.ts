@@ -1,7 +1,8 @@
 import { h, link } from "./dom.ts";
 import { ask } from "./dialog.ts";
 import { field, select } from "./room-controls.ts";
-import { readRoomViewLink, type CameraPreset } from "./room-camera-state.ts";
+import { readLayersLink, readRoomViewLink, type CameraPreset } from "./room-camera-state.ts";
+import { CABLING, type CablingList } from "./room-cabling.ts";
 import type { mountRoomView, RoomViewMode } from "./room-view.ts";
 import { seatedAt, type RoomPoint, type RoomScene } from "../../shared/room.ts";
 
@@ -31,6 +32,7 @@ const symbols = {
   eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
   reset: "M4 10a8 8 0 1 1 0 5 M4 4v6h6",
   lamp: "M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.6 10.8c.8.6 1.1 1.3 1.1 2.2h5c0-.9.3-1.6 1.1-2.2A6 6 0 0 0 12 3z",
+  cable: "M14 3v3m4-3v3 M12 6h8v2.5a4 4 0 0 1-8 0z M16 12.5v1.5c0 4.5-3 5-6 5s-6 .5-6 3",
   close: "M5 5l14 14M19 5 5 19",
 };
 function toolButton(label: string, glyph: keyof typeof symbols, run: () => void) {
@@ -235,7 +237,32 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
   o.cameraHost.addEventListener("rv-lighting", () => { syncLamp(); note(); });
   // changed elsewhere (another viewer, an agent, a simulation) while this viewer shows daylight
   o.cameraHost.addEventListener("rv-lighting-changed", () => { lamp.classList.add("rw-tool-dot"); lamp.setAttribute("aria-label", "Lighting changed. Show the lighting view"); });
-  camera.append(...(o.leading ?? []), viewMenu, lamp, eye, reset);
+  // The cabling view (per browser, not a scene edit): the cabling equipment and the cables and trays from layer.list,
+  // read again whenever the scene's version changes while it is shown.
+  const CABLING_LABEL = "Show the cabling (power, data, video)";
+  const cablingButton = toolButton(CABLING_LABEL, "cable", () => showCabling(!view.layers().has(CABLING)));
+  cablingButton.classList.add("rw-cabling");
+  let cablingRead = -1, cablingEpoch = 0;
+  function readCabling() {
+    const version = o.getScene().version;
+    if (!view.layers().has(CABLING) || version === cablingRead) return;
+    cablingRead = version;
+    const n = ++cablingEpoch;
+    void o.command<Omit<CablingList, "version">>("layer.list", { layer: CABLING }).then((r) => {
+      if (n === cablingEpoch && view.layers().has(CABLING)) view.setCabling({ ...r.result, version: r.version });
+    }).catch((e) => { if (n === cablingEpoch) { cablingRead = -1; report(e); } });
+  }
+  function showCabling(on: boolean) {
+    const next = new Set(view.layers());
+    if (on) next.add(CABLING); else next.delete(CABLING);
+    ++cablingEpoch; cablingRead = -1;
+    view.setLayers(next);
+    cablingButton.setAttribute("aria-pressed", String(on));
+    readCabling();
+  }
+  cablingButton.setAttribute("aria-pressed", "false");
+  if (readLayersLink(location.hash).includes(CABLING)) showCabling(true);
+  camera.append(...(o.leading ?? []), viewMenu, lamp, cablingButton, eye, reset);
   for (const b of [viewMenu, trace, cog]) b.setAttribute("aria-expanded", "false");
   /** The person whose eyes the operator's view takes: the one seated at the focused or selected station, else the first seated. */
   function eyePerson(scene: RoomScene) {
@@ -410,6 +437,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
   }
   function refresh() {
     syncLamp();
+    readCabling();
     eye.disabled = !eyePerson(o.getScene()) || (!!view.focusedAsset() && eyePerson(o.getScene())?.seat !== view.focusedAsset());
     if (eyeMode && view.getView() === "3d") {
       if (eye.disabled) {
@@ -467,5 +495,5 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
         .catch(report);
   });
   refresh();
-  return { refresh, restoreLink };
+  return { refresh, restoreLink, showCabling };
 }

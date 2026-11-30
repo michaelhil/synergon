@@ -804,3 +804,26 @@ headless on this Mac in Chrome, Firefox and WebKit: all four people placed and d
 load is bound by the download (about 2.4 MB/s; 13–42 s in Chrome, 41 s in Firefox, 56 s in WebKit with the live screens'
 outside content blocked), so these runs say nothing about Windows' shader time; the Windows session's cold-profile loads
 do. With the models' textures blocked by mistake (a test that blocked too much), the new status line came up after 90 s as intended.
+
+## 2026-11-30 · The cabling layer, and Leitbild screens that kept stopping during demos
+
+**Demos.** The owner's live Leitbild screens stopped during demos with "Too many new shared screens from this address" or
+"All shared screens are in use": Leitbild allows 30 new scenario runs an hour per address and 6 loaded at once, and every
+*Open demo*, *Restart* and live check from one network started a new run. Synergon now keeps a browser's demo run when the
+demo is opened again ([live screen content](50-implementation/live-screen-content.md#the-demo-starts-with-content));
+Leitbild's limits are raised to 300 an hour and 10 loaded, settable on its server without a release, on a Leitbild branch
+for the owner to deploy (10, not 20: its world service has 1 GB on a 2-core host shared with Synergon, and no per-run
+memory figure exists).
+
+**Cabling layer.** The first information layer, planned by a team of five agents (data model, standards, routing, agents
+and viewer), cut by an independent review of three (simplicity, code fit, a cabling engineer), then built: ports on the
+assets as `D_` datums with a port table, three equipment assets (floor box, distribution board, equipment rack) hidden
+until a viewer's *Cabling* switch is on, a scene block with the raised floor, trays and cables, and everything else worked
+out (routes, lengths with slack, tray fill, circuit loads, problems). Agents use `layer.list`, `layer.connect` and
+`layer.set`; the guide, the MCP instructions and the operating Skill (v5) describe them, and a new test keeps every scene
+command named in the guide and the Skill (it found `room.set`, `scene.reset`, `history.list` and the assessment commands
+missing). The demo comes cabled: 24 cables, two trays 2 % and 4 % full, and one deliberate problem, an 8.8 m HDMI cord,
+which HDBaseT fixes. The review moved the ports from a file beside the assets into the releases (a side file never reaches
+the public server or a transferred project) and cut graph search, voltage drop and a cable card from the first step.
+[Cabling layer](50-implementation/cabling-layer.md), [D-63](20-decisions/decision-log.md#d-63).
+

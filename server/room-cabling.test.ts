@@ -1,0 +1,124 @@
+// The cabling layer's commands on the real library: the furnished demo's cabling, layer.list, layer.connect, layer.set,
+// undo, cables waiting for a removed asset, refusals, MCP tools, transfer and the lenient read.
+import { beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { loadRoomLibrary } from "./room-library.ts";
+import { newRoom, parseRoom, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
+import { sceneShape } from "./project-package.ts";
+import { roomToolList } from "../shared/room-commands.ts";
+import type { RoomCatalog } from "../shared/room.ts";
+
+let catalog: RoomCatalog;
+beforeAll(async () => { catalog = (await loadRoomLibrary(mkdtempSync(join(tmpdir(), "room-cabling-")))).catalog; }, 120_000);
+const demo = () => newRoom("00000000-0000-4000-8000-0000000000c1", "Demo", catalog, "demo");
+function run(record: RoomRecord, id: string, args: object = {}) {
+  const r = roomCommand(record, catalog, { id, args });
+  return { record: r.record, result: r.result as any, recorded: r.recorded };
+}
+const refused = (record: RoomRecord, id: string, args: object) => { try { roomCommand(record, catalog, { id, args }); } catch (e) { if (e instanceof RoomError) return e.code; throw e; } return "accepted"; };
+const W011 = { from: { instance: "equipment-rack", port: "D_port_video#1" }, to: { instance: "display-a", port: "D_port_video" } };
+
+describe("the furnished demo's cabling", () => {
+  test("a raised floor, two trays, equipment, 24 planned cables and one deliberate problem", () => {
+    const list = run(demo(), "layer.list").result;
+    expect(list.floor).toEqual({ void: 0.3 });
+    expect(list.paths.map((p: any) => [p.id, p.carries])).toEqual([["T1", ["data", "video"]], ["T2", ["power"]]]);
+    expect(list.cables).toHaveLength(24);
+    expect(list.problems.map((p: any) => p.code + " " + p.subject)).toEqual(["too_long W011"]);
+    expect(list.problems[0].hint).toContain("HDBaseT");
+    for (const p of list.paths) expect(p.fill).toBeLessThan(p.limit);
+    // every device's power and data reach the board and the rack through a floor box
+    for (const device of ["station-a", "station-b", "desk-a", "display-a", "wall-display"])
+      expect(list.cables.some((c: any) => c.to.instance === device && c.system === "power")).toBe(true);
+    expect(list.equipment.map((e: any) => e.release.split("@")[0]).sort()).toEqual(["distribution-board", "equipment-rack", "floor-box"]);
+    expect(list.cableTypes.find((t: any) => t.cable === "data-fixed")).toMatchObject({ system: "data", install: "fixed", max_m: 90 });
+  });
+  test("layer.list {instance} narrows to that asset", () => {
+    const one = run(demo(), "layer.list", { instance: "Station A" }).result;
+    expect(new Set(one.ports.map((p: any) => p.instance))).toEqual(new Set(["station-a"]));
+    expect(one.cables.every((c: any) => c.from.instance === "station-a" || c.to.instance === "station-a")).toBe(true);
+    expect(one.problems).toEqual([]);
+  });
+});
+
+describe("editing", () => {
+  test("layer.set fixes the too-long cord with HDBaseT in one undoable edit; undo brings it back", () => {
+    const start = demo();
+    const fixed = run(start, "layer.set", { links: { W011: { ...W011, cable: "video-hdbaset" } } });
+    expect(fixed.recorded).toBe(start.scene.version + 1);
+    expect(fixed.result.cabling.problems).toEqual([]);
+    const row = run(fixed.record, "layer.list").result.cables.find((c: any) => c.id === "W011");
+    expect(row).toMatchObject({ cable: "video-hdbaset", install: "fixed", via: ["T1"], under: true });
+    expect(fixed.record.history.at(-1)!.key).toBe("layer/cabling");
+    const undone = run(fixed.record, "undo", {});
+    expect((undone.record.scene.layers as any).cabling.links.W011.cable).toBe("video-hdmi");
+  });
+  test("layer.connect plans an asset's unconnected ports and numbers new cables after the highest", () => {
+    let r = demo();
+    const ids = run(r, "layer.list", { instance: "station-a" }).result.cables.filter((c: any) => c.install === "cord").map((c: any) => c.id);
+    r = run(r, "layer.set", { links: Object.fromEntries(ids.map((id: string) => [id, null])) }).record;
+    const planned = run(r, "layer.connect", { from: "station-a" });
+    expect(planned.result.connected.map((c: any) => [c.id, c.from.instance, c.cable])).toEqual([["W025", "floor-box-2", "power-cord"], ["W026", "floor-box-2", "data-cord"]]);
+    expect(planned.result.skipped).toEqual([]);
+    // nothing left: planning again connects nothing
+    expect(run(planned.record, "layer.connect", { from: "station-a" }).result.connected).toEqual([]);
+  });
+  test("one cable between named ports; a port's label or id finds a free socket", () => {
+    let r = demo();
+    r = run(r, "layer.set", { links: { W011: null } }).record;
+    const one = run(r, "layer.connect", { from: { instance: "equipment-rack", port: "D_port_video" }, to: { instance: "Freestanding display", port: "D_port_video" }, cable: "video-hdbaset" });
+    expect(one.result.connected).toHaveLength(1);
+    expect(one.result.connected[0]).toMatchObject({ id: "W025", cable: "video-hdbaset", from: { instance: "equipment-rack" }, to: { instance: "display-a", port: "D_port_video" } });
+    expect(one.result.connected[0].from.port).toMatch(/^D_port_video#[1-4]$/);
+  });
+  test("refusals: a used port, ports that do not join, a cable of another system, unknown names, a malformed block", () => {
+    const r = demo();
+    expect(refused(r, "layer.connect", { from: { instance: "equipment-rack", port: "D_port_video#1" }, to: { instance: "wall-display", port: "D_port_video" } })).toBe("port_in_use");
+    expect(refused(r, "layer.set", { links: { W099: { from: { instance: "station-a", port: "D_port_power" }, to: { instance: "station-b", port: "D_port_data" }, cable: "power-cord" } } })).toBe("incompatible");
+    expect(refused(r, "layer.set", { links: { W011: { ...W011, cable: "power-cord" } } })).toBe("incompatible");
+    expect(refused(r, "layer.set", { links: { W011: { ...W011, cable: "rope" } } })).toBe("invalid_cabling");
+    expect(refused(r, "layer.set", { links: { W011: { ...W011, cable: "video-hdmi", via: ["T9"] } } })).toBe("invalid_cabling");
+    expect(refused(run(r, "layer.set", { links: { W011: { ...W011, cable: "video-hdbaset", via: ["T1"] } } }).record, "layer.set", { paths: { T1: null } })).toBe("path_in_use");
+    expect(refused(r, "layer.set", { links: { W500: null } })).toBe("unknown_cable");
+    expect(refused(r, "layer.connect", { from: { instance: "station-a", port: "nothing" } , to: "floor-box-2" })).toBe("unknown_port");
+    expect(refused(r, "layer.list", { layer: "piping" })).toBe("unknown_layer");
+    expect(refused(r, "layer.set", { floor: { void: -1 } })).toBe("invalid_cabling");
+  });
+  test("a removed asset's cables wait (the reply says which) and come back with undo", () => {
+    const r = demo();
+    const gone = run(r, "instances.remove", { instance: "display-a" });
+    expect(gone.result.layer.cabling.waiting).toEqual(["W010", "W011"]);
+    expect(run(gone.record, "layer.list").result.problems.filter((p: any) => p.code === "dangling")).toHaveLength(2);
+    const back = run(gone.record, "undo", {});
+    expect(run(back.record, "layer.list").result.waiting).toEqual([]);
+  });
+  test("moving an asset changes its cables' lengths with no cabling edit", () => {
+    const r = demo(), before = run(r, "layer.list").result.cables.find((c: any) => c.id === "W012").length.total;
+    const moved = run(r, "instances.move", { instance: "wall-display", x: 5 }).record;
+    expect(run(moved, "layer.list").result.cables.find((c: any) => c.id === "W012").length.total).toBeGreaterThan(before);
+  });
+});
+
+describe("storage, transfer and agents", () => {
+  test("a stored scene with a malformed cabling block still opens; layer.list says so", () => {
+    const r = demo();
+    const text = JSON.stringify({ ...r, scene: { ...r.scene, layers: { cabling: { paths: "broken" } } } });
+    const back = parseRoom(text);
+    const list = run(back, "layer.list").result;
+    expect(list.malformed).toBe(true);
+    expect(list.problems[0].code).toBe("malformed");
+  });
+  test("a project transfer keeps the layers block and refuses a malformed one", () => {
+    const scene = demo().scene;
+    expect(sceneShape(structuredClone(scene)).layers).toEqual(scene.layers);
+    expect(() => sceneShape({ ...structuredClone(scene), layers: { cabling: { links: 3 } } })).toThrow(/layers/);
+  });
+  test("the MCP tool list has the layer commands, edits with expectedVersion", () => {
+    const tools = roomToolList();
+    for (const name of ["layer_list", "layer_connect", "layer_set"]) expect(tools.some(t => t.name === name)).toBe(true);
+    expect((tools.find(t => t.name === "layer_set")!.inputSchema as any).properties.expectedVersion).toBeDefined();
+    expect((tools.find(t => t.name === "layer_list")!.inputSchema as any).properties.expectedVersion).toBeUndefined();
+  });
+});

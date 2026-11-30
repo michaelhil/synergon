@@ -105,8 +105,11 @@ test("the operator desk is a desk in the library and the demo room: placed clear
   expect(desk.joints.find(j=>j.id==="J_desk_height")?.label).toBe("Desk: height");
   let record=newRoom("desk","Room",catalog,"demo");
   const call=(id:string,args:object)=>{ const reply=roomCommand(record,catalog,{id,args}); record=reply.record; return reply.result as any; };
-  const placed=record.scene.instances.at(-1)!;
-  expect(record.scene.instances).toHaveLength(5);
+  const placed=record.scene.instances.find(i=>i.id==="desk-a")!;
+  // five assets and, with the cabling layer, its equipment: the rack, the board and six floor boxes
+  expect(record.scene.instances).toHaveLength(13);
+  expect(record.scene.instances.filter(i=>catalog.releases.find(r=>r.id===i.release)?.layer==="cabling").map(i=>i.id))
+    .toEqual(["equipment-rack","distribution-board",...[1,2,3,4,5,6].map(n=>"floor-box-"+n)]);
   expect(record.scene.instances[0].id).toBe("station-a");
   expect({id:placed.id,release:placed.release,x:placed.x,y:placed.y,yaw:placed.yaw}).toEqual({id:"desk-a",release:desk.id,x:6.9,y:1.4,yaw:0});
   // inside the room, the doorway fully open, no footprint of another object within half a metre
@@ -115,7 +118,8 @@ test("the operator desk is a desk in the library and the demo room: placed clear
     return {id:i.id,min:[Math.min(...v.map(p=>p[0])),Math.min(...v.map(p=>p[1]))],max:[Math.max(...v.map(p=>p[0])),Math.max(...v.map(p=>p[1]))]}; });
   const own=boxes.find(b=>b.id==="desk-a")!, {width,depth}=record.scene.room;
   expect(own.min[0]).toBeGreaterThan(0); expect(own.min[1]).toBeGreaterThan(0); expect(own.max[0]).toBeLessThan(width); expect(own.max[1]).toBeLessThan(depth);
-  for (const other of boxes.filter(b=>b.id!=="desk-a")) {
+  // flush floor boxes lie in the floor (floor box 4 under the desk's equipment base)
+  for (const other of boxes.filter(b=>b.id!=="desk-a" && !b.id.startsWith("floor-box-"))) {
     const gap=Math.hypot(...[0,1].map(k=>Math.max(0,other.min[k]-own.max[k],own.min[k]-other.max[k])));
     expect(gap).toBeGreaterThan(.5);
   }
@@ -137,4 +141,47 @@ test("the operator desk is a desk in the library and the demo room: placed clear
   const run=assessmentCommand(record.scene,catalog,{id:"assessment.run"},{read:()=>null,write(){}}) as any;
   expect(run.report.findings.some((f:any)=>f.binding.includes("desk-a"))).toBe(false);
   expect(run.report.unassessed.some((u:string)=>u.startsWith("Operator desk"))).toBe(true);
+});
+
+test("the cabling layer's equipment and the existing products carry their ports", () => {
+  const releases = library.catalog.releases.filter(r => !r.retained);
+  const of = (asset: string) => releases.filter(r => r.asset === asset);
+  const ports = (asset: string) => Object.fromEntries(of(asset)[0].ports!.map(p => [p.id, [p.class, p.dir, p.wiring, p.count, p.load, p.rating]]));
+  for (const asset of ["floor-box", "distribution-board", "equipment-rack"]) {
+    expect(of(asset)).toHaveLength(1);
+    expect(of(asset)[0]).toMatchObject({ kind: "equipment", layer: "cabling", version: "1", seat: false });
+  }
+  expect(ports("floor-box")).toEqual({ D_port_feed: ["power.terminal", "in", "fixed", 1, undefined, undefined],
+    D_port_socket: ["power.socket", "out", "cord", 4, undefined, undefined], D_port_data: ["data.rj45", "both", "both", 4, undefined, undefined] });
+  expect(ports("distribution-board")).toEqual({ D_port_way: ["power.terminal", "out", "fixed", 12, undefined, 16], D_port_supply: ["power.terminal", "in", "fixed", 1, undefined, undefined] });
+  expect(ports("equipment-rack")).toEqual({ D_port_patch: ["data.rj45", "both", "both", 24, undefined, undefined],
+    D_port_video: ["video.hdmi", "out", "cord", 4, undefined, undefined], D_port_power: ["power.c14", "in", "cord", 1, 600, undefined] });
+  // the products of the room keep their kind, gain ports and belong to no layer
+  for (const [asset, kind, ids] of [["rig-b", "station", ["D_port_power", "D_port_data"]], ["operator-desk", "desk", ["D_port_power", "D_port_data"]],
+    ["floor-display", "display", ["D_port_power", "D_port_video"]], ["wall-display", "display", ["D_port_power", "D_port_video"]]] as const)
+    for (const release of of(asset)) {
+      expect(release.kind).toBe(kind); expect(release.layer).toBeUndefined();
+      expect(release.ports!.map(p => p.id).sort()).toEqual([...ids].sort());
+      expect(release.ports!.find(p => p.id === "D_port_power")!.load).toBeGreaterThan(0);
+      // a port is a member: its room position comes from the datum, as for any other
+      const at = library.catalog.point({ id: "x", label: "X", release: release.id, x: 0, y: 0, yaw: 0, pose: {} }, "D_port_power");
+      expect(at.every(Number.isFinite)).toBe(true);
+    }
+  expect(ports("operator-desk").D_port_power[4]).toBe(400);
+  expect(ports("operator-desk").D_port_data[3]).toBe(3);
+  // the board stands against a wall like the wall display: its back face on the anchor's x, everything in front (-x)
+  const board = of("distribution-board")[0];
+  expect(board.footprint.max[0]).toBeCloseTo(0, 9); expect(board.footprint.min[0]).toBeLessThan(-.1);
+});
+
+test("a release whose manifest carries a malformed port is refused", async () => {
+  const { createRoomLibrary, releaseInventory } = await import("./room-installed.ts");
+  const release = library.catalog.releases.find(r => r.asset === "floor-box")!, base = release.modelUrl.replace(/model.glb$/, "");
+  const manifest = JSON.parse(library.files.get(base + "manifest.json")!.toString());
+  for (const port of [{ class: "power", dir: "in" }, { class: "power.c14", dir: "in", count: 0 }, { class: "power.c14", dir: "in", load: -1 }, { class: "power.c14", dir: "sideways" }]) {
+    manifest.datums.find((d: any) => d.id === "D_port_feed").port = port;
+    const payload = new Map([["model.glb", library.files.get(base + "model.glb")!], ["manifest.json", Buffer.from(JSON.stringify(manifest))]]);
+    const pin = "floor-box@1#" + releaseInventory(payload).digest;
+    expect(() => createRoomLibrary().install(pin, payload)).toThrow("Invalid port D_port_feed");
+  }
 });

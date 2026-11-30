@@ -13,3 +13,10 @@ base_width = { value = 1.0, unit = "m", class = "invented", tier = "layout", evi
 base_height = { value = 0.05, unit = "m", class = "invented", tier = "layout", evidence = "Nominal room-layout concept geometry." }
 post_depth = { value = 0.075, unit = "m", class = "invented", tier = "layout", evidence = "Nominal room-layout concept geometry." }
 post_width = { value = 0.095, unit = "m", class = "invented", tier = "layout", evidence = "Nominal room-layout concept geometry." }
+
+# Ports (the cords run down inside the post and leave it at its foot).
+[ports]
+power_y = { value = -0.025, unit = "m", class = "invented", tier = "layout", evidence = "Where the power cord leaves the post's rear face: its one half." }
+video_y = { value = 0.025, unit = "m", class = "invented", tier = "layout", evidence = "Where the video cord leaves the post's rear face: its other half." }
+height = { value = 0.05, unit = "m", class = "assumed", basis = "convention", tier = "layout", evidence = "Cable outlet of a display stand's post, just above its base plate." }
+power_load = { value = 120, unit = "W", range = 60, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Typical nameplate power of a professional display of 55 to 65 inches at normal brightness (about 90 to 180 W)." }

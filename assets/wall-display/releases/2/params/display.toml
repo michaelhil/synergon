@@ -12,3 +12,10 @@ plate_width = { value = 0.4, unit = "m", class = "invented", tier = "layout", ev
 plate_height = { value = 0.3, unit = "m", class = "invented", tier = "layout", evidence = "Nominal room-layout concept geometry." }
 min_lift = { value = -0.4, unit = "m", class = "invented", tier = "layout", evidence = "Selectable mounting heights in this layout concept." }
 max_lift = { value = 0.62, unit = "m", class = "invented", tier = "layout", evidence = "Selectable mounting heights in this layout concept." }
+
+# Ports (connection panel on the display's rear, near its lower edge).
+[ports]
+power_y = { value = -0.2, unit = "m", class = "invented", tier = "layout", evidence = "Where the power cord leaves the rear connection panel, from the panel's centre line." }
+video_y = { value = 0.2, unit = "m", class = "invented", tier = "layout", evidence = "Where the video cord leaves the rear connection panel, from the panel's centre line." }
+edge_offset = { value = 0.12, unit = "m", class = "assumed", basis = "convention", tier = "layout", evidence = "Height of the rear connection panel above the display's lower edge, typical of large displays." }
+power_load = { value = 200, unit = "W", range = 80, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Typical nameplate power of a professional display of about 75 inches at normal brightness (about 150 to 280 W)." }

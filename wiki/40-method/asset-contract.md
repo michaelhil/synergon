@@ -42,7 +42,7 @@ The asset name is fixed to `rig-b` in `check`, `render`, `serve` and `dist` (**p
 
 | Item | Rule |
 |---|---|
-| Units | metres, radians everywhere after loading. Parameter files may be written in `m`, `mm`, `cm`, `in`, `rad`, `deg`, or the unitless `1`, `ratio`, `count`; the loader converts once |
+| Units | metres, radians everywhere after loading. Parameter files may be written in `m`, `mm`, `cm`, `in`, `rad`, `deg`, or the unitless `1`, `ratio`, `count`, and a port's load and rating in `W` and `A`; the loader converts once |
 | Handedness and axes | right-handed; Z up; X forward, from the operator toward the main display; Y to the operator's left |
 | Origin | centre of the platform deck's top surface (z = 0 is the deck top; the room floor is at `D_floor`) |
 | Left and right | always the **operator's** left and right |
@@ -80,7 +80,7 @@ One record per independent number or list.
 ```toml
 [seat.back_top_z]            # key = <table>.<name>; inline form is equally valid
 value = 1.28                 # finite number, or a (nested) list of numbers
-unit = "m"                   # m | mm | cm | in | rad | deg | 1 | ratio | count
+unit = "m"                   # m | mm | cm | in | rad | deg | 1 | ratio | count | W | A
 range = 0.03                 # optional; ± in the same unit; non-negative
 class = "photo"              # measured | vendor | photo | assumed | invented
 basis = "by_eye"             # optional; user | by_eye | cross_instance | symmetry | convention | standard_default
@@ -108,6 +108,7 @@ How values, ranges and classes are chosen: [Filling gaps](filling-gaps.md).
 asset = "rig-b"
 title = "Rig B"
 groups = ["platform", "seat", "pods", "stand", "pedals"]
+# layer = "cabling"     # optional: an information layer's equipment (shown only while that layer is on; kind "equipment")
 
 [nodes.C_stand_shelf]
 parent = "C_stand"                       # exactly one node has no parent: the root
@@ -120,6 +121,10 @@ assembly = true                          # the node has no mesh of its own
 tags = ["structure"]
 # on a D_ node only: the radius of a component about the datum's z axis, written into the description file
 profile = { of = "C_joy_lever_L", span = "pods.grip_profile_span", step = "pods.grip_profile_step", hold = "pods.grip_hold_span" }
+# on a D_ node only: a port (connection point) of the product, for information layers such as cabling: class
+# <system>.<connector>, dir in | out | both, wiring cord | fixed | both, count (identical sockets, D_id#n), and load (W) or
+# rating (A) as parameter keys; the datum's z axis points where the cable leaves. Written into the description file.
+port = { class = "power.c14", dir = "in", wiring = "cord", load = "ports.power_w" }
 
 [joints.J_mon_tilt]
 type = "revolute"                        # revolute | prismatic | ball
@@ -261,7 +266,7 @@ the model frame at the neutral pose.
 | `components` | object[] | every `C_` node, assemblies and root included (53 as of round 2); see below |
 | `surfaces` | object[] | every `S_` node, same record shape with `kind: "surface"` (2) |
 | `joints` | object[] | every joint (20); see below |
-| `datums` | object[] | every `D_` node (23 since 2026-11-25): `id`, `parent`, `label`, `origin`, `x_axis`, `z_axis`; where the spec gives a `profile`, also `profile` ([t, radius] pairs: the named component's mesh cut across the datum's z axis, t from its origin; the grip handles') and `hold` (a parameter list copied beside it); where it gives a `surface`, also `surface` ([x, height, y from, y to]: how far the named component stands out along the datum's z at each x within `band` along y, the y range where it stands within `edge` of that height; the pods' inner sides), `band` and `edge` |
+| `datums` | object[] | every `D_` node (23 since 2026-11-25): `id`, `parent`, `label`, `origin`, `x_axis`, `z_axis`; where the spec gives a `port`, also `port` (`class`, `dir`, `wiring`, `count`, `load`, `rating`; [cabling layer](../50-implementation/cabling-layer.md)); where the spec gives a `profile`, also `profile` ([t, radius] pairs: the named component's mesh cut across the datum's z axis, t from its origin; the grip handles') and `hold` (a parameter list copied beside it); where it gives a `surface`, also `surface` ([x, height, y from, y to]: how far the named component stands out along the datum's z at each x within `band` along y, the y range where it stands within `edge` of that height; the pods' inner sides), `band` and `edge` |
 | `motion` | object | the spec's expected-motion table, unchanged |
 | `omitted` | `{ id, reason }[]` | components left out on purpose (empty as of round 2) |
 | `missing` | string[] | nodes with neither mesh nor reason; must be empty |

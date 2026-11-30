@@ -63,6 +63,22 @@ group = "platform"
 label = "Deck pull handle 4"
 pos = ["platform.fitting_xy[3][0]", "platform.fitting_xy[3][1]", "0"]
 
+# Ports of the rig: where its cords leave the platform, at the middle of the rear face near the floor; z points out along
+# the cord (to the rear). Layer data only: no geometry.
+[nodes.D_port_power]
+parent = "C_platform"
+label = "Power inlet (computer, main monitor, touchscreen)"
+pos = ["-platform.deck_length_x / 2 - platform.rim_width", "ports.power_y", "ports.height - platform.deck_height"]
+rpy = ["0", "-pi / 2", "0"]
+port = { class = "power.c14", dir = "in", wiring = "cord", load = "ports.power_load" }
+
+[nodes.D_port_data]
+parent = "C_platform"
+label = "Network port of the computer"
+pos = ["-platform.deck_length_x / 2 - platform.rim_width", "ports.data_y", "ports.height - platform.deck_height"]
+rpy = ["0", "-pi / 2", "0"]
+port = { class = "data.rj45", dir = "both", wiring = "cord" }
+
 # ------------------------------------------------------------------------------------------------ seat
 [nodes.C_seat]
 parent = "C_rig"

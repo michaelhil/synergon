@@ -40,6 +40,7 @@ export async function build(opts: { asset?: string; paramsDir?: string; specDir?
   const manifest = {
     schema: "synergon-manifest/1",
     asset, title: spec.title,
+    ...(spec.layer ? { layer: spec.layer } : {}),
     conventions: {
       units: "metres, radians",
       frame: spec.frame ?? "right-handed, Z up, X forward (from the operator toward the main display), Y to the operator's left; origin at the centre of the platform deck's top surface",

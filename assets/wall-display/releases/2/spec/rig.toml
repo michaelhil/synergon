@@ -39,6 +39,21 @@ pos = ["-display.thickness / 2 - display.glass_lift", 0, 0]
 parent = "S_screen"
 label = "Screen centre"
 
+# Ports: behind the panel's lower edge, where the cords leave the display's rear and drop; z points down along the cord.
+[nodes.D_port_power]
+parent = "C_panel"
+label = "Power inlet"
+pos = ["display.thickness / 2", "ports.power_y", "-display.height / 2 + ports.edge_offset"]
+rpy = ["pi", "0", "0"]
+port = { class = "power.c14", dir = "in", wiring = "cord", load = "ports.power_load" }
+
+[nodes.D_port_video]
+parent = "C_panel"
+label = "Video input"
+pos = ["display.thickness / 2", "ports.video_y", "-display.height / 2 + ports.edge_offset"]
+rpy = ["pi", "0", "0"]
+port = { class = "video.hdmi", dir = "in", wiring = "cord" }
+
 [joints.J_mount_height]
 type = "prismatic"
 axis = [0, 0, 1]
@@ -50,4 +65,4 @@ evidence = "assumed"
 locked = false
 
 [motion]
-J_mount_height = ["C_carrier", "C_mount", "C_panel", "S_screen", "D_screen_center"]
+J_mount_height = ["C_carrier", "C_mount", "C_panel", "S_screen", "D_screen_center", "D_port_power", "D_port_video"]

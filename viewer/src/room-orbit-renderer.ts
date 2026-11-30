@@ -13,10 +13,12 @@ const HOLD_MS = 1200;
 /** The marker of a ceiling light in the lighting view: a disc 0.3 m across. */
 const fixture = new THREE.CylinderGeometry(.15, .15, .02, 24);
 import { doorClearance } from "../../shared/room-geometry.ts";
-import { roomPoint, type RoomDimensions, type RoomPoint } from "../../shared/room.ts";
+import { roomPoint, type RoomDimensions, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
 import type { CameraPreset, OrbitCamera, RoomViewLink } from "./room-camera-state.ts";
 import type { Drawing, RoomViewCallbacks } from "./room-plan-renderer.ts";
 import { roomDirectGrab } from "./room-direct-grab.ts";
+import { CablingMeshes } from "./room-cabling-3d.ts";
+import { CABLING, shownRelease } from "./room-cabling.ts";
 
 const world = ([x,y,z]: RoomPoint) => new THREE.Vector3(x,z,-y);
 
@@ -118,6 +120,11 @@ export class RoomOrbit {
     this.tags.className = "rv-orbit-tags";
     host.append(this.renderer.domElement,this.tags);
     this.scene.add(this.room,this.furniture,this.people,this.overlay,this.sky,this.shadow,this.shadow.target);
+    // the cabling layer's colours are the plan's (room-view.css --rv-cable-*)
+    const css = getComputedStyle(host), colour = (name: string) => css.getPropertyValue(name).trim() || "#7a857d";
+    this.cabling = new CablingMeshes(system => colour("--rv-cable-" + system), colour("--rv-path-3d"));
+    this.cabling.group.visible = false;
+    this.scene.add(this.cabling.group);
     this.environment = this.buildEnvironment();
     this.scene.environmentIntensity = .62;
     // A lost graphics context (a GPU reset, or pages with maps running their own WebGL) comes back with the
@@ -225,6 +232,8 @@ export class RoomOrbit {
   size(): [number, number] { return [this.width, this.height]; }
   /** The first of `objects` under a viewport point (client px), or null. */
   pick(x: number, y: number, objects: THREE.Object3D[]) {
+    // only what is drawn: an asset hidden with its layer (cabling equipment) is not picked
+    objects = objects.filter(o => { for (let n: THREE.Object3D | null = o; n; n = n.parent) if (!n.visible) return false; return true; });
     if (!objects.length) return null;
     const bounds=this.renderer.domElement.getBoundingClientRect();
     this.pointer.set((x-bounds.left)/bounds.width*2-1,1-(y-bounds.top)/bounds.height*2);
@@ -394,15 +403,21 @@ export class RoomOrbit {
       this.clearColour = dim ? 0x262b28 : 0xeeeee8; this.renderer.setClearColor(this.clearColour);
       this.host.closest(".rv-stage")?.classList.toggle("rv-dim", dim);
       this.host.closest(".rm-drawing")?.classList.toggle("rm-drawing-dim", dim);
+      this.cabling.setDim(dim);
     }
     if(scopeChanged)this.finishGrab(false);
     const key = JSON.stringify(d.scene.room), first = !this.lastRoom;
     if (this.lastRoom !== key) { this.lastRoom = key; this.buildRoom(d.scene.room); }
     this.buildCeiling(d);
     const arrived: THREE.Object3D[] = [];
+    // the cabling layer: its equipment and drawing are shown once their shaders are built (prepareCabling)
+    const wantCabling = !!d.layers?.has(CABLING);
+    if (wantCabling !== this.cablingShown && !this.preparingCabling) this.prepareCabling(wantCabling);
+    this.cabling.build(this.cablingShown || this.preparingCabling ? d.cabling ?? null : null);
+    this.cabling.group.visible = this.cablingShown && !d.focused;
     for (const model of d.models.values()) {
       if (model.holder.parent !== this.furniture) { this.furniture.add(model.holder); arrived.push(model.holder); }
-      model.holder.visible=(!d.focused || model.id===d.focused) && !this.warming.has(model.holder);
+      model.holder.visible=(!d.focused || model.id===d.focused) && !this.warming.has(model.holder) && this.layerShown(model.release);
       model.select(model.id === d.selected ? d.member : null);
       model.applyLighting(effectiveLighting(d.scene), this.litShown);
     }
@@ -663,7 +678,48 @@ export class RoomOrbit {
     void (ready ?? Promise.resolve()).catch(() => {}).finally(() => {
       for (const h of batch) this.warming.delete(h);
       if (this.drawing) this.update(this.drawing);
+      if (!this.warming.size) this.warmCabling();
     });
+  }
+  // ---- the cabling layer (room-cabling-3d.ts): its equipment is hidden while the layer is off ------------------------------
+  private readonly cabling: CablingMeshes;
+  private cablingShown = false;
+  private preparingCabling = false;
+  private cablingWarmed = false;
+  private layerShown(release: RoomRelease) { return shownRelease(release, this.cablingShown ? new Set([CABLING]) : undefined); }
+  /** Checks on a local installation: what the cabling layer draws now. */
+  cablingState() { return { shown: this.cablingShown && this.cabling.group.visible, ...this.cabling.counts() }; }
+  /** The cabling's shaders, built in the background once the scene has loaded, so that the first switch does not wait. */
+  private warmCabling() {
+    if (this.cablingWarmed || this.cablingShown || this.preparingCabling) return;
+    this.cablingWarmed = true;
+    this.cabling.warm.visible = true;
+    const ready = this.background(this.cabling.warm, this.scene);
+    this.cabling.warm.visible = false;
+    void ready?.catch(() => {});
+  }
+  /** Switch the cabling layer: on, its equipment and drawing get their shaders for the lights of now in the background
+   *  first (as the lighting view does), and show when they are ready; off, they hide at once. */
+  private prepareCabling(want: boolean) {
+    const d = this.drawing;
+    if (!d) return;
+    if (!want) { this.cablingShown = false; return; }
+    this.preparingCabling = true;
+    const busy = setTimeout(() => this.callbacks.onBusy?.("cabling", "Preparing the cabling."), 300);
+    const equipment = [...d.models.values()].filter(m => m.release.layer === CABLING && !this.warming.has(m.holder) && (!d.focused || m.id === d.focused)).map(m => m.holder);
+    for (const h of equipment) h.visible = true;
+    this.cabling.group.visible = true; this.cabling.warm.visible = true;
+    this.cabling.build(d.cabling ?? null);
+    const ready = this.background(this.scene);
+    for (const h of equipment) h.visible = false;
+    this.cabling.group.visible = false; this.cabling.warm.visible = false;
+    const done = () => {
+      clearTimeout(busy); this.callbacks.onBusy?.("cabling", null);
+      this.preparingCabling = false; this.cablingShown = !!this.drawing?.layers?.has(CABLING);
+      if (this.drawing) this.update(this.drawing);
+    };
+    if (!ready) { done(); return; }
+    void ready.catch(() => {}).finally(done);
   }
   /** Settles when a switch of the lighting view has been built and shown (prepareLighting). */
   private lightingReady: Promise<unknown> = Promise.resolve();
@@ -852,7 +908,7 @@ export class RoomOrbit {
   dispose() {
     this.finishGrab(false);
     this.visible=false; cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide); clearTimeout(this.settle); clearTimeout(this.holdTimer);
-    this.controls.dispose(); clearObjects(this.room); clearObjects(this.overlay);
+    this.controls.dispose(); clearObjects(this.room); clearObjects(this.overlay); this.cabling.dispose();
     this.shadow.shadow.dispose(); this.ceilingShadow.shadow.dispose(); this.environment.dispose(); this.renderer.dispose();
     this.renderer.domElement.remove(); this.tags.remove();
   }

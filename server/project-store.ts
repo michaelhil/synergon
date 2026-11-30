@@ -4,7 +4,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { PROJECT_FORMAT, type ProjectDependency, type ProjectDetail, type ProjectSnapshot, type ProjectSummary, type NamedVersion, type ReleaseFiles, type ReleaseMode, type SceneLocation, type WorkspaceSummary, type WorkspaceTree } from "../shared/project.ts";
 import { migrateScene, sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
-import { newRoom, parseRoom, RoomError, type RoomRecord } from "./room-model.ts";
+import { keepDemoRuns, newRoom, parseRoom, RoomError, type RoomRecord } from "./room-model.ts";
 import type { LiveApps } from "../shared/room-content.ts";
 import { isId as isWorkspaceId } from "./names.ts";
 import { LIMITS } from "./limits.ts";
@@ -334,6 +334,8 @@ export class ProjectStore {
         const ws=id(a.scene), p=this.owner(ws);
         if(!p || p.workspace!==DEMO_WORKSPACE) throw new ProjectError("not_demo","That scene is not a demo scene.","Call demo.open without a scene for a new demo.",404);
         const stored=this.scene(p,ws), next=stored.record.scene.version+1, fresh=newRoom(ws,"Control room",this.catalog,"demo",this.apps);
+        // the demo's app runs continue (Restart starts a fresh one): opening it again starts no new run in the app
+        keepDemoRuns(fresh.scene.content,stored.record.scene.content);
         const record:RoomRecord={scene:{...fresh.scene,id:ws,version:next},history:[],historyStart:next};
         atom(join(p.dir,"scenes",ws+".json"),JSON.stringify({...stored,sourceRevision:next,record}));
         this.publish(record.scene);
@@ -447,7 +449,7 @@ function compare(left:RoomScene,right:RoomScene) {
     if(object(a)&&object(b)) for(const key of [...new Set([...Object.keys(a),...Object.keys(b)])].sort()) walk(path+"/"+key,a[key],b[key]);
     else changes.push({path,before:a??null,after:b??null});
   };
-  for(const k of ["name","room","lighting","content"] as const) walk(k,left[k],right[k]);
+  for(const k of ["name","room","lighting","content","layers"] as const) walk(k,left[k],right[k]);
   const people=(s:RoomScene)=>Object.fromEntries(s.people.map(p=>[p.id,p]));
   walk("people",people(left),people(right));
   const byId=(s:RoomScene)=>Object.fromEntries(s.instances.map(i=>[i.id,i]));

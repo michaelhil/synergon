@@ -31,3 +31,18 @@ pos = ["-display.thickness / 2 - display.glass_lift", 0, 0]
 [nodes.D_screen_center]
 parent = "S_screen"
 label = "Screen centre"
+
+# Ports: where the cords leave the stand, at the foot of the post's rear face, above the base; z points out along the cord.
+[nodes.D_port_power]
+parent = "C_display"
+label = "Power inlet"
+pos = ["display.post_depth / 2", "ports.power_y", "display.base_height + ports.height"]
+rpy = ["0", "pi / 2", "0"]
+port = { class = "power.c14", dir = "in", wiring = "cord", load = "ports.power_load" }
+
+[nodes.D_port_video]
+parent = "C_display"
+label = "Video input"
+pos = ["display.post_depth / 2", "ports.video_y", "display.base_height + ports.height"]
+rpy = ["0", "pi / 2", "0"]
+port = { class = "video.hdmi", dir = "in", wiring = "cord" }

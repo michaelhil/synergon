@@ -4,6 +4,7 @@ import { PERSON_SELECTION, roomPoint, seatedAt, type RoomInstance, type RoomPers
 import type { PlanCamera } from "./room-camera-state.ts";
 import type { PlacedAsset } from "./room-assets-renderer.ts";
 import type { JointValue } from "../../shared/pose.ts";
+import { CABLING, planCabling, shownRelease, type CablingList } from "./room-cabling.ts";
 
 type Point = [number, number];
 const NS = "http://www.w3.org/2000/svg";
@@ -40,6 +41,10 @@ export interface Drawing {
   selected: string | null; member: string | null; measurement: RoomMeasurement | null; hiddenParts?: ReadonlySet<string>; colours?:"natural"|"parts"|"evidence";
   /** day: the room's daylight; lamps: the room dimmed and the assets' lamps lit, so their light shows. */
   lighting?: Lighting;
+  /** The information layers this viewer shows ("cabling"): an asset of a layer (cabling equipment) is drawn only then. */
+  layers?: ReadonlySet<string>;
+  /** The cabling layer's layer.list reply while it is shown (null until it has been read). */
+  cabling?: CablingList | null;
 }
 type Gesture = { pointer: number; start: Point; local: Point; pan: Point; moved: boolean; rotate: boolean; object?: RoomInstance; member?: string; person?: RoomPerson };
 
@@ -160,6 +165,7 @@ export class RoomPlan {
     const { room, instances } = this.drawing.scene;
     let x0 = 0, y0 = 0, x1 = room.width, y1 = room.depth;
     for (const i of instances) {
+      // every asset, shown or not, so that switching a layer does not move the drawing
       const box = this.drawing.releases.find(r => r.id === i.release)?.footprint;
       if (!box) continue;
       for (const x of [box.min[0], box.max[0]]) for (const y of [box.min[1], box.max[1]]) {
@@ -216,7 +222,7 @@ export class RoomPlan {
     const instances = scene.instances.map(i => i.id === this.preview?.id ? this.preview : i);
     for (const i of instances) {
       const rel = releases.find(r => r.id === i.release);
-      if (!rel) continue;
+      if (!rel || !shownRelease(rel, this.drawing.layers)) continue;
       const { min, max } = rel.footprint, [cx,cy] = P(i.x,i.y);
       const sel = i.id === selected, group = element("g", { "data-instance": i.id, role: "button", "aria-label": i.label, class: "rv-object",
         transform: `translate(${cx},${cy}) scale(${s},${-s}) rotate(${i.yaw})` });
@@ -263,6 +269,8 @@ export class RoomPlan {
       }
       content.append(group);
     }
+    // the cabling layer over the furniture (it takes no pointer: the furniture under it stays draggable)
+    if (this.drawing.layers?.has(CABLING) && this.drawing.cabling) content.append(planCabling(this.drawing.cabling, P, s));
     // the standing people: shoulders, head and a nose tick toward the heading, at their spot on the floor
     for (const q of scene.people) {
       if (!q.stand) continue;
@@ -296,7 +304,7 @@ export class RoomPlan {
   private arrangeNames(labels: SVGGElement) {
     // Keep the actual font's extents, endpoint marks and measuring line legible at any fit or zoom.
     const origin=this.svg.getBoundingClientRect();
-    const reserved = [...this.svg.querySelectorAll<SVGGraphicsElement>(".rv-measure-label,.rv-endpoint,.rv-feature,.rv-handle")].map(e=>{
+    const reserved = [...this.svg.querySelectorAll<SVGGraphicsElement>(".rv-measure-label,.rv-endpoint,.rv-feature,.rv-handle,.rv-path-label")].map(e=>{
       const b=e.getBoundingClientRect(); return new DOMRect(b.left-origin.left,b.top-origin.top,b.width,b.height);
     });
     const ruler = this.svg.querySelector<SVGLineElement>(".rv-measure-line");

@@ -2,11 +2,13 @@
 title: Summary
 tldr: Synergon supports work environment layout, design and evaluation, organised as Workspace → Project → Scene. Its first example is a photo-estimated remote operator’s station with an adjustable rig and a seated person, placed in scenes that people and AI agents edit together.
 status: living
-updated: 2026-11-28
+updated: 2026-11-30
 tags: [overview, summary, results]
 ---
 
 # Summary
+
+**Cabling layer** (2026-11-30): the first information layer. The assets carry ports (power, data, video); floor boxes, a distribution board and an equipment rack are assets shown only while a viewer's *Cabling* switch is on; a scene stores its raised floor, trays and cables, and Synergon works out routes, lengths, how full each tray is, circuit loads and problems. AI agents plan and fix the cabling with `layer.list`, `layer.connect` and `layer.set`; the demo comes cabled, with one deliberate problem to fix. [Cabling layer](../50-implementation/cabling-layer.md)
 
 **Several people per scene** (2026-11-29, branch `people`): a scene holds several people, each seated at a station or standing on the floor with aims (look at, point at a screen); the demo starts with four. [Several people](../50-implementation/several-people.md)
 

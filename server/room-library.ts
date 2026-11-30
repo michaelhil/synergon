@@ -13,6 +13,9 @@ const editions = [
   { asset: "wall-display", version: "1", kind: "display", variant: "wall" },
   { asset: "wall-display", version: "2", kind: "display", variant: "wall", paramsDir: "releases/2/params", specDir: "releases/2/spec" },
   { asset: "operator-desk", version: "1", kind: "desk" },
+  { asset: "floor-box", version: "1", kind: "equipment" },
+  { asset: "distribution-board", version: "1", kind: "equipment" },
+  { asset: "equipment-rack", version: "1", kind: "equipment" },
 ] as const;
 
 function collect(dir: string, prefix: string, files: Map<string, Buffer>) {

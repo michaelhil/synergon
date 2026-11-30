@@ -15,7 +15,7 @@ import { quatRotate } from "../shared/math.ts";
 import { roomVector } from "../shared/room.ts";
 import { worldFrames } from "../shared/kinematics.ts";
 import { readPackage, type PersonPackage } from "../shared/person-model.ts";
-import type { RoomCatalog, RoomInstance, RoomPoint, RoomRelease } from "../shared/room.ts";
+import type { RoomCatalog, RoomInstance, RoomPoint, RoomPort, RoomRelease } from "../shared/room.ts";
 import { LIVE, type SurfaceInfo } from "../shared/room-content.ts";
 
 type Payload = Map<string, Buffer>;
@@ -29,6 +29,21 @@ const required = (files: Payload, path: string) => {
 };
 const safePath = (s: string) => s.length <= 320 && s.split("/").every(p => /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(p));
 const relative = (p: number[], a: RoomPoint): RoomPoint => [p[0]-a[0], p[1]-a[1], p[2]-a[2]];
+const PORT_DIRS = ["in","out","both"], PORT_WIRING = ["cord","fixed","both"];
+const amount = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
+
+/** The release's ports: every manifest datum with a port (generator/assemble.ts writes them), checked, since a transferred
+ *  project embeds its manifests; wiring defaults to cord and count to 1. */
+function portsOf(manifest: Manifest, pin: string): RoomPort[] {
+  return manifest.datums.flatMap(({id,label,port}) => {
+    if (port === undefined) return [];
+    const {class:kind,dir,wiring = "cord",count = 1,load,rating} = port;
+    if (typeof kind !== "string" || !/^[a-z]+\.[a-z0-9-]+$/.test(kind) || !PORT_DIRS.includes(dir) || !PORT_WIRING.includes(wiring) ||
+      !Number.isInteger(count) || count < 1 || count > 1000 || !amount(load) || !amount(rating))
+      throw new Error("Invalid port " + id + " in " + pin);
+    return [{id,label,class:kind,dir,wiring,count,...(load !== undefined ? {load} : {}),...(rating !== undefined ? {rating} : {})}];
+  });
+}
 
 /** The S_ screens of a GLB with their node-local extents, from the POSITION accessors' min and max (mandatory in
  *  glTF) over all primitives of the node's own mesh. A screen node without a mesh is not a content target. */
@@ -86,7 +101,10 @@ function prepareSource(pin:string, payload:Payload) {
   if (![min,max].every(p=>p.length === 3 && p.every(Number.isFinite)) || min.some((v,i)=>v>max[i])) throw new Error("Invalid release bounds for " + pin);
   const base = "/library/" + digest + "/";
   const adjustments=componentAdjustments(manifest);
-  const release: RoomRelease = { id:pin,label:manifest.title,kind:people?"station":manifest.datums.some(d=>d.id==="D_desk_surface")?"desk":"display",asset,version,digest,
+  if (manifest.layer !== undefined && (typeof manifest.layer !== "string" || !/^[a-z][a-z0-9-]*$/.test(manifest.layer))) throw new Error("Invalid layer in " + pin);
+  const ports = portsOf(manifest,pin);
+  const release: RoomRelease = { id:pin,label:manifest.title,
+    kind:people?"station":manifest.datums.some(d=>d.id==="D_desk_surface")?"desk":manifest.layer?"equipment":"display",asset,version,digest,
     modelUrl:base+"model.glb",manifestUrl:base+"manifest.json",anchor,frame:manifest.conventions?.frame,seat:!!people,
     ...(asset === "wall-display" ? {variant:"wall"} : asset === "floor-display" ? {variant:"freestanding"} : {}),
     members:[...manifest.components,...manifest.surfaces,...manifest.datums,...manifest.joints].map(n=>({
@@ -94,6 +112,7 @@ function prepareSource(pin:string, payload:Payload) {
       kind:n.id.startsWith("D_") ? "datum" : n.id.startsWith("J_") ? "joint" : "part" })),
     joints:manifest.joints.map(({id,type,axis,lower,upper,neutral,locked,evidence})=>({id,label:labelOf(info,id),type,axis,lower,upper,neutral,locked,assumed:evidence==="assumed"})),
     footprint:{min:[min[0]-anchor[0],min[1]-anchor[1]],max:[max[0]-anchor[0],max[1]-anchor[1]]},
+    ...(manifest.layer ? {layer:manifest.layer} : {}),...(ports.length ? {ports} : {}),
   };
   payload.set("inventory.json",inventory.bytes);
   return { release,info,payload,screens:screenExtents(glb),redistributable:manifest.redistributable !== false && manifest.rights?.redistributable !== false };

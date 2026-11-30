@@ -1,4 +1,5 @@
 // Validate the whole archive before opening its destination folder or publishing files to the library.
+import { cablingOf } from "../shared/room-cabling.ts";
 import { isDeepStrictEqual } from "node:util";
 import {
   PROJECT_FORMAT,
@@ -60,7 +61,7 @@ function array(value: unknown, max: number, desc: string): unknown[] {
 }
 const SCENE_FIELDS = ["schema", "id", "name", "version", "room", "instances", "people"];
 /** Optional scene fields this release reads. A field outside both lists comes from a newer release. */
-const SCENE_OPTIONAL = ["lighting", "content"];
+const SCENE_OPTIONAL = ["lighting", "content", "layers"];
 /** A scene of the project file, checked; a scene of format /1 (one `person`) is migrated to /2 (`people`) first. */
 export function sceneShape(given: unknown): RoomScene {
   if (object(given) && given.schema === ROOM_SCHEMA_V1) {
@@ -164,6 +165,7 @@ export function sceneShape(given: unknown): RoomScene {
     }
   }
   if (x.content !== undefined && !contentShapeOk(x.content)) throw invalid("Invalid live screen content.");
+  if (x.layers !== undefined && (!object(x.layers) || Object.values(x.layers).some(l => !object(l)) || cablingOf({ layers: x.layers as Record<string, unknown> }) === null)) throw invalid("Invalid scene layers.");
   // parseRoom checks dimensional bounds, finite transforms, poses, occupancy and unique instance IDs.
   parseRoom(JSON.stringify({ scene: { ...x, version: 0 }, history: [] }));
   return x as unknown as RoomScene;

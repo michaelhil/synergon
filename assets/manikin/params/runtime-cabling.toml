@@ -1,0 +1,59 @@
+# Numbers of the cabling layer (shared/room-cabling.ts): cable types, the rules that derive lengths, fill and loads, and
+# the furnished demo's cabling (server/room-model.ts newRoom). Record shape as in runtime-scene.toml (value, unit, range,
+# class, basis, tier, evidence). Owner: the cabling layer (2026-11-30). The cable types' names, systems and whether they
+# are installed or cords are words in shared/room-cabling.ts (CABLE_TYPES); their numbers are here, under the same id.
+# Standards cited for orientation; values marked "verify" in the research notes were not read in the paid texts.
+
+[cables.power-fixed]
+od = { value = 10, unit = "mm", range = 0.6, class = "assumed", basis = "literature", tier = "layout", evidence = "Outer diameter of a PVC-sheathed installation cable 3 x 2.5 mm2: distributors' data sheets give about 9.6 to 10.4 mm." }
+max = { value = 0, unit = "m", range = 0, class = "assumed", basis = "convention", tier = "layout", evidence = "No length limit of its own (0); a final circuit's length is set by voltage drop, which a control room's runs (under 30 m) do not approach (IEC 60364-5-52 Annex G: 5 %)." }
+
+[cables.power-cord]
+od = { value = 8.2, unit = "mm", range = 0.6, class = "assumed", basis = "literature", tier = "layout", evidence = "Outer diameter of a flexible PVC cord 3G1.5 (harmonised H05VV-F): manufacturers' data sheets give 8.0 to 8.3 mm, at most 9.4." }
+max = { value = 5, unit = "m", range = 1, class = "assumed", basis = "convention", tier = "layout", evidence = "Longest equipment power cord stocked as standard (stock lengths up to 5 m); a longer run should be a fixed circuit to a closer outlet." }
+
+[cables.data-fixed]
+od = { value = 7.2, unit = "mm", range = 0.5, class = "assumed", basis = "literature", tier = "layout", evidence = "Category 6A U/UTP installation cable, 23 AWG, LSZH: 7.2 +/- 0.5 mm in manufacturers' data sheets." }
+max = { value = 90, unit = "m", range = 0, class = "assumed", basis = "standard_default", tier = "critical", evidence = "Permanent link at most 90 m, channel at most 100 m with cords at most 10 m (ISO/IEC 11801-1, ANSI/TIA-568.2)." }
+
+[cables.data-cord]
+od = { value = 6, unit = "mm", range = 0.5, class = "assumed", basis = "literature", tier = "layout", evidence = "Category 6A patch cord, typical 6 mm (verify per product)." }
+max = { value = 10, unit = "m", range = 0, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Cords of one channel at most 10 m in total (ISO/IEC 11801-1); one cord is checked against the whole allowance." }
+
+[cables.video-hdmi]
+od = { value = 7.5, unit = "mm", range = 1, class = "assumed", basis = "literature", tier = "layout", evidence = "A high-speed HDMI cord, typically 7 to 8 mm." }
+max = { value = 5, unit = "m", range = 2, class = "assumed", basis = "literature", tier = "critical", evidence = "Passive HDMI cords reach about 3 to 5 m at 4K; beyond that an extender (HDBaseT over Cat6A, or optical) is used (research notes, section 4)." }
+
+[cables.video-dp]
+od = { value = 6, unit = "mm", range = 1, class = "assumed", basis = "literature", tier = "layout", evidence = "A DisplayPort cord, typically 5 to 7 mm." }
+max = { value = 3, unit = "m", range = 1, class = "assumed", basis = "literature", tier = "critical", evidence = "Certified passive DisplayPort (DP40) reaches about 3 m (research notes, section 4)." }
+
+[cables.video-hdbaset]
+od = { value = 7.2, unit = "mm", range = 0.5, class = "assumed", basis = "literature", tier = "layout", evidence = "HDBaseT runs over one Category 6A installation cable (7.2 mm), with a transmitter and receiver at its ends." }
+max = { value = 40, unit = "m", range = 10, class = "assumed", basis = "literature", tier = "critical", evidence = "HDBaseT carries 4K at 60 Hz about 40 m, 1080p about 70 m (research notes, section 4; verify per product)." }
+
+[rules]
+fill_limit = { value = 0.4, unit = "ratio", range = 0.1, class = "assumed", basis = "standard_default", tier = "critical", evidence = "Design fill of a cable tray or trunking: 40 % of the usable cross-section (TIA-569 / installation practice: 25 % at first, 40 % design, 50 % maximum; conduit 40 %)." }
+bends = { value = 0.05, unit = "ratio", range = 0.05, class = "assumed", basis = "convention", tier = "layout", evidence = "Allowance for bends and offsets along a routed run: 5 % of its length (planning practice)." }
+slack_distributor = { value = 3, unit = "m", range = 1, class = "assumed", basis = "literature", tier = "layout", evidence = "Service slack of a data cable at the floor distributor (rack): about 3 m (BICSI TDMM practice)." }
+slack_outlet = { value = 0.3, unit = "m", range = 0.2, class = "assumed", basis = "literature", tier = "layout", evidence = "Slack at a telecommunications outlet and at each end of a power cable: about 0.3 m (BICSI TDMM practice)." }
+slack_cord = { value = 0.3, unit = "m", range = 0.2, class = "assumed", basis = "convention", tier = "layout", evidence = "A cord's allowance for dressing and movement above its straight-line estimate." }
+stock = { value = [0.5, 1, 1.5, 2, 3, 5, 7.5, 10, 15, 20], unit = "m", range = 0, class = "assumed", basis = "convention", tier = "layout", evidence = "Common stock lengths of equipment cords; a cord's order length is the next one up." }
+voltage = { value = 230, unit = "V", range = 10, class = "assumed", basis = "standard_default", tier = "critical", evidence = "Nominal single-phase supply voltage (IEC 60038)." }
+continuous = { value = 0.8, unit = "ratio", range = 0.1, class = "assumed", basis = "convention", tier = "critical", evidence = "A circuit is planned to carry at most 80 % of its breaker's rating continuously (planning practice)." }
+merge = { value = 0.05, unit = "m", range = 0.02, class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Two route points closer than this are one point (joining paths, dropping zero-length legs)." }
+
+# The furnished demo's cabling (newRoom "demo"): a raised floor, the distribution equipment and two trays under the floor.
+# Room: x east, y north from the south-west corner, metres; the door is in the south wall at x 1.0 to 2.2, the window in
+# the north wall at x 0.65 to 2.65. Stations A and B stand at (2.65, 3.6) and (5.35, 3.6) facing north, their platforms
+# reaching south to y 2.71; the operator desk stands with its back to the east wall at (6.9, 1.4); the freestanding display
+# at (7.25, 4.2); the wall display in the middle of the north wall. Equipment positions are a planner's first layout.
+[demo.cabling]
+void = { value = 0.3, unit = "m", range = 0.15, class = "assumed", basis = "literature", tier = "layout", evidence = "Raised-floor void of a control room: about 300 to 600 mm in technical rooms and control rooms, 100 to 200 mm in offices (research notes, section 5; EN 12825 panels 600 x 600 mm)." }
+tray_level = { value = -0.15, unit = "m", range = 0.05, class = "assumed", basis = "convention", tier = "layout", evidence = "The trays' centre line, half-way down the 0.3 m void, on the floor's pedestals' level." }
+tray_section = { value = [0.2, 0.054], unit = "m", range = 0.05, class = "assumed", basis = "literature", tier = "layout", evidence = "A wire-mesh cable tray 200 mm wide, 54 mm high, a common size (research notes, section 5: widths 50 to 600 mm, heights about 54 or 105 mm)." }
+data_tray = { value = [[0.6, 3.0], [0.6, 2.5], [7.55, 2.5]], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Data tray T1 from the rack south, then along the south edge of both station platforms to the desk's equipment base, under the floor." }
+power_tray = { value = [[0.3, 4.6], [0.3, 2.2], [7.55, 2.2]], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Power tray T2 from the board down the west wall's foot, then parallel to T1, 300 mm away: separate trays keep power and data apart (EN 50174-2; 300 mm is the largest distance its table asks for without a barrier)." }
+rack = { value = [0.02, 3.0, 180], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The equipment rack (x, y metres; yaw degrees) with its back to the west wall, clear of the door (south wall, x 1.0 to 2.2) and of Station A (from x 1.88): a quiet local cabinet; in a larger control room it would stand in an equipment room outside (ISO 11064-3)." }
+board = { value = [0.02, 4.6, 180], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The distribution board (x, y metres; yaw degrees) on the west wall north of the rack, its bottom 1.1 m up." }
+boxes = { value = [[1.1, 3.0], [2.65, 2.35], [5.35, 2.35], [7.6, 1.9], [7.1, 3.7], [4.0, 5.55]], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Floor boxes on the raised floor: beside the rack, behind Station A and Station B (south of their platforms, between the trays), under the operator desk's equipment base, beside the freestanding display and at the wall display's foot." }

@@ -17,7 +17,26 @@ import type { OutNode } from "./glb.ts";
 // The side marker _L / _R may sit before a trailing index or word (C_pod_button_L_1, J_joy_L_roll).
 export const NAME_PATTERN = /^(C|J|D|S)_[a-z0-9]+(_([a-z0-9]+|[LR]))*$/;
 
-export interface NodeSpec { parent?: string; group?: string; label?: string; pos?: (string | number)[]; rpy?: (string | number)[]; joints?: string[]; assembly?: boolean; tags?: string[]; profile?: ProfileSpec; surface?: SurfaceSpec }
+export interface NodeSpec { parent?: string; group?: string; label?: string; pos?: (string | number)[]; rpy?: (string | number)[]; joints?: string[]; assembly?: boolean; tags?: string[]; profile?: ProfileSpec; surface?: SurfaceSpec; port?: PortSpec }
+/** On a D_ node: a connection point of the product (layer data). `class` is <system>.<connector> (power.c14, data.rj45),
+ *  `dir` in | out | both, `wiring` the cables it takes (cord, the default; fixed; both), `count` identical sockets on the datum
+ *  (a positive integer, default 1). `load` (W) and `rating` (A) name parameter keys, so their values carry class and evidence. */
+export interface PortSpec { class: string; dir: "in" | "out" | "both"; wiring?: "cord" | "fixed" | "both"; count?: number; load?: string; rating?: string }
+export const PORT_CLASS = /^[a-z]+\.[a-z0-9-]+$/;
+const PORT_FIELDS = ["class", "dir", "wiring", "count", "load", "rating"];
+/** Every problem of a port table, as messages (empty when it is valid). */
+export function portProblems(port: unknown): string[] {
+  if (!port || typeof port !== "object" || Array.isArray(port)) return ["must be a table { class, dir, wiring?, count?, load?, rating? }"];
+  const p = port as Record<string, unknown>, errs: string[] = [];
+  const unknown = Object.keys(p).filter((k) => !PORT_FIELDS.includes(k));
+  if (unknown.length) errs.push(`unknown field(s) ${unknown.join(", ")}`);
+  if (typeof p.class !== "string" || !PORT_CLASS.test(p.class)) errs.push(`class '${p.class}' must match ${PORT_CLASS.source} (<system>.<connector>)`);
+  if (!["in", "out", "both"].includes(p.dir as string)) errs.push(`dir '${p.dir}' is not one of in | out | both`);
+  if (p.wiring !== undefined && !["cord", "fixed", "both"].includes(p.wiring as string)) errs.push(`wiring '${p.wiring}' is not one of cord | fixed | both`);
+  if (p.count !== undefined && !(typeof p.count === "number" && Number.isInteger(p.count) && p.count > 0)) errs.push(`count '${p.count}' must be a positive integer`);
+  for (const k of ["load", "rating"]) if (p[k] !== undefined && (typeof p[k] !== "string" || !p[k])) errs.push(`${k} must name a parameter key`);
+  return errs;
+}
 /** On a D_ node: how far component `of` stands out along the datum's z (toward whatever the datum faces) at each x, every
  *  `step` metres along the datum's x over the component's whole length, counting only the part between the parameter list
  *  `band` [from, to] along the datum's y: a contact surface's profile [x, height, y from, y to], the y range being where the
@@ -31,10 +50,10 @@ export interface JointSpec {
   lower: string | number; upper: string | number; neutral: string | number | (string | number)[];
   kind: "adjustment" | "control"; evidence: "seen" | "inferred" | "assumed"; locked: boolean; signal?: string;
 }
-/** `materials`: materials of this asset only, added to the shared palette (colour as "#rrggbb"). `stage`: the fixed frame of the
+/** `layer`: the information layer the product belongs to ("cabling"), copied to the manifest. `materials`: materials of this asset only, added to the shared palette (colour as "#rrggbb"). `stage`: the fixed frame of the
  *  orthographic views. `budget`: limits for this asset where they differ from the toolkit's defaults. `clearance`: run the clearance sweep at the joint
  *  limits as part of the check, with this smallest gap (tools/clearance.ts). All are optional. */
-export interface Spec { asset: string; title: string; frame?: string; groups: string[]; nodes: Record<string, NodeSpec>; joints: Record<string, JointSpec>; motion: Record<string, string[]>; symmetry?: { single?: string[]; free?: string[] };
+export interface Spec { asset: string; title: string; frame?: string; layer?: string; groups: string[]; nodes: Record<string, NodeSpec>; joints: Record<string, JointSpec>; motion: Record<string, string[]>; symmetry?: { single?: string[]; free?: string[] };
   materials?: Record<string, { color: string; metallic?: number; roughness?: number; note?: string; texture?: string; tile?: number; gain?: number; emissive?: string }>; stage?: Box; budget?: { triangles?: number; primitives?: number; bytes?: number }; clearance?: { min: number; watch?: [string, string][] } }
 
 /** The shared palette plus the spec's own materials (a spec may not redefine a shared one). */
@@ -87,8 +106,13 @@ export function loadSpec(dir: string): Spec {
     }
     for (let p = n.parent, i = 0; p; p = spec.nodes[p]?.parent) if (++i > 100) { errs.push(`node '${id}': parent chain loops`); break; }
     if (n.profile && (!id.startsWith("D_") || !spec.nodes[n.profile.of]?.group || !n.profile.span || !n.profile.step)) errs.push(`node '${id}': a profile belongs on a D_ node and needs 'of' (a component), 'span' and 'step'`);
+    if (n.port !== undefined) {
+      if (!id.startsWith("D_")) errs.push(`node '${id}': a port belongs on a D_ node`);
+      for (const m of portProblems(n.port)) errs.push(`node '${id}': port ${m}`);
+    }
     if (n.surface && (!id.startsWith("D_") || !spec.nodes[n.surface.of]?.group || !n.surface.step || !n.surface.band || !n.surface.edge)) errs.push(`node '${id}': a surface belongs on a D_ node and needs 'of' (a component), 'step', 'band' and 'edge'`);
   }
+  if (spec.layer !== undefined && (typeof spec.layer !== "string" || !/^[a-z][a-z0-9-]*$/.test(spec.layer))) errs.push(`layer '${spec.layer}' must be a lower-case word`);
   for (const [id, j] of Object.entries(spec.joints)) {
     if (!NAME_PATTERN.test(id) || !id.startsWith("J_")) errs.push(`joint '${id}': name must start with J_ and match ${NAME_PATTERN}`);
     if (!usedJoints.has(id)) errs.push(`joint '${id}' is not used by any node`);
@@ -142,6 +166,17 @@ export async function assemble(spec: Spec, params: ParamTable, opts: { srcDir: s
   const ev = (e: string | number | undefined, reader: string, what: string) => (e === undefined ? 0 : evalExpr(e, (k) => params.get(k, reader).value, `${reader} ${what}`));
   const ev3 = (e: (string | number)[] | undefined, reader: string, what: string): Vec3 => [ev(e?.[0], reader, what), ev(e?.[1], reader, what), ev(e?.[2], reader, what)];
 
+  // a port's numbers through the parameters (so their use and class are recorded): load in W, rating in A
+  const amount = (key: string, unit: string, reader: string, what: string) => {
+    const r = params.get(key, reader);
+    if (typeof r.value !== "number" || r.unit !== unit || !(r.value >= 0)) throw new Error(`port ${what}: parameter '${key}' must be one non-negative number in ${unit}`);
+    return r.value;
+  };
+  const portOf = (p: PortSpec, reader: string): NonNullable<ManifestDatum["port"]> => ({
+    class: p.class, dir: p.dir, wiring: p.wiring ?? "cord", count: p.count ?? 1,
+    ...(p.load !== undefined ? { load: amount(p.load, "W", reader, "load") } : {}),
+    ...(p.rating !== undefined ? { rating: amount(p.rating, "A", reader, "rating") } : {}),
+  });
   const out = new Map<string, OutNode>(), world = new Map<string, Mat4>();
   const components: BuiltComponent[] = [], surfaces: BuiltComponent[] = [], joints: BuiltJoint[] = [], datums: Assembly["datums"] = [];
   const total = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
@@ -186,7 +221,7 @@ export async function assemble(spec: Spec, params: ParamTable, opts: { srcDir: s
 
       if (id.startsWith("D_")) {
         node.extras = { id, kind: "datum", label: n.label ?? id };
-        datums.push({ id, parent: n.parent ?? "", label: n.label ?? id, origin: originOf(W), x_axis: xformDir(W, [1, 0, 0]).map(r6), z_axis: xformDir(W, [0, 0, 1]).map(r6) });
+        datums.push({ id, parent: n.parent ?? "", label: n.label ?? id, origin: originOf(W), x_axis: xformDir(W, [1, 0, 0]).map(r6), z_axis: xformDir(W, [0, 0, 1]).map(r6), ...(n.port ? { port: portOf(n.port, id) } : {}) });
         continue;
       }
       const isSurface = id.startsWith("S_");

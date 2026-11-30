@@ -1,0 +1,52 @@
+# Distribution board: a small wall-mounted sub-distribution board with its cable trunking down to the floor. Part of the
+# cabling layer (shown only while that layer is on). Generic product of its kind, not a particular one.
+#
+# Frame: metres, radians, right-handed, Z up. The back face stands on the wall at x = 0 and the door faces -X (as the wall
+# display). The origin is on the floor below the centre of the back face, so the board stands against a wall like the
+# wall display. Ports: the outgoing ways and the supply leave the underside into the trunking; z points down along them.
+
+asset = "distribution-board"
+title = "Distribution board"
+frame = "Metres, right-handed, Z up. The door faces -X; the back face is on the wall at x = 0. The origin is on the floor below the centre of the back face."
+layer = "cabling"
+groups = ["equipment"]
+
+[materials]
+enclosure_grey = { color = "#c9cbc7", roughness = 0.55, note = "light grey powder-coated steel: enclosure, door and trunking" }
+
+[nodes.C_board]
+label = "Distribution board"
+assembly = true
+
+[nodes.D_floor]
+parent = "C_board"
+label = "Floor anchor: on the floor below the centre of the back face"
+
+[nodes.C_board_body]
+parent = "C_board"
+group = "equipment"
+label = "Enclosure"
+
+[nodes.C_board_door]
+parent = "C_board"
+group = "equipment"
+label = "Door with window and latch"
+
+[nodes.C_board_trunking]
+parent = "C_board"
+group = "equipment"
+label = "Cable trunking to the floor"
+
+[nodes.D_port_way]
+parent = "C_board"
+label = "Outgoing ways (circuit breakers)"
+pos = ["-board.trunking[0] / 2", "ports.way_y", "board.bottom"]
+rpy = ["pi", "0", "0"]
+port = { class = "power.terminal", dir = "out", wiring = "fixed", count = 12, rating = "ports.way_rating" }
+
+[nodes.D_port_supply]
+parent = "C_board"
+label = "Supply (incoming feed)"
+pos = ["-board.trunking[0] / 2", "ports.supply_y", "board.bottom"]
+rpy = ["pi", "0", "0"]
+port = { class = "power.terminal", dir = "in", wiring = "fixed" }

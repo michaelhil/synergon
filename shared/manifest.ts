@@ -47,6 +47,16 @@ export interface ManifestDatum {
   surface?: number[][];
   band?: number[];
   edge?: number;
+  /** a connection point of the product (spec `port`): what it connects, which way, which cables it takes (layer data) */
+  port?: ManifestPort;
+}
+/** A port: `class` is <system>.<connector> (power.c14, data.rj45, video.hdmi; an open vocabulary), `dir` in | out | both
+ *  (IFC SINK | SOURCE | SOURCEANDSINK), `wiring` the cables it takes (cord: equipment cords; fixed: installed cable; both:
+ *  one of each, an outlet or a patch-panel port), `count` identical sockets on one datum (addressed D_id#n). `load` (W) and
+ *  `rating` (A) are parameter values with their records in `parameters`. */
+export interface ManifestPort {
+  class: string; dir: "in" | "out" | "both"; wiring?: "cord" | "fixed" | "both"; count?: number;
+  load?: number; rating?: number;
 }
 
 export interface Manifest {
@@ -68,6 +78,8 @@ export interface Manifest {
   parameters_unused: string[];
   /** Fixed frame of the orthographic views (model frame), from the spec's [stage]; absent: the viewer's default for the first asset. */
   stage?: Box;
+  /** The information layer this product belongs to (spec top-level `layer`, e.g. "cabling"): shown only while it is on. */
+  layer?: string;
   totals: { triangles: number; vertices: number; primitives: number; nodes: number; meshes: number; materials: number; textures: number; bbox: Box };
   glb: { file: string; bytes: number; sha256: string };
 }

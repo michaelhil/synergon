@@ -1,0 +1,54 @@
+# Floor box: a flush box in a raised floor, its lid level with the floor. Part of the cabling layer (shown only while that
+# layer is on). Generic product of its kind, not a particular one.
+#
+# Frame: metres, radians, right-handed, Z up; the floor's top surface is z = 0. The origin is the centre of the lid.
+# Ports: the fixed feed enters the body from below; cords to the sockets and data outlets come up through the brush strip.
+# A port datum's z axis points out along its cable.
+
+asset = "floor-box"
+title = "Floor box"
+frame = "Metres, right-handed, Z up. The origin is the centre of the lid, on the floor's top surface (z = 0); the body lies under the floor."
+layer = "cabling"
+groups = ["equipment"]
+
+[nodes.C_box]
+label = "Floor box"
+assembly = true
+
+[nodes.D_floor]
+parent = "C_box"
+label = "Floor anchor: centre of the lid on the floor"
+
+[nodes.C_box_body]
+parent = "C_box"
+group = "equipment"
+label = "Box body under the floor"
+
+[nodes.C_box_lid]
+parent = "C_box"
+group = "equipment"
+label = "Lid and trim frame, flush with the floor"
+
+[nodes.C_box_flap]
+parent = "C_box"
+group = "equipment"
+label = "Brush strip for the cords"
+
+[nodes.D_port_feed]
+parent = "C_box"
+label = "Power feed (installed cable from the floor void)"
+pos = ["0", "ports.feed_y", "-box.lid_thickness - box.body_depth"]
+rpy = ["pi", "0", "0"]
+port = { class = "power.terminal", dir = "in", wiring = "fixed" }
+
+[nodes.D_port_socket]
+parent = "C_box"
+label = "Power sockets"
+pos = ["ports.flap_x", "ports.socket_y", "box.trim_height"]
+port = { class = "power.socket", dir = "out", wiring = "cord", count = 4 }
+
+[nodes.D_port_data]
+parent = "C_box"
+label = "Data outlets"
+pos = ["ports.flap_x", "ports.data_y", "box.trim_height"]
+port = { class = "data.rj45", dir = "both", wiring = "both", count = 4 }

@@ -22,7 +22,12 @@ export interface RoomViewLink {
   orbit?: OrbitCamera;
   eye?: boolean;
   look?: { yaw: number; pitch: number; fov: number };
+  /** Information layers shown (per browser, not a scene edit): "cabling". */
+  layers?: string[];
 }
+/** The layers this viewer knows how to show. */
+export const VIEW_LAYERS = ["cabling"] as const;
+const layerList = (v: unknown) => Array.isArray(v) && v.length <= 8 && v.every((x) => typeof x === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(x));
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const bounded = (v: unknown, min: number, max: number) =>
   typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
@@ -54,6 +59,7 @@ export function readRoomViewLink(hash: string): RoomViewLink | null {
     )
       return null;
     if (v.eye !== undefined && typeof v.eye !== "boolean") return null;
+    if (v.layers !== undefined && !layerList(v.layers)) return null;
     if (
       v.look !== undefined &&
       (!record(v.look) ||
@@ -66,4 +72,9 @@ export function readRoomViewLink(hash: string): RoomViewLink | null {
   } catch {
     return null;
   }
+}
+/** The layers a link opens with: `#layers=cabling` (comma-separated) or the view link's `layers`; unknown names are left out. */
+export function readLayersLink(hash: string): string[] {
+  const asked = new URLSearchParams(hash.slice(1)).get("layers")?.split(",") ?? readRoomViewLink(hash)?.layers ?? [];
+  return [...new Set(asked.map((l) => l.trim()))].filter((l): l is string => (VIEW_LAYERS as readonly string[]).includes(l));
 }

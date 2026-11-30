@@ -1,0 +1,18 @@
+# Distribution board: nominal dimensions of a generic small wall-mounted sub-distribution board (no particular product), metres.
+[board]
+width = { value = 0.45, unit = "m", range = 0.1, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Enclosure width: small surface-mounted boards for one or two rows of breakers are about 0.4 to 0.55 m wide." }
+height = { value = 0.60, unit = "m", range = 0.1, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Enclosure height for two to three rows of modular devices with wiring space." }
+depth = { value = 0.12, unit = "m", range = 0.03, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Surface-mounted enclosures of this kind are 0.1 to 0.15 m deep." }
+bottom = { value = 1.10, unit = "m", range = 0.2, class = "assumed", basis = "convention", tier = "layout", evidence = "Height of the enclosure's underside above the floor: mounted so that the breaker rows sit between about 1.2 and 1.6 m, within reach of a standing person." }
+bevel = { value = 0.004, unit = "m", class = "invented", tier = "cosmetic", evidence = "Edge chamfer; modelling device." }
+door_inset = { value = 0.012, unit = "m", class = "invented", tier = "cosmetic", evidence = "Door edge set in from the enclosure's edge." }
+door_thickness = { value = 0.015, unit = "m", class = "invented", tier = "cosmetic", evidence = "Door leaf thickness, proud of the enclosure's front face." }
+glass_lift = { value = 0.001, unit = "m", class = "invented", tier = "cosmetic", evidence = "Window stands this much out of the door's faces; modelling device." }
+window = { value = [0.34, 0.11, 0.33], unit = "m", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Window over the breaker row [width, height, height of its lower edge above the enclosure's underside]." }
+latch = { value = [0.012, 0.02, 0.07, -0.19, 0.27], unit = "m", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Door latch [depth, width, height, y of centre, height above the enclosure's underside], on the door's free edge." }
+trunking = { value = [0.06, 0.11], unit = "m", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Wall trunking [depth, width] from the board's underside to the floor, in which the fixed cables run." }
+
+[ports]
+way_y = { value = 0.025, unit = "m", class = "invented", tier = "layout", evidence = "Where the outgoing cables leave the underside, inside the trunking's mouth." }
+supply_y = { value = -0.025, unit = "m", class = "invented", tier = "layout", evidence = "Where the supply cable enters the underside, inside the trunking's mouth." }
+way_rating = { value = 16, unit = "A", class = "assumed", basis = "standard_default", tier = "layout", evidence = "Rated current of each outgoing way: 16 A miniature circuit breakers are the usual protection of socket circuits in offices and control rooms." }

@@ -1,6 +1,6 @@
 ---
 title: Skills and agents
-tldr: The Agent Skill "modeling-3d-assets-from-references" (version 0.1.0) and three agent definitions that package the modelling method for the next asset, and the operating Skill "operating-synergon" (v3) that tells Claude Code how to find, change, measure and undo things in a scene; what each holds, how to invoke it, what is unexercised and how the Skills are refined.
+tldr: The Agent Skill "modeling-3d-assets-from-references" (version 0.1.0) and three agent definitions that package the modelling method for the next asset, and the operating Skill "operating-synergon" (v5) that tells Claude Code how to find, change, measure and undo things in a scene; what each holds, how to invoke it, what is unexercised and how the Skills are refined.
 status: living
 updated: 2026-11-28
 tags: [skill, agents, reference, process]
@@ -84,7 +84,7 @@ their own renders ([agent process](../40-method/agent-process.md)).
 
 ## The operating Skill (operating-synergon)
 
-Folder: `.claude/skills/operating-synergon/`: `SKILL.md` (version 4, 2026-11-28: [live screen content](../50-implementation/live-screen-content.md)). The modelling Skill builds and changes
+Folder: `.claude/skills/operating-synergon/`: `SKILL.md` (version 5, 2026-11-30: the [cabling layer](../50-implementation/cabling-layer.md), and every scene command named, which a test checks; version 4, 2026-11-28: [live screen content](../50-implementation/live-screen-content.md)). The modelling Skill builds and changes
 the 3D asset; this one **operates scenes**: it finds the owner's workspace, project and scene, places and moves assets,
 moves their adjustments, seats the operator, measures, sets the lighting, puts live content on the screens and moves, restarts, clears and checks it, creates workspaces, projects and scenes, and undoes changes, locally
 or on the public sandbox. Its description triggers on everyday requests such as "lower the monitor 3 cm at Station A",

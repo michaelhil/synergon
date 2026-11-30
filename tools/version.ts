@@ -22,8 +22,9 @@ export interface Version {
   short: string;
 }
 
-/** The scene fields of `Version.reads`: `content` (what the flat screens show), read since 2026-11-28. */
-export const READS = ["content"];
+/** The scene fields of `Version.reads`: `content` (what the flat screens show), read since 2026-11-28; `layers` (the
+ *  cabling layer), since 2026-11-30. */
+export const READS = ["content", "layers"];
 
 const git = (...args: string[]) => { const r = spawnSync("git", ["-C", ROOT, ...args], { encoding: "utf8" }); return r.status === 0 ? r.stdout.trim() : null; };
 

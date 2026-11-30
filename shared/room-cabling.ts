@@ -1,0 +1,398 @@
+// The cabling layer: a scene's raised floor, cable paths (trays, trunking) and cables between the ports of placed assets,
+// and everything derived from them (routes, lengths, fill, loads, problems). Pure: the server runs it for layer.list and
+// the layer.* edits; viewers draw what layer.list returns.
+//
+// Stored (scene.layers.cabling, read leniently): floor {void}, paths {id: {kind, points, section, carries, label?}},
+// links {W001: {from: {instance, port}, to: {instance, port}, cable, via?}}. Derived, never stored: everything else.
+// Ports belong to the releases (RoomRelease.ports, D_ datums with a port table); a port with count n is addressed D_id#k.
+// Numbers: assets/manikin/params/runtime-cabling.toml. The cable types' words (name, system, installed or cord) are below.
+import raw from "../assets/manikin/params/runtime-cabling.toml";
+import { stripRuntime } from "./runtime-params.ts";
+import type { RoomPoint, RoomPort, RoomRelease, RoomScene } from "./room.ts";
+
+export const CABLING = "cabling";
+type Num = { od: number; max: number };
+const N = stripRuntime(raw) as { cables: Record<string, Num>; rules: {
+  fill_limit: number; bends: number; slack_distributor: number; slack_outlet: number; slack_cord: number; stock: number[];
+  voltage: number; continuous: number; merge: number } };
+export const CABLING_RULES = N.rules;
+/** The furnished demo's cabling numbers (server/room-model.ts newRoom). */
+export const CABLING_DEMO = (stripRuntime(raw) as { demo: { cabling: { void: number; tray_level: number; tray_section: [number, number];
+  data_tray: [number, number][]; power_tray: [number, number][]; rack: [number, number, number]; board: [number, number, number]; boxes: [number, number][] } } }).demo.cabling;
+
+/** The cable types: words here, numbers (outer diameter, longest length) in runtime-cabling.toml under the same id. An
+ *  installed (fixed) cable runs along the scene's paths; a cord runs directly between its ends. */
+export const CABLE_TYPES: Record<string, { label: string; system: string; install: "fixed" | "cord"; hint?: string }> = {
+  "power-fixed": { label: "Installation cable 3 × 2.5 mm²", system: "power", install: "fixed" },
+  "power-cord": { label: "Power cord 3G1.5", system: "power", install: "cord", hint: "Put a floor box or outlet closer to the device." },
+  "data-fixed": { label: "Cat 6A installation cable", system: "data", install: "fixed" },
+  "data-cord": { label: "Cat 6A patch cord", system: "data", install: "cord", hint: "Use an outlet closer to the device." },
+  "video-hdmi": { label: "HDMI cord", system: "video", install: "cord", hint: "Use an extender: HDBaseT over Cat 6A (cable video-hdbaset) or an optical cable." },
+  "video-dp": { label: "DisplayPort cord", system: "video", install: "cord", hint: "Use an extender: HDBaseT over Cat 6A (cable video-hdbaset) or an optical cable." },
+  "video-hdbaset": { label: "HDBaseT over Cat 6A", system: "video", install: "fixed" },
+};
+export const cableNumbers = (id: string): Num | undefined => N.cables[id];
+/** The default cable for a system, installed or as a cord (a video cord by the port's connector). */
+export function defaultCable(system: string, install: "fixed" | "cord", connector = ""): string | undefined {
+  if (system === "video") return install === "fixed" ? "video-hdbaset" : connector === "dp" ? "video-dp" : "video-hdmi";
+  const id = system + "-" + install;
+  return CABLE_TYPES[id] ? id : undefined;
+}
+
+export type CablingEnd = { instance: string; port: string };
+export interface CablingPath { kind: string; points: RoomPoint[]; section: [number, number]; carries: string[]; label?: string }
+export interface CablingLink { from: CablingEnd; to: CablingEnd; cable: string; via?: string[] }
+export interface CablingLayer { floor?: { void: number }; paths?: Record<string, CablingPath>; links?: Record<string, CablingLink> }
+
+export const CABLING_LIMITS = { bytes: 128 * 1024, paths: 64, links: 400, points: 64, carries: 8 } as const;
+export const CABLING_PATTERNS = { path: /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/, link: /^W[0-9]{3,5}$/, kind: /^[a-z][a-z0-9-]{0,31}$/, system: /^[a-z][a-z0-9]{0,15}$/,
+  port: /^D_[A-Za-z0-9_]{1,78}(#[1-9][0-9]{0,2})?$/, instance: /^[a-z0-9][a-z0-9_-]{0,79}$/ } as const;
+
+const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+const fin = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+const point = (x: unknown): x is RoomPoint => Array.isArray(x) && x.length === 3 && x.every(fin);
+
+/** Lenient: the stored cabling block of a scene, or {} when there is none. A malformed block is null (kept in the scene,
+ *  shown as a problem, never edited until replaced). */
+export function cablingOf(scene: Pick<RoomScene, "layers">): CablingLayer | null {
+  const block = scene.layers?.[CABLING];
+  if (block === undefined) return {};
+  if (!plain(block) || (block.paths !== undefined && !plain(block.paths)) || (block.links !== undefined && !plain(block.links))) return null;
+  try { if (new TextEncoder().encode(JSON.stringify(block)).length > CABLING_LIMITS.bytes) return null; } catch { return null; }
+  return block as CablingLayer;
+}
+
+/** Strict: every problem with a cabling block a command would store (shape, ids, numbers, sizes, cable types, via ids). */
+export function cablingErrors(block: unknown): string[] {
+  const errors: string[] = [], c = block as Record<string, unknown>;
+  if (!plain(c)) return ["the cabling block is an object {floor?, paths?, links?}"];
+  for (const k of Object.keys(c)) if (!["floor", "paths", "links"].includes(k)) errors.push("unknown field " + k);
+  if (c.floor !== undefined && (!plain(c.floor) || Object.keys(c.floor).some(k => k !== "void") || !fin(c.floor.void) || c.floor.void <= 0 || c.floor.void > 2))
+    errors.push("floor is {void}: the raised floor's void depth in metres, above 0 and at most 2");
+  const paths = c.paths === undefined ? {} : c.paths, links = c.links === undefined ? {} : c.links;
+  if (!plain(paths)) errors.push("paths is an object of path ids");
+  else {
+    if (Object.keys(paths).length > CABLING_LIMITS.paths) errors.push("at most " + CABLING_LIMITS.paths + " paths");
+    for (const [id, p] of Object.entries(paths)) {
+      const at = "path " + id + ": ";
+      if (!CABLING_PATTERNS.path.test(id)) { errors.push(at + "ids are letters, digits, - and _ (at most 32)"); continue; }
+      if (!plain(p)) { errors.push(at + "an object {kind, points, section, carries, label?}"); continue; }
+      for (const k of Object.keys(p)) if (!["kind", "points", "section", "carries", "label"].includes(k)) errors.push(at + "unknown field " + k);
+      if (typeof p.kind !== "string" || !CABLING_PATTERNS.kind.test(p.kind)) errors.push(at + "kind is a lower-case word (tray, trunking, duct, …)");
+      if (!Array.isArray(p.points) || p.points.length < 2 || p.points.length > CABLING_LIMITS.points || !p.points.every(point))
+        errors.push(at + "points are 2 to " + CABLING_LIMITS.points + " room points [x, y, z] in metres (z below 0 lies in the raised floor)");
+      if (!Array.isArray(p.section) || p.section.length !== 2 || !p.section.every(v => fin(v) && v > 0 && v <= 2)) errors.push(at + "section is [width, height] in metres, each above 0 and at most 2");
+      if (!Array.isArray(p.carries) || !p.carries.length || p.carries.length > CABLING_LIMITS.carries || !p.carries.every(s => typeof s === "string" && CABLING_PATTERNS.system.test(s)))
+        errors.push(at + "carries lists the systems it takes, e.g. [\"power\"] or [\"data\", \"video\"]");
+      if (p.label !== undefined && (typeof p.label !== "string" || p.label.length > 80)) errors.push(at + "label is text of at most 80 characters");
+    }
+  }
+  if (!plain(links)) errors.push("links is an object of cable ids");
+  else {
+    if (Object.keys(links).length > CABLING_LIMITS.links) errors.push("at most " + CABLING_LIMITS.links + " cables");
+    const end = (e: unknown) => plain(e) && Object.keys(e).length === 2 && typeof e.instance === "string" && CABLING_PATTERNS.instance.test(e.instance) &&
+      typeof e.port === "string" && CABLING_PATTERNS.port.test(e.port);
+    for (const [id, l] of Object.entries(links)) {
+      const at = "cable " + id + ": ";
+      if (!CABLING_PATTERNS.link.test(id)) { errors.push(at + "ids are W and three to five digits (W001)"); continue; }
+      if (!plain(l)) { errors.push(at + "an object {from, to, cable, via?}"); continue; }
+      for (const k of Object.keys(l)) if (!["from", "to", "cable", "via"].includes(k)) errors.push(at + "unknown field " + k);
+      if (!end(l.from) || !end(l.to)) errors.push(at + "from and to are {instance, port} (port a D_ id, #n for one of several sockets)");
+      if (typeof l.cable !== "string" || !CABLE_TYPES[l.cable]) errors.push(at + "cable is one of " + Object.keys(CABLE_TYPES).join(", "));
+      if (l.via !== undefined && (!Array.isArray(l.via) || l.via.length > 8 || !l.via.every(v => typeof v === "string" && plain(paths) && Object.hasOwn(paths, v))))
+        errors.push(at + "via lists at most 8 ids of this block's paths, in order");
+    }
+  }
+  try { if (new TextEncoder().encode(JSON.stringify(block)).length > CABLING_LIMITS.bytes) errors.push("the block is at most " + CABLING_LIMITS.bytes / 1024 + " KB of JSON"); }
+  catch { errors.push("the block is plain JSON"); }
+  return errors;
+}
+
+// ---- what the derivation needs from the scene and the library ----------------------------------------------------
+export interface CablingWorld {
+  /** The release of a placed asset (undefined: the asset is not in the scene or its release is not installed). */
+  release(instance: string): RoomRelease | undefined;
+  /** A member of a placed asset in room coordinates (posed). */
+  point(instance: string, member: string): RoomPoint;
+}
+export const systemOf = (cls: string) => cls.split(".")[0]!;
+export const connectorOf = (cls: string) => cls.split(".").slice(1).join(".");
+/** The port a "D_id" or "D_id#n" names on a release, with the socket number, or undefined. */
+export function portOf(release: RoomRelease | undefined, name: string): { port: RoomPort; n: number } | undefined {
+  const [id, k] = name.split("#"), port = release?.ports?.find(p => p.id === id);
+  if (!port) return undefined;
+  const n = k === undefined ? 1 : Number(k);
+  if (!Number.isInteger(n) || n < 1 || n > port.count || (k !== undefined) !== (port.count > 1)) return undefined;
+  return { port, n };
+}
+/** Every socket name of a port: D_id, or D_id#1 … D_id#n. */
+export const socketsOf = (p: RoomPort) => p.count > 1 ? Array.from({ length: p.count }, (_, i) => p.id + "#" + (i + 1)) : [p.id];
+/** Which installs a port takes, and how many links of each (an outlet or patch port: one cord and one fixed cable). */
+export const accepts = (p: RoomPort, install: "fixed" | "cord") => p.wiring === "both" || p.wiring === install;
+
+// ---- geometry ----------------------------------------------------------------------------------------------------
+const sub = (a: RoomPoint, b: RoomPoint): RoomPoint => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const len = (a: RoomPoint) => Math.hypot(a[0], a[1], a[2]);
+const dist = (a: RoomPoint, b: RoomPoint) => len(sub(a, b));
+const polyLength = (pts: RoomPoint[]) => pts.slice(1).reduce((s, p, i) => s + dist(pts[i]!, p), 0);
+const round = (x: number, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
+const roundPoint = (p: RoomPoint): RoomPoint => [round(p[0]), round(p[1]), round(p[2])];
+/** The point of a polyline nearest to q in plan (x, y), with its distance along the line. */
+function nearestOn(line: RoomPoint[], q: RoomPoint): { at: RoomPoint; s: number; d: number } {
+  let best = { at: line[0]!, s: 0, d: Infinity }, s0 = 0;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!, b = line[i]!, ab = sub(b, a), l2 = ab[0] ** 2 + ab[1] ** 2, l = dist(a, b);
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * ab[0] + (q[1] - a[1]) * ab[1]) / l2)) : 0;
+    const at: RoomPoint = [a[0] + t * ab[0], a[1] + t * ab[1], a[2] + t * ab[2]], d = Math.hypot(q[0] - at[0], q[1] - at[1]);
+    if (d < best.d - 1e-9) best = { at, s: s0 + t * l, d };
+    s0 += l;
+  }
+  return best;
+}
+/** The part of a polyline between two distances along it (either order), end points included. */
+function between(line: RoomPoint[], s1: number, s2: number): RoomPoint[] {
+  const forward = s1 <= s2, lo = Math.min(s1, s2), hi = Math.max(s1, s2), out: RoomPoint[] = [];
+  const at = (s: number): RoomPoint => {
+    let s0 = 0;
+    for (let i = 1; i < line.length; i++) {
+      const l = dist(line[i - 1]!, line[i]!);
+      if (s <= s0 + l || i === line.length - 1) { const t = l > 0 ? Math.max(0, Math.min(1, (s - s0) / l)) : 0, a = line[i - 1]!, b = line[i]!; return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])]; }
+      s0 += l;
+    }
+    return line[line.length - 1]!;
+  };
+  out.push(at(lo));
+  let s0 = 0;
+  for (let i = 1; i < line.length - 1; i++) { s0 += dist(line[i - 1]!, line[i]!); if (s0 > lo && s0 < hi) out.push(line[i]!); }
+  out.push(at(hi));
+  return forward ? out : out.reverse();
+}
+/** Joins points, dropping those within the merge distance of the one before. */
+function joined(pts: RoomPoint[]): RoomPoint[] {
+  const out: RoomPoint[] = [];
+  for (const p of pts) if (!out.length || dist(out[out.length - 1]!, p) > CABLING_RULES.merge / 10) out.push(p);
+  return out;
+}
+
+// ---- the derivation --------------------------------------------------------------------------------------------------
+export interface CablingProblem { code: string; subject: string; message: string; measured?: number; limit?: number; unit?: string; hint?: string }
+export interface CableRow {
+  id: string; cable: string; label: string; system: string; install: "fixed" | "cord";
+  from: CablingEnd & { label: string }; to: CablingEnd & { label: string };
+  via: string[]; route: RoomPoint[]; under: boolean;
+  /** metres: run (along paths and spurs, with the bend allowance), drops (up and down), slack, total; a cord's order length */
+  length: { run: number; drops: number; slack: number; total: number; order?: number };
+  problems: string[];
+}
+export interface CablingView {
+  floor: { void: number } | null;
+  ports: { instance: string; label: string; port: string; name: string; class: string; dir: string; wiring: string; at: RoomPoint; links: string[]; load?: number; rating?: number }[];
+  paths: { id: string; kind: string; label: string; carries: string[]; points: RoomPoint[]; section: [number, number]; length: number; fill: number; limit: number; cables: string[] }[];
+  cables: CableRow[];
+  /** Cables an asset that is not in the scene waits for (they come back with it). */
+  waiting: string[];
+  problems: CablingProblem[];
+  totals: { cable: string; label: string; count: number; metres: number }[];
+  malformed?: boolean;
+}
+
+/** Everything about a scene's cabling: ports, paths with fill, cables with routes and lengths, problems, totals. */
+export function resolveCabling(scene: Pick<RoomScene, "instances" | "layers">, world: CablingWorld): CablingView {
+  const block = cablingOf(scene), layer = block ?? {}, problems: CablingProblem[] = [];
+  if (!block) problems.push({ code: "malformed", subject: CABLING, message: "The scene's cabling block cannot be read; it is kept as it is.", hint: "Replace it with layer.set." });
+  const voidDepth = layer.floor && fin(layer.floor.void) ? layer.floor.void : 0;
+  const pathEntries = Object.entries(layer.paths ?? {}).filter(([, p]) => plain(p) && Array.isArray(p.points) && p.points.length >= 2 && p.points.every(point));
+  const label = (id: string) => scene.instances.find(i => i.id === id)?.label ?? id;
+
+  // ports and where they are
+  const ports: CablingView["ports"] = [], byKey = new Map<string, CablingView["ports"][number]>();
+  for (const i of scene.instances) {
+    const release = world.release(i.id);
+    for (const p of release?.ports ?? []) {
+      let at: RoomPoint;
+      try { at = roundPoint(world.point(i.id, p.id)); } catch { continue; }
+      for (const name of socketsOf(p)) {
+        const row = { instance: i.id, label: i.label, port: p.id, name, class: p.class, dir: p.dir, wiring: p.wiring, at, links: [] as string[],
+          ...(p.load !== undefined ? { load: p.load } : {}), ...(p.rating !== undefined ? { rating: p.rating } : {}) };
+        ports.push(row); byKey.set(i.id + "/" + name, row);
+      }
+    }
+  }
+
+  // cables: route, length, problems
+  const cables: CableRow[] = [], waiting: string[] = [], use = new Map<string, string[]>();
+  for (const [id, l] of Object.entries(layer.links ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
+    if (!plain(l) || !plain(l.from) || !plain(l.to)) continue;
+    const a = byKey.get(l.from.instance + "/" + l.from.port), b = byKey.get(l.to.instance + "/" + l.to.port);
+    const type = CABLE_TYPES[l.cable], nums = N.cables[l.cable];
+    if (!a || !b) {
+      waiting.push(id);
+      const gone = !a ? l.from : l.to, here = scene.instances.some(i => i.id === gone.instance);
+      problems.push({ code: "dangling", subject: id, message: id + " waits for " + (here ? "the port " + gone.port + " of " + label(gone.instance) : gone.instance + ", which is not in the scene") + ".",
+        hint: here ? "Connect it to an existing port, or remove it with layer.set." : "Undo the removal, or remove the cable with layer.set." });
+      continue;
+    }
+    a.links.push(id); b.links.push(id);
+    const system = type?.system ?? systemOf(a.class), install = type?.install ?? "cord", rowProblems: string[] = [];
+    const flag = (p: CablingProblem) => { problems.push(p); rowProblems.push(p.code); };
+    let route: RoomPoint[], run = 0, drops = 0, via: string[] = [];
+    if (install === "fixed") {
+      const chosen = Array.isArray(l.via) && l.via.length ? l.via.map(v => pathEntries.find(([pid]) => pid === v)).filter(x => !!x) : undefined;
+      const options = chosen ? [chosen] : pathEntries.filter(([, p]) => p.carries?.includes(system)).map(e => [e]);
+      let best: ReturnType<typeof alongPaths> | undefined;
+      for (const option of options) { const r = alongPaths(a.at, b.at, option.map(([pid, p]) => ({ id: pid, points: p.points }))); if (!best || r.length < best.length - 1e-9) best = r; }
+      if (best) {
+        route = best.points; via = best.via; run = best.run; drops = best.drops;
+        for (const [pid, p] of chosen ?? []) if (!p.carries?.includes(system))
+          flag({ code: "wrong_path", subject: id, message: id + " (" + system + ") runs in " + pid + ", which carries only " + (p.carries ?? []).join(", ") + ".", hint: "Choose a path for " + system + " (layer.connect via), or change what the path carries." });
+        for (const pid of via) use.set(pid, [...use.get(pid) ?? [], id]);
+      } else {
+        const z = voidDepth ? -voidDepth / 2 : 0;
+        route = joined([a.at, [a.at[0], a.at[1], z], [b.at[0], a.at[1], z], [b.at[0], b.at[1], z], b.at]);
+        run = Math.abs(b.at[0] - a.at[0]) + Math.abs(b.at[1] - a.at[1]); drops = Math.abs(a.at[2] - z) + Math.abs(b.at[2] - z);
+        flag({ code: "unrouted", subject: id, message: id + " has no path that carries " + system + "; its length assumes a direct run" + (voidDepth ? " in the raised floor" : "") + ".", hint: "Add a path with layer.set, or name one with via." });
+      }
+    } else {
+      const z = Math.max(0, Math.min(a.at[2], b.at[2]));
+      route = joined([a.at, [a.at[0], a.at[1], z], [b.at[0], a.at[1], z], [b.at[0], b.at[1], z], b.at]);
+      run = Math.abs(b.at[0] - a.at[0]) + Math.abs(b.at[1] - a.at[1]); drops = Math.abs(a.at[2] - z) + Math.abs(b.at[2] - z);
+    }
+    const R = CABLING_RULES;
+    const slack = install === "cord" ? R.slack_cord : system === "power" ? 2 * R.slack_outlet : R.slack_distributor + R.slack_outlet;
+    const runWithBends = install === "fixed" ? run * (1 + R.bends) : run, total = runWithBends + drops + slack;
+    const order = install === "cord" ? R.stock.find(s => s >= total - 1e-9) ?? Math.ceil(total) : undefined;
+    if (nums && nums.max > 0 && total > nums.max + 1e-9)
+      flag({ code: "too_long", subject: id, message: id + " (" + (type?.label ?? l.cable) + ") is " + round(total, 1) + " m; it reaches at most " + nums.max + " m.", measured: round(total, 2), limit: nums.max, unit: "m", ...(type?.hint ? { hint: type.hint } : {}) });
+    cables.push({ id, cable: l.cable, label: type?.label ?? l.cable, system, install, from: { ...l.from, label: a.label }, to: { ...l.to, label: b.label },
+      via, route: route.map(roundPoint), under: route.some(p => p[2] < -1e-6),
+      length: { run: round(runWithBends, 2), drops: round(drops, 2), slack: round(slack, 2), total: round(total, 2), ...(order !== undefined ? { order } : {}) }, problems: rowProblems });
+  }
+
+  // paths: length and fill (installed cables only)
+  const paths: CablingView["paths"] = pathEntries.map(([id, p]) => {
+    const on = use.get(id) ?? [], area = fin(p.section?.[0]) && fin(p.section?.[1]) ? p.section[0] * p.section[1] * 1e6 : 0;
+    const used = on.reduce((s, cid) => { const od = N.cables[layer.links![cid]!.cable]?.od ?? 0; return s + Math.PI * od * od / 4; }, 0);
+    const fill = area > 0 ? used / area : 0;
+    if (fill > R0.fill_limit + 1e-9) problems.push({ code: "over_fill", subject: id, message: id + " is " + Math.round(fill * 100) + " % full; the design limit is " + Math.round(R0.fill_limit * 100) + " %.",
+      measured: round(fill, 3), limit: R0.fill_limit, unit: "ratio", hint: "Add a second path, choose a larger section, or route some cables via another path." });
+    return { id, kind: p.kind, label: p.label ?? id, carries: p.carries ?? [], points: p.points.map(roundPoint), section: p.section, length: round(polyLength(p.points), 2), fill: round(fill, 4), limit: R0.fill_limit, cables: on };
+  });
+
+  // overload: the load below each breaker way against its rating
+  const loads = powerLoads(scene, world, cables, byKey);
+  for (const row of ports) if (row.rating !== undefined && row.dir === "out" && systemOf(row.class) === "power") {
+    const w = loads(row.instance + "/" + row.name), limit = row.rating * R0.voltage * R0.continuous;
+    if (w > limit + 1e-9) problems.push({ code: "overload", subject: row.instance + "/" + row.name, message: row.label + " " + row.name + " carries " + Math.round(w) + " W; at " + row.rating + " A it should carry at most " + Math.round(limit) + " W.",
+      measured: Math.round(w), limit: Math.round(limit), unit: "W", hint: "Move some devices to another circuit (layer.connect)." });
+  }
+
+  const totals = new Map<string, { cable: string; label: string; count: number; metres: number }>();
+  for (const c of cables) { const t = totals.get(c.cable) ?? { cable: c.cable, label: c.label, count: 0, metres: 0 }; t.count++; t.metres = round(t.metres + (c.length.order ?? c.length.total), 1); totals.set(c.cable, t); }
+  return { floor: voidDepth ? { void: voidDepth } : null, ports, paths, cables, waiting, problems, totals: [...totals.values()].sort((a, b) => a.cable.localeCompare(b.cable)), ...(block ? {} : { malformed: true }) };
+}
+const R0 = CABLING_RULES;
+
+/** A route from a to b along paths in order: down to the first path's level, onto it, along it, across to the next, …, off
+ *  the last and up to b. Lengths: run (horizontal and along the paths), drops (the vertical legs at the ends). */
+function alongPaths(a: RoomPoint, b: RoomPoint, paths: { id: string; points: RoomPoint[] }[]) {
+  const pts: RoomPoint[] = [a];
+  let here: RoomPoint = a;
+  for (let k = 0; k < paths.length; k++) {
+    const line = paths[k]!.points, enter = nearestOn(line, here);
+    const target = k + 1 < paths.length ? nearestPair(line, paths[k + 1]!.points) : nearestOn(line, b);
+    if (k === 0) pts.push([a[0], a[1], enter.at[2]]);
+    pts.push(enter.at, ...between(line, enter.s, target.s));
+    here = pts[pts.length - 1]!;
+  }
+  pts.push([b[0], b[1], here[2]], b);
+  const route = joined(pts), drops = Math.abs(a[2] - (route[1]?.[2] ?? a[2])) + Math.abs(b[2] - (route[route.length - 2]?.[2] ?? b[2]));
+  const length = polyLength(route);
+  return { points: route, via: paths.map(p => p.id), run: Math.max(0, length - drops), drops, length };
+}
+/** The point of line nearest to another line (checked at the other line's vertices). */
+function nearestPair(line: RoomPoint[], other: RoomPoint[]) {
+  let best = nearestOn(line, other[0]!);
+  for (const q of other.slice(1)) { const c = nearestOn(line, q); if (c.d < best.d) best = c; }
+  return best;
+}
+
+/** The power drawn below a port: through links from an out port to an in port, the far asset's own load and everything
+ *  its own out ports feed (a floor box passes its feed to its sockets). */
+function powerLoads(scene: Pick<RoomScene, "instances">, world: CablingWorld, cables: CableRow[], byKey: Map<string, CablingView["ports"][number]>) {
+  const power = cables.filter(c => c.system === "power");
+  const downstream = (key: string) => power.flatMap(c => {
+    const a = c.from.instance + "/" + c.from.port, b = c.to.instance + "/" + c.to.port;
+    return a === key && byKey.get(a)?.dir === "out" ? [b] : b === key && byKey.get(b)?.dir === "out" ? [a] : [];
+  });
+  const instanceLoad = (instance: string, seen: Set<string>): number => {
+    if (seen.has(instance)) return 0;
+    seen.add(instance);
+    const own = world.release(instance)?.ports?.filter(p => p.dir === "in" && systemOf(p.class) === "power").reduce((s, p) => s + (p.load ?? 0), 0) ?? 0;
+    const fed = [...byKey.values()].filter(r => r.instance === instance && r.dir === "out" && systemOf(r.class) === "power")
+      .reduce((s, r) => s + downstream(r.instance + "/" + r.name).reduce((t, k) => t + instanceLoad(k.split("/")[0]!, seen), 0), 0);
+    return own + fed;
+  };
+  return (key: string) => downstream(key).reduce((s, k) => s + instanceLoad(k.split("/")[0]!, new Set([key.split("/")[0]!])), 0);
+}
+
+// ---- planning: which port a new cable goes to ---------------------------------------------------------------------------
+/** How many links of an install a socket still takes (an outlet or patch port: one cord and one fixed cable). */
+export function freeFor(layer: CablingLayer, instance: string, socket: string, port: RoomPort, install: "fixed" | "cord"): boolean {
+  const on = Object.values(layer.links ?? {}).filter(l => plain(l) && ((l.from?.instance === instance && l.from.port === socket) || (l.to?.instance === instance && l.to.port === socket)));
+  if (port.wiring === "both") return accepts(port, install) && !on.some(l => (CABLE_TYPES[l.cable]?.install ?? "cord") === install);
+  return on.length === 0;
+}
+/** Whether a cable may join these two ports: one system, directions that meet (in to out, both to both). */
+export function compatible(a: RoomPort, b: RoomPort): boolean {
+  if (systemOf(a.class) !== systemOf(b.class)) return false;
+  return (a.dir === "both" && b.dir === "both") || (a.dir === "in" && b.dir === "out") || (a.dir === "out" && b.dir === "in");
+}
+/** The next unused cable number (never below one already used). */
+export function nextCableId(layer: CablingLayer, taken: string[] = []): string {
+  const max = [...Object.keys(layer.links ?? {}), ...taken].map(k => Number(/^W(\d+)$/.exec(k)?.[1] ?? 0)).reduce((a, b) => Math.max(a, b), 0);
+  return "W" + String(max + 1).padStart(3, "0");
+}
+
+/** Every unconnected port of one placed asset, joined to the nearest compatible free port of the cabling equipment (another
+ *  asset's), optionally only on `to`. A device's ports get cords; an equipment's feed and its outlets in use get installed
+ *  cables to other equipment of another kind (a floor box to the board and the rack). Returns the new links (ids made
+ *  here) and what was skipped, with why. The layer is not changed. */
+export function planConnections(scene: Pick<RoomScene, "instances">, world: CablingWorld, layer: CablingLayer, from: string, to?: string) {
+  const draft: CablingLayer = { ...layer, links: { ...layer.links } };
+  const made: Record<string, CablingLink> = {}, skipped: { port: string; why: string }[] = [];
+  const own = world.release(from), isEquipment = (id: string) => !!world.release(id)?.layer;
+  const linksOf = (instance: string, socket: string) => Object.values(draft.links ?? {}).filter(l => (l.from.instance === instance && l.from.port === socket) || (l.to.instance === instance && l.to.port === socket));
+  for (const p of own?.ports ?? []) for (const socket of socketsOf(p)) {
+    const on = linksOf(from, socket);
+    let install: "fixed" | "cord";
+    if (!own?.layer || p.wiring === "cord") { if (on.length || (own?.layer && p.dir !== "in")) continue; install = "cord"; }
+    else {
+      // equipment: its feed (a fixed in port) and its outlets in use on the front get their installed cable
+      const wantsFixed = accepts(p, "fixed") && !on.some(l => CABLE_TYPES[l.cable]?.install === "fixed") && (p.dir === "in" || (p.wiring === "both" && on.length > 0));
+      if (!wantsFixed) continue;
+      install = "fixed";
+    }
+    const here = world.point(from, p.id);
+    let best: { instance: string; socket: string; port: RoomPort; d: number } | undefined;
+    for (const i of scene.instances) {
+      if (i.id === from || (to && i.id !== to) || !isEquipment(i.id)) continue;
+      const r = world.release(i.id)!;
+      if (install === "fixed" && r.asset === own?.asset) continue;     // a floor box is fed from the board, not from another floor box
+      for (const q of r.ports ?? []) {
+        if (!compatible(p, q) || !accepts(q, install)) continue;
+        let at: RoomPoint;
+        try { at = world.point(i.id, q.id); } catch { continue; }
+        const d = Math.hypot(at[0] - here[0], at[1] - here[1]) + Math.abs(at[2] - here[2]);
+        for (const s of socketsOf(q)) if (freeFor(draft, i.id, s, q, install) && (!best || d < best.d - 1e-9)) { best = { instance: i.id, socket: s, port: q, d }; break; }
+      }
+    }
+    const cable = defaultCable(systemOf(p.class), install, connectorOf(p.class));
+    if (!best || !cable) { skipped.push({ port: socket, why: !cable ? "no cable type for " + p.class : "no free " + systemOf(p.class) + " port on " + (to ?? "the cabling equipment") + " takes it" }); continue; }
+    // from the source (an out port, or the equipment's side) to the consumer
+    const src: CablingEnd = { instance: best.instance, port: best.socket }, dst: CablingEnd = { instance: from, port: socket };
+    const link: CablingLink = p.dir === "out" ? { from: dst, to: src, cable } : { from: src, to: dst, cable };
+    const id = nextCableId(draft);
+    draft.links![id] = link; made[id] = link;
+  }
+  return { links: made, skipped };
+}

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { spawn, spawnSync } from "bun";
 import { loadRoomLibrary } from "./room-library.ts";
 import { checkLiveApps, frameSrcMeta, loadLiveApps } from "./live-apps.ts";
-import { newRoom, RoomError, roomCommand, type ContentCtx, type RoomRecord } from "./room-model.ts";
+import { keepDemoRuns, newRoom, RoomError, roomCommand, type ContentCtx, type RoomRecord } from "./room-model.ts";
 import { createRoomApi } from "./room-api.ts";
 import { DEFAULT_WORKSPACE } from "./project-store.ts";
 import { LiveReader } from "./test-support.ts";
@@ -905,9 +905,18 @@ describe("the demo's default content", () => {
       { instance: "wall-display", url: "javascript:alert(1)" }, show("desk-a", "S_big_screen_R", "grid")] });
     expect(r.scene.content!.shows).toEqual({ "desk-a": { S_big_screen_R: { source: item, view: "grid" } } });
   });
-  test("each new or reset demo gets its own run key, so it starts a fresh run", () => {
+  test("each new demo gets its own run key; a reset demo keeps its runs, so opening it again starts no new run", () => {
     const key = (r: RoomRecord) => (r.scene.content!.sources[item] as { run: { key: string } }).run.key;
-    expect(key(newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo))).not.toBe(key(newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo)));
+    const first = newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo), second = newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo);
+    expect(key(first)).not.toBe(key(second));
+    keepDemoRuns(second.scene.content, first.scene.content);
+    expect(key(second)).toBe(key(first));
+    // nothing to keep (no earlier content, a malformed block, a bad key): the fresh key stays
+    for (const prior of [undefined, { sources: 3 }, { sources: { x: { kind: "app", app: apps.apps[0]!.id, item, run: { key: "NOT-A-KEY" } } }, shows: {} }]) {
+      const fresh = newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo), was = key(fresh);
+      keepDemoRuns(fresh.scene.content, prior);
+      expect(key(fresh)).toBe(was);
+    }
   });
   test("no content without a demo list, an empty list, nothing the scene can take, or for an empty scene", () => {
     expect(newRoom(SCENE, "Demo", lib.catalog, "demo", apps).scene.content).toBeUndefined();

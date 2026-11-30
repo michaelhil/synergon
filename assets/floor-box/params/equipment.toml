@@ -1,0 +1,16 @@
+# Floor box: nominal dimensions of a generic flush floor box for raised floors (no particular product), metres.
+[box]
+lid_size = { value = 0.30, unit = "m", range = 0.05, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Outer size of the lid with its trim: flush floor boxes for raised floors are commonly 0.25 to 0.35 m square, so that one fits in a 0.6 m floor tile." }
+lid_thickness = { value = 0.008, unit = "m", class = "invented", tier = "cosmetic", evidence = "Lid plate thickness; modelling device." }
+trim_width = { value = 0.012, unit = "m", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Metal frame round the lid, about a centimetre wide on products of this kind." }
+trim_height = { value = 0.003, unit = "m", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "The trim stands a few millimetres proud of the floor covering." }
+body_size = { value = 0.27, unit = "m", range = 0.05, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Plan size of the body under the lid, a little smaller than the lid." }
+body_depth = { value = 0.10, unit = "m", range = 0.03, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Depth below the floor's top surface; floor boxes for raised floors take 0.08 to 0.12 m of the void." }
+bevel = { value = 0.002, unit = "m", class = "invented", tier = "cosmetic", evidence = "Edge chamfer; modelling device." }
+flap = { value = [0.04, 0.18], unit = "m", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Brush strip [x, y] in the lid through which the cords leave the closed box." }
+
+[ports]
+flap_x = { value = 0.09, unit = "m", class = "assumed", basis = "convention", tier = "layout", evidence = "Brush strip near one edge of the lid, inside the trim (from the lid centre along x)." }
+socket_y = { value = -0.045, unit = "m", class = "invented", tier = "layout", evidence = "Where the power cords leave along the brush strip: its one half." }
+data_y = { value = 0.045, unit = "m", class = "invented", tier = "layout", evidence = "Where the data cords leave along the brush strip: its other half." }
+feed_y = { value = -0.08, unit = "m", class = "invented", tier = "layout", evidence = "Entry of the installed power feed in the body's floor, on the sockets' side." }

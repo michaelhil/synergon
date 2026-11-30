@@ -5,15 +5,16 @@ description: >-
   stations, desks and displays in the room, moves an asset's adjustments (monitor height and tilt, backrest, seat,
   joysticks, pedals), seats, stands and configures people (several per scene, with look and pointing aims), measures distances, sight and door clearance, sets the
   lighting, puts live content on the screens (an app scenario, a web page or a YouTube clip), moves it between
-  screens, restarts or clears it and checks what the viewers show, runs an assessment, creates workspaces, projects
+  screens, restarts or clears it and checks what the viewers show, plans the cabling (power, data and video: equipment,
+  cables, routes, lengths, how full each tray is) and fixes its problems, runs an assessment, creates workspaces, projects
   and scenes, and undoes changes, locally or on the public site. Use whenever the owner asks to change, measure,
   create or undo something in Synergon, even in everyday words ("lower the monitor 3 cm at Station A", "move the desk
   towards the window", "put the power scenario on the desk", "swap the two big screens", "start it again for the next
-  participant", "make me a new scene for option B", "undo that"). Not for building or changing a 3D asset itself (that is
+  participant", "plan the cabling of this room", "how full is the tray", "make me a new scene for option B", "undo that"). Not for building or changing a 3D asset itself (that is
   modeling-3d-assets-from-references).
 ---
 
-# Operating Synergon (v4, Workspace → Project → Scene, live screen content)
+# Operating Synergon (v5, Workspace → Project → Scene, live screen content, cabling layer)
 
 ## The hierarchy
 
@@ -52,7 +53,13 @@ Over HTTP: `POST /api/scenes/<id>/command` with `Content-Type: application/json`
 | "back to the normal pictures" | `content.clear {"instance"}`, `{"instance", "screen"}` or `{"source"}` (in the viewer: *Screens › Shows › Built-in pictures*) |
 | Copy a screen setup to another scene | read `scene.content` from `state`, then `content.set {"content": …}` with `expectedVersion` (required) |
 | Where the screens are | the assets carrying them move with `instances.*`, a screen tilts with `pose.set`; shows follow the asset and wait while it is removed |
-| Assess | use [assessing-synergon](../assessing-synergon/SKILL.md) |
+| "plan the cabling", "connect everything" | `layer.list {}` (equipment you can place, ports, paths, cables, problems); place missing equipment with `instances.add` (ask where); a raised floor and trays with `layer.set {"floor": {"void": 0.3}, "paths": {"T1": {"kind": "tray", "points": [[x, y, -0.15], …], "section": [0.2, 0.054], "carries": ["data", "video"]}}}`; then `layer.connect {"from": "<device>"}` per device (cords to the nearest free floor box or rack port) and `layer.connect {"from": "<floor box>"}` (its feed and used outlets to the board and the rack); `layer.list` again and report |
+| "where does Station A get its power", "the cable schedule" | `layer.list {"instance": "station-a"}`; the schedule is `cables` (from, to, type, route, length run + drops + slack, a cord's order length) |
+| "how full is the tray", "is anything too long or overloaded" | `layer.list`: `paths[].fill` against `limit`; `problems` (`too_long`, `over_fill`, `overload`, `unrouted`, `wrong_path`, `dangling`) each with a hint |
+| "use HDBaseT for the display", "route it via T3", "remove W004" | `layer.set {"links": {"W004": {…the whole entry, new cable or via…}}}`; `{"links": {"W004": null}}` removes; one cable between named ports: `layer.connect {"from": {"instance", "port"}, "to": {…}, "cable"}` |
+| "show me the cabling" | the scene link with `#layers=cabling` (the Cabling switch beside the lighting switch; equipment is hidden while it is off) |
+| Room size, reset adjustments, what changed | `room.set {"width", "depth", "height", "door", "window"}`; `scene.reset {"instance"}` or `{}`; `history.list {}` |
+| Assess | use [assessing-synergon](../assessing-synergon/SKILL.md) (`assessment.profiles`, `assessment.configure`, `assessment.run`, `assessment.replay`) |
 | Undo | `undo {"version": <recorded>}` or `undo {}` for the latest |
 | "let me try it" / a sandbox | `POST /api/projects/command` `demo.open {}` → a furnished demo scene of its own; `demo.open {"scene": <that id>}` resets it first |
 | New workspace, project or scene | `POST /api/projects/command` with `workspace.create`, `project.create {"workspace"}`, `project.scene {"project"}`; renames with `workspace.rename`, `project.rename`, `scene.rename` |
@@ -71,6 +78,10 @@ For screen content, report which view went to which screen, what was skipped and
 (for a page from another site: select the screen, then *Show* on its card; to operate a screen: double-click it or *Use*, then *Done*, a click outside or Esc), and what `seen` confirms: read `content.list` again a few
 seconds after the change; with `viewers: 0` nothing is confirmed. Reports come from any open browser, so say "the
 open viewers report", not "proven".
+
+For cabling, report cables and metres per cable type, the fullest path against its limit (for example "T1 6 % of 40 %"),
+each problem with its hint and what you did about it, the recorded number and the link with `#layers=cabling`. Lengths
+are planning estimates; loads, diameters and limits are typical values, not the installed products'.
 
 ## On the public sandbox
 

@@ -10,7 +10,7 @@
 export const RUNTIME_CLASSES = ["measured", "vendor", "photo", "assumed", "invented"] as const;
 export const RUNTIME_TIERS = ["critical", "layout", "cosmetic"] as const;
 export const RUNTIME_BASES = ["user", "by_eye", "cross_instance", "symmetry", "convention", "standard_default", "literature", "look_dev"] as const;
-export const RUNTIME_UNITS = ["m", "mm", "deg", "rad", "s", "ms", "hz", "per_min", "deg_per_s", "m_per_s", "per_s", "1", "ratio", "count", "px", "texel", "linear_rgb", "kg", "frames_per_s"] as const;
+export const RUNTIME_UNITS = ["m", "mm", "deg", "rad", "s", "ms", "hz", "per_min", "deg_per_s", "m_per_s", "per_s", "1", "ratio", "count", "px", "texel", "linear_rgb", "kg", "frames_per_s", "V", "W", "A"] as const;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v) && "value" in (v as object);
 const isNumeric = (v: unknown): boolean => (typeof v === "number" ? Number.isFinite(v) : Array.isArray(v) && v.length > 0 && v.every(isNumeric));

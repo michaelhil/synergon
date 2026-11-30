@@ -72,6 +72,9 @@ export interface RoomScene {
   /** What the scene's flat screens show (pages and app views); absent means nothing. Kept, undone, transferred and
    *  compared like `lighting`; a malformed block leaves the scene openable and only makes its screens wait. */
   content?: SceneContent;
+  /** Information layers (cabling first): data drawn only while a viewer shows that layer. Each layer's block is read
+   *  leniently (a malformed block is kept and only that layer waits); see shared/room-cabling.ts. */
+  layers?: Record<string, unknown>;
 }
 /** Artificial lighting of a scene, shown when a viewer switches the lighting view on (daylight dimmed). Visual, not lux. */
 export interface RoomLighting {
@@ -107,14 +110,21 @@ export interface RoomJoint {
   /** Signed unit axis in the joint mount frame. Ball joints use three angles. */
   axis?: number[] | null;
 }
+/** A connection point of a release (a D_ datum with a port, shared/manifest.ts ManifestPort); its position is the datum's. */
+export interface RoomPort { id: string; label: string; class: string; dir: "in" | "out" | "both"; wiring: "cord" | "fixed" | "both";
+  count: number; load?: number; rating?: number }
 export interface RoomRelease {
-  id: string; label: string; kind: "station" | "display" | "desk";
+  id: string; label: string; kind: "station" | "display" | "desk" | "equipment";
   asset: string; version: string; digest: string; modelUrl: string; manifestUrl: string;
   anchor: RoomPoint; variant?: string; frame?: string;
   members: RoomMember[]; joints: RoomJoint[];
   footprint: { min: [number, number]; max: [number, number] }; seat?: boolean;
   /** An earlier build kept so that scenes pinned to it still open; not offered for new placements. */
   retained?: boolean;
+  /** Its ports (connection points), when it has any. */
+  ports?: RoomPort[];
+  /** The information layer it belongs to (equipment of the cabling layer): viewers show it only while that layer is on. */
+  layer?: string;
 }
 export interface RoomCatalog {
   transfer?: ProjectTransfer;

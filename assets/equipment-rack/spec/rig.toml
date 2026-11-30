@@ -1,0 +1,56 @@
+# Equipment cabinet: a quiet (sound-insulated) local cabinet for network, video and computer equipment, standing on the
+# floor against a wall. Part of the cabling layer (shown only while that layer is on). Generic product of its kind.
+#
+# Frame: metres, radians, right-handed, Z up. The back face stands on the wall at x = 0 and the door faces -X. The origin
+# is on the floor below the centre of the back face. Ports: at the rear of the cabinet's floor, where the cables leave
+# down into the raised floor; z points down along them.
+
+asset = "equipment-rack"
+title = "Equipment cabinet"
+frame = "Metres, right-handed, Z up. The door faces -X; the back face is at x = 0. The origin is on the floor below the centre of the back face."
+layer = "cabling"
+groups = ["equipment"]
+
+[nodes.C_rack]
+label = "Equipment cabinet"
+assembly = true
+
+[nodes.D_floor]
+parent = "C_rack"
+label = "Floor anchor: on the floor below the centre of the back face"
+
+[nodes.C_rack_plinth]
+parent = "C_rack"
+group = "equipment"
+label = "Plinth"
+
+[nodes.C_rack_body]
+parent = "C_rack"
+group = "equipment"
+label = "Cabinet (insulated panels)"
+
+[nodes.C_rack_door]
+parent = "C_rack"
+group = "equipment"
+label = "Front door with air inlet and handle"
+
+[nodes.D_port_patch]
+parent = "C_rack"
+label = "Patch panel (data)"
+pos = ["-ports.rear_offset", "ports.patch_y", "0"]
+rpy = ["pi", "0", "0"]
+port = { class = "data.rj45", dir = "both", wiring = "both", count = 24 }
+
+[nodes.D_port_video]
+parent = "C_rack"
+label = "Wall controller outputs (video)"
+pos = ["-ports.rear_offset", "ports.video_y", "0"]
+rpy = ["pi", "0", "0"]
+port = { class = "video.hdmi", dir = "out", wiring = "cord", count = 4 }
+
+[nodes.D_port_power]
+parent = "C_rack"
+label = "Power inlet"
+pos = ["-ports.rear_offset", "ports.power_y", "0"]
+rpy = ["pi", "0", "0"]
+port = { class = "power.c14", dir = "in", wiring = "cord", load = "ports.power_load" }

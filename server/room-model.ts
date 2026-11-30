@@ -7,13 +7,15 @@ import { doorClearance, footprint } from "../shared/room-geometry.ts";
 import { operatorFields,type OperatorPatch } from "../shared/room-person.ts";
 import { roomCommands } from "../shared/room-commands.ts";
 import { ROOM_SCHEMA, ROOM_SCHEMA_V1, ROOM_PEOPLE_MAX, PERSON_ID, STANDING, migrateScene, migratePerson, seatedAt, roomPoint, effectiveLighting, LIGHTING_LIMITS,
-  type RoomLighting, type RoomCatalog, type RoomDimensions, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRef, type RoomRelease, type RoomScene,
+  type RoomLighting, type RoomCatalog, type RoomDimensions, type RoomInstance, type RoomPerson, type RoomPoint, type RoomPort, type RoomRef, type RoomRelease, type RoomScene,
   type RoomTarget, type StandAims, type StandHand, type StandPoints, type StandSpot } from "../shared/room.ts";
 import rawScene from "../assets/manikin/params/runtime-scene.toml";
 import { stripRuntime } from "../shared/runtime-params.ts";
-import { appRunId, contentShapeOk, distribute, embeddable, frameAddress, LIVE, orderScreens, screenWhy, validateContent,
+import { appRunId, contentShapeOk, LIVE_PATTERNS, type AppSource, distribute, embeddable, frameAddress, LIVE, orderScreens, screenWhy, validateContent,
   type ContentContext, type ContentSource, type LiveApp, type LiveApps, type LiveItem, type SceneContent, type SeenReport, type Show, type SurfaceInfo } from "../shared/room-content.ts";
 import { newKey, runName } from "../shared/run-name.ts";
+import { CABLE_TYPES, CABLING, CABLING_DEMO, CABLING_RULES, cablingErrors, cablingOf, cableNumbers, compatible, freeFor, nextCableId, planConnections, portOf, resolveCabling,
+  socketsOf, systemOf, defaultCable, type CablingEnd, type CablingLayer, type CablingLink, type CablingWorld } from "../shared/room-cabling.ts";
 import { loadLiveApps } from "./live-apps.ts";
 import { cleanName } from "./names.ts";
 
@@ -24,7 +26,7 @@ export class RoomError extends Error {
 }
 const invalid = (message: string) => new RoomError("invalid_args", message, "Use discover or the command's argument schema.");
 type PoseGroup = {instance:string; pose:RoomInstance["pose"]}[];
-type Prior = RoomPerson | RoomInstance | RoomDimensions | RoomLighting | SceneContent | PoseGroup | null;
+type Prior = RoomPerson | RoomInstance | RoomDimensions | RoomLighting | SceneContent | CablingLayer | PoseGroup | null;
 interface Change { version: number; command: string; key: string; keys?:string[]; before: Prior; index?: number; undoes?: number }
 export interface RoomRecord { scene: RoomScene; history: Change[]; historyStart?: number }
 export interface RoomWire { id: string; args?: unknown; expectedVersion?: unknown }
@@ -54,8 +56,34 @@ export function newRoom(id: string, name: string, catalog: RoomCatalog, template
     if (desk) scene.instances.push({ id: "desk-a", label: "Operator desk", release: desk.id, x: 6.9, y: 1.4, yaw: 0, pose: {} });
     if (station.seat && catalog.defaultPerson) scene.people = demoPeople(scene, catalog, station, !!desk);
     if (apps) { const content = demoContent(scene, catalog, apps); if (content) scene.content = content; }
+    const cabling = demoCabling(scene, catalog);
+    if (cabling) scene.layers = { [CABLING]: cabling };
   }
   return { scene, history: [] };
+}
+
+/** The furnished demo's cabling, when the library has the cabling equipment: a raised floor, the rack and the board on the
+ *  west wall, floor boxes by the assets, a data tray and a power tray under the floor, and the cables the planner
+ *  (layer.connect) makes for each asset and then each floor box. The wall display's video runs over HDBaseT; the
+ *  freestanding display's stays an HDMI cord that is too long (the problem an agent is shown fixing). Numbers:
+ *  runtime-cabling.toml [demo.cabling]. Adds the equipment to scene.instances. */
+function demoCabling(scene: RoomScene, catalog: RoomCatalog): CablingLayer | undefined {
+  const pick = (asset: string) => catalog.releases.find(r => r.asset === asset && !r.retained);
+  const board = pick("distribution-board"), rack = pick("equipment-rack"), box = pick("floor-box"), D = CABLING_DEMO;
+  if (!board || !rack || !box) return undefined;
+  scene.instances.push(
+    { id: "equipment-rack", label: "Equipment rack", release: rack.id, x: D.rack[0], y: D.rack[1], yaw: D.rack[2], pose: {} },
+    { id: "distribution-board", label: "Distribution board", release: board.id, x: D.board[0], y: D.board[1], yaw: D.board[2], pose: {} },
+    ...D.boxes.map(([x, y], k) => ({ id: "floor-box-" + (k + 1), label: "Floor box " + (k + 1), release: box.id, x, y, yaw: 0, pose: {} })));
+  const tray = (label: string, points: [number, number][], carries: string[]) =>
+    ({ kind: "tray", label, points: points.map(([x, y]) => [x, y, D.tray_level] as RoomPoint), section: D.tray_section, carries });
+  const layer: CablingLayer = { floor: { void: D.void }, links: {},
+    paths: { T1: tray("Data tray", D.data_tray, ["data", "video"]), T2: tray("Power tray", D.power_tray, ["power"]) } };
+  const world = cablingWorld(scene, catalog), plan = (id: string) => Object.assign(layer.links!, planConnections(scene, world, layer, id).links);
+  for (const id of ["equipment-rack", "station-a", "station-b", "desk-a", "display-a", "wall-display"]) if (scene.instances.some(i => i.id === id)) plan(id);
+  for (const l of Object.values(layer.links!)) if (l.to.instance === "wall-display" && l.cable === "video-hdmi") l.cable = "video-hdbaset";
+  for (const i of scene.instances) if (i.release === box.id) plan(i.id);
+  return layer;
 }
 
 const SCENE_NUMBERS = stripRuntime(rawScene) as { demo: Record<string, { at: [number, number]; heading: number }> };
@@ -91,13 +119,14 @@ function validHistoryEntry(entry: Change, version: number): boolean {
       new Set(keys).size === keys.length && before.every((row, n) =>
         row && typeof row.instance === "string" && keys[n] === instanceKey(row.instance) && validPose(row.pose));
   }
-  if (entry.key === "content") return entry.keys === undefined && (entry.before === null || (typeof entry.before === "object" && !Array.isArray(entry.before)));
+  if (entry.key === "content" || entry.key.startsWith("layer/")) return entry.keys === undefined && (entry.before === null || (typeof entry.before === "object" && !Array.isArray(entry.before)));
   if (entry.key === "room" || entry.key === "lighting" || entry.key.startsWith("instance/") || entry.key.startsWith("person/")) return entry.keys === undefined;
   // A key of a newer release: kept, so the history stays contiguous, but never undoable (undoable() skips it).
   return entry.keys === undefined || (Array.isArray(entry.keys) && entry.keys.every(k => typeof k === "string"));
 }
 /** The history keys this release can undo. Entries under any other key are kept but never offered. */
-const knownKey = (key: string) => ["room", "lighting", "content", "poses"].includes(key) || key.startsWith("instance/") || key.startsWith("person/");
+const knownKey = (key: string) => ["room", "lighting", "content", "poses", layerKey(CABLING)].includes(key) || key.startsWith("instance/") || key.startsWith("person/");
+const layerKey = (layer: string) => "layer/" + layer;
 
 /** A stored record of format /1 (one `person`) as format /2 (`people`): the scene and its history (key `person` becomes
  *  `person/operator`, its prior state migrated the same way). */
@@ -402,6 +431,145 @@ function guard(record: RoomRecord, expected: unknown, keys: string[]) {
     throw new RoomError("stale", "The selected object changed since version " + expected + ", or that version is outside retained history.", "Read state and repeat the intended change at its current version.");
 }
 
+// ---- information layers (layer.*; the cabling layer first, shared/room-cabling.ts) -------------------------------------
+type LayerArgs = { layer?: string; instance?: string; from?: string | { instance: string; port?: string }; to?: string | { instance: string; port?: string };
+  cable?: string; via?: string[]; floor?: { void: number } | null; paths?: Record<string, unknown>; links?: Record<string, unknown> };
+const LAYERS = [CABLING];
+function layerName(args: LayerArgs | undefined): string {
+  const layer = args?.layer ?? CABLING;
+  if (!LAYERS.includes(layer)) throw new RoomError("unknown_layer", "This installation has no layer " + layer + ".", "Layers: " + LAYERS.join(", ") + ".");
+  return layer;
+}
+/** The library and the scene as the cabling derivation sees them: releases by placed asset, members in room coordinates. */
+export function cablingWorld(scene: RoomScene, catalog: RoomCatalog): CablingWorld {
+  return {
+    release: id => { const i = scene.instances.find(x => x.id === id); return i ? catalog.releases.find(r => r.id === i.release) : undefined; },
+    point: (id, member) => { const i = scene.instances.find(x => x.id === id)!; return roomPoint(i, catalog.point(i, member)); },
+  };
+}
+/** Stores a layer's block in the scene (none: the layer and an empty `layers` are removed). */
+function storeLayer(draft: RoomScene, layer: string, block: CablingLayer | null) {
+  const layers = { ...draft.layers };
+  if (block && (block.floor || Object.keys(block.paths ?? {}).length || Object.keys(block.links ?? {}).length)) layers[layer] = block; else delete layers[layer];
+  if (Object.keys(layers).length) draft.layers = layers; else delete draft.layers;
+}
+const layerHint = "Read layer.list for the ports, paths, cables and cable types.";
+function layerList(scene: RoomScene, catalog: RoomCatalog, args: LayerArgs = {}) {
+  layerName(args);
+  const view = resolveCabling(scene, cablingWorld(scene, catalog));
+  const only = args.instance !== undefined ? getInstance(scene, catalog, args.instance).id : undefined;
+  const mine = (e: { instance: string }) => only === undefined || e.instance === only;
+  const cables = view.cables.filter(c => mine(c.from) || mine(c.to)), ids = new Set(cables.map(c => c.id));
+  return { version: scene.version, layer: CABLING,
+    equipment: catalog.releases.filter(r => r.layer === CABLING && !r.retained).map(r => ({ release: r.id, label: r.label,
+      ports: (r.ports ?? []).map(p => ({ port: p.id, label: p.label, class: p.class, dir: p.dir, wiring: p.wiring, count: p.count, ...(p.rating !== undefined ? { rating: p.rating } : {}), ...(p.load !== undefined ? { load: p.load } : {}) })) })),
+    cableTypes: Object.entries(CABLE_TYPES).map(([id, t]) => ({ cable: id, ...t, od_mm: cableNumbers(id)?.od, max_m: cableNumbers(id)?.max || null })),
+    rules: { fill_limit: CABLING_RULES.fill_limit, voltage: CABLING_RULES.voltage, continuous: CABLING_RULES.continuous },
+    floor: view.floor, paths: view.paths,
+    ports: view.ports.filter(mine).map(p => ({ ...p, free: p.links.length === 0 })),
+    cables, waiting: view.waiting.filter(id => only === undefined || ids.has(id)),
+    problems: only === undefined ? view.problems : view.problems.filter(p => ids.has(p.subject) || p.subject.startsWith(only + "/")),
+    totals: view.totals, ...(view.malformed ? { malformed: true } : {}) };
+}
+/** One end named by an agent: an instance (id or name) and a port (exact socket, the port's id for its first free socket,
+ *  or its label); the port may be left out for planning. */
+function namedEnd(draft: RoomScene, catalog: RoomCatalog, layer: CablingLayer, given: LayerArgs["from"], install?: "fixed" | "cord") {
+  const end = typeof given === "string" ? { instance: given } : given!;
+  const i = getInstance(draft, catalog, end.instance), r = releaseFor(catalog, i.release);
+  if (end.port === undefined) return { instance: i.id };
+  if (!r.ports?.length) throw new RoomError("no_ports", i.label + " has no ports.", "Read layer.list for the assets with ports.");
+  if (portOf(r, end.port)) return { instance: i.id, port: end.port };
+  const q = fold(end.port), port = r.ports.find(p => p.id === end.port) ?? r.ports.find(p => fold(p.label) === q) ?? (() => {
+    const hits = r.ports!.filter(p => fold(p.label).includes(q) || fold(p.id).includes(q));
+    if (hits.length > 1) throw new RoomError("ambiguous", "Several ports of " + i.label + " match " + end.port + ".", layerHint, hits.map(p => ({ port: p.id, label: p.label })));
+    return hits[0];
+  })();
+  if (!port) throw new RoomError("unknown_port", i.label + " has no port " + end.port + ".", "Read layer.list {\"instance\": \"" + i.id + "\"} for its ports.");
+  const socket = socketsOf(port).find(s => freeFor(layer, i.id, s, port, install ?? (port.wiring === "fixed" ? "fixed" : "cord"))) ?? socketsOf(port)[0]!;
+  return { instance: i.id, port: socket };
+}
+/** A cable a command would store: both ports exist, join (one system, directions that meet), match the cable and are free. */
+function checkLink(draft: RoomScene, catalog: RoomCatalog, layer: CablingLayer, id: string, link: CablingLink) {
+  const world = cablingWorld(draft, catalog), type = CABLE_TYPES[link.cable]!;
+  const end = (e: CablingEnd) => {
+    const i = draft.instances.find(x => x.id === e.instance);
+    if (!i) throw new RoomError("unknown_instance", id + ": no asset " + e.instance + " in the scene.", layerHint);
+    const p = portOf(world.release(i.id), e.port);
+    if (!p) throw new RoomError("unknown_port", id + ": " + i.label + " has no port " + e.port + ".", "Read layer.list {\"instance\": \"" + i.id + "\"} for its ports.");
+    return { i, p: p.port };
+  };
+  const a = end(link.from), b = end(link.to);
+  if (a.i.id === b.i.id) throw new RoomError("incompatible", id + " would join two ports of " + a.i.label + ".", "Join ports of two assets.");
+  if (!compatible(a.p, b.p)) throw new RoomError("incompatible", id + ": " + a.p.class + " (" + a.p.dir + ") and " + b.p.class + " (" + b.p.dir + ") do not join.", "Join ports of one system whose directions meet (in to out, both to both).");
+  if (type.system !== systemOf(a.p.class)) throw new RoomError("incompatible", id + ": a " + type.label + " carries " + type.system + ", not " + systemOf(a.p.class) + ".", "Choose a cable for " + systemOf(a.p.class) + " from layer.list cableTypes.");
+  const others: CablingLayer = { ...layer, links: Object.fromEntries(Object.entries(layer.links ?? {}).filter(([k]) => k !== id)) };
+  for (const [e, x] of [[link.from, a], [link.to, b]] as const)
+    if (!freeFor(others, e.instance, e.port, x.p, type.install))
+      throw new RoomError("port_in_use", id + ": " + x.i.label + " " + e.port + " already has " + (x.p.wiring === "both" ? "a" + (type.install === "fixed" ? "n installed cable" : " cord") : "a cable") + ".", "Free it with layer.set {\"links\": {\"<id>\": null}}, or choose another socket.");
+}
+/** layer.connect and layer.set on a copy of the block; the caller records the change under the layer's key. */
+function layerEdit(draft: RoomScene, catalog: RoomCatalog, wire: RoomWire) {
+  const a = (wire.args ?? {}) as LayerArgs, layer = layerName(a);
+  const stored = cablingOf(draft);
+  if (stored === null && wire.id === "layer.connect") throw new RoomError("malformed", "The scene's cabling block cannot be read.", "Replace it with layer.set (paths, links and floor).");
+  const next: CablingLayer = structuredClone(stored ?? {});
+  if (wire.id === "layer.set") {
+    if (a.floor !== undefined) { if (a.floor === null) delete next.floor; else next.floor = a.floor; }
+    for (const field of ["paths", "links"] as const) for (const [id, value] of Object.entries(a[field] ?? {})) {
+      const map = { ...(next[field] ?? {}) } as Record<string, unknown>;
+      if (value === null) { if (!Object.hasOwn(map, id)) throw new RoomError("unknown_" + (field === "paths" ? "path" : "cable"), "The cabling has no " + (field === "paths" ? "path " : "cable ") + id + ".", layerHint); delete map[id]; }
+      else map[id] = value;
+      (next as Record<string, unknown>)[field] = map;
+    }
+    const removedPaths = Object.entries(a.paths ?? {}).filter(([, v]) => v === null).map(([k]) => k);
+    const unrouted = Object.entries(next.links ?? {}).filter(([, l]) => l.via?.some(v => removedPaths.includes(v))).map(([k]) => k);
+    if (unrouted.length) throw new RoomError("path_in_use", "Cables " + unrouted.join(", ") + " name a removed path in via.", "Change or remove their via first (layer.set links).");
+    const errors = cablingErrors(next);
+    if (errors.length) throw new RoomError("invalid_cabling", errors.slice(0, 6).join("; ") + ".", "Read layer.list; paths are {kind, points, section, carries}, cables {from, to, cable, via?}.");
+    for (const [id, link] of Object.entries(a.links ?? {})) if (link !== null) checkLink(draft, catalog, next, id, next.links![id]!);
+    storeLayer(draft, layer, next);
+    return { cabling: summary(draft, catalog) };
+  }
+  // layer.connect: one cable between two named ports, or every unconnected port of an asset (optionally only to `to`)
+  if (a.from === undefined) throw invalid("Give from: an asset, or {instance, port}.");
+  if (a.via?.some(v => !next.paths?.[v])) throw new RoomError("unknown_path", "The cabling has no path " + a.via!.find(v => !next.paths?.[v]) + ".", layerHint);
+  if (a.cable !== undefined && !CABLE_TYPES[a.cable]) throw new RoomError("unknown_cable_type", "No cable type " + a.cable + ".", "Cable types: " + Object.keys(CABLE_TYPES).join(", ") + ".");
+  const install = a.cable ? CABLE_TYPES[a.cable]!.install : undefined;
+  const from = namedEnd(draft, catalog, next, a.from, install), to = a.to === undefined ? undefined : namedEnd(draft, catalog, next, a.to, install);
+  let made: Record<string, CablingLink>, skipped: { port: string; why: string }[] = [];
+  if (from.port !== undefined && to?.port !== undefined) {
+    const world = cablingWorld(draft, catalog), pa = portOf(world.release(from.instance), from.port)!.port;
+    const cable = a.cable ?? defaultCableFor(pa, world.release(from.instance)!, world.release(to.instance)!);
+    const pb = portOf(world.release(to.instance), to.port)!.port;
+    const link: CablingLink = { ...(pa.dir === "in" || pb.dir === "out" ? { from: to as CablingEnd, to: from as CablingEnd } : { from: from as CablingEnd, to: to as CablingEnd }), cable, ...(a.via?.length ? { via: a.via } : {}) };
+    const id = nextCableId(next);
+    checkLink(draft, catalog, next, id, link);
+    made = { [id]: link };
+  } else {
+    if (from.port !== undefined) throw invalid("With a port in from, name the port in to as well (or leave both ports out to plan).");
+    const plan = planConnections(draft, cablingWorld(draft, catalog), next, from.instance, to?.instance);
+    made = plan.links; skipped = plan.skipped;
+    for (const link of Object.values(made)) { if (a.cable && CABLE_TYPES[a.cable]!.system === CABLE_TYPES[link.cable]!.system) link.cable = a.cable; if (a.via?.length && CABLE_TYPES[link.cable]!.install === "fixed") link.via = a.via; }
+  }
+  next.links = { ...next.links, ...made };
+  storeLayer(draft, layer, next);
+  const view = resolveCabling(draft, cablingWorld(draft, catalog));
+  return { connected: view.cables.filter(c => Object.hasOwn(made, c.id)), skipped, problems: view.problems.filter(p => Object.hasOwn(made, p.subject)), cabling: summary(draft, catalog) };
+}
+/** The default cable between two ports: installed when both assets are cabling equipment, else a cord. */
+function defaultCableFor(p: RoomPort, a: RoomRelease, b: RoomRelease): string {
+  const install = a.layer && b.layer && p.wiring !== "cord" ? "fixed" : "cord";
+  const id = defaultCable(systemOf(p.class), install, p.class.split(".").slice(1).join("."));
+  if (!id) throw new RoomError("unknown_cable_type", "No cable type for " + p.class + ".", "Cable types: " + Object.keys(CABLE_TYPES).join(", ") + ".");
+  return id;
+}
+/** A short account of the cabling after an edit: counts, metres and the problems' codes. */
+function summary(scene: RoomScene, catalog: RoomCatalog) {
+  const v = resolveCabling(scene, cablingWorld(scene, catalog));
+  return { cables: v.cables.length, metres: Math.round(v.cables.reduce((s, c) => s + (c.length.order ?? c.length.total), 0) * 10) / 10,
+    problems: v.problems.map(p => p.code + " " + p.subject) };
+}
+
 // ---- live screen content (content.*) ---------------------------------------------------------------------------
 
 /** What the open viewers of one scene report, by their private stream token (server memory only, never stored).
@@ -537,6 +705,18 @@ export function demoContent(scene: RoomScene, catalog: RoomCatalog, apps: LiveAp
     try { contentEdit(draft, catalog, { id: "content.show", args: { ...args } }, ctx); } catch { /* skipped */ }
   }
   return draft.content && Object.keys(draft.content.shows).length ? draft.content : undefined;
+}
+/** A reset demo keeps its runs: every app source of `fresh` whose app and item the earlier scene's content also had takes
+ *  that source's run key, so opening the demo again rejoins the run instead of starting one (an app counts every new run
+ *  against its own limits; content.restart still starts a fresh one). `prior` is the earlier scene's content, any shape. */
+export function keepDemoRuns(fresh: SceneContent | undefined, prior: unknown): void {
+  if (!fresh || !contentShapeOk(prior as SceneContent)) return;
+  const earlier = Object.values((prior as SceneContent).sources) as Partial<AppSource>[];
+  for (const source of Object.values(fresh.sources)) {
+    if (source.kind !== "app") continue;
+    const key = earlier.find(s => s?.kind === "app" && s.app === source.app && s.item === source.item)?.run?.key;
+    if (typeof key === "string" && LIVE_PATTERNS.key.test(key)) source.run = { key };
+  }
 }
 
 /** The content edits. Returns the reply; the caller records draft.content against scene.content under key "content". */
@@ -695,6 +875,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     case "history.list": return reply({entries:record.history.slice().reverse().map(({version,command,key,undoes})=>({version,command,key,undoes}))});
     case "discover": return reply({ ...discover(scene, catalog, a), liveConnections });
     case "content.list": return reply(contentList(scene, catalog, ctx, a.instance));
+    case "layer.list": return reply(layerList(scene, catalog, wire.args as LayerArgs));
     case "measure.distance": return reply(distance(located(scene, catalog, a.from), located(scene, catalog, a.to)));
     case "measure.clearance": return reply(doorClearance(scene, getInstance(scene, catalog, a.instance), catalog.releases));
     case "person.options": {
@@ -739,6 +920,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     else if (key === "room") { before = draft.room; draft.room = after as RoomDimensions; }
     else if (key === "lighting") { before = draft.lighting ?? null; if (after) draft.lighting = after as unknown as RoomLighting; else delete draft.lighting; }
     else if (key === "content") { before = draft.content ?? null; if (after) draft.content = after as SceneContent; else delete draft.content; }
+    else if (key === layerKey(CABLING)) { before = (draft.layers?.[CABLING] ?? null) as Prior; storeLayer(draft, CABLING, after as CablingLayer | null); }
     else if (key.startsWith("person/")) {
       const id = key.slice("person/".length);
       index = draft.people.findIndex(p => p.id === id); before = draft.people[index] ?? null;
@@ -763,6 +945,11 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     key = "content"; guard(record, wire.expectedVersion, [key]);
     result = contentEdit(draft, catalog, wire, ctx);
     before = scene.content ?? null; after = draft.content ?? null;
+  } else if (wire.id === "layer.connect" || wire.id === "layer.set") {
+    const layer = layerName(wire.args as LayerArgs);
+    key = layerKey(layer); guard(record, wire.expectedVersion, [key]);
+    result = layerEdit(draft, catalog, wire);
+    before = (scene.layers?.[layer] ?? null) as Prior; after = (draft.layers?.[layer] ?? null) as Prior;
   } else if (wire.id === "scene.reset") {
     const items=a.instance ? [getInstance(draft,catalog,a.instance)] : draft.instances;
     guard(record,wire.expectedVersion,items.map(i=>instanceKey(i.id)));
@@ -925,6 +1112,8 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     if (wire.id === "instances.remove" || wire.id === "instances.swap") {
       const waiting = waitingShows(draft, catalog, readable(draft)).filter(w => w.instance === i.id).map(({ instance, screen }) => ({ instance, screen }));
       if (waiting.length) result = { ...(result as object), content: { waiting } };
+      const cables = resolveCabling(draft, cablingWorld(draft, catalog)).waiting;
+      if (cables.length) result = { ...(result as object), layer: { cabling: { waiting: cables } } };
     }
   }
   if (isDeepStrictEqual(before, after)) return reply(result);

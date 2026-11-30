@@ -1,0 +1,20 @@
+# Equipment cabinet: nominal dimensions of a generic quiet equipment cabinet (no particular product), metres.
+[rack]
+width = { value = 0.60, unit = "m", range = 0.05, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Cabinet width: the usual outer width of cabinets for standard-width equipment racks." }
+depth = { value = 0.80, unit = "m", range = 0.1, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Cabinet depth, door included: quiet cabinets for servers and controllers are 0.8 to 1.0 m deep." }
+height = { value = 1.20, unit = "m", range = 0.2, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Outer height, plinth included: a low cabinet of about 20 rack units, which stays under a window sill or a desk-height counter." }
+plinth_height = { value = 0.10, unit = "m", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Plinth under the cabinet, through which the cables pass into the floor." }
+plinth_inset = { value = 0.03, unit = "m", class = "invented", tier = "cosmetic", evidence = "Plinth set in from the cabinet's faces." }
+door_thickness = { value = 0.04, unit = "m", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Insulated door leaf of a quiet cabinet." }
+door_gap = { value = 0.004, unit = "m", class = "invented", tier = "cosmetic", evidence = "Joint round the door; modelling device." }
+bevel = { value = 0.006, unit = "m", class = "invented", tier = "cosmetic", evidence = "Edge chamfer; modelling device." }
+grille = { value = [0.42, 0.12, 0.88], unit = "m", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Air inlet grille on the door [width, height, height of its lower edge above the plinth]." }
+grille_lift = { value = 0.003, unit = "m", class = "invented", tier = "cosmetic", evidence = "Grille stands this much out of the door's face; modelling device." }
+handle = { value = [0.025, 0.03, 0.16, -0.25, 0.42], unit = "m", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Door handle [depth, width, height, y of centre, height of its lower end above the plinth], on the door's free edge." }
+
+[ports]
+rear_offset = { value = 0.10, unit = "m", class = "assumed", basis = "convention", tier = "layout", evidence = "Cable entry in the cabinet's floor near the rear, where the patch panel and the equipment's rear connections are." }
+patch_y = { value = 0.15, unit = "m", class = "invented", tier = "layout", evidence = "Where the patch panel's cables leave the cabinet floor: the one side." }
+video_y = { value = 0, unit = "m", class = "invented", tier = "layout", evidence = "Where the video cords leave the cabinet floor: the middle." }
+power_y = { value = -0.15, unit = "m", class = "invented", tier = "layout", evidence = "Where the power cord leaves the cabinet floor: the other side." }
+power_load = { value = 600, unit = "W", range = 200, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Power drawn by the cabinet's contents: a network switch (about 50 W), a display wall controller (about 250 W), a computer (about 250 W) and fans (about 50 W), typical nameplate values; sum 600 W." }

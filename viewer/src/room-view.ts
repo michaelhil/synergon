@@ -8,6 +8,7 @@ import { personPackageUrl, prefetchPerson } from "./room-person-prefetch.ts";
 import type { CameraPreset, RoomViewLink } from "./room-camera-state.ts";
 import { PERSON_SELECTION, seatedAt, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRelease, type RoomScene, type RoomTarget, type StandPoints } from "../../shared/room.ts";
 import type { JointValue } from "../../shared/pose.ts";
+import { CABLING, cablingLegend, type CablingList } from "./room-cabling.ts";
 
 export type { RoomMeasurement, RoomPlacement, RoomViewCallbacks } from "./room-plan-renderer.ts";
 export type RoomViewMode = "plan" | "3d";
@@ -36,7 +37,10 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   progressClose.onclick=()=>{progressDismissed=true;progress.hidden=true;};
   host.append(stage);
   const plan=new RoomPlan(stage,callbacks);
-  stage.append(orbitHost,status,progress);
+  // the cabling layer's legend, over the drawing while the layer is shown (plan and 3D)
+  const legend=document.createElement("div"); legend.className="rv-cabling-legend"; legend.hidden=true;
+  legend.setAttribute("role","group"); legend.setAttribute("aria-label","Cabling legend");
+  stage.append(orbitHost,status,progress,legend);
   const assets=new Map<string,RoomAsset>(), fetching=new Set<string>(), failures=new Map<string,string>();
   const models=new Map<string,PlacedAsset>();
   // live screen content: pages laid over the flat screens (room-frames.ts)
@@ -56,6 +60,11 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     /** the room key's shadow as set up, and what each person's soft-shadow filter was given (checks) */
     keyShadow:()=>{ const k=orbit?.personKey(); return k ? { ...k.shadow, people:[...figures.values()].map(f=>f.avatar?.shadowUniforms()).filter(Boolean) } : null; },
     scene:()=>orbit?.sceneForChecks(),
+    /** the cabling layer as drawn: in 3D (meshes by system, path count) and in the plan (lines by system, bands) */
+    cabling:()=>({layers:[...layers],data:!!cabling,version:cabling?.version ?? null,orbit:orbit?.cablingState() ?? null,
+      plan:{systems:[...plan.svg.querySelectorAll<SVGElement>(".rv-cable[data-system]")].map(e=>e.dataset.system),paths:plan.svg.querySelectorAll(".rv-path").length},
+      equipment:{plan:[...plan.svg.querySelectorAll<SVGElement>(".rv-object")].map(e=>e.dataset.instance).filter(id=>releases.find(r=>r.id===scene?.instances.find(i=>i.id===id)?.release)?.layer),
+        orbit:[...models.values()].filter(m=>m.release.layer && m.holder.visible).map(m=>m.id)}}),
     redraw:()=>orbit?.invalidate(),
     /** frame cost with the people shown or not: orbit.bench at the current camera (shadow maps not redrawn) */
     bench:(n=60,people=true,pixelRatio?:number)=>{ const shown=[...figures.values()].map(f=>f.avatar?.object()).filter((o):o is NonNullable<typeof o>=>!!o && o.visible); if(!people) shown.forEach(o=>o.visible=false); try { return orbit?.bench(n,{shadows:false,pixelRatio}); } finally { shown.forEach(o=>o.visible=true); } },
@@ -107,6 +116,9 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   const hiddenParts = new Set<string>();
   let grid=true, labels=false, eye=false, lighting:Lighting="day";
   let colours:"natural"|"parts"|"evidence"="natural";
+  /** The information layers shown in this browser (not a scene edit), and the cabling layer's layer.list reply. */
+  let layers=new Set<string>(), cabling:CablingList|null=null;
+  const showLegend=()=>{ legend.hidden=!layers.has(CABLING) || !!focused; };
   const cameraChanged=()=>stage.dispatchEvent(new Event("room-camera-change",{bubbles:true}));
   const leaveEye=()=>{live.viewChanged();eye=false;eyeOf=null;orbit?.leaveEye();for(const f of figures.values())if(f.key)f.avatar?.show(true);cameraChanged();};
   let focused:string|null=null, paintedScope:string|null=null, focusEpoch=0;
@@ -143,7 +155,8 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   function paint() {
     if (!scene || disposed) return;
     const showMeasurement=!focused || measurement?.instances?.every(id=>id===focused);
-    const data:Drawing={scene,releases,models,focused,selected,member,measurement:showMeasurement?measurement:null,hiddenParts,colours,lighting};
+    const data:Drawing={scene,releases,models,focused,selected,member,measurement:showMeasurement?measurement:null,hiddenParts,colours,lighting,layers,cabling};
+    showLegend();
     for(const model of models.values())if(!focused || model.id===focused)model.applyDisplay(hiddenParts,colours);
     if (mode === "plan") plan.update(data);
     if (orbit && (mode==="3d" || focused!==paintedScope)) {orbit.update(data);paintedScope=focused;}
@@ -323,7 +336,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     paintPoses(); void syncPerson(); statusLine();
   }
   function cameraState():RoomViewLink {
-    return { mode,selected,member,plan:plan.cameraState(),...(focused?{focused}:{}),...(labels?{labels:true}:{}),
+    return { mode,selected,member,plan:plan.cameraState(),...(focused?{focused}:{}),...(labels?{labels:true}:{}),...(layers.size?{layers:[...layers]}:{}),
       ...(mode==="3d" && orbit?{orbit:orbit.cameraState(),eye,...(eye?{look:orbit.lookState()}:{})}:{}) };
   }
   async function focusAsset(id:string|null,exitMode?:RoomViewMode) {
@@ -396,6 +409,15 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     restoreCamera(state:RoomViewLink){size();if(state.plan)plan.restoreCamera(state.plan);if(state.orbit)orbit?.restoreCamera(state.orbit);},
     releases(){return releases;},
     display(){return {grid,labels,colours,lighting};},
+    /** The information layers shown in this browser ("cabling"); their assets are drawn, picked and listed only then. */
+    layers():ReadonlySet<string>{return layers;},
+    setLayers(next:Iterable<string>){
+      layers=new Set(next); if(!layers.has(CABLING)) cabling=null;
+      cablingLegend(legend,cabling); paint();
+      stage.dispatchEvent(new Event("rv-layers",{bubbles:true}));
+    },
+    /** The cabling layer's layer.list reply (drawn while the layer is shown). */
+    setCabling(next:CablingList|null){ if(!layers.has(CABLING)) return; cabling=next; cablingLegend(legend,cabling); paint(); },
     /** True when a shown asset has lamps (the Settings switch is offered only then). */
     hasLamps(){return [...models.values()].some(m=>m.lamps.length>0);},
     /** How many lamps a placed asset has (0 until its model has loaded). */

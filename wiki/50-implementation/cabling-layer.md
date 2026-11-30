@@ -1,0 +1,126 @@
+---
+title: Cabling layer
+tldr: The first information layer. Assets carry ports, cabling equipment is ordinary assets shown only while the layer is on, a scene stores its floor, trays and cables, and routes, lengths, fill and problems are worked out; agents use layer.list, layer.connect and layer.set.
+status: living
+updated: 2026-11-30
+tags: [implementation, layers, cabling, agents, viewer, assets]
+---
+
+# Cabling layer
+
+## TL;DR
+
+- **An information layer** is data of a scene that viewers draw only while it is switched on (the *Cabling* button beside
+  the lighting button; a link with `#layers=cabling`). Cabling is the first: power, data and video.
+- **Ports are part of the products.** A port is a `D_` datum of an asset with a `port` table: its class
+  (`power.c14`, `data.rj45`, `video.hdmi`: system and connector), direction, which cables it takes, a load or rating.
+  They come with the release, so the public site and transferred projects have them.
+- **Distribution equipment are ordinary assets** with `layer = "cabling"` in their spec: `floor-box`,
+  `distribution-board`, `equipment-rack`. Placed, moved and removed like any asset; hidden while the layer is off (they
+  still count for clearances).
+- **A scene stores little:** `scene.layers.cabling = {floor: {void}, paths: {T1: …}, links: {W001: …}}`. Routes,
+  lengths, how full each tray is, the load on each circuit and the problems are worked out each time, so moving a desk
+  re-measures every cable without a cabling edit.
+- **Agents first:** `layer.list` gives the whole picture in one call; `layer.connect` plans an asset's cables (or one
+  cable); `layer.set` changes paths, cables and the floor. One undo chain.
+- **The demo is cabled** by the same planner: 24 cables, two trays under a 0.3 m raised floor, and one deliberate problem
+  (an HDMI cord too long for the freestanding display) that an agent fixes with HDBaseT.
+
+Decision: [D-63](../20-decisions/decision-log.md#d-63). Commands: [remote commands](../80-reference/remote-commands.md#cabling-layer).
+The plan, its research and its review are in the working notes of the feature, not published.
+
+## The data model
+
+Three kinds of thing, chosen so that further layers (piping, air, data flows, access routes) fit the same shape:
+
+| Thing | Where it lives | Fields |
+|---|---|---|
+| **Port** (a connection point) | the asset's spec, as a `D_` datum: `port = {class, dir, wiring?, count?, load?, rating?}` | `class` `<system>.<connector>`, an open vocabulary; `dir` `in`, `out`, `both` (IFC's sink, source, source-and-sink); `wiring` `cord` (equipment cords), `fixed` (installed cable) or `both` (one of each: an outlet or patch-panel port); `count` identical sockets, addressed `D_id#n`; `load` (W) and `rating` (A) are parameter keys with class and evidence |
+| **Path** (tray, trunking, duct) | the scene's layer block | `kind`, `points` (room metres; z below 0 lies in the raised floor), `section` [width, height], `carries` (the systems it takes), `label` |
+| **Cable** | the scene's layer block, id `W001` … | `from`, `to` (`{instance, port}`), `cable` (a cable type), `via` (path ids, optional) |
+
+Ports are sparse: an asset that needs none has none, and a new property is one more optional field of the port table.
+The IFC equivalents are `IfcDistributionPort`, `IfcCableCarrierSegment`, `IfcCableSegment` with `IfcRelConnectsPorts`,
+and a layer is an `IfcDistributionSystem`; cable ids follow the `-W` class of IEC 81346 (we call the scheme "81346-style",
+not compliant). Physical cables stop at termination points: a fixed cable runs from a board's breaker way to a floor box's
+feed, a cord from the floor box's socket to the device; a data channel is rack patch port → installed cable → floor-box
+outlet → cord.
+
+**Ports on the assets (2026-11-30):** freestanding and wall displays (power 120 W and 200 W, HDMI in), the operator desk
+(power 400 W: its five displays, three KVM receivers, lift and lamps; three network ports for the receivers), the rig
+(power 450 W: computer, curved monitor, touchscreen; one network port), the floor box (feed, four sockets, four data
+outlets), the distribution board (twelve 16 A ways, a supply), the equipment rack (24 patch ports, four video outputs of a
+wall controller, a 600 W power inlet). Loads and ratings are typical values, class *assumed*. The assets' geometry did not
+change; adding the port datums gave them new builds, and the earlier builds stay in the library archive (a scene pinned to
+one opens as before, without ports; `instances.swap` takes the new one).
+
+## What is worked out
+
+`resolveCabling` in `shared/room-cabling.ts` (pure; the server runs it, viewers draw its result):
+
+- **Installed cable:** from the port straight down to the level of a path that carries its system (the `via` paths in
+  order, else the one giving the shortest route), onto it, along it, off it and up to the other port. No such path: a
+  direct run in the raised floor, flagged `unrouted`.
+- **Cord:** directly between its ends (down, across, up).
+- **Length** = run × 1.05 for bends + drops + slack (data: 3 m at the rack and 0.3 m at the outlet; power 0.3 m per end; a
+  cord 0.3 m). A cord's order length is the next stock length (0.5 … 20 m).
+- **Fill** of a path = the installed cables' cross-sections (π·OD²/4) ÷ width × height, against 40 %.
+- **Load** below a breaker way: every device fed through it (through floor boxes), against 80 % of its rating at 230 V.
+- **Problems:** `too_long` (over the cable type's reach: Cat 6A link 90 m, HDMI cord 5 m, DisplayPort cord 3 m, HDBaseT
+  40 m; video cords get the extender hint), `over_fill`, `overload`, `unrouted`, `wrong_path` (via a path that does not
+  carry the system), `dangling` (waits for a removed asset; Undo brings it back), `malformed`.
+
+All numbers (outer diameters, reaches, slack, fill limit, voltage, the demo's layout) are records with class and evidence
+in `assets/manikin/params/runtime-cabling.toml`; the cable types' names and whether they are installed or cords are words
+in the code. Voltage drop was left out: in a room this size it stays far under the 5 % limit.
+
+**Planning** (`layer.connect` with an asset): each unconnected port of a device gets a cord to the nearest compatible
+free port of the cabling equipment (a floor box socket or outlet, the rack's video outputs); each floor box's feed, and
+its outlets in use, get installed cables to equipment of another kind (the board, the rack). Ties go by id; nothing is
+random.
+
+## In the viewer
+
+The *Cabling* button (a plug) sits beside the lighting button; it is per browser, not a scene edit, and `#layers=cabling` (or the
+view link) opens a scene with it on. While it is off the equipment is not drawn and cannot be picked. While on, the viewer
+asks the server for `layer.list` at each scene version and draws:
+
+- **Plan:** the trays as bands with how full they are, the cables coloured by system and, as a second cue, by line style
+  (power solid, data dashed, video dotted), with a small legend.
+- **3D:** thin unlit tubes per system (no shadows) and translucent trays; what lies under the floor or inside furniture
+  shows in a paler colour only where something covers it. Cables of different systems in one tray are drawn a few
+  millimetres apart so each shows; cords on the floor are lifted by their radius. The shaders are built in the background
+  once the scene has loaded, so the first switch does not wait.
+
+Colours are colour-blind safe (Okabe–Ito). Adding cabling equipment turns the layer on. A saved picture does not yet
+include the legend.
+
+## Agents
+
+| Command | What |
+|---|---|
+| `layer.list {layer?, instance?}` | equipment to place, cable types, floor, ports (where, used, free), paths with fill, cables as schedule rows with routes and lengths, problems with hints, totals |
+| `layer.connect {from, to?, cable?, via?}` | plan an asset's unconnected ports, or one cable between named ports; ids made by the server |
+| `layer.set {floor?, paths?, links?}` | patch the block (null removes) as one undoable edit |
+
+`instances.remove` and `instances.swap` list cables that now wait (`layer.cabling.waiting`). The agent guide (`/llms.txt`),
+the scene MCP server's instructions and the operating Skill (v5) describe the workflow, and a test keeps every scene
+command named in the guide and the Skill. Example, on the demo: `layer.list` → 24 cables, data tray 2 % and power tray 4 %
+full, one problem (W011, an HDMI cord of 8.8 m); `layer.set` with W011 as `video-hdbaset` → routed in the data tray,
+13.6 m, no problems.
+
+## Checks
+
+- `shared/room-cabling.test.ts`: reading and strict checking, port names, routes and lengths, cords, fill, too long,
+  unrouted, wrong path, dangling, overload, planning.
+- `server/room-cabling.test.ts`: the demo's cabling, every command with undo and refusals, waiting cables, moving an asset,
+  a malformed stored block, transfer, the MCP tools.
+- `generator/ports.test.ts` and `server/room-library.test.ts`: the spec's port table, the releases' ports, kinds and layers.
+- `server/agent-docs-drift.test.ts`: every scene command in the guide and the Skill.
+- The new assets' own checks run in `bun run check` (about 3 s each).
+
+## Not yet
+
+A cable card in the viewer, the change dot on the button, a scene-level port override, voltage drop, power/data
+separation as a geometric check (the demo keeps the two trays 300 mm apart), redundant A/B feeds, IFC export, routing over
+several paths without naming them, and further layers.

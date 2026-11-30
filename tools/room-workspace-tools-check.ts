@@ -211,6 +211,59 @@ try {
     "!document.querySelector('.rv-stage')?.dataset.focusedAsset && document.querySelector('.rv-stage')?.dataset.view==='3d'",
   );
   assert((await command("undo", {})).ok);
+  // The cabling view (per browser, not a scene edit): off by default, its equipment hidden in plan, 3D and the object
+  // list; the switch shows the equipment and the cables from layer.list in both views; #layers=cabling opens with it on.
+  {
+    // the scene's own cabling when it has some (the furnished scenes do), else one floor box and its cords
+    const releases = ((await (await fetch(site + "/api/catalog")).json()) as any).releases as any[];
+    let listed = await command("layer.list", {}), added = false;
+    if (!listed.result.cables.length) {
+      const floorBox = releases.find((r) => r.layer === "cabling" && r.asset === "floor-box" && !r.retained);
+      assert(floorBox, "The library offers the cabling layer's floor box");
+      assert((await command("instances.add", { instance: "check-box", label: "Check floor box", release: floorBox.id, x: 2.65, y: 2.4, yaw: 0 })).ok);
+      const connected = await command("layer.connect", { from: "station-a", to: "check-box" });
+      assert(connected.ok && connected.result.connected.length >= 1, JSON.stringify(connected.error ?? connected.result));
+      listed = await command("layer.list", {}); added = true;
+    }
+    const scene0 = (await command("state", {})).result.scene;
+    const equipment = scene0.instances.filter((i: any) => releases.find((r) => r.id === i.release)?.layer === "cabling");
+    assert(equipment.length, "The scene has cabling equipment");
+    const box = equipment[0], systems = [...new Set(listed.result.cables.map((c: any) => c.system))].sort();
+    const cab = await browser.page(site + path);
+    await cab.viewport(1280, 880);
+    const state = "__synergonView.cabling()", button = "document.querySelector('.rw-cabling')";
+    await wait(cab, `${button} && window.__synergonView && ${state}.orbit && document.querySelectorAll('.rv-orbit-tag').length>=5`);
+    assert.equal(await cab.evaluate(`${button}.getAttribute('aria-pressed')`), "false");
+    assert.equal(await cab.evaluate(`${button}.title`), "Show the cabling (power, data, video)");
+    assert(await cab.evaluate(`document.querySelector('.rv-cabling-legend').hidden`));
+    const off = await cab.evaluate(state);
+    assert.deepEqual([off.layers, off.orbit.shown, off.equipment.orbit], [[], false, []], JSON.stringify(off));
+    assert(!(await cab.evaluate("document.querySelector('.rm-object-list').textContent")).includes(box.label), "Hidden equipment is listed");
+    await cab.evaluate(`${button}.click()`);
+    await wait(cab, `${state}.orbit.shown && ${state}.orbit.meshes.length && ${state}.equipment.orbit.includes('${box.id}')`);
+    assert.deepEqual([...(await cab.evaluate(state)).orbit.meshes].sort(), systems);
+    assert(await cab.evaluate(`!document.querySelector('.rv-cabling-legend').hidden && document.querySelector('.rv-cabling-legend').textContent.includes('Cables')`));
+    assert((await cab.evaluate("document.querySelector('.rm-object-list').textContent")).includes(box.label));
+    await click(cab, "3D view");
+    await wait(cab, `document.querySelector('.rv-stage').dataset.view==='plan' && ${state}.plan.systems.length && ${state}.equipment.plan.includes('${box.id}')`);
+    assert.deepEqual([...(await cab.evaluate(state)).plan.systems].sort(), systems);
+    // a cabling edit while shown is read again (the scene's version changed)
+    const move = await command("instances.move", { instance: box.id, x: box.x + .1 });
+    assert(move.ok);
+    await wait(cab, `${state}.version===${move.version}`);
+    await cab.evaluate(`${button}.click()`);
+    await wait(cab, `!${state}.plan.systems.length && !${state}.equipment.plan.length && document.querySelector('.rv-cabling-legend').hidden`);
+    assert.equal(await cab.evaluate(`${button}.getAttribute('aria-pressed')`), "false");
+    const linked = await browser.page(site + path + "#layers=cabling");
+    await wait(linked, `document.querySelector('.rw-cabling')?.getAttribute('aria-pressed')==='true' && window.__synergonView && ${state}.orbit?.shown && ${state}.orbit.meshes.length`);
+    await linked.evaluate(`Object.defineProperty(navigator.clipboard,'writeText',{value:async text=>{window.__copied=text;}})`);
+    await click(linked, "Copy view link");
+    await wait(linked, "window.__copied?.includes('#view=')");
+    assert.deepEqual(JSON.parse(new URLSearchParams(new URL(await linked.evaluate("window.__copied")).hash.slice(1)).get("view")!).layers, ["cabling"]);
+    assert.equal((await command("state", {})).version, move.version, "The cabling view changed the scene");
+    await linked.close(); await cab.close();
+    assert((await command(added ? "instances.remove" : "undo", added ? { instance: "check-box" } : {})).ok);
+  }
   // "New scene" asks for a name only, prefilled with the next default, and opens the new, empty scene.
   await page.evaluate("document.querySelector('.hy-scene summary').click()");
   await wait(page, "[...document.querySelectorAll('.hy-scene .hy-action')].some(b=>b.textContent==='New scene')");
@@ -334,7 +387,7 @@ try {
   await wait(projects, "document.querySelector('.pr-shell h1')?.textContent==='Examples' && document.querySelector('.pr-shell').textContent.includes('In My workspace')");
   assert(await projects.evaluate(`[...document.querySelectorAll('.pr-shell a')].some(a=>a.getAttribute('href')==='/workspaces/${ws}')`));
   console.log(
-    "Passed the Workspace › Project › Scene selector (keyboard, marks, new scene), Open demo (no creation on load, the same demo scene reset on each click, never prefilled), the prefilled breadcrumb and Play, a missing scene, project creation and version save, asset isolation and sharing, room camera restoration, focused asset removal, operator POV, PNG export, reset/undo, trace and settings.",
+    "Passed the Workspace › Project › Scene selector (keyboard, marks, new scene), Open demo (no creation on load, the same demo scene reset on each click, never prefilled), the prefilled breadcrumb and Play, a missing scene, project creation and version save, asset isolation and sharing, room camera restoration, focused asset removal, operator POV, PNG export, reset/undo, trace and settings, and the cabling view (off by default with its equipment hidden, on in plan and 3D, read again on an edit, #layers=cabling).",
   );
 } finally {
   await browser.close();

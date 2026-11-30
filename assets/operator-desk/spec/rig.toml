@@ -302,6 +302,22 @@ parent = "C_wall"
 group = "wall"
 label = "Equipment in the open base (stand-in boxes)"
 
+# Ports of the desk: where its cords leave the rear of the open equipment base, near the floor; z points out along the cord
+# (to the rear). They stay with the fixed wall when the desk height changes.
+[nodes.D_port_power]
+parent = "C_wall"
+label = "Power inlet (displays, KVM receivers, lift, lamps)"
+pos = ["wall.frame_depth", "ports.power_y", "ports.height"]
+rpy = ["0", "pi / 2", "0"]
+port = { class = "power.c14", dir = "in", wiring = "cord", load = "ports.power_load" }
+
+[nodes.D_port_data]
+parent = "C_wall"
+label = "Network ports of the KVM receivers"
+pos = ["wall.frame_depth", "ports.data_y", "ports.height"]
+rpy = ["0", "pi / 2", "0"]
+port = { class = "data.rj45", dir = "both", wiring = "cord", count = 3 }
+
 [nodes.C_wall_rail]
 parent = "C_wall"
 group = "wall"

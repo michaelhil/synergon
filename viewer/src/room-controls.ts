@@ -18,7 +18,7 @@ const paths = {
   remove: 'M4 7h16m-13 0 1 14h8l1-14m-8 0V3h6v4', close: 'm6 6 12 12M18 6 6 18',
   folder: 'M3 6h6l2 2h10v12H3z', axis: 'M6 4v14h14m-17-11 3-3 3 3m8 8 3 3-3 3',
   turn: 'M7 8a6 6 0 1 1-1 7M3 8h5V3', person: 'M12 3a3 3 0 1 0 .1 0M5 20v-3c0-5 14-5 14 0v3',
-  cursor: 'm6 3 13 10-7 1-3 6z', check: 'm4 12 5 5L20 6', door: 'M3 21h18m-15 0V3h12v18m-10 0V6l7 2v13m-3-7h.2',
+  cursor: 'm6 3 13 10-7 1-3 6z', equipment: 'M4 4h16v16H4z M8 8h2v2H8zm6 0h2v2h-2z M8 14h8 M12 17v3', check: 'm4 12 5 5L20 6', door: 'M3 21h18m-15 0V3h12v18m-10 0V6l7 2v13m-3-7h.2',
 } as const;
 export type Glyph = keyof typeof paths;
 export function icon(name: Glyph) {

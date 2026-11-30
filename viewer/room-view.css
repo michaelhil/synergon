@@ -1,4 +1,4 @@
-.rv-stage { --rv-paper: #eeeee8; --rv-floor: #fbfbf5; --rv-line: #39473f; --rv-teal: #12695c; position: absolute; inset: 0; overflow: hidden; isolation: isolate; background: var(--rv-paper); color: var(--rv-line); }
+.rv-stage { --rv-paper: #eeeee8; --rv-floor: #fbfbf5; --rv-line: #39473f; --rv-teal: #12695c; --rv-cable-power: #d55e00; --rv-cable-data: #0072b2; --rv-cable-video: #cc79a7; --rv-cable-other: #8a7a55; --rv-path: #6d7e73; --rv-path-3d: #5d6e64; position: absolute; inset: 0; overflow: hidden; isolation: isolate; background: var(--rv-paper); color: var(--rv-line); }
 .rv-stage svg.rv-plan, .rv-orbit, .rv-orbit canvas { display: block; width: 100%; height: 100%; }
 .rv-stage [hidden] { display: none !important; }
 .rv-plan { touch-action: none; user-select: none; cursor: grab; }
@@ -111,3 +111,25 @@
 .rv-use-bar .rv-use-done { flex: none; min-height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: #23534d; color: #fff; font: 600 13px/1 Inter, system-ui, sans-serif; cursor: pointer; }
 .rv-use-bar .rv-use-done:hover { background: #1b443f; }
 .rv-use-done:focus-visible { outline: 2px solid #12695c; outline-offset: 2px; }
+
+/* The cabling layer (room-cabling.ts), shown by the Cabling switch. Colours from the Okabe–Ito set (told apart with any
+   colour vision), and a second cue by line: power solid, data dashed, video dotted. The 3D view reads the same colours. */
+.rv-cabling { pointer-events: none; }
+.rv-path { fill: none; stroke: var(--rv-path); stroke-opacity: .2; stroke-linejoin: miter; }
+.rv-path-axis { fill: none; stroke: var(--rv-path); stroke-opacity: .45; stroke-width: .8; stroke-dasharray: 5 4; }
+.rv-path-label { font-size: 10px; font-weight: 600; fill: #46574d; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--rv-floor); stroke-width: 3.5px; stroke-linejoin: round; }
+.rv-path-label.rv-path-over { fill: #a3400a; }
+.rv-cable-halo { fill: none; stroke: var(--rv-floor); stroke-opacity: .8; stroke-width: 4.5; stroke-linejoin: round; stroke-linecap: round; }
+.rv-cable { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.rv-cable-power { stroke: var(--rv-cable-power); }
+.rv-cable-data { stroke: var(--rv-cable-data); stroke-dasharray: 7 3.5; }
+.rv-cable-video { stroke: var(--rv-cable-video); stroke-width: 3; stroke-dasharray: 0 5; stroke-linecap: round; }
+.rv-cable-other { stroke: var(--rv-cable-other); stroke-dasharray: 10 3 2 3; }
+.rv-cabling-legend { position: absolute; z-index: 3; top: 12px; right: 12px; min-width: 150px; padding: 7px 10px 8px; border: 1px solid #c6d0c466; border-radius: 7px; background: #fbfcf6e6; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); font: 12px/1.35 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #304438; }
+.rv-cabling-title { display: block; margin-bottom: 3px; font-weight: 600; }
+.rv-cabling-rows { display: grid; grid-template-columns: 22px auto auto auto; align-items: center; column-gap: 9px; row-gap: 2px; }
+.rv-cabling-head { font-size: 10.5px; color: #69786e; text-align: right; }
+.rv-cabling-num { text-align: right; font-variant-numeric: tabular-nums; }
+.rv-cabling-note { display: block; color: #5b6b61; }
+.rv-cabling-problems { display: block; margin-top: 4px; color: #a3400a; cursor: help; }
+@media (max-width: 600px) { .rv-cabling-legend { top: 8px; right: 8px; } }

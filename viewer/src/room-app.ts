@@ -16,6 +16,7 @@ import { footprint } from '../../shared/room-geometry.ts';
 import { personControls, roomOperatorControls } from './room-operator-controls.ts';
 import { embeddable, frameAddress, type AppSource, type SceneContent } from '../../shared/room-content.ts';
 import { liveStorage, screenKey, siteLabel } from './room-content.ts';
+import { CABLING, shownRelease } from './room-cabling.ts';
 
 type PanelTab = 'layout' | 'measure' | 'assessment';
 type Args = Record<string, unknown>;
@@ -23,6 +24,8 @@ interface Receipt<T> { ok: boolean; version: number; recorded: number | null; re
 interface Distance { metres: number; from: RoomRef & { point: RoomPoint }; to: RoomRef & { point: RoomPoint } }
 interface Span { metres: number; edges: [string, string] }
 interface Clearance extends Span { opening: Span }
+/** A release's kind in words (the library, the object list). */
+const kindLabel = (r: RoomRelease) => r.kind === 'station' ? 'Operator station' : r.kind === 'desk' ? 'Operator desk' : r.kind === 'equipment' ? 'Cabling equipment' : 'Display';
 const shortRelease = (release: RoomRelease) => release.label + ' · v' + release.version + (release.retained ? ' (earlier build)' : '');
 const distanceFormat = new Intl.NumberFormat('en', { minimumFractionDigits: 2, maximumFractionDigits: 3, useGrouping: false });
 const metres = (n: number) => distanceFormat.format(n) + ' m';
@@ -132,6 +135,10 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   const expanded = new Set<string>(), chosenJoints = new Map<string, string>();
   const from: RoomRef = { instance: '', member: 'floor' }, to: RoomRef = { instance: '', member: 'floor' };
   const current = () => scene.instances.find(i => i.id === selected);
+  /** Whether a placed asset is drawn in this browser now (cabling equipment only while the cabling view is on). */
+  const shown = (i: RoomInstance) => shownRelease(byRelease.get(i.release), view.layers());
+  /** The scene as listed in this browser: without the assets of a layer that is off. */
+  const listed = () => scene.instances.some(i => !shown(i)) ? { ...scene, instances: scene.instances.filter(shown) } : scene;
   const pane = h('aside', 'rm-panel'); pane.id = 'room-controls'; pane.setAttribute('aria-label', 'Scene panel');
   const hide = iconAction('Collapse panel', () => {}, 'collapse'), open = iconAction('Open scene panel', () => {}, 'expand');
   open.classList.add('rm-reopen'); open.setAttribute('aria-controls', pane.id);
@@ -196,7 +203,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   }
   function syncMode() {
     const focused=view.focusedAsset();
-    scope.update(scene,focused,mode);
+    scope.update(listed(),focused,mode);
     const fitLabel=focused?'Fit asset to view':'Fit room to view';
     fit.title=fitLabel;fit.setAttribute('aria-label',fitLabel);
     modeToggle.dataset.mode = mode;
@@ -528,7 +535,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     layoutTab.setAttribute('aria-pressed', String(tab === 'layout')); measureTab.setAttribute('aria-pressed', String(tab === 'measure'));
     assessTab.setAttribute('aria-pressed', String(tab === 'assessment'));
     undo.disabled = !undoable || !scene.version;
-    scope.update(scene,view.focusedAsset(),mode);
+    scope.update(listed(),view.focusedAsset(),mode);
     versionText.textContent = 'Revision ' + scene.version; document.title = scene.name + ' · Synergon';
     selector.scene(scene.name);
     view.setMeasurement(null); ++measurementToken;
@@ -547,7 +554,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     else {
       const rows = h('div', 'rm-object-list');
       rows.append(objectRow('room', 'Room envelope', '', selected === null, () => choose(null)));
-      for (const item of scene.instances) {
+      for (const item of listed().instances) {
         const asset = byRelease.get(item.release);
         rows.append(objectRow(asset?.kind ?? 'display', item.label, asset?.label ?? '', selected === item.id, () => choose(item.id)));
       }
@@ -591,11 +598,11 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     const picker = h('div', 'rm-library-list');
     for (const r of releases.filter(r => !r.retained)) {
       const row = action(r.label, () => { chosenRelease = r.id; renderPanel(); }, r.kind, 'rm-library-row');
-      row.setAttribute('aria-pressed', String(chosenRelease === r.id)); row.querySelector('span')!.append(h('small', null, (r.kind === 'station' ? 'Operator station' : r.kind === 'desk' ? 'Operator desk' : 'Display') + ' · v' + r.version));
+      row.setAttribute('aria-pressed', String(chosenRelease === r.id)); row.querySelector('span')!.append(h('small', null, kindLabel(r) + ' · v' + r.version));
       if (chosenRelease === r.id) row.append(icon('check')); picker.append(row);
     }
     const asset = byRelease.get(chosenRelease)!;
-    const base = asset.kind === 'station' ? 'Station' : asset.kind === 'desk' ? 'Desk' : 'Display';
+    const base = asset.kind === 'station' ? 'Station' : asset.kind === 'desk' ? 'Desk' : asset.kind === 'equipment' ? asset.label : 'Display';
     let no = 1; while (scene.instances.some(i => i.label === base + ' ' + no)) no++;
     const automaticName = base + ' ' + no;
     const input = h('input'); input.type = 'text'; input.maxLength = 80; input.value = newLabel; input.placeholder = automaticName;
@@ -608,7 +615,10 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       addId ||= 'item-' + crypto.randomUUID();
       const id = addId, before = scene.version;
       if (scene.instances.some(i => i.id === id) || await write('instances.add', { instance: id, label: newLabel.trim() || automaticName, release: asset.id, ...initialPlacement(scene, asset, byRelease) }, before)) {
-        addId = ''; newLabel = ''; library = false; choose(id);
+        addId = ''; newLabel = ''; library = false;
+        // cabling equipment is drawn only in the cabling view: show it, so that what was added can be seen
+        if (asset.layer === CABLING && !view.layers().has(CABLING)) workspaceTools.showCabling(true);
+        choose(id);
       }
       submit.disabled = false;
     });
@@ -1046,6 +1056,14 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   // A demo opens in the lighting view, so a visitor sees the room lit by its screens and lamps; the lamp button turns
   // it off as usual. Own scenes open as before, in daylight.
   if (demo) view.setDisplay({ ...view.display(), lighting: 'lamps' });
+  // The cabling view switched (room-workspace-tools.ts): an asset it hides is no longer selected or focused.
+  drawing.addEventListener('rv-layers', () => {
+    const focused = scene.instances.find(i => i.id === view.focusedAsset());
+    if (focused && !shown(focused)) void focusAsset(null);
+    const chosen = current();
+    if (chosen && !shown(chosen)) { for (const [frame, ref] of [...popouts]) if (ref.instance === chosen.id) clearPopup(frame); choose(null); }
+    else renderPanel();
+  });
   const workspaceTools=mountRoomWorkspaceTools({host:toolbar,cameraHost:drawing,leading:[modeToggle],view,getScene:()=>scene,setMode,select:choose,command,write,notify:tell,apiRoot:api});
   // A link without a view opens the scene in 3D.
   view.setScene(scene,releases); void setMode(readRoomViewLink(location.hash)?.mode ?? '3d').then(()=>workspaceTools.restoreLink()); renderPanel(); void updateUndo();
