@@ -61,7 +61,9 @@ one opens as before, without ports; `instances.swap` takes the new one).
 - **Installed cable:** from the port straight down to the level of a path that carries its system (the `via` paths in
   order, else the one giving the shortest route), onto it, along it, off it and up to the other port. No such path: a
   direct run in the raised floor, flagged `unrouted`.
-- **Cord:** directly between its ends (down, across, up).
+- **Cord:** directly between its ends. Under a raised floor it drops through the floor box or a grommet at each end, runs
+  across in the void and comes up under the device, so no cord lies across the room or the furniture; without a raised
+  floor it runs along the floor.
 - **Length** = run × 1.05 for bends + drops + slack (data: 3 m at the rack and 0.3 m at the outlet; power 0.3 m per end; a
   cord 0.3 m). A cord's order length is the next stock length (0.5 … 20 m).
 - **Fill** of a path = the installed cables' cross-sections (π·OD²/4) ÷ width × height, against 40 %.
@@ -87,13 +89,14 @@ asks the server for `layer.list` at each scene version and draws:
 
 - **Plan:** the trays as bands with how full they are, the cables coloured by system and, as a second cue, by line style
   (power solid, data dashed, video dotted), with a small legend.
-- **3D:** thin unlit tubes per system (no shadows) and translucent trays; what lies under the floor or inside furniture
-  shows in a paler colour only where something covers it. Cables of different systems in one tray are drawn a few
+- **3D:** thin unlit tubes per system (no shadows) and translucent trays. While the layer is on, the floor is see-through:
+  it is drawn first and keeps no depth, so what lies under it shows through it (the cables there in a paler colour), while
+  the rigs, the furniture and the people still cover the cables behind and beneath them, as in the room. Cables of different systems in one tray are drawn a few
   millimetres apart so each shows; cords on the floor are lifted by their radius. The shaders are built in the background
   once the scene has loaded, so the first switch does not wait.
 
 Colours are colour-blind safe (Okabe–Ito). Adding cabling equipment turns the layer on. A saved picture does not yet
-include the legend.
+include the legend. The ceiling lights' fixtures are not drawn (since 2026-11-30); their light is.
 
 ## Agents
 
@@ -106,7 +109,7 @@ include the legend.
 `instances.remove` and `instances.swap` list cables that now wait (`layer.cabling.waiting`). The agent guide (`/llms.txt`),
 the scene MCP server's instructions and the operating Skill (v5) describe the workflow, and a test keeps every scene
 command named in the guide and the Skill. Example, on the demo: `layer.list` → 24 cables, data tray 2 % and power tray 4 %
-full, one problem (W011, an HDMI cord of 8.8 m); `layer.set` with W011 as `video-hdbaset` → routed in the data tray,
+full, one problem (W011, an HDMI cord of 9.1 m); `layer.set` with W011 as `video-hdbaset` → routed in the data tray,
 13.6 m, no problems.
 
 ## Checks

@@ -195,4 +195,5 @@ screens are behind it). **L2:** no frame of the strip differs from the still in 
 sharp changes sharpness only. Condition: the same strip on the public site after the release, before the owner is told
 it is fixed. Still open (close views, not passed): a grainy shadow edge on the rig's pillar cap at 0.8 m, a blocky speckle
 on the man's cap crown at 0.5 m, the listener's hair reading auburn under the lamps, Operator A's open fingers above the
-grip; in the room-wide orbit view the ceiling downlight discs draw over the operators' heads.
+grip. (The ceiling downlight discs that drew over the operators' heads in the room-wide orbit view were removed on
+2026-11-30 at the owner's request: the ceiling lights still shine, their fixtures are not drawn.)

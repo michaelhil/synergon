@@ -2,6 +2,7 @@
 // and everything derived from them (routes, lengths, fill, loads, problems). Pure: the server runs it for layer.list and
 // the layer.* edits; viewers draw what layer.list returns.
 //
+// Cords run under a raised floor when the scene has one (down at each end, across in the void), else along the floor.
 // Stored (scene.layers.cabling, read leniently): floor {void}, paths {id: {kind, points, section, carries, label?}},
 // links {W001: {from: {instance, port}, to: {instance, port}, cable, via?}}. Derived, never stored: everything else.
 // Ports belong to the releases (RoomRelease.ports, D_ datums with a port table); a port with count n is addressed D_id#k.
@@ -253,7 +254,9 @@ export function resolveCabling(scene: Pick<RoomScene, "instances" | "layers">, w
         flag({ code: "unrouted", subject: id, message: id + " has no path that carries " + system + "; its length assumes a direct run" + (voidDepth ? " in the raised floor" : "") + ".", hint: "Add a path with layer.set, or name one with via." });
       }
     } else {
-      const z = Math.max(0, Math.min(a.at[2], b.at[2]));
+      // a cord: under a raised floor it drops through the floor box or a grommet, runs in the void and comes up under the
+      // device (so it never lies across the room or the furniture); without one it runs along the floor
+      const z = voidDepth ? -voidDepth / 2 : Math.max(0, Math.min(a.at[2], b.at[2]));
       route = joined([a.at, [a.at[0], a.at[1], z], [b.at[0], a.at[1], z], [b.at[0], b.at[1], z], b.at]);
       run = Math.abs(b.at[0] - a.at[0]) + Math.abs(b.at[1] - a.at[1]); drops = Math.abs(a.at[2] - z) + Math.abs(b.at[2] - z);
     }

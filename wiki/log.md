@@ -838,3 +838,13 @@ public MCP endpoint turned W011 into HDBaseT, routed in the data tray at 13.6 m,
 again kept its Leitbild run key; a headless browser opened the scene with `#layers=cabling` with the switch on, the
 equipment, trays, cables and legend drawn, and no page errors (outside apps blocked, so it started no Leitbild run).
 Leitbild's raised limits wait on its branch `synergon-demo-limits` for the owner's deploy.
+
+## 2026-11-30 · Cables under the rigs, steady floor-box lids, no ceiling-light discs
+
+The owner's review of the released layer: in 3D the cables were drawn over the rigs, the rack and the people (the
+see-through pass ignored depth for everything), long cords lay across the room, and the floor boxes' lids flickered. Now,
+with a raised floor, cords drop through the floor box or a grommet, run in the void and come up under the device; while
+the layer is on the floor is drawn translucent (opacity 0.55, runtime-lighting.toml), so everything under it shows dimmed
+through it and the assets and people cover what lies behind them; the lid stands 2 mm proud of the floor. The demo's
+too-long HDMI cord is now 9.1 m (it runs under the floor). At the owner's request the ceiling lights' discs are no longer
+drawn; their light is. [Cabling layer](50-implementation/cabling-layer.md).

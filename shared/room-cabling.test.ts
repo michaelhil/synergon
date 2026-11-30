@@ -72,11 +72,17 @@ describe("routes, lengths, fill and problems", () => {
     // data: the distributor's slack and the outlet's
     expect(row("W003").length.slack).toBeCloseTo(CABLING_RULES.slack_distributor + CABLING_RULES.slack_outlet, 6);
   });
-  test("a cord runs directly (down, across, up) and is ordered in the next stock length", () => {
+  test("a cord runs under the raised floor (down, across in the void, up) and is ordered in the next stock length", () => {
     const c = row("W002");
     expect(c.install).toBe("cord");
-    expect(c.length.total).toBeCloseTo(0.5 + 0.5 + 0.2 + CABLING_RULES.slack_cord, 6);
-    expect(c.length.order).toBe(1.5);
+    expect(c.under).toBe(true);
+    // box (4, 2, 0) down 0.15, across 0.5 + 0.5, up 0.35 to the device at 0.2
+    expect(c.length.total).toBeCloseTo(0.5 + 0.5 + 0.15 + 0.35 + CABLING_RULES.slack_cord, 2);
+    expect(c.length.order).toBe(2);
+    // without a raised floor it runs along the floor
+    const flat = scene({ links: { W002: links!.W002! } }), f = resolveCabling(flat, world(flat)).cables[0]!;
+    expect(f.under).toBe(false);
+    expect(f.length.total).toBeCloseTo(0.5 + 0.5 + 0.2 + CABLING_RULES.slack_cord, 2);
   });
   test("fill: the installed cables' cross-sections against the path's", () => {
     const t2 = v.paths.find(p => p.id === "T2")!;

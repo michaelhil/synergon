@@ -8,5 +8,6 @@ const VALUES = stripRuntime(raw) as {
   lamp_shadow: { normal_bias: number; radius: number };
   area: { far_field: number; far_blend: number; clearcoat_near: number; own_depth: number; own_margin: number };
   ceiling_shadow: { bias: number; normal_bias: number; radius: number; contact: number; far_share: number; up: [number, number] };
+  cabling: { floor_opacity: number };
 };
 export const LIGHTING = VALUES;

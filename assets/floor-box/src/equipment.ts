@@ -19,7 +19,8 @@ export const components: GroupModule["components"] = {
   // Lid plate flush with the floor and the trim frame round it, standing a few millimetres proud.
   C_box_lid(c) {
     const k = c.kit, p = (key: string) => c.p("box." + key), L = p("lid_size"), w = p("trim_width"), t = p("lid_thickness"), h = p("trim_height"), b = p("bevel");
-    const plate = k.translate(k.box(L - 2 * w, L - 2 * w, t), [0, 0, -t]);
+    // the plate stands a little proud of the floor, so its face never shares the floor's plane (no flicker between the two)
+    const plate = k.translate(k.box(L - 2 * w, L - 2 * w, t), [0, 0, p("lid_proud") - t]);
     const side = (sx: number, sy: number, x: number, y: number) => k.translate(k.box(sx, sy, t + h, { bevel: b }), [x, y, -t]);
     const trim = [side(L, w, 0, (L - w) / 2), side(L, w, 0, -(L - w) / 2), side(w, L - 2 * w, (L - w) / 2, 0), side(w, L - 2 * w, -(L - w) / 2, 0)];
     return [k.part("panel_dark", plate), k.part("metal_bright", trim)];

@@ -10,8 +10,6 @@ const CEILING_CANDELA = 9;
 const MAX_CEILING_LIGHTS = 12;
 /** How long models that have arrived wait for the scene's other models before their shaders are built (warmUp). */
 const HOLD_MS = 1200;
-/** The marker of a ceiling light in the lighting view: a disc 0.3 m across. */
-const fixture = new THREE.CylinderGeometry(.15, .15, .02, 24);
 import { doorClearance } from "../../shared/room-geometry.ts";
 import { roomPoint, type RoomDimensions, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
 import type { CameraPreset, OrbitCamera, RoomViewLink } from "./room-camera-state.ts";
@@ -41,6 +39,7 @@ function box(group: THREE.Group, x: number, y: number, z: number, sx: number, sy
   mesh.position.set(x+sx/2,z+sz/2,-y-sy/2);
   mesh.receiveShadow = true;
   group.add(mesh);
+  return mesh;
 }
 type Wall = "north" | "east" | "south" | "west";
 
@@ -403,7 +402,6 @@ export class RoomOrbit {
       this.clearColour = dim ? 0x262b28 : 0xeeeee8; this.renderer.setClearColor(this.clearColour);
       this.host.closest(".rv-stage")?.classList.toggle("rv-dim", dim);
       this.host.closest(".rm-drawing")?.classList.toggle("rm-drawing-dim", dim);
-      this.cabling.setDim(dim);
     }
     if(scopeChanged)this.finishGrab(false);
     const key = JSON.stringify(d.scene.room), first = !this.lastRoom;
@@ -415,6 +413,9 @@ export class RoomOrbit {
     if (wantCabling !== this.cablingShown && !this.preparingCabling) this.prepareCabling(wantCabling);
     this.cabling.build(this.cablingShown || this.preparingCabling ? d.cabling ?? null : null);
     this.cabling.group.visible = this.cablingShown && !d.focused;
+    // With the cabling on, the floor is a translucent copy of itself: what lies under it (cables, trays, the floor boxes'
+    // bodies) shows dimmed through it, and the assets and people still cover what is behind them, as in the room.
+    if (this.floorSlab && this.glassFloor) { const see = this.cabling.group.visible; this.floorSlab.visible = !see; this.glassFloor.visible = see; }
     for (const model of d.models.values()) {
       if (model.holder.parent !== this.furniture) { this.furniture.add(model.holder); arrived.push(model.holder); }
       model.holder.visible=(!d.focused || model.id===d.focused) && !this.warming.has(model.holder) && this.layerShown(model.release);
@@ -592,14 +593,8 @@ export class RoomOrbit {
     const angle = THREE.MathUtils.degToRad(15 + 65 * c.spread), penumbra = .25 + .75 * c.spread;
     const colour = c.colour ? new THREE.Color(c.colour) : new THREE.Color().setRGB(...cctColour(c.cct), THREE.SRGBColorSpace).lerp(new THREE.Color(0xffffff), 2 / 3);
     const height = c.height ?? r.height - .02, per = CEILING_CANDELA * c.intensity * (1 + 2 * c.spread) / Math.sqrt(c.countX * c.countY / 6);
-    // every fixture gets its disc ...
-    const marker = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: colour, emissiveIntensity: 1.4 });
-    for (let i = 0; i < c.countX; i++) for (let j = 0; j < c.countY; j++) {
-      const disc = new THREE.Mesh(fixture, marker);
-      disc.position.set((i + .5) * r.width / c.countX, height + .01, -(j + .5) * r.depth / c.countY);
-      this.ceiling.add(disc);
-    }
-    // ... but at most MAX_CEILING_LIGHTS real light sources: a denser grid is lit by a coarser one of the same total
+    // The fixtures themselves are not drawn (the owner's choice, 2026-11-30: the discs drew over the room in the orbit view);
+    // their light is. At most MAX_CEILING_LIGHTS real light sources: a denser grid is lit by a coarser one of the same total
     // brightness with wider beams (each light source costs every pixel of every frame).
     let lx = c.countX, ly = c.countY;
     while (lx * ly > MAX_CEILING_LIGHTS) { if (lx >= ly) lx--; else ly--; }
@@ -684,6 +679,9 @@ export class RoomOrbit {
   // ---- the cabling layer (room-cabling-3d.ts): its equipment is hidden while the layer is off ------------------------------
   private readonly cabling: CablingMeshes;
   private cablingShown = false;
+  /** The room's floor slab, and its translucent copy shown instead while the cabling layer is on. */
+  private floorSlab: THREE.Mesh | undefined;
+  private glassFloor: THREE.Mesh | undefined;
   private preparingCabling = false;
   private cablingWarmed = false;
   private layerShown(release: RoomRelease) { return shownRelease(release, this.cablingShown ? new Set([CABLING]) : undefined); }
@@ -708,10 +706,12 @@ export class RoomOrbit {
     const busy = setTimeout(() => this.callbacks.onBusy?.("cabling", "Preparing the cabling."), 300);
     const equipment = [...d.models.values()].filter(m => m.release.layer === CABLING && !this.warming.has(m.holder) && (!d.focused || m.id === d.focused)).map(m => m.holder);
     for (const h of equipment) h.visible = true;
+    if (this.glassFloor) this.glassFloor.visible = true;
     this.cabling.group.visible = true; this.cabling.warm.visible = true;
     this.cabling.build(d.cabling ?? null);
     const ready = this.background(this.scene);
     for (const h of equipment) h.visible = false;
+    if (this.glassFloor) this.glassFloor.visible = false;
     this.cabling.group.visible = false; this.cabling.warm.visible = false;
     const done = () => {
       clearTimeout(busy); this.callbacks.onBusy?.("cabling", null);
@@ -747,7 +747,12 @@ export class RoomOrbit {
     // Openings have plan dimensions only. Heights below are cutaway drawing conventions.
     const t = Math.min(.10,Math.min(w,d)*.018), sill=h*.34, head=h*.77, doorHead=h*.82;
     const base = 0xd5d6ce, plaster=0xb8c1bd, trim=0x899b96;
-    box(this.room,-t,-t,-.075,w+2*t,d+2*t,.075,base);
+    this.floorSlab = box(this.room,-t,-t,-.075,w+2*t,d+2*t,.075,base);
+    if (this.floorSlab) {
+      const glass = this.glassFloor = this.floorSlab.clone();
+      glass.material = new THREE.MeshStandardMaterial({ color: base, roughness: .91, transparent: true, opacity: LIGHTING.cabling.floor_opacity });
+      glass.visible = false; this.room.add(glass);
+    }
     for (const n of ["north","east","south","west"] as const) { const g = new THREE.Group(); this.wallGroups.set(n,g); this.room.add(g); }
     const north = this.wallGroups.get("north")!, east=this.wallGroups.get("east")!, south=this.wallGroups.get("south")!, west=this.wallGroups.get("west")!;
     const horizontal = (g:THREE.Group,a:number,b:number,y:number,z:number,height:number) => box(g,a,y,z,b-a,t,height,plaster);

@@ -2,6 +2,7 @@
 [box]
 lid_size = { value = 0.30, unit = "m", range = 0.05, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Outer size of the lid with its trim: flush floor boxes for raised floors are commonly 0.25 to 0.35 m square, so that one fits in a 0.6 m floor tile." }
 lid_thickness = { value = 0.008, unit = "m", class = "invented", tier = "cosmetic", evidence = "Lid plate thickness; modelling device." }
+lid_proud = { value = 0.002, unit = "m", range = 0.001, class = "assumed", basis = "convention", tier = "cosmetic", evidence = "The lid plate's face stands about 2 mm above the floor covering inside its trim (products sit flush within a few millimetres); a face exactly on the floor's plane would flicker against it in the 3D view." }
 trim_width = { value = 0.012, unit = "m", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Metal frame round the lid, about a centimetre wide on products of this kind." }
 trim_height = { value = 0.003, unit = "m", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "The trim stands a few millimetres proud of the floor covering." }
 body_size = { value = 0.27, unit = "m", range = 0.05, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Plan size of the body under the lid, a little smaller than the lid." }
