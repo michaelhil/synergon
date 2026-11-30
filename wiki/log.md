@@ -795,3 +795,12 @@ the workers' script kept (and a status line when a person takes longer than 90 s
 there with the first four: all four people placed in 15 s instead of 143. On this Mac the load is as fast as before in
 Chrome, Firefox and WebKit, with fewer shader programs, and the pictures differ by at most one level. [Several people:
 loading on Windows](50-implementation/several-people.md#loading-on-windows).
+
+## 2026-11-30 · Released: the Windows load fixes
+
+Release 36e32fa on the public site (the deploy's first attempt stopped before uploading: its packaging self-test lost one
+request as its test page closed; the step passed twice on its own and the second deploy passed). One fresh demo, opened
+headless on this Mac in Chrome, Firefox and WebKit: all four people placed and drawn alike in the three. From here a cold
+load is bound by the download (about 2.4 MB/s; 13–42 s in Chrome, 41 s in Firefox, 56 s in WebKit with the live screens'
+outside content blocked), so these runs say nothing about Windows' shader time; the Windows session's cold-profile loads
+do. With the models' textures blocked by mistake (a test that blocked too much), the new status line came up after 90 s as intended.
