@@ -857,3 +857,15 @@ lights without discs on the public site; a fresh demo there had all 12 cords und
 started, before a real network had delivered the sheet (locally it always had). Release c0f09e1 reads them once the sheet
 has them; on the public site the cables now show orange, blue and pink. Its deploy needed a second run: the packaging
 self-test's known transient 502 on `/seen` stopped the first before anything was uploaded.
+
+## 2026-12-01 · Released: Leitbild's limits for demonstrations
+
+At the owner's request Leitbild 642cc33bd went to production (a fast-forward of its `main`, on the release it ran,
+55c6f5001): at most 10 loaded screen runs (was 6) and 300 new ones an hour per address (was 30), both settable in
+`world.env`. The first deploy stopped in validation on a flaky agents test (it passes alone); the second deployed and
+verified leitbild.app. A fresh Synergon demo on the public site then showed all five desk screens live. Measured on the
+host: the world service used 127 MB idle, 656 MB with one run and 781 MB with two (peak 987 MB) against its 1 GB cap;
+memory stays high after runs unload. So about two or three runs fit at once today, whatever the count limit says; raising
+the service's memory cap, or lowering the count in `world.env`, is the owner's decision
+([live screen content](50-implementation/live-screen-content.md)).
+

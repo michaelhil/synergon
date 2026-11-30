@@ -247,7 +247,7 @@ Rules for app authors:
 - Each page is laid out 1,280 CSS px wide at the screen's own aspect (a full-HD panel at 150 % scaling); design for that.
 - If a run advances without viewers, say so in your list.
 
-Leitbild's side: a reserved workspace with a fixed id, framing scoped to its run and embed pages, the self-healing run page, the curated neutral list, the greeting and limits (at most 6 watched runs; a run is unloaded 30 s after its last frame closes and deleted after 6 h unwatched, or sooner when a new run needs the storage room; 30 new runs an hour per address). These changes live in Leitbild's own repository.
+Leitbild's side: a reserved workspace with a fixed id, framing scoped to its run and embed pages, the self-healing run page, the curated neutral list, the greeting and limits (at most 10 loaded runs, 6 before 2026-12-01; a run is unloaded 30 s after its last frame closes and deleted after 6 h unwatched, or sooner when a new run needs the storage room; 300 new runs an hour per address, 30 before; both settable in the server's `world.env` without a release, `LEITBILD_SHARED_SCREENS_MAX_LOADED_RUNS` and `LEITBILD_SHARED_SCREENS_CREATIONS_PER_HOUR`). Measured on production 2026-12-01: Leitbild's world service (1 GB memory cap) went from 127 MB idle to 656 MB with one demo run and 781 MB with two (anonymous memory 721 MB; peak 987 MB while the second started), so the memory cap, not the count, is what limits concurrent runs. These changes live in Leitbild's own repository.
 
 ## Security rules
 
