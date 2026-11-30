@@ -2,7 +2,7 @@
 title: The light in the 3D view
 tldr: Every light, shadow and per-material lighting trick of the scene viewer, what each costs and why it is set as it is. Since the review of 2026-11-29 the people draw one look whether the camera moves or not, their soft shadows work in the key light's real frustum, the screens' area lights are exact only near them, and the ceiling lights share one shadow; Firefox's inside-out garments were two weave maps of a size its texture format refuses, and a screen no longer lights its own housing.
 status: draft
-updated: 2026-11-29
+updated: 2026-11-30
 tags: [viewer, rendering, performance, manikin, lighting]
 ---
 
@@ -27,6 +27,8 @@ tags: [viewer, rendering, performance, manikin, lighting]
   ([below](#firefox-the-inside-out-garments)).
 - **A screen lit the back of its own curved housing** in two bright strips (Safari, Chrome, Firefox alike): no longer
   ([below](#the-monitors-backs-a-screen-lit-its-own-housing)).
+- **Windows:** the area lights are drawn in a real loop, not 13 copies; Direct3D's shader compiler took seconds per
+  copy ([several people: loading on Windows](several-people.md#loading-on-windows)).
 - **Numbers:** `assets/manikin/params/runtime-lighting.toml` (the room's light), `runtime-person.toml` `[shadow]`,
   `[look]`, `[standing.contact]` (the people's).
 

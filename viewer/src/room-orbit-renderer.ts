@@ -632,7 +632,7 @@ export class RoomOrbit {
     const ready = this.background(this.scene);
     apply(this.litShown);
     if (!ready) { this.preparing = false; this.litShown = want; this.callbacks.onBusy?.("lighting", null); return; }
-    void ready.catch(() => {}).finally(() => {
+    this.lightingReady = ready.catch(() => {}).finally(() => {
       this.preparing = false; this.litShown = want; this.callbacks.onBusy?.("lighting", null);
       if (this.drawing) this.update(this.drawing);
     });
@@ -665,13 +665,23 @@ export class RoomOrbit {
       if (this.drawing) this.update(this.drawing);
     });
   }
-  /** Build an object's shaders in the background before it is first drawn (the seated operator). */
-  async prepare(object: THREE.Object3D) {
-    const was = object.visible;
-    object.visible = true;
-    const ready = this.background(object, this.scene);
-    object.visible = false;
-    if (ready) await ready.catch(() => {});
+  /** Settles when a switch of the lighting view has been built and shown (prepareLighting). */
+  private lightingReady: Promise<unknown> = Promise.resolve();
+  /** Build an object's shaders in the background before it is first drawn (a person), and `also`'s (the person's shadow-map
+   *  and sink passes), for the lights its first frame will have: after a switch of the lighting view, and with the models
+   *  whose own shaders are still being built (warmUp) and a ceiling grid waiting for its shaders shown meanwhile. three
+   *  gathers the lights from the visible objects; with those hidden, every person program was built twice, the second time
+   *  at the first draw, with the page waiting (seconds each on Windows). */
+  async prepare(object: THREE.Object3D, also?: (scene: THREE.Scene) => Promise<unknown>) {
+    await this.lightingReady;
+    const d = this.drawing, was = object.visible, ceiling = this.ceiling.visible;
+    const held = d ? [...d.models.values()].filter(m => this.warming.has(m.holder) && !m.holder.visible && (!d.focused || m.id === d.focused)).map(m => m.holder) : [];
+    object.visible = true; for (const h of held) h.visible = true;
+    if (this.ceilingPending) this.ceiling.visible = this.ceilingWanted;
+    let jobs: (Promise<unknown> | null | undefined)[];
+    try { jobs = [this.background(object, this.scene), also?.(this.scene)]; }
+    finally { object.visible = false; for (const h of held) h.visible = false; this.ceiling.visible = ceiling; }
+    await Promise.all(jobs.map(j => j?.catch(() => {})));
     object.visible = was;
   }
   private buildRoom(r: RoomDimensions) {

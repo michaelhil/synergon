@@ -784,3 +784,14 @@ view](50-implementation/lighting.md#firefox-the-inside-out-garments).
 Release 6809aab on the public site. A fresh demo at the standing pair, headless on this Mac's GPU: Firefox and the Safari
 engine draw the same picture (0.8 % of pixels differ by more than 8 levels, the moving live screens); before the fix the
 browser check found 48.8 % of Firefox's blocks wrong.
+
+## 2026-11-30 · Windows: the people took minutes to appear
+
+A Claude session on a Windows 11 PC found why the demo stayed on "Seating the operator" for minutes in Chrome and Zen and
+for ever in Firefox: Direct3D's shader compiler on the people's and the room's long shaders, built twice, and Firefox's
+geometry workers losing their script. Six changes, none visible in the picture: the area lights as a real loop, one call
+of the contact's flattening, the joint indices as floats, the people's shaders built for the lights of their first frame,
+the workers' script kept (and a status line when a person takes longer than 90 s), each material wrapped once. Measured
+there with the first four: all four people placed in 15 s instead of 143. On this Mac the load is as fast as before in
+Chrome, Firefox and WebKit, with fewer shader programs, and the pictures differ by at most one level. [Several people:
+loading on Windows](50-implementation/several-people.md#loading-on-windows).

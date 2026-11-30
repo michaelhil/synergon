@@ -20,6 +20,11 @@ test("the light chunks are patched once, in every place", () => {
   expect(begin.match(/synergon: lit only/g)?.length).toBe(2);           // spot and point lights
   expect(begin).toContain("synergon: the ceiling's shadow");
   expect(begin).toContain("directLight.color *= synCeiling;");
+  // the area lights stay a loop (Direct3D compiled 13 inlined copies for seconds); the shadowed loops stay unrolled
+  const area = begin.slice(begin.indexOf("NUM_RECT_AREA_LIGHTS > 0"));
+  expect(area.slice(0, area.indexOf("#endif"))).not.toContain("unroll_loop");
+  expect(begin).toContain("synergon: area lights not unrolled");
+  expect(begin.match(/#pragma unroll_loop_start/g)?.length).toBeGreaterThanOrEqual(3);
 });
 
 test("the person filters only the directional key's shadow, and draws one look whether the view moves or not", () => {

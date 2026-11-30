@@ -226,7 +226,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     personWaiting=want.some(w=>figures.get(w.person.id)?.key!==w.key);
     if (pumping) return;
     pumping=true;
-    let error:unknown;
+    let error:unknown, slow=0;
     try {
       for (;;) {
         const next=wantedPeople().find(w=>figures.get(w.person.id)?.key!==w.key);
@@ -236,13 +236,14 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
         const epoch=f.epoch=++peopleEpoch, current=()=>!disposed && f.epoch===epoch && figures.get(id)===f;
         f.key=""; f.loading=true; statusLine();
         try {
-          const {RoomAvatar}=await import("./room-person-renderer.ts");
+          const {RoomAvatar,PLACE_WATCHDOG_S}=await import("./room-person-renderer.ts");
           if (!current() || !orbit) continue;
+          clearTimeout(slow); slow=window.setTimeout(()=>{ if (current()) report(new Error("A person is taking unusually long to appear. Reloading the page may help.")); },PLACE_WATCHDOG_S*1000);
           f.avatar ??= new RoomAvatar(orbit.renderer);
           if (next.person.stand) await f.avatar.stand(orbit.people,next.release,next.person,standPoints(next.person),current);
           else { const {host,model}=placeOf(next.person); await f.avatar.seat(model!,host!,next.person,current); }
           const figure=f.avatar.object();
-          if (current() && figure && orbit) await orbit.prepare(figure);
+          if (current() && figure && orbit) await orbit.prepare(figure,s=>f.avatar!.prewarm(s));   // for the lights its first frame will have
           if (current()) {
             const k=orbit!.personKey(); f.avatar.setKey(k.colour,k.intensity,k.dimmed,k.shadow);
             f.key=next.key; f.avatar.show(!(eye && eyeOf===id));
@@ -252,7 +253,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
             orbit?.invalidate();
           }
         } catch (e) { if (current()) { f.key=next.key; error=e; } }
-        finally { f.loading=false; }
+        finally { f.loading=false; clearTimeout(slow); }
       }
     } finally {
       pumping=false; personWaiting=false;

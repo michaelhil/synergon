@@ -5,7 +5,7 @@ import { rigBinding, rigViewFromNodes } from "./person/rig-binding.ts";
 import { section } from "./person/params.ts";
 import type { RoomInstance, RoomPerson, RoomPoint, RoomRelease, StandPoints } from "../../shared/room.ts";
 import { Stander, roomToPackage, packageToRoom } from "./person/standing.ts";
-import { CanvasTexture, Color, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D } from "three";
+import { CanvasTexture, Color, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, type Scene } from "three";
 import type { PlacedAsset } from "./room-assets-renderer.ts";
 import { personPackageUrl, TRANSCODER } from "./room-person-prefetch.ts";
 
@@ -14,6 +14,8 @@ import { personPackageUrl, TRANSCODER } from "./room-person-prefetch.ts";
  *  draws the full recipe (measurements). */
 const CLOTH_LITE = !(["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) && new URLSearchParams(location.search).get("person_cloth") === "full");
 const timing = section("runtime"), CONTACT = section("standing").contact, LOOK = section("look");
+/** A person not placed this long after its turn began is reported (room-view.ts syncPerson). */
+export const PLACE_WATCHDOG_S: number = timing.place_watchdog;
 /** The soft contact shadow under a standing person: a radial fade, made once per renderer (shared by every person). */
 let blobTexture: CanvasTexture | null = null;
 function contactShadow(): Mesh {
@@ -95,8 +97,6 @@ export class RoomAvatar {
     this.blob.visible = true;
     if (av.holder.parent !== parent) parent.add(av.holder);
     av.holder.visible = true;
-    let scene: any = av.holder; while (scene.parent) scene = scene.parent;
-    if (scene.isScene) void av.prewarm(scene);
     av.holder.updateWorldMatrix(true, true);
     av.update(0);
     this.eyes = packageToRoom(this.solver(av).solve({}).eyes.mid, st);
@@ -161,8 +161,6 @@ export class RoomAvatar {
     op.time=timing.still_time; op.on=true;
     if (av.holder.parent!==station.modelFrame) station.modelFrame.add(av.holder);
     av.holder.visible=true;
-    let scene:any=av.holder; while (scene.parent) scene=scene.parent;
-    if (scene.isScene) void av.prewarm(scene);     // the sink pass's and the shadow map's shaders build while the operator is solved
     this.bindPose(av,station,instance,person);
     const e=av.anchor("eye_midpoint");
     this.eyes=e ? [e.x,-e.z,e.y] as RoomPoint : null;
@@ -200,6 +198,8 @@ export class RoomAvatar {
   completeTextures() { return this.avatar ? this.avatar.completeTextures() : Promise.resolve(); }
   /** The figure's root in the scene (null before it has loaded). */
   object() { return this.avatar?.holder ?? null; }
+  /** The person's shadow-map and sink-pass shaders, built in the background for `scene`'s lights (RoomOrbit.prepare). */
+  prewarm(scene: Scene): Promise<unknown> { return this.avatar?.prewarm(scene) ?? Promise.resolve(); }
   hide() { if (this.avatar) this.avatar.holder.visible=false; }
   dispose() { this.retired=true; this.avatar?.dispose(); this.avatar=undefined; }
 }

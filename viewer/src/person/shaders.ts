@@ -298,17 +298,23 @@ const CONTACT_PARS = CONTACT_DEFINES + /* glsl */ `
 #endif
 `;
 const SHADES = "( defined( STANDARD ) || defined( LAMBERT ) || defined( PHONG ) || defined( TOON ) || defined( MATCAP ) || defined( NORMAL ) ) && ! defined( FLAT_SHADED )";
+// labFlatten has one call site (a loop over the base point and its two normal probes): Direct3D's compiler (Windows browsers)
+// inlines every call, and three copies of it took seconds per person program to compile
 const CONTACT_APPLY = /* glsl */ `vec3 labRest = transformed, labSk = ( bindMatrixInverse * skinned ).xyz;
-	#ifdef LAB_SINKPASS
+	#if defined( LAB_SINKPASS )
 	transformed = labSk;
-	#else
-	transformed = labFlatten( labSk, labRest );
-	#endif
-	#if ${SHADES} && ! defined( LAB_SINKPASS )
-	if ( texelFetch( labContact, ivec2( 3, ${PLANES - 1} ), 0 ).x > 0.5 && distance( transformed, labSk ) > 1e-5 ) {
-		vec3 nn = normalize( objectNormal ), ta = normalize( abs( nn.y ) < 0.9 ? cross( nn, vec3( 0.0, 1.0, 0.0 ) ) : cross( nn, vec3( 1.0, 0.0, 0.0 ) ) ), tb = cross( nn, ta );
-		const float h = K_C_NORMAL_PROBE;
-		vec3 da = labFlatten( labSk + ta * h, labRest ) - transformed, db = labFlatten( labSk + tb * h, labRest ) - transformed;
+	#elif ${SHADES}
+	vec3 labPa = vec3( 0.0 ), labPb = vec3( 0.0 );
+	vec3 nn = normalize( objectNormal ), ta = normalize( abs( nn.y ) < 0.9 ? cross( nn, vec3( 0.0, 1.0, 0.0 ) ) : cross( nn, vec3( 1.0, 0.0, 0.0 ) ) ), tb = cross( nn, ta );
+	const float h = K_C_NORMAL_PROBE;
+	bool labProbe = texelFetch( labContact, ivec2( 3, ${PLANES - 1} ), 0 ).x > 0.5;
+	for ( int labK = 0; labK < 3; labK ++ ) {   // synergon: one labFlatten
+		vec3 labQ = labFlatten( labSk + ( labK == 1 ? ta : labK == 2 ? tb : vec3( 0.0 ) ) * h, labRest );
+		if ( labK == 0 ) { transformed = labQ; if ( ! ( labProbe && distance( labQ, labSk ) > 1e-5 ) ) break; }
+		else if ( labK == 1 ) labPa = labQ; else labPb = labQ;
+	}
+	if ( labProbe && distance( transformed, labSk ) > 1e-5 ) {
+		vec3 da = labPa - transformed, db = labPb - transformed;
 		vec3 nb = cross( da, db ); if ( dot( nb, nn ) < 0.0 ) nb = - nb;
 		if ( dot( nb, nb ) > 1e-14 ) { vec3 tn = normalMatrix * normalize( nb );
 			#ifdef FLIP_SIDED
@@ -316,6 +322,8 @@ const CONTACT_APPLY = /* glsl */ `vec3 labRest = transformed, labSk = ( bindMatr
 			#endif
 			transformedNormal = tn; vNormal = normalize( tn ); }
 	}
+	#else
+	transformed = labFlatten( labSk, labRest );
 	#endif`;
 
 const LINE = "transformed = ( bindMatrixInverse * skinned ).xyz;";
@@ -463,8 +471,14 @@ export function patchPersonFragment(sh: { fragmentShader: string }) {
   sh.fragmentShader = f.includes("uniform float personWarm;") ? f : "uniform float personWarm; uniform float personScatter;\n" + f;
 }
 /** Install the person's shader changes on one of its materials, after whatever recipe the material already has. */
+/** The recipe a material had before personShader first wrapped it: a material wrapped again (a glTF material that is its own
+ *  look, rebuilt when the whole textures arrive) is wrapped from that, not stacked (a second #define and a longer cache key
+ *  relinked its program, seconds each on Direct3D). */
+const UNWRAPPED = new WeakMap<THREE.Material, { obc: THREE.Material["onBeforeCompile"]; key: () => string }>();
 export function personShader<M extends THREE.Material>(m: M, U: PersonUniforms, tag = ""): M {
-  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey.bind(m);
+  let base = UNWRAPPED.get(m);
+  if (!base) { base = { obc: m.onBeforeCompile, key: m.customProgramCacheKey.bind(m) }; UNWRAPPED.set(m, base); }
+  const prev = base.obc, prevKey = base.key;
   m.onBeforeCompile = function (this: THREE.Material, sh: THREE.WebGLProgramParametersWithUniforms, r: THREE.WebGLRenderer) {
     prev.call(this, sh, r);
     Object.assign(sh.uniforms, U);

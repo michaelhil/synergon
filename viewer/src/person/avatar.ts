@@ -74,7 +74,14 @@ class PartsLoader extends KTX2Loader {
 let ktx2: KTX2Loader | null = null;
 /** The loaders, made once per page: three's own decoders (the KTX2 transcoder is served at `transcoder`, the meshopt decoder is in this chunk). */
 export function makeLoaders(renderer: THREE.WebGLRenderer, transcoder: string) {
-  if (!ktx2) MeshoptDecoder.useWorkers(Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) >> 1)));   // geometry decoded off the main thread (GLTFLoader and loadBakes use the async decode)
+  if (!ktx2) {      // geometry decoded off the main thread (GLTFLoader and loadBakes use the async decode)
+    // the decoder revokes its workers' script URL at once; Firefox fetches a worker's script from the main thread and keeps a
+    // revoked URL about 5 s, and a long shader build on Windows outlasted that: every worker failed silently and the people
+    // never appeared. The URL is kept (one small script).
+    const revoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = () => {};
+    try { MeshoptDecoder.useWorkers(Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) >> 1))); } finally { URL.revokeObjectURL = revoke; }
+  }
   ktx2 ??= new PartsLoader(manager).setTranscoderPath(transcoder).detectSupport(renderer);
   const gltf = new GLTFLoader(manager); gltf.setMeshoptDecoder(MeshoptDecoder); gltf.setKTX2Loader(ktx2);
   return { gltf, ktx2 };
@@ -152,6 +159,14 @@ async function secondInfluences(gltf: any, meshes: THREE.SkinnedMesh[]) {
         g.userData.set8 = { skinIndex: g.attributes.skinIndex, skinWeight: w0, skinIndex1: await gltf.parser.getDependency("accessor", j), skinWeight1: w1 };
       }
     }
+    // the joint indices as floats: the package stores them as plain bytes, which Direct3D (Windows browsers) cannot feed to the
+    // shader's float input, so the browser built a second copy of every person program at its first draw, seconds each
+    const floats = new Map<THREE.BufferAttribute, THREE.BufferAttribute>();
+    const asFloat = (a: THREE.BufferAttribute) => { if (!a || a.normalized || a.array instanceof Float32Array) return a;
+      let f = floats.get(a); if (!f) { const n = a.count, w = a.itemSize, il = (a as any).isInterleavedBufferAttribute;
+        let out: Float32Array; if (!il) out = Float32Array.from(a.array as ArrayLike<number>); else { out = new Float32Array(n * w); for (let i = 0; i < n; i++) for (let k = 0; k < w; k++) out[i * w + k] = a.getComponent(i, k); }
+        f = new THREE.Float32BufferAttribute(out, w); floats.set(a, f); } return f; };
+    for (const s of [g.userData.set4, g.userData.set8]) if (s) for (const k of ["skinIndex", "skinIndex1"]) if (s[k]) s[k] = asFloat(s[k]);
     const set = g.userData.set8 ?? g.userData.set4;
     for (const [k, v] of Object.entries(set)) g.setAttribute(k, v as THREE.BufferAttribute);
     if (!set.skinIndex1) g.deleteAttribute("skinIndex1");
@@ -473,8 +488,9 @@ export class Avatar {
     const g: any = await this.gltfLoader.loadAsync(this.base + source), main = this.skeletons[0], index = new Map(main.bones.map((b, i) => [b.name, i])), add: THREE.SkinnedMesh[] = [];
     g.scene.updateMatrixWorld(true); g.scene.traverse((o: any) => { if (o.isSkinnedMesh) add.push(o); });
     for (const me of add) {
-      const map = me.skeleton.bones.map((b) => index.get(b.name) ?? 0), si = me.geometry.attributes.skinIndex as THREE.BufferAttribute;
+      const map = me.skeleton.bones.map((b) => index.get(b.name) ?? 0);
       await secondInfluences(g, [me]);
+      const si = me.geometry.attributes.skinIndex as THREE.BufferAttribute;      // after: secondInfluences gives it as floats
       if (!map.every((v, i) => v === i)) for (const si2 of new Set<THREE.BufferAttribute>([si, me.geometry.userData.set8?.skinIndex, me.geometry.userData.set8?.skinIndex1])) if (si2) { for (let i = 0; i < si2.count; i++) for (let k = 0; k < 4; k++) si2.setComponent(i, k, map[si2.getComponent(i, k)]); si2.needsUpdate = true; }
       this.root.add(me); me.bind(main, me.bindMatrix); me.castShadow = true; me.receiveShadow = true; me.frustumCulled = false; me.customDepthMaterial = personDepthMaterial(this.U); this.meshes.push(me);
     }

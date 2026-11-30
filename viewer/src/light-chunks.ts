@@ -101,6 +101,11 @@ export function patchLightChunks() {
     b = after(b, SPOT, "if ( directLight.visible ) " + DIRECT, "#if ( UNROLLED_LOOP_INDEX >= NUM_SPOT_LIGHT_SHADOWS )\n\t\tdirectLight.color *= synCeiling;\n\t\t#endif\n\t\tif ( directLight.visible ) " + DIRECT, "spot light loop (ceiling)");
     b = after(b, DIR, DIR_BODY, CEILING_SKIP + DIR_BODY, "directional light loop");
     b = after(b, DIR, DIRECT, DIRECT + "\n\t\t#endif", "directional light loop end");
+    // the area lights as a real loop: three copies the body once per light (13 in the lighting view), and Direct3D's shader
+    // compiler (Windows browsers) took seconds per copy of the inlined LTC integrals; the body indexes no sampler by i
+    const AREA = /(#if \( NUM_RECT_AREA_LIGHTS > 0 \) && defined\( RE_Direct_RectArea \)\s*RectAreaLight rectAreaLight;\s*)#pragma unroll_loop_start(\s*for \( int i = 0; i < NUM_RECT_AREA_LIGHTS; i \+\+ \) \{[^}]*\}\s*)#pragma unroll_loop_end/;
+    if (!AREA.test(b)) throw new Error("light chunks: three.js chunk changed (rect area loop)");
+    b = b.replace(AREA, "$1// synergon: area lights not unrolled$2");
     C.lights_fragment_begin = b;
   }
 }

@@ -2,7 +2,7 @@
 title: Several people in a scene
 tldr: A scene holds several people, each seated at a station or standing on the floor with aims (look at, point at), addressed by id in the person.* commands, undone one by one and carried in saved and exported scenes (format synergon-room/2; older scenes migrate). The demo starts with four.
 status: draft
-updated: 2026-11-29
+updated: 2026-11-30
 tags: [manikin, viewer, commands, scene-format, performance]
 ---
 
@@ -141,6 +141,45 @@ people's light change on every zoom or pan. The same frame rate now comes from a
 reach, the people's soft shadow in the key's real frustum. Garments without sheen
 (`clothLite`, below) changed the frame time within the noise; skinning the still people once on the CPU gained nothing
 measurable and was not kept.
+
+### Loading on Windows
+
+On Windows PCs the demo stayed on "Seating the operator" for minutes in Chrome and Zen and for ever in Firefox (found by
+a Claude session on a Windows 11 PC against release 6809aab, 2026-11-30). Windows browsers translate WebGL to Direct3D 11,
+whose shader compiler is very slow on long shaders with many inlined copies of a big function; the Mac pays the same
+costs about fifty times smaller. Measured there, cold browser profile: Chromium seated the first person after 113 s and
+all four after 143 s, with the page frozen 123 s; with the first four changes below, 7.4 s, 15.2 s and 6.5 s. Six changes,
+none of which changes the picture:
+
+1. **The screens' area lights are a real loop** (`light-chunks.ts`): three.js copied its body once per light, 13 times
+   in the lighting view, each copy with the full area-light integral. Room programs 2.9 → 0.5 s on Direct3D.
+2. **The contact's flattening has one call site** (`person/shaders.ts` `CONTACT_APPLY`): the base point and its two
+   normal probes go through one loop instead of three inlined copies. A person program 5.7–6.3 → about 1.2 s with 1.
+3. **The joint indices are floats on the GPU** (`person/avatar.ts` `secondInfluences`): the package stores them as plain
+   bytes, which Direct3D cannot feed to a float input, so the browser built a second copy of every person program at its
+   first draw (1–5 s each, 18 programs).
+4. **A person's shaders are built for the lights its first frame has** (`RoomOrbit.prepare`, which now also runs the
+   person's shadow-map and sink-pass warm-up): three gathers the lights from visible objects, and models whose own
+   shaders were still being built were hidden, so every person program was built a second time at the first draw.
+   `prepare` now waits for a switch of the lighting view and shows those models (and a ceiling grid waiting for its
+   shaders) while it starts the build.
+5. **The geometry decoder's workers keep their script** (`makeLoaders`): it revoked their script URL at once, and Firefox,
+   which fetches it later, lost all four workers during a long shader build; the people never appeared and nothing said
+   so. A person not placed within `[runtime] place_watchdog` (90 s) is now reported in the view's status line.
+6. **A person's material is wrapped once** (`personShader`): rebuilding the materials when the whole textures arrive
+   stacked a second wrapper on the glTF materials kept as they are (shoes, glasses), and relinked them.
+
+On this Mac (headless, 960 × 720, each run with fresh shader text so no cache helps; `work/winload/`, not committed), the
+furnished demo before and after: all four placed in Chrome 1.8–1.9 s and 1.8–2.0 s, Chrome without parallel shader
+builds (as Firefox) 2.2–3.8 s and 2.0–3.6 s, Firefox 6.2–6.9 s and 6.0–6.1 s, WebKit 6.9–8.8 s and 7.8–8.2 s; 44–50
+programs instead of 48–54, 4.1–4.7 MB of shader text instead of 4.7–5.4. The pictures (the owner's viewpoint and six
+close-ups of the seated pair, both lights) differ by at most one level. A first version of 3 copied the indices value by
+value and cost WebKit about a second; they are copied whole now.
+
+Not measured here: the Windows numbers after the change itself (the Windows session can re-run its cold-profile loads
+against the public site), the watchdog, and 6. Still slow on Windows after these: Firefox and Zen keep no compiled shaders
+between visits and cannot build them in the background, so the page freezes for the whole build every time (about 50 s
+with 1 and 2); 18 person programs for four people; the demo opens in the lighting view, the most expensive set of lights.
 
 ### The people's look in the room
 
