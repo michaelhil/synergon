@@ -848,3 +848,12 @@ the layer is on the floor is drawn translucent (opacity 0.55, runtime-lighting.t
 through it and the assets and people cover what lies behind them; the lid stands 2 mm proud of the floor. The demo's
 too-long HDMI cord is now 9.1 m (it runs under the floor). At the owner's request the ceiling lights' discs are no longer
 drawn; their light is. [Cabling layer](50-implementation/cabling-layer.md).
+
+## 2026-11-30 · Released: cables under the floor, and their colours on a slow page
+
+Release 4db479b put the cords under the raised floor, the translucent floor, the lids off the floor plane and the ceiling
+lights without discs on the public site; a fresh demo there had all 12 cords under the floor and the one problem (W011,
+9.1 m). Its 3D picture drew every cable grey: the 3D view read the cable colours from the page's style sheet when it
+started, before a real network had delivered the sheet (locally it always had). Release c0f09e1 reads them once the sheet
+has them; on the public site the cables now show orange, blue and pink. Its deploy needed a second run: the packaging
+self-test's known transient 502 on `/seen` stopped the first before anything was uploaded.
