@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { inZone } from "../shared/assess/measures.ts";
 import type { CheckReply, Finding } from "../shared/assess/reply.ts";
 import type { RoomCatalog, RoomScene } from "../shared/room.ts";
-import { figureMarks, renderMarks, sayValue, wordMark, worstEye, type Mark } from "../viewer/src/assess-figure.ts";
+import { figureMarks, renderMarks, wordMark, type Mark } from "../viewer/src/assess-figure.ts";
+import { dimensionAnchor, eyePoints, limitMargin, planeAxes, sayValue, sightLine, toRoom, worstEye, zoneEdges } from "../viewer/src/assess-geometry.ts";
 import { createViewingCheck } from "./assess.ts";
 import { loadRoomLibrary } from "./room-library.ts";
 import { newRoom } from "./room-model.ts";
@@ -107,6 +108,61 @@ test("the demo's figures: the worked example's values are written as the reply's
   for (const want of ["25.8°", "264 mm", "30°", "20°", "PLAN", "the display's normal"]) expect(wallTexts).toContain(want);
   // no word of judgement that the reply itself may not use
   for (const x of reply.findings) expect(all(figureMarks(reply, x), m => m.tag === "text").map(m => m.text).join("\n")).not.toMatch(/\b(pass(ed)?|fail(ed)?|complian\w+|complies|meets|satisfies|acceptable|approved)\b/i);
+});
+
+test("the geometry of the demo's findings as numbers (assess-geometry.ts): one set for the sheet and for the room", () => {
+  const dist = (a: number[], b: number[]) => Math.hypot(...a.map((x, n) => x - b[n]!));
+  for (const f of reply.findings) {
+    const { u, v } = planeAxes(f.figure), zone = f.figure.zone;
+    expect(Math.abs(Math.hypot(...u) - 1)).toBeLessThan(1e-3); expect(Math.abs(Math.hypot(...v) - 1)).toBeLessThan(1e-3);
+    expect(Math.abs(u[0] * v[0] + u[1] * v[1] + u[2] * v[2])).toBeLessThan(1e-6);
+    // the eyes: where the reply puts them, in the plane and in the room; a plane position taken to the room is the eye
+    const eyes = eyePoints(f);
+    expect(eyes.map(e => e.index)).toEqual(f.values.map((_, n) => n));
+    for (const e of eyes) {
+      const value = f.values[e.index]!;
+      expect(e.room).toEqual(value.at); expect(e.plane).toEqual(value.inPlane);
+      // (a plan has no height: there the comparison is of the two horizontal coordinates)
+      const flat = (p: number[]) => f.figure.plane === "plan" ? p.slice(0, 2) : p;
+      expect(Math.abs(dist(flat(e.room), flat(e.to)) - Math.hypot(...e.plane))).toBeLessThan(0.0005);
+      expect(dist(flat(toRoom(f.figure, e.plane, value)), flat(e.room))).toBeLessThan(0.0005);
+      if (e.index === 0) expect(dist(flat(toRoom(f.figure, e.plane)), flat(e.room))).toBeLessThan(0.001);
+      expect(inZone(zone, "limit", e.plane)).toBe(e.nominal !== "outside");
+      // the sight line and its dimension
+      const line = sightLine(f, e.index)!, anchor = dimensionAnchor(f, e.index)!;
+      expect(line.room).toEqual([value.at, value.to]); expect(line.plane).toEqual([value.inPlane, [0, 0]]);
+      expect(line.says).toBe(sayValue(f, value.value)); expect(line.label.endsWith(" · " + line.says)).toBe(true);
+      if (anchor.kind === "angle") {
+        expect(f.unit).toBe("deg");
+        const turn = Math.atan2(anchor.from[0] * anchor.to[1] - anchor.from[1] * anchor.to[0], anchor.from[0] * anchor.to[0] + anchor.from[1] * anchor.to[1]) * 180 / Math.PI;
+        expect(Math.abs(Math.abs(turn) - Math.abs(value.value))).toBeLessThan(0.06);
+        expect(anchor.centre).toEqual(anchor.at === "eye" ? value.inPlane : [0, 0]);
+        expect(anchor.at).toBe(f.reference.from);
+      } else { expect(anchor.from).toEqual(value.inPlane); expect(anchor.to).toEqual([0, 0]); }
+      // the distance to the nearest limit: the reply's number, ending on the zone's edge
+      const margin = limitMargin(f, e.index);
+      if (value.marginMm !== null) {
+        expect(margin).not.toBeNull();
+        expect(Math.abs(dist(margin!.from, margin!.to) * 1000 - Math.abs(value.marginMm))).toBeLessThan(2 + Math.abs(value.marginMm) * 0.01);
+        const beyond = ([a, b]: number[], k: number): [number, number] => [margin!.from[0] + (a! - margin!.from[0]) * k, margin!.from[1] + (b! - margin!.from[1]) * k];
+        expect(inZone(zone, "limit", beyond(margin!.to, 0.98))).toBe(e.nominal !== "outside");
+        expect(inZone(zone, "limit", beyond(margin!.to, 1.02))).toBe(e.nominal === "outside");
+      }
+    }
+    // the zone's edges: a ray per end of a wedge, an arc per radius of a ring, each saying the band's end it stands for
+    const edges = zoneEdges(f);
+    for (const band of ["limit", "preferred"] as const) {
+      const ends = zone[band], own = edges.filter(e => e.band === band);
+      if (!ends) { expect(own.length).toBe(0); continue; }
+      if (zone.shape === "ring") expect(own.map(e => e.shape === "arc" ? e.radius : NaN)).toEqual((ends as (number | null)[]).filter((r): r is number => r !== null && r > 0));
+      else expect(own.map(e => e.shape === "ray" ? e.deg : NaN)).toEqual([...new Set(ends as number[])]);
+    }
+  }
+  const says = (check: string) => zoneEdges(reply.findings.find(f => f.key.check === check)!).map(e => e.band + " " + e.says);
+  expect(says("nureg0700r4.11.3.1.2-1")).toEqual(["limit 0°", "limit \u221240°", "preferred \u221215°", "preferred \u221225°"]);
+  expect(says("nureg0700r4.11.3.1.2-2")).toEqual(["limit \u221235°", "limit +35°", "preferred \u221215°", "preferred +15°"]);
+  expect(says("nureg0700r4.12.1.1.3.1-3")).toEqual(["limit 30°", "limit 30°", "preferred 20°", "preferred 20°"]);
+  expect(says("nureg0700r4.11.3.1.2-3")).toEqual(["limit 500 mm"]);
 });
 
 const SENTINEL = "ZZ-SENTINEL-<script>alert(1)</script>\"'&-ZZ";

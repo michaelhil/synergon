@@ -11,9 +11,11 @@
 // figureMarks() returns marks as data (tag, attributes, text): no markup is made from strings. renderMarks() builds
 // the SVG with createElementNS and puts every text in with textContent. Names written by people (labels) reach the
 // drawing only as such text. Every colour, weight and dash is a class whose rule reads the --as-* tokens of room.css.
+// The shapes themselves (the zone's edges, the eyes, the sight line, where a dimension goes) come as numbers from
+// assess-geometry.ts; this file lays them out on the sheet.
 import type { MeasureKind, P2 } from "../../shared/assess/measures.ts";
-import { ASSESS } from "../../shared/assess/params.ts";
 import type { CheckReply, CheckValue, Finding } from "../../shared/assess/reply.ts";
+import { DEG, dimensionAnchor, limitMargin, sayEye, sayValue, typeset, worstEye, zoneEdges } from "./assess-geometry.ts";
 
 export interface Mark { tag: string; attrs: Record<string, string>; text?: string; kids: Mark[] }
 type Kid = Mark | Mark[] | null | false | undefined;
@@ -22,10 +24,8 @@ interface Field { x: number; y: number; w: number; h: number }
 /** A view: a field of the sheet, and where a point of the figure's plane (u, v in metres from the apex) lands in it. */
 interface View extends Field { name: "main" | "detail"; s: number; o: Pt; ux: Pt; vx: Pt; clip: string }
 
-const DEG = Math.PI / 180, MINUS = "\u2212";
 /** The sheet: its width, the height of the two views, and of the strip under each with its name and scale bar. */
 const W = 560, VIEWS = 286, CAPTION = 22;
-const R = ASSESS.rounding, digits = (step: number) => Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
 const n2 = (x: number) => String(Math.round(x * 100) / 100 + 0);
 const el = (tag: string, attrs: Record<string, string | number | undefined> = {}, ...kids: Kid[]): Mark =>
   ({ tag, attrs: Object.fromEntries(Object.entries(attrs).filter(e => e[1] !== undefined).map(([k, v]) => [k, typeof v === "number" ? n2(v) : v as string])), kids: kids.flat().filter((k): k is Mark => !!k) });
@@ -62,32 +62,11 @@ function textBoxes(marks: Mark[]): Box[] {
   return out;
 }
 
-// ---- numbers as the reply's text writes them (a true minus sign in the drawing)
-const SIGNED: MeasureKind[] = ["elevation", "plan-angle"];
-const typeset = (s: string) => s.replace(/-/g, MINUS);
-const millimetres = (metres: number) => Math.round(metres * 1000 / R.length) * R.length + " mm";
-/** A measured value: +3.5°, 868 mm, 1.76 ×. */
-export function sayValue(f: Pick<Finding, "unit" | "measure">, value: number): string {
-  if (f.unit === "deg") return typeset((SIGNED.includes(f.measure) && value > 0 ? "+" : "") + value.toFixed(digits(R.angle))) + "°";
-  return f.unit === "m" ? millimetres(value) : value.toFixed(digits(R.ratio)) + " ×";
-}
-export const sayEye = (v: Pick<CheckValue, "eye" | "posture">) => v.posture === "as placed" ? v.eye : v.eye + " " + v.posture;
-/** The eye a finding is shown for when none is picked: the one nearest to, or furthest beyond, a limit. */
-export function worstEye(f: Finding): number {
-  let best = 0;
-  f.values.forEach((v, n) => { if ((v.marginMm ?? Infinity) < (f.values[best]!.marginMm ?? Infinity)) best = n; });
-  return best;
-}
-/** The end of a band a drawn direction stands for, in the check's own terms. */
-function rayValue(kind: MeasureKind, deg: number): string {
-  const x = kind === "elevation" ? 0 - deg : kind === "normal-angle" ? Math.abs(deg) : deg;
-  return typeset((SIGNED.includes(kind) && x > 0 ? "+" : "") + String(Number(x.toFixed(digits(R.angle))) + 0)) + "°";
-}
-const drawable = (kind: MeasureKind, deg: number) => Math.abs(deg) < 180 && !(kind === "elevation" && Math.abs(deg) >= 90);
-
 // ---- views
 const at = (V: View, [u, v]: P2): Pt => [V.o[0] + V.s * (u * V.ux[0] + v * V.vx[0]), V.o[1] + V.s * (u * V.ux[1] + v * V.vx[1])];
 const heading = (V: View, deg: number): Pt => [Math.cos(deg * DEG) * V.ux[0] + Math.sin(deg * DEG) * V.vx[0], Math.cos(deg * DEG) * V.ux[1] + Math.sin(deg * DEG) * V.vx[1]];
+/** A direction of the plane (a unit vector) on the sheet. */
+const across = (V: View, [du, dv]: P2): Pt => [du * V.ux[0] + dv * V.vx[0], du * V.ux[1] + dv * V.vx[1]];
 /** Side view: the target on the right, the eyes on its left, up is up. Plan: the target at the top, the eyes below it,
  *  seen from above (not mirrored: v is 90° counter-clockwise from u). */
 const axesOf = (plane: "side" | "plan"): { ux: Pt; vx: Pt } => plane === "side" ? { ux: [-1, 0], vx: [0, -1] } : { ux: [0, 1], vx: [1, 0] };
@@ -205,11 +184,11 @@ function zoneMarks(V: View, f: Finding): Mark[] {
   // the centre line: the horizontal through the target (side view), or the axis the zone is laid about (plan)
   const axis = inside(V, add(V.o, V.ux, -far), V.ux);
   if (axis) out.push(line(axis[0], axis[1], "as-centre"));
-  for (const band of ["preferred", "limit"] as const) {
-    const ends = zone[band]; if (!ends) continue;
+  // the preferred band's lines first, the limit's over them
+  for (const band of ["preferred", "limit"] as const) for (const edge of zoneEdges(f)) {
+    if (edge.band !== band) continue;
     const cls = band === "limit" ? "as-limit" : "as-preferred";
-    if (zone.shape === "ring") { for (const r of ends) if (r !== null && r > 0) out.push(el("circle", { class: cls, cx: V.o[0], cy: V.o[1], r: r * V.s })); continue; }
-    for (const deg of new Set(ends as [number, number])) if (drawable(f.measure, deg)) out.push(line(V.o, add(V.o, heading(V, deg), far), cls));
+    out.push(edge.shape === "arc" ? el("circle", { class: cls, cx: V.o[0], cy: V.o[1], r: edge.radius * V.s }) : line(V.o, add(V.o, across(V, edge.direction), far), cls));
   }
   return out;
 }
@@ -217,32 +196,21 @@ function zoneMarks(V: View, f: Finding): Mark[] {
  *  nearer the target in the detail; a radius beside its arc. A label gives way to what is already written (`taken`):
  *  it slides along its line to the first free place. */
 function zoneLabels(V: View, f: Finding, towards: number, taken: Box[]): Mark[] {
-  const zone = f.figure.zone, out: Mark[] = [];
+  const out: Mark[] = [];
   const put = (places: Pt[], label: string, cls: string) => {
     const p = places.find(q => !taken.some(b => meet(b, boxAt(q, label)))) ?? places[0];
     if (!p) return;
     taken.push(boxAt(p, label)); out.push(text([p[0], p[1] + 3.6], label, cls, "middle"));
   };
-  for (const band of ["limit", "preferred"] as const) {
-    const ends = zone[band]; if (!ends) continue;
-    const cls = band === "limit" ? "as-ray-text" : "as-ray-text as-ray-text-preferred";
-    if (zone.shape === "ring") {
-      for (const r of ends) {
-        if (r === null || r <= 0) continue;
-        const label = millimetres(r) + (f.unit === "ratio" ? " (" + String(Number((f[band]?.min ?? f[band]?.max ?? 0).toFixed(digits(R.ratio)))) + " ×)" : "");
-        put([38, -38, 60, -60, 82, -82, 20, -20].map(turn => add(V.o, heading(V, towards + turn), r * V.s)).filter(p => within(V, p, 34)), label, cls);
-      }
-      continue;
-    }
-    for (const deg of new Set(ends as [number, number])) {
-      if (!drawable(f.measure, deg)) continue;
-      const d = heading(V, deg), seen = inside(V, V.o, d, 5); if (!seen) continue;
-      const length = span(seen[0], seen[1]); if (length < 30) continue;
-      // preferred ends sit a little nearer the target than limit ends, so that neighbouring rays' labels do not meet
-      const first = band === "limit" ? 15 : 15 + Math.min(34, length * 0.2), places: Pt[] = [];
-      for (let inset = first; inset < length - 24; inset += 22) places.push(V.name === "main" ? add(seen[1], d, -inset) : add(seen[0], d, Math.min(inset + 6, length / 2)));
-      put(places, rayValue(f.measure, deg), cls);
-    }
+  for (const edge of zoneEdges(f)) {
+    const cls = edge.band === "limit" ? "as-ray-text" : "as-ray-text as-ray-text-preferred";
+    if (edge.shape === "arc") { put([38, -38, 60, -60, 82, -82, 20, -20].map(turn => add(V.o, heading(V, towards + turn), edge.radius * V.s)).filter(p => within(V, p, 34)), edge.says, cls); continue; }
+    const d = across(V, edge.direction), seen = inside(V, V.o, d, 5); if (!seen) continue;
+    const length = span(seen[0], seen[1]); if (length < 30) continue;
+    // preferred ends sit a little nearer the target than limit ends, so that neighbouring rays' labels do not meet
+    const first = edge.band === "limit" ? 15 : 15 + Math.min(34, length * 0.2), places: Pt[] = [];
+    for (let inset = first; inset < length - 24; inset += 22) places.push(V.name === "main" ? add(seen[1], d, -inset) : add(seen[0], d, Math.min(inset + 6, length / 2)));
+    put(places, edge.says, cls);
   }
   return out;
 }
@@ -269,18 +237,6 @@ function targetMarks(V: View, f: Finding): Mark[] {
   return out;
 }
 
-/** Where the nearest limit lies from an eye along the direction its distance to the limit is counted in: sideways or
- *  up and down for an angle (at the eye's own distance from the target), along the sight line for a distance. */
-function nearestLimit(f: Finding, v: CheckValue): P2 | null {
-  if (v.marginMm === null) return null;
-  const [u, w] = v.inPlane, zone = f.figure.zone, found: P2[] = [];
-  if (zone.shape === "wedge") { for (const deg of zone.limit) if (drawable(f.measure, deg) && Math.abs(deg) < 90 && u > 0) found.push([u, u * Math.tan(deg * DEG)]); }
-  else { const r = Math.hypot(u, w); for (const end of zone.limit) if (end !== null && end > 0 && r > 0) found.push([u * end / r, w * end / r]); }
-  const best = found.sort((a, b) => Math.hypot(a[0] - u, a[1] - w) - Math.hypot(b[0] - u, b[1] - w))[0];
-  // drawn only where the drawing's own distance agrees with the reply's
-  return best && Math.abs(Math.hypot(best[0] - u, best[1] - w) * 1000 - Math.abs(v.marginMm)) <= 2 + Math.abs(v.marginMm) * 0.01 ? best : null;
-}
-
 const POSTURES = ["upright", "relaxed", "as placed"] as const;
 const VIEW_WORDS = { side: ["Side view", "through the eye and the target"], plan: ["Plan", "seen from above"] } as const;
 const REFERENCE_WORDS: Record<MeasureKind, string> = {
@@ -294,12 +250,14 @@ export function figureMarks(reply: Pick<CheckReply, "checks" | "labels" | "seats
   const id = "as-sheet-" + (++sheets), plane = f.figure.plane, check = reply.checks[f.key.check];
   const eye = f.values[picked] ?? f.values[0]!, eyes = f.values.map(v => v.inPlane);
   const reach = Math.max(...eyes.map(p => Math.hypot(p[0], p[1])), 0.05), towards = Math.atan2(eye.inPlane[1], eye.inPlane[0]) / DEG;
-  const zone = f.figure.zone;
+  const zone = f.figure.zone, edges = zoneEdges(f);
 
   // ---- the main view: the target, the eyes and as much of the zone as lies about them
   const of: P2[] = [[0, 0], ...eyes];
-  if (zone.shape === "wedge") for (const band of [zone.limit, zone.preferred]) for (const deg of band ?? []) if (drawable(f.measure, deg)) of.push([reach * 1.08 * Math.cos(deg * DEG), reach * 1.08 * Math.sin(deg * DEG)]);
-  if (zone.shape === "ring") for (const r of zone.limit) if (r !== null && r > 0) for (const turn of [-50, 0, 50]) of.push([r * Math.cos((towards + turn) * DEG), r * Math.sin((towards + turn) * DEG)]);
+  for (const edge of edges) {
+    if (edge.shape === "ray") of.push([reach * 1.08 * edge.direction[0], reach * 1.08 * edge.direction[1]]);
+    else if (edge.band === "limit") for (const turn of [-50, 0, 50]) of.push([edge.radius * Math.cos((towards + turn) * DEG), edge.radius * Math.sin((towards + turn) * DEG)]);
+  }
   const size = f.target.sizeMm;
   if (size && f.measure !== "distance-ratio") { const half = (plane === "plan" ? size[0] : size[1]) / 2000; of.push([0, half], [0, -half]); }
   const mainField: Field = { x: 0, y: 0, w: 344, h: VIEWS }, detailField: Field = { x: 344, y: 0, w: W - 344, h: VIEWS };
@@ -308,29 +266,29 @@ export function figureMarks(reply: Pick<CheckReply, "checks" | "labels" | "seats
   const detail = fit("detail", detailField, plane, eyes, { l: 12, r: 12, t: 12, b: 12 }, id + "-detail", 1400, 0.055);
   if (detail.s < main.s * 1.25) detail.s = main.s * 1.25, detail.o = add([detailField.x + detailField.w / 2, detailField.y + detailField.h / 2], at({ ...detail, o: [0, 0] }, [eyes.reduce((s, p) => s + p[0], 0) / eyes.length, eyes.reduce((s, p) => s + p[1], 0) / eyes.length]), -1);
 
-  const limitAt = nearestLimit(f, eye), marginText = eye.marginMm === null ? "" : Math.abs(eye.marginMm) + " mm";
-  const marginIn = (V: View) => !!limitAt && within(V, at(V, eye.inPlane), 10) && within(V, at(V, limitAt), 10);
-  const fromEye = f.reference.from === "eye" && f.reference.direction !== null, isAngle = f.unit === "deg";
+  const margin = limitMargin(f, picked), anchor = dimensionAnchor(f, picked);
+  const marginIn = (V: View) => !!margin && within(V, at(V, margin.from), 10) && within(V, at(V, margin.to), 10);
 
   /** What both views draw of the picked eye: its reference line, its sight line, its dimensions. */
   const sight = (V: View): Mark[] => {
-    const e = at(V, eye.inPlane), o = V.o, out: Mark[] = [], toTarget = unit(e, o), length = span(e, o);
+    const e = at(V, eye.inPlane), o = V.o, out: Mark[] = [], length = span(e, o);
     const forward: Pt = [-V.ux[0], -V.ux[1]], r = Math.max(46, Math.min(150, length * 0.5));
-    if (isAngle && fromEye) out.push(line(e, add(e, forward, V.name === "main" ? Math.min(length * 1.02, r + 46) : far(V)), "as-centre"));
+    const atEye = anchor?.kind === "angle" && anchor.at === "eye";
+    if (atEye) out.push(line(e, add(e, forward, V.name === "main" ? Math.min(length * 1.02, r + 46) : far(V)), "as-centre"));
     out.push(line(e, o, "as-sight"));
-    if (V.name === "main") {
-      if (isAngle) out.push(...(fromEye ? angle(e, forward, toTarget, r, sayValue(f, eye.value)) : angle(o, V.ux, [-toTarget[0], -toTarget[1]], r, sayValue(f, eye.value))));
+    if (V.name === "main" && anchor) {
+      if (anchor.kind === "angle") out.push(...angle(at(V, anchor.centre), across(V, anchor.from), across(V, anchor.to), r, anchor.says));
       else {
         // written over the part of the sight line between the eye and the limit, clear of the arc
-        const cross = limitAt ? span(e, at(V, limitAt)) / length : 1;
-        out.push(...dimension(e, o, sayValue(f, eye.value) + (eye.also?.distanceMm !== undefined ? " · " + eye.also.distanceMm + " mm" : ""), { plain: true, side: [0, -1], at: cross > 0.3 && cross < 1 ? cross / 2 : 0.5, keep: V }));
+        const cross = margin ? span(e, at(V, margin.to)) / length : 1;
+        out.push(...dimension(at(V, anchor.from), at(V, anchor.to), anchor.says, { plain: true, side: [0, -1], at: cross > 0.3 && cross < 1 ? cross / 2 : 0.5, keep: V }));
       }
     }
     // the distance to the nearest limit, where this view can show both of its ends
-    if (limitAt && marginText && (V.name === "detail" ? marginIn(V) : !marginIn(detail) && span(e, at(V, limitAt)) >= 12)) {
-      const b = at(V, limitAt);
-      if (isAngle) out.push(...dimension(e, b, marginText, V.name === "detail" ? { offset: [forward[0] * 38, forward[1] * 38], side: forward, keep: V } : { side: forward, keep: V }));
-      else out.push(...dimension(e, b, marginText, { offset: [0, 15], side: [0, 1], keep: V }));
+    if (margin && (V.name === "detail" ? marginIn(V) : !marginIn(detail) && span(e, at(V, margin.to)) >= 12)) {
+      const b = at(V, margin.to);
+      if (anchor?.kind === "angle") out.push(...dimension(e, b, margin.says, V.name === "detail" ? { offset: [forward[0] * 38, forward[1] * 38], side: forward, keep: V } : { side: forward, keep: V }));
+      else out.push(...dimension(e, b, margin.says, { offset: [0, 15], side: [0, 1], keep: V }));
     }
     return out;
   };
@@ -350,10 +308,10 @@ export function figureMarks(reply: Pick<CheckReply, "checks" | "labels" | "seats
     const half = size && f.measure !== "distance-ratio" ? size[1] / 2000 * main.s : 9, right = main.x + main.w - 8;
     const lines = (y: number, lead: string) => words.map((w, n) => text([right, y + 12 * n], cut(n ? w : lead + w, 230), "as-note", "end"));
     const crossed = (marks: Mark[]) => textBoxes(marks).some(b => {
-      if (zone.shape === "wedge") return zone.limit.concat(zone.preferred ?? []).some(deg => { const d = heading(main, deg), cutAt = inside({ x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 }, main.o, d); return drawable(f.measure, deg) && !!cutAt; });
+      if (zone.shape === "wedge") return edges.some(edge => edge.shape === "ray" && !!inside({ x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 }, main.o, across(main, edge.direction)));
       const dx = Math.max(b.x0 - main.o[0], 0, main.o[0] - b.x1), dy = Math.max(b.y0 - main.o[1], 0, main.o[1] - b.y1), near = Math.hypot(dx, dy);
       const reach = Math.hypot(Math.max(Math.abs(b.x0 - main.o[0]), Math.abs(b.x1 - main.o[0])), Math.max(Math.abs(b.y0 - main.o[1]), Math.abs(b.y1 - main.o[1])));
-      return zone.limit.some(r => r !== null && r > 0 && near <= r * main.s && r * main.s <= reach);
+      return edges.some(edge => edge.shape === "arc" && edge.band === "limit" && near <= edge.radius * main.s && edge.radius * main.s <= reach);
     });
     const low = main.y + main.h - 8 - 12 * (words.length - 1);
     const choices = [lines(Math.min(low, main.o[1] + half + 15), ""), lines(low, "target: "), lines(main.y + 14, "target: ")];
@@ -362,7 +320,7 @@ export function figureMarks(reply: Pick<CheckReply, "checks" | "labels" | "seats
   const referenceWords = REFERENCE_WORDS[f.measure];
   const referenceLabel: Mark[] = (() => {
     if (!referenceWords) return [];
-    if (fromEye) return [];
+    if (anchor?.kind !== "angle" || anchor.at !== "target") return [];
     const seen = inside(main, main.o, main.ux, 6);
     // beside the far end of the axis, on the side the picked eye is not on
     const left = main.vx[0] * eye.inPlane[1] > 0;
