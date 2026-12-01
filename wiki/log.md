@@ -1047,3 +1047,26 @@ Pages: [the control-room demo](50-implementation/control-room-demo.md),
 [scene editor](50-implementation/room-layout.md#rooms-of-any-outline),
 [checks](40-method/checks.md#the-control-room-demo-and-rooms-of-any-outline-2026-12-01),
 [next steps](90-next/next-steps.md#after-the-control-room-demo-2026-12-01).
+
+## 2026-12-01 · Released: the control-room demo
+
+The owner saw the result and said "Yes, release it". Release cf973ce put the control-room demo, rooms of any outline and
+the three concept assets on the public site. The work was committed, put on top of `main` and pushed there.
+
+The dry run passed at its third attempt. Twice the full check failed inside the long run in a step that saves a picture
+(once in the live-content check, once in the workspace-tools check) while this Mac was in use for other things; each of
+those checks passed on its own, three times out of three for the first. The workspace-tools check now waits up to 20 s
+for its saved file instead of 6 s. The third run passed with 0 failures and 1 warning (as before) in 496 s. Why the
+picture steps fail under load is *not established*.
+
+The deploy's own checks passed. Then, as a visitor does (*tested*, headless Chromium, once): `demo.open` on the public
+site gives the room of eight walls, 13.2 × 12.2 × 4 m, no window, the door on wall 0; the video wall, the supervisor
+desk, the two operator desks, the two stations and the three chairs; six people, drawn 3.3 s after the page opened; the
+scenario's map across the whole wall display. One message on the page: a picture address of a camera feed did not
+resolve (an outside address, not Synergon's).
+
+Not changed by a release: the scene stored on the public site as "Examples / Control room" is still the small room.
+Still open: a person seated in the task chair (a session was started for it the same day), an outline editor in the
+room panel, an independent review of the three assets.
+
+Pages: [the control-room demo](50-implementation/control-room-demo.md), [deployment](50-implementation/deployment.md).
