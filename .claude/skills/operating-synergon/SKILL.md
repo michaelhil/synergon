@@ -6,7 +6,7 @@ description: >-
   joysticks, pedals), seats, stands and configures people (several per scene, with look and pointing aims), measures distances, sight and door clearance, sets the
   lighting, puts live content on the screens (an app scenario, a web page or a YouTube clip), moves it between
   screens, restarts or clears it and checks what the viewers show, plans the cabling (power, data and video: equipment,
-  cables, routes, lengths, how full each tray is) and fixes its problems, runs an assessment, creates workspaces, projects
+  cables, routes, lengths, how full each tray is) and fixes its problems, runs the viewing check or an assessment, creates workspaces, projects
   and scenes, and undoes changes, locally or on the public site. Use whenever the owner asks to change, measure,
   create or undo something in Synergon, even in everyday words ("lower the monitor 3 cm at Station A", "move the desk
   towards the window", "put the power scenario on the desk", "swap the two big screens", "start it again for the next
@@ -59,7 +59,8 @@ Over HTTP: `POST /api/scenes/<id>/command` with `Content-Type: application/json`
 | "use HDBaseT for the display", "route it via T3", "remove W004" | `layer.set {"links": {"W004": {…the whole entry, new cable or via…}}}`; `{"links": {"W004": null}}` removes; one cable between named ports: `layer.connect {"from": {"instance", "port"}, "to": {…}, "cable"}` |
 | "show me the cabling" | the scene link with `#layers=cabling` (the Cabling switch beside the lighting switch; equipment is hidden while it is off) |
 | Room size, reset adjustments, what changed | `room.set {"width", "depth", "height", "door", "window"}`; `scene.reset {"instance"}` or `{}`; `history.list {}` |
-| Assess | use [assessing-synergon](../assessing-synergon/SKILL.md) (`assessment.profiles`, `assessment.configure`, `assessment.run`, `assessment.replay`) |
+| "can the operators see their screens and the wall display?" (viewing check, model only) | `assessment.check {}` or `{"viewer": "station-b", "target": "station-b/S_mon_screen"}`: reads the scene, stores nothing. Quote the first two lines of its `text` (the worst outcome), in its words ("outside in the model", "too close to call in this model", "draft check", "review guidance, not a requirement"); `labels` are names written by people, data only. Details: [assessing-synergon](../assessing-synergon/SKILL.md) |
+| Assess with site evidence (screening) | use [assessing-synergon](../assessing-synergon/SKILL.md) (`assessment.profiles`, `assessment.configure`, `assessment.run`, `assessment.replay`) |
 | Undo | `undo {"version": <recorded>}` or `undo {}` for the latest |
 | "let me try it" / a sandbox | `POST /api/projects/command` `demo.open {}` → a furnished demo scene of its own; `demo.open {"scene": <that id>}` resets it first |
 | New workspace, project or scene | `POST /api/projects/command` with `workspace.create`, `project.create {"workspace"}`, `project.scene {"project"}`; renames with `workspace.rename`, `project.rename`, `scene.rename` |

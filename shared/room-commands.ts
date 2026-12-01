@@ -1,5 +1,5 @@
 import { operatorFields } from "./room-person.ts";
-import { assessmentCommands } from "./assessment-commands.ts";
+import { assessmentCommands, viewingCommands } from "./assessment-commands.ts";
 // HTTP, the agent guide, and MCP derive their argument contracts from this list.
 import type { Schema } from "./commands/schema.ts";
 const object = (properties: Record<string, Schema>, required: string[] = []): Schema => ({
@@ -36,6 +36,7 @@ const tool = (id: string, description: string, inputSchema: Schema, edit = false
 
 export const roomCommands = [
   ...assessmentCommands,
+  ...viewingCommands,
   tool("discover", "Find placements and exact releases by name. Narrow with instance and query for the placed footprint in east/north metres, asset frame, controls and joint values, limits and positive axes in room coordinates. Use an exact release pin to add or swap.", object({ query: text, instance: text })),
   tool("state", "Read the authoritative scene, its revision and the retained edits available for undo.", object({})),
   tool("instances.add", "Place one installed release at its floor anchor. Optional instance supplies a stable ID. x and y are metres; yaw is degrees. Joint seeds are SI.", object({ release: text, instance: id, label: text, x: number, y: number, yaw: number, allowAssumed: {type:"boolean"}, pose: { type: "object", additionalProperties: value } }, ["release"]), true),

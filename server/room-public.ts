@@ -45,6 +45,7 @@ const windows = [reads, writes, blockWrites, allWrites, creates, blockCreates, a
 const visitors = new WeakMap<Request, { visitor: string; block: string }>();
 const api = createRoomApi({
   dataDir: roomData, catalog, publicMode: true, apps: loadLiveApps({ public: true }), standardsPath: join(release, "server", "standards", "workstation-screening.md"),
+  checksPath: join(release, "server", "standards", "checks"),
   allowCreate: req => {
     const who = visitors.get(req);
     return !!who && creates.hit(who.visitor) && blockCreates.hit(who.block) && allCreates.hit("*");

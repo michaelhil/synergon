@@ -21,6 +21,8 @@ import { roomMcp } from "./room-mcp.ts";
 
 interface RoomApiOptions {
   dataDir: string; catalog: RoomCatalog; publicMode?: boolean; standardsPath?: string;
+  /** The folder of check pages the viewing check reads (assessment.check); the wiki's own when absent. */
+  checksPath?: string;
   /** Called before a project command that creates something; false refuses it (the public rate limit). */
   allowCreate?: (req: Request) => boolean;
   /** The apps and allowed sites of live screen content; the committed server/live-apps.json when absent. */
@@ -58,7 +60,7 @@ async function body(req: Request, limit: number = LIMITS.bodyBytes): Promise<unk
   } finally { clearTimeout(timer); reader.releaseLock(); }
 }
 
-export function createRoomApi({ dataDir, catalog, publicMode = false, standardsPath, allowCreate, apps = loadLiveApps({ public: publicMode }) }: RoomApiOptions) {
+export function createRoomApi({ dataDir, catalog, publicMode = false, standardsPath, checksPath, allowCreate, apps = loadLiveApps({ public: publicMode }) }: RoomApiOptions) {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const listeners = new Map<string, Set<(event: Uint8Array) => void>>();
   // Live screen content: what each open viewer reports per screen, by its stream's private token (memory only).
@@ -149,7 +151,21 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
       return { scene: null, publish: false, receipt: { ok: false, version: current.scene.version, error: e.wire() } };
     }
   };
+  // The viewing check: its memo and public allowance live as long as this API; made on its first call.
+  let viewingCheck: ReturnType<typeof import("./assess.ts").createViewingCheck> | undefined;
   const run = async (id: string, wire: RoomWire, self: string) => {
+    if (wire.id === "assessment.check") {
+      // Reads the scene and answers: nothing is stored, no edit is recorded, and the project's saved assessments are not read.
+      const { createViewingCheck } = await import("./assess.ts");
+      const record = read(id);
+      try {
+        viewingCheck ??= createViewingCheck({ checksDir: checksPath, publicMode });
+        return { ok: true, version: record.scene.version, recorded: null, result: viewingCheck(record.scene, catalog, wire) };
+      } catch (e) {
+        if (!(e instanceof RoomError)) throw e;
+        return { ok: false, version: record.scene.version, error: e.wire() };
+      }
+    }
     if (wire.id.startsWith("assessment.")) {
       const { assessmentCommand } = await import("./assessment.ts");
       // Reading, evaluating and saving form one synchronous step after optional module loading.
