@@ -1,7 +1,9 @@
 // The section "Viewing check (model only)" of the Assessment tab: one button runs the scene command assessment.check
 // and shows the reply: the counts line, the findings by seat (worst first, far-inside ones folded into one line per
 // seat), what was not assessed and the method. Selecting a finding opens its card: the server's lines for it, set as
-// a hierarchy, and its figure (assess-figure.ts); the picked eye's sight line is shown in the room.
+// a hierarchy, and its figure (assess-figure.ts); the finding's geometry is drawn in the room (assess-room.ts: the zone
+// from the target, the checked eyes, the picked eye's sight line and angle), where a mark of an eye can be chosen too.
+// With a result and no finding open the room shows the checked eyes of every seat.
 //
 // The words are the server's: every sentence here is a line of the reply's `text` (or a field of it). Names written
 // by people come from `labels` and go in with textContent. Nothing is shown as current once the scene has changed.
@@ -10,6 +12,8 @@ import type { CheckReply, Finding } from "../../shared/assess/reply.ts";
 import type { RoomScene } from "../../shared/room.ts";
 import { figureMarks, renderMarks, wordMark } from "./assess-figure.ts";
 import { sightLine, worstEye } from "./assess-geometry.ts";
+import { planAssessment } from "./assess-plan.ts";
+import { roomShapes, type AssessShown } from "./assess-room.ts";
 import { h, link } from "./dom.ts";
 import { floatingCard, placeFloatingCard } from "./room-component-card.ts";
 import { action, icon, iconAction, section } from "./room-controls.ts";
@@ -28,8 +32,10 @@ export interface ViewingOptions {
   apiRoot: string; commandsUrl: string;
   getScene: () => RoomScene;
   /** Called whenever the selection changes: a finding opened, another eye picked, and null when nothing is selected
-   *  any more (the card closed, the tab left, the scene changed). The only way the selection leaves this section. */
-  select: (selection: FindingSelection | null) => void;
+   *  any more (the card closed, the tab left, the scene changed). The only way the selection leaves this section.
+   *  `shown` is what the room draws of the check with it: the finding's geometry, with none selected the checked eyes
+   *  of the current result, and null when there is no current result to show (none yet, the scene changed, the tab left). */
+  select: (selection: FindingSelection | null, shown: AssessShown | null) => void;
   /** where a finding's card floats: the drawing. Without it, or on a narrow screen, the card opens in the panel. */
   stage?: HTMLElement;
   /** whether this server knows the command: the panel shows its own heading for the older screening only then */
@@ -60,6 +66,11 @@ export function createViewingCheck(o: ViewingOptions) {
   node.append(body);
   let reply: CheckReply | null = null, lines: string[] = [], known: boolean | null = null, busy = false, active = false, staleAt = -1;
   let open: { index: number; picked: number; card: HTMLElement; frame: HTMLElement | null; figure: HTMLElement; watch?: ResizeObserver } | null = null;
+  /** the card is shown small (its heading and result only), so that the room has most of the drawing: kept from one
+   *  finding to the next */
+  let small = false;
+  /** the reply whose checked eyes the room shows while no finding is open (null: none) */
+  let quiet: CheckReply | null = null;
 
   // ---- is the command there? An older server (after a rollback) does not list it: no section, nothing else changes.
   async function probe() {
@@ -94,6 +105,7 @@ export function createViewingCheck(o: ViewingOptions) {
       show();
       const again = before ? reply.findings.findIndex(f => f.key.check === before.check && f.key.subject.eye === before.subject.eye && f.key.subject.target === before.subject.target) : -1;
       if (again >= 0 && current()) select(again);
+      summary();
       const heading = results.querySelector<HTMLElement>(".as-counts");
       if (heading && active && !node.closest("[inert]")) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
     } catch (error) {
@@ -152,6 +164,38 @@ export function createViewingCheck(o: ViewingOptions) {
     } else staleAt = -1;
     stale.hidden = !old;
     for (const row of results.querySelectorAll<HTMLButtonElement>(".as-finding")) row.disabled = old;
+    summary();
+  }
+
+  // ---- what the room draws of the check
+  /** How much of the drawing the open card covers at its left or its right edge, in pixels. */
+  function cover(): AssessShown["cover"] {
+    const frame = open?.frame, stage = o.stage;
+    if (!frame || !stage) return { left: 0, right: 0 };
+    const card = frame.getBoundingClientRect(), within = stage.getBoundingClientRect();
+    return card.left + card.width / 2 > within.left + within.width / 2 ? { left: 0, right: Math.max(0, within.right - card.left) } : { left: Math.max(0, card.right - within.left), right: 0 };
+  }
+  /** The room's drawing for a selection, or with none the checked eyes of the current result; null when there is no
+   *  current result to show: none yet, the scene has changed since, or the tab is not shown. */
+  function shownNow(selection: FindingSelection | null): AssessShown | null {
+    if (!active || !reply || !current()) return null;
+    const shown: AssessShown = { reply, selection: selection ? { index: selection.index, eye: selection.eye } : null,
+      shapes: selection ? roomShapes(selection.finding, selection.eye) : null, cover: cover(),
+      plan: (at, scale, size) => planAssessment(shown, at, scale, size), pick: fromRoom };
+    return shown;
+  }
+  /** With no finding open: the room shows the checked eyes of the current result, or nothing. Told when that changes. */
+  function summary() {
+    if (open) return;
+    const now = active && reply && current() ? reply : null;
+    if (now === quiet) return;
+    quiet = now; o.select(null, shownNow(null));
+  }
+  /** A mark was chosen in the room: that finding opens (or stays open) with that eye picked. */
+  function fromRoom(index: number, eye: number) {
+    if (!active || !reply || !current() || !reply.findings[index]?.values[eye]) return;
+    if (open?.index === index) { open.picked = eye; drawFigure(); measure(); }
+    else select(index, eye);
   }
 
   // ---- a finding's card
@@ -160,8 +204,10 @@ export function createViewingCheck(o: ViewingOptions) {
     if (!active || !open || !reply || !current()) return;
     const f = reply.findings[open.index]!, line = sightLine(f, open.picked) ?? sightLine(f, 0);
     if (!line) return;
-    o.select({ reply, finding: f, index: open.index, eye: line.index,
-      measurement: { points: line.room, instances: [f.key.subject.eye, f.key.subject.target.split("/")[0]!], label: line.label } });
+    const selection: FindingSelection = { reply, finding: f, index: open.index, eye: line.index,
+      // the 3D view draws the sight line itself, with the finding's geometry; the plan shows it as its measured line
+      measurement: { points: line.room, instances: [f.key.subject.eye, f.key.subject.target.split("/")[0]!], label: line.label, planOnly: true } };
+    quiet = null; o.select(selection, shownNow(selection));
   }
   function drawFigure() {
     if (!open || !reply) return;
@@ -184,7 +230,8 @@ export function createViewingCheck(o: ViewingOptions) {
     const title = info?.title ?? f.key.check;
     card.setAttribute("aria-label", "Finding: " + title);
     const heading = h("h2", null, title); heading.tabIndex = -1;
-    card.append(h("header", "rm-card-head", h("div", null, h("div", "rm-kicker", named(f.key.subject.eye) + " → " + named(f.key.subject.target)), heading), iconAction("Close finding", () => close(), "close")));
+    const size = iconAction("", () => resize(!small), "collapse"); size.classList.add("as-card-size");
+    card.append(h("header", "rm-card-head", h("div", null, h("div", "rm-kicker", named(f.key.subject.eye) + " → " + named(f.key.subject.target)), heading), h("div", "as-card-tools", size, iconAction("Close finding", () => close(), "close"))));
     const figure = h("div", "as-figure-host");
     figure.addEventListener("click", pick); figure.addEventListener("keydown", pick);
     // a finding with a block of its own: the result first (worst first), then the figure, then the rest of its lines;
@@ -212,9 +259,21 @@ export function createViewingCheck(o: ViewingOptions) {
     const scene = o.getScene(), item = scene.instances.find(i => i.id === seat);
     return item ? item.x < scene.room.width / 2 : true;
   }
-  function select(index: number) {
+  /** The card small (heading and result; the room has the rest of the drawing) or whole (with the figure and every
+   *  line). It stays at the edge of the drawing it stands at; the room frames the finding in the part left free. */
+  function resize(to: boolean) { small = to; sized(); measure(); }
+  function sized() {
+    if (!open) return;
+    const frame = open.frame, stage = o.stage, right = !!frame && !!stage && frame.offsetLeft + frame.offsetWidth / 2 > stage.clientWidth / 2;
+    (frame ?? open.card).classList.toggle("as-card-small", small);
+    const button = open.card.querySelector<HTMLButtonElement>(".as-card-size"), label = small ? "Whole card, with the figure" : "Smaller card: more of the room";
+    if (button) { button.title = label; button.setAttribute("aria-label", label); button.setAttribute("aria-pressed", String(small)); button.replaceChildren(icon(small ? "expand" : "collapse")); }
+    if (frame && stage) placeFloatingCard(frame, right ? stage.clientWidth - frame.offsetWidth - 14 : 14);
+  }
+  function select(index: number, eye?: number) {
     if (!reply || !current() || !reply.findings[index]) return;
-    close(false);
+    // (from one finding straight to the next: the room is told of the new one only)
+    close(false, true);
     const f = reply.findings[index]!, { card, figure } = cardFor(f);
     const floats = !!o.stage && !matchMedia("(max-width: 700px)").matches;
     let frame: HTMLElement | null = null, watch: ResizeObserver | undefined;
@@ -227,20 +286,21 @@ export function createViewingCheck(o: ViewingOptions) {
       frame.addEventListener("keydown", e => { if (e.key === "Escape" && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); close(); } });
       watch = new ResizeObserver(() => placeFloatingCard(held)); watch.observe(stage);
     } else { inline.replaceChildren(card); }
-    open = { index, picked: worstEye(f), card, frame, figure, watch };
+    open = { index, picked: eye !== undefined && f.values[eye] ? eye : worstEye(f), card, frame, figure, watch };
     drawFigure();
     if (frame) placeFloatingCard(frame, awayFrom(f.key.subject.eye) ? o.stage!.clientWidth - frame.offsetWidth - 14 : 14, 14);
+    sized();
     for (const row of results.querySelectorAll<HTMLElement>(".as-finding")) row.setAttribute("aria-pressed", String(row.dataset.finding === String(index)));
     measure();
     card.querySelector<HTMLElement>("h2")?.focus({ preventScroll: floats });
     if (!floats) card.scrollIntoView({ block: "nearest" });
   }
-  function close(returnFocus = true) {
+  function close(returnFocus = true, reselecting = false) {
     if (!open) return;
     const { index, frame, watch, card } = open, focused = (frame ?? card).contains(document.activeElement);
     open = null; watch?.disconnect(); frame?.remove(); inline.replaceChildren();
     for (const row of results.querySelectorAll<HTMLElement>(".as-finding")) row.setAttribute("aria-pressed", "false");
-    o.select(null);
+    if (!reselecting) { const shown = shownNow(null); quiet = shown?.reply ?? null; o.select(null, shown); }
     if (returnFocus && focused) results.querySelector<HTMLElement>(`.as-finding[data-finding="${index}"]`)?.focus({ preventScroll: true });
   }
 
@@ -249,8 +309,10 @@ export function createViewingCheck(o: ViewingOptions) {
     node,
     /** the tab is shown (again): the scene may have moved on since the reply */
     render() { active = true; if (known === null) void probe(); refresh(); measure(); },
+    /** a mark of an eye was chosen in the room (also through the selection's `shown.pick`) */
+    pick: fromRoom,
     /** whether a finding's card is open (its sight line is the measurement shown in the room) */
     holds: () => !!open,
-    deactivate() { active = false; close(false); },
+    deactivate() { active = false; close(false); summary(); },
   };
 }

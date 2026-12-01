@@ -17,6 +17,7 @@ const styles = [
   "font-size",
   "font-weight",
   "letter-spacing",
+  "font-variant-numeric",
 ];
 async function drawPlan(ctx: CanvasRenderingContext2D, svg: SVGSVGElement, w: number, h: number) {
   const clone = svg.cloneNode(true) as SVGSVGElement;
@@ -125,6 +126,8 @@ export async function roomPicture(stage: HTMLElement, mode: "3d" | "plan", live?
       ctx.textBaseline = "middle";
       ctx.fillText(tag.textContent ?? "", x + 5, y + r.height / 2, r.width - 7);
     }
+    // what a layer draws over the picture as elements (the viewing check's marks, labels and stamp)
+    for (const over of stage.querySelectorAll<SVGSVGElement>("svg[data-picture]")) if (over.getClientRects().length) await drawPlan(ctx, over, w, h);
   }
   const note = live && mode === "3d" ? LIVE_NOTE : undefined;
   return new Promise((resolve, reject) =>

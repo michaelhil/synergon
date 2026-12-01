@@ -300,6 +300,11 @@
   --as-ink: #e6ece4; --as-ink-soft: #a9b6ac; --as-note: #a3b0a6; --as-preferred: #e6ece4; --as-outside: #ff79b8; --as-close: #e6ece4;
   --as-paper: #1c2220; --as-halo: #1c2220; --as-tint: rgb(230 236 228 / 6.5%); --as-hatch: rgb(230 236 228 / 20%);
 }
+/* the plan is drawn on light paper in either view: its marks of the viewing check keep the daylight tokens */
+.rm-drawing-dim .rv-plan {
+  --as-ink: #20332c; --as-ink-soft: #55655c; --as-note: #5a6a61; --as-preferred: #20332c; --as-outside: #b0006a; --as-close: #20332c;
+  --as-paper: #fdfdf9; --as-halo: #fdfdf9; --as-tint: rgb(32 51 44 / 5.5%); --as-hatch: rgb(32 51 44 / 17%);
+}
 /* a finding's card over the lit room is dark, like its figure */
 .rm-drawing-dim .as-card { --rm-paper: #232a27; --rm-ink: #e6ece4; --rm-muted: #a4b1a8; --rm-faint: #3b4541; --rm-accent: #86d3be; --rm-tint: #2d3b36; }
 .as-figure { display: block; width: 100%; height: auto; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
@@ -344,6 +349,25 @@
 .as-row:hover .as-row-hit, .as-row:focus-visible .as-row-hit { fill: var(--as-tint); }
 .as-row:focus-visible .as-row-hit { stroke: var(--as-ink); stroke-width: var(--as-w-line); }
 .as-balloon, .as-main .as-eye, .as-detail .as-eye { cursor: pointer; }
+/* The viewing check in the room: over the 3D picture (room-assess-3d.ts: the checked eyes, the target, the labels and
+   a stamp, as elements placed after every render; the zone's lines and its one light surface are drawn in the scene from
+   the same tokens) and in the plan (assess-plan.ts). The marks are the figure's own. */
+.as-room { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; overflow: hidden; pointer-events: none; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.as-room text, .as-plan text { font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; fill: var(--as-ink); paint-order: stroke; stroke: var(--as-halo); stroke-width: 4.5px; stroke-linejoin: round; }
+.as-room text.as-room-preferred, .as-plan text.as-plan-label-preferred { font-weight: 500; fill: var(--as-ink-soft); }
+.as-room text.as-room-value { font-size: 11.5px; }
+.as-room text.as-room-stamp, .as-plan text.as-room-stamp { font-size: 10.5px; font-weight: 500; fill: var(--as-note); }
+.as-room-leader { stroke: var(--as-ink-soft); stroke-width: var(--as-w-line); }
+.as-room-plate { fill: var(--as-halo); fill-opacity: .93; stroke: var(--as-ink); stroke-width: var(--as-w-thin); }
+.as-room-back { fill: var(--as-halo); fill-opacity: .8; stroke: none; }
+.as-room-hit { fill: transparent; stroke: none; }
+.as-room .as-eye { pointer-events: auto; cursor: pointer; outline: none; }
+.as-room .as-eye:hover .as-room-hit { fill: var(--as-halo); fill-opacity: .55; }
+.as-room .as-eye:focus-visible .as-room-hit { fill: none; stroke: var(--as-ink); stroke-width: 1.5px; }
+.as-room-quiet .as-eye-shape { fill: var(--as-ink-soft); }
+.as-room-quiet.as-eye-outside .as-eye-shape { fill: var(--as-outside); }
+.as-plan-edge, .as-plan-thin { fill: none; stroke: var(--as-ink-soft); stroke-width: var(--as-w-thin); }
+.as-plan-edge { stroke: var(--as-ink); }
 .rm-heading.as-group { padding: 18px 21px 0; font-size: 15px; letter-spacing: -.02em; }
 .as-section .rm-help + .rm-button { margin-top: 12px; }
 .as-section [role=status]:empty { display: none; }
@@ -373,6 +397,13 @@
 /* A finding's card: over the drawing (wide enough for its figure at full size), or in the panel on a narrow screen. */
 .rm-floating-card.as-card { z-index: 7; width: min(604px, calc(100% - 12px)); max-height: calc(100% - 28px); color: var(--rm-ink); }
 .as-card-body.rm-component-card { padding: 16px 20px 18px; }
+.as-card-tools { display: flex; gap: 2px; flex: none; }
+/* the card made small: its heading and its result; the figure and the other lines wait behind the same button */
+.rm-floating-card.as-card.as-card-small { width: min(344px, calc(100% - 12px)); }
+.as-card-small .as-card-body .rm-card-head h2 { font-size: 15px; }
+.as-card-small .as-figure-host, .as-card-small .as-block { display: none; }
+.as-card-small .as-result { margin-bottom: 0; }
+.as-card-small .as-result .as-line { font-size: 12.5px; }
 .as-card-body .rm-card-head { margin-bottom: 12px; }
 .as-card-body .rm-card-head h2 { font-size: 17px; letter-spacing: -.02em; }
 .as-card-body .rm-card-head h2:focus { outline: none; }

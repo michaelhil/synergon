@@ -1,6 +1,7 @@
 // The room loads this module only when the Assessment tab is opened.
 import type { AssessmentReport,Evidence,Finding,ProfileInfo,Settings } from "../../shared/assessment.ts";
 import type { RoomScene } from "../../shared/room.ts";
+import type { AssessShown } from "./assess-room.ts";
 import { createViewingCheck,type FindingSelection } from "./assess-view.ts";
 import { h,link } from "./dom.ts";
 import { action,field,section,select } from "./room-controls.ts";
@@ -11,8 +12,9 @@ interface PanelOptions {
   workspaceId:string;apiRoot:string;getScene:()=>RoomScene;showMeasurement:(value:RoomMeasurement|null)=>void;
   /** the drawing: where a viewing-check finding's card floats */
   stage?:HTMLElement;
-  /** the viewing check's selection (a finding and one of its eyes), or null: the room shows it (room-app.ts) */
-  showFinding?:(selection:FindingSelection|null)=>void;
+  /** the viewing check's selection (a finding and one of its eyes), or null, and what the room draws of the check with
+   *  it (the finding's geometry; with none selected the checked eyes; null: nothing): the room shows it (room-app.ts) */
+  showFinding?:(selection:FindingSelection|null,shown:AssessShown|null)=>void;
 }
 interface RunReply {report:AssessmentReport;saved:{id:string;name:string}|null;replayed:boolean}
 const metres=(n:number)=>Number(n.toFixed(4))+" m";
@@ -51,7 +53,7 @@ export function createAssessmentPanel({apiRoot,getScene,showMeasurement,stage,sh
   const screening=h("h2","rm-heading as-group","Screening (needs site evidence)");screening.hidden=true;
   // A selected finding goes to the room through showFinding; with none selected the screening's own measurement shows again.
   const viewing=createViewingCheck({apiRoot,commandsUrl:API+"/commands",getScene,stage,available:yes=>{screening.hidden=!yes;},
-    select:chosen=>{if(showFinding)showFinding(chosen);else showMeasurement(chosen?.measurement??null);if(!chosen)selection();}});
+    select:(chosen,shown)=>{if(showFinding)showFinding(chosen,shown);else showMeasurement(chosen?.measurement??null);if(!chosen)selection();}});
   root.append(viewing.node,screening,settingsPane,section("Run assessment",work),stale,results,savedPane);
   let info:ProfileInfo|null=null,reply:RunReply|null=null,picked=0,busy=false,active=false,started=false,displayedRevision=-1;
   let collectSettings:()=>Partial<Settings>=()=>({});

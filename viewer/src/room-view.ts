@@ -9,6 +9,9 @@ import type { CameraPreset, RoomViewLink } from "./room-camera-state.ts";
 import { PERSON_SELECTION, seatedAt, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRelease, type RoomScene, type RoomTarget, type StandPoints } from "../../shared/room.ts";
 import type { JointValue } from "../../shared/pose.ts";
 import { CABLING, cablingLegend, type CablingList } from "./room-cabling.ts";
+import type { AssessShown } from "./assess-room.ts";
+import type { AssessLayer } from "./room-assess-3d.ts";
+import type { PlanCamera } from "./room-camera-state.ts";
 
 export type { RoomMeasurement, RoomPlacement, RoomViewCallbacks } from "./room-plan-renderer.ts";
 export type RoomViewMode = "plan" | "3d";
@@ -66,6 +69,9 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       equipment:{plan:[...plan.svg.querySelectorAll<SVGElement>(".rv-object")].map(e=>e.dataset.instance).filter(id=>releases.find(r=>r.id===scene?.instances.find(i=>i.id===id)?.release)?.layer),
         orbit:[...models.values()].filter(m=>m.release.layer && m.holder.visible).map(m=>m.id)}}),
     redraw:()=>orbit?.invalidate(),
+    /** the viewing check as drawn in the room: in 3D (the layer's objects, marks and labels) and in the plan */
+    assessment:()=>({shown:!!assess,finding:assess?.selection?.index ?? null,orbit:assessLayer?.state() ?? null,
+      plan:{eyes:plan.svg.querySelectorAll(".as-plan .as-eye").length,limits:plan.svg.querySelectorAll(".as-plan .as-limit").length}}),
     /** frame cost with the people shown or not: orbit.bench at the current camera (shadow maps not redrawn) */
     bench:(n=60,people=true,pixelRatio?:number)=>{ const shown=[...figures.values()].map(f=>f.avatar?.object()).filter((o):o is NonNullable<typeof o>=>!!o && o.visible); if(!people) shown.forEach(o=>o.visible=false); try { return orbit?.bench(n,{shadows:false,pixelRatio}); } finally { shown.forEach(o=>o.visible=true); } },
     /** per drawn person: the lowest sole point above its floor (mm) and how many skin points lie inside a part of an asset
@@ -119,6 +125,51 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   /** The information layers shown in this browser (not a scene edit), and the cabling layer's layer.list reply. */
   let layers=new Set<string>(), cabling:CablingList|null=null;
   const showLegend=()=>{ legend.hidden=!layers.has(CABLING) || !!focused; };
+  // The viewing check in the room (assess-room.ts): what the Assessment tab asks to be drawn, the 3D layer that draws it
+  // (room-assess-3d.ts, loaded when first wanted), and the cameras as they were before a finding was framed.
+  let assess:AssessShown|null=null, assessLayer:AssessLayer|undefined, assessLoading:Promise<void>|undefined;
+  let framed3d="", framedPlan="", back3d:(()=>void)|undefined, backPlan:PlanCamera|undefined;
+  /** How long the camera glides to a finding and back (milliseconds; none where the person asked for less motion). */
+  const GLIDE_MS=420;
+  function syncAssess() {
+    if (disposed) return;
+    if (assessLayer) { assessLayer.show(assess); orbit?.invalidate(); }
+    else if (assess && orbit && mode==="3d") {
+      assessLoading ??= import("./room-assess-3d.ts").then(async({AssessLayer})=>{
+        if (disposed || !orbit) return;
+        const layer=new AssessLayer(orbit.overlayHost);
+        await orbit.addLayer(layer);
+        if (disposed) { layer.dispose(); return; }
+        assessLayer=layer; layer.start(); layer.show(assess); orbit.invalidate();
+      }).catch(report);
+    }
+    frameAssess();
+  }
+  /** A selected finding is framed once in the view it is shown in, in the part of the drawing its card leaves free; with
+   *  none selected the camera goes back to where it was. */
+  function frameAssess() {
+    const s=assess?.shapes, chosen=assess?.selection;
+    if (!assess || !s || !chosen) {
+      back3d?.(); back3d=undefined; framed3d="";
+      if (backPlan) { plan.restoreCamera(backPlan); backPlan=undefined; }
+      framedPlan="";
+      return;
+    }
+    if (focused) return;
+    // (framed again when the card takes another share of the drawing: made smaller, or moved to the other side)
+    const key=[assess.reply.fingerprint,chosen.index,Math.round(assess.cover.left),Math.round(assess.cover.right)].join("/"), [min,max]=s.box;
+    if (mode==="3d" && orbit && framed3d!==key) {
+      const key3=assess.reply.findings[chosen.index]?.key.subject;
+      const how={along:s.toSeat,from:s.zone.shape==="shell"?"behind" as const:s.plane==="side"?"side" as const:"above" as const,see:[...s.eyes.map(e=>e.room),s.target,...s.labels.map(l=>l.at)],
+        own:key3?[key3.eye,key3.target.split("/")[0]!]:[]};
+      if (back3d) orbit.frameBoxTo(min,max,how,assess.cover,GLIDE_MS); else back3d=orbit.frameBox(min,max,how,assess.cover,GLIDE_MS);
+      framed3d=key;
+    }
+    if (mode==="plan" && framedPlan!==key) {
+      const before=plan.frame([min[0],min[1]],[max[0],max[1]],assess.cover);
+      backPlan ??= before; framedPlan=key;
+    }
+  }
   const cameraChanged=()=>stage.dispatchEvent(new Event("room-camera-change",{bubbles:true}));
   const leaveEye=()=>{live.viewChanged();eye=false;eyeOf=null;orbit?.leaveEye();for(const f of figures.values())if(f.key)f.avatar?.show(true);cameraChanged();};
   let focused:string|null=null, paintedScope:string|null=null, focusEpoch=0;
@@ -155,7 +206,8 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   function paint() {
     if (!scene || disposed) return;
     const showMeasurement=!focused || measurement?.instances?.every(id=>id===focused);
-    const data:Drawing={scene,releases,models,focused,selected,member,measurement:showMeasurement?measurement:null,hiddenParts,colours,lighting,layers,cabling};
+    const data:Drawing={scene,releases,models,focused,selected,member,measurement:showMeasurement?measurement:null,hiddenParts,colours,lighting,layers,cabling,
+      overlay:assess && !focused ? assess.plan : null};
     showLegend();
     for(const model of models.values())if(!focused || model.id===focused)model.applyDisplay(hiddenParts,colours);
     if (mode === "plan") plan.update(data);
@@ -333,7 +385,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       })();
       await orbitLoading;
     }
-    paintPoses(); void syncPerson(); statusLine();
+    paintPoses(); void syncPerson(); statusLine(); syncAssess();
   }
   function cameraState():RoomViewLink {
     return { mode,selected,member,plan:plan.cameraState(),...(focused?{focused}:{}),...(labels?{labels:true}:{}),...(layers.size?{layers:[...layers]}:{}),
@@ -394,6 +446,8 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     setView, focusAsset, focusedAsset:()=>focused,
     getView():RoomViewMode { return mode; },
     setMeasurement(value:RoomMeasurement|null) { measurement=value; paint(); },
+    /** The viewing check in the room: a finding's geometry, the checked eyes of a result, or nothing (null). */
+    setAssessment(next:AssessShown|null) { assess=next; paint(); syncAssess(); },
     fit() { leaveEye(); if (mode==="plan") plan.fit(); else orbit?.fit(); },
     preset(preset:CameraPreset) {leaveEye();orbit?.fit(preset);},
     /** The view from a person's eyes; that person (by id) is not drawn meanwhile. */
@@ -449,7 +503,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       if (disposed) return;
       disposed=true;cancelAnimationFrame(poseFrame); peopleEpoch++; observer.disconnect(); plan.cancel(); for (const f of figures.values()) f.avatar?.dispose(); figures.clear(); live.dispose();
       for (const model of models.values()) model.dispose();
-      orbit?.dispose();
+      assessLayer?.dispose(); orbit?.dispose();
       for (const asset of assets.values()) disposeRoomAsset(asset);
       stage.remove(); assets.clear(); models.clear();
     },

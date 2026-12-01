@@ -220,10 +220,12 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     mode=view.getView();syncMode();
   }
   /** The viewing check's selection: one finding and one of its eyes, or null when none is selected. The one place the
-   *  room learns of it. Today the picked eye's sight line is the room's measurement; a drawing of the finding in the
-   *  room (zone, eyes, sight lines) attaches here. */
-  function showFinding(selection: import('./assess-view.ts').FindingSelection | null) {
+   *  room learns of it. The picked eye's sight line is the room's measurement (the plan draws it); `shown` is what the
+   *  room draws of the check besides: the finding's geometry in the 3D view and in the plan (the zone from the target,
+   *  the checked eyes, the angle), with no finding selected the checked eyes of the current result, or nothing. */
+  function showFinding(selection: import('./assess-view.ts').FindingSelection | null, shown: import('./assess-room.ts').AssessShown | null = null) {
     view.setMeasurement(selection ? selection.measurement : null);
+    view.setAssessment(shown);
   }
   let assessment: ReturnType<typeof import('./assessment-panel.ts').createAssessmentPanel> | undefined;
   let assessmentLoading = false;

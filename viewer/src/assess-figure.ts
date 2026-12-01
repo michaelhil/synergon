@@ -139,7 +139,7 @@ function angle(c: Pt, d0: Pt, d1: Pt, r: number, label: string): Mark[] {
 /** An eye's mark. Its word: a small ink disc (inside), a ring (too close to call), a larger disc in the alert hue with
  *  a ring about it (outside). Its posture: bare (upright), a thin diamond about it (relaxed), a thin square about it (as
  *  placed). Eyes at one point of a plan lie on each other and still read: one disc, the frames of each. */
-function eyeMark(p: Pt, v: Pick<CheckValue, "word" | "posture" | "eye">, n: number, size: number, key = false): Mark {
+export function eyeMark(p: Pt, v: Pick<CheckValue, "word" | "posture" | "eye">, n: number, size: number, key = false): Mark {
   const word = v.word === "outside" ? "outside" : v.word === "too close to call" ? "close" : "inside";
   const r = size * (word === "outside" ? 1.3 : word === "close" ? 1.25 : 1), outer = word === "outside" ? r + size * 0.9 : r;
   const ring = word === "outside" && el("circle", { class: "as-eye-ring", r: outer });
