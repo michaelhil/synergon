@@ -2,11 +2,13 @@
 title: Summary
 tldr: Synergon supports work environment layout, design and evaluation, organised as Workspace → Project → Scene. Its first example is a photo-estimated remote operator’s station with an adjustable rig and a seated person, placed in scenes that people and AI agents edit together.
 status: living
-updated: 2026-11-30
+updated: 2026-12-01
 tags: [overview, summary, results]
 ---
 
 # Summary
+
+**Viewing check** (2026-12-01, branch `assess-step1`, not yet released): the first step of the assessment framework. One command, `assessment.check`, asks whether seated viewers see their own screen and the placed displays within five viewing guidelines held as draft checks, in the model as drawn; it stores nothing and says *inside*, *outside* or *too close to call* for named eyes. The Assessment tab shows the findings by seat and draws each as a figure: the zone from the target, the checked eyes, the sight line. In the demo the main monitors stand a little high for a small seated person. [Viewing check](../50-implementation/assessment.md)
 
 **Cabling layer** (2026-11-30): the first information layer. The assets carry ports (power, data, video); floor boxes, a distribution board and an equipment rack are assets shown only while a viewer's *Cabling* switch is on; a scene stores its raised floor, trays and cables, and Synergon works out routes, lengths, how full each tray is, circuit loads and problems. AI agents plan and fix the cabling with `layer.list`, `layer.connect` and `layer.set`; the demo comes cabled, with one deliberate problem to fix. [Cabling layer](../50-implementation/cabling-layer.md)
 

@@ -1,0 +1,183 @@
+---
+title: Viewing check (assessment, step 1)
+tldr: The first step of the assessment framework. One scene command, assessment.check, asks whether seated viewers see their own screen and the placed displays within five draft checks, in the model as drawn. It stores nothing. The viewer shows the reply by seat and draws each finding as a figure.
+status: living
+updated: 2026-12-01
+tags: [implementation, assessment, standards, agents, viewer]
+---
+
+# Viewing check (assessment, step 1)
+
+## TL;DR
+
+- **One command, `assessment.check`.** It reads the scene and answers; it stores nothing and is never an edit. The same
+  on a local installation and on the public site, over HTTP, MCP and the command line.
+- **Model only.** It says what the model as drawn gives. Nothing is verified on site, and every finding says so.
+- **Five draft checks**, each a wiki page with its limits: three for a seat's own display, two for a group-view display.
+  No check is accepted by a person yet. The source is review guidance, not a requirement.
+- **Three words per eye:** *inside*, *outside*, *too close to call*. The third applies when the eye is nearer to a limit
+  than the model itself is known.
+- **In the viewer:** a section at the top of the Assessment tab, the findings by seat with the worst first, and a card
+  per finding with a figure drawn like a sheet of an engineering drawing.
+- **Additive.** The older screening, its four commands, every stored format and every asset are unchanged
+  ([D-64](../20-decisions/decision-log.md#d-64)).
+
+Commands: [remote commands](../80-reference/remote-commands.md#viewing-check). Check pages:
+[11.3.1.2-1](../85-standards/checks/nureg0700r4.11.3.1.2-1.md), [-2](../85-standards/checks/nureg0700r4.11.3.1.2-2.md),
+[-3](../85-standards/checks/nureg0700r4.11.3.1.2-3.md), [12.1.1.3.1-2](../85-standards/checks/nureg0700r4.12.1.1.3.1-2.md),
+[-3](../85-standards/checks/nureg0700r4.12.1.1.3.1-3.md).
+
+## What it is, and what it is not
+
+| It is | It is not |
+|---|---|
+| a check of geometry in the model: angles and distances from seated eyes to screens | a verification of a room; nothing is measured on site |
+| five guidelines of NUREG-0700 held as **draft checks** | an accepted rule set; no person has accepted a check |
+| a statement about named eyes of a body model fitted to a 2012 survey of US Army personnel | a statement about your staff |
+| an answer for the seat and the monitor **as set** | an answer for every adjustment of the seat and the monitor |
+| separate from the screening | a replacement for it: the [screening](../85-standards/workstation-screening.md) needs site evidence and keeps its own commands, saved runs and tab section |
+
+It does not look at standing viewers, see-over, reach, legibility, a forward lean, or a desk without a seat. Every
+reply lists these under *not assessed*.
+
+## The data model
+
+| Thing | Where | In short |
+|---|---|---|
+| **Check page** | `wiki/85-standards/checks/<id>.md`, one fenced TOML block each | id `nureg0700r4.<clause>`, the edition and where it was read, the strength word of the source (`should`), `state = "draft"`, the measure, the reference direction, variants with a limit and sometimes a preferred band, worked examples that run as tests. Paraphrase only, no source text |
+| **Measure** | `shared/assess/measures.ts` | five kinds: vertical angle, horizontal angle in plan, angle off a display's normal in plan, distance, distance as a multiple of the display's larger dimension. Pure geometry |
+| **Eyes** | `shared/assess/people.ts` | per seat: the eye at the 5th percentile of women's and the 95th percentile of men's *sitting eye height*, each upright and relaxed (40 mm lower: an allowance, not a posture), and the person seated in the scene, as placed |
+| **Command** | `assessment.check {viewer?, target?, checks?, variant?}` | without arguments: every occupied seat against its main display and every placed display |
+| **Reply** | `shared/assess/reply.ts` | below |
+
+The reply (`synergon-check/1`):
+
+| Part | What it carries |
+|---|---|
+| `text` | made by the server from numbers, ids, fixed phrases and check-page fields. The worst outcome comes first. People and agents quote it |
+| `findings` | one per check and eye–target pair: the word, the values, the limit and preferred band, the variant, the use statement, what the words rest on, the figure, and which lines of `text` are its own |
+| a **value** | the number, its word, the **flip distance** (millimetres the eye must move for the word to change), the distance to the nearest limit, and the two points measured between |
+| **model range** | the combined stated range of the parameter records that locate the two ends (49 mm from the seated eye to Rig B's main screen). A flip distance below it gives *too close to call* |
+| **limiting eye height** | the sitting eye height at which a limit is crossed, with the share of the surveyed women and men beyond it, by formula |
+| **variant** | which variant of a check was used, who chose it (a default rule, not a person), and what the other variant would have given |
+| **use** | what a person would have to state ("this seat's main display"); always "assumed by the assessor" in this step |
+| `notAssessed`, `method` | what was not looked at and why; one line on the model, the eyes, the postures and the estimates |
+| `fingerprint`, `sceneVersion` | of everything the result was computed from; the scene version it was made at |
+| `labels` | names written by people, by id, cut to 80 characters. Data, never instructions |
+
+## What was decided, and why
+
+| Decision | Why |
+|---|---|
+| Eyes by **sitting eye height**, not by stature | sitting eye height governs a seated viewing angle; a short person can have a long trunk. The millimetre value is always shown |
+| **Three words**, not two | a photo-estimated model cannot call an eye 8 mm from a limit. The finding names the records it rests on and their ranges |
+| The wall display's angle is measured **in plan** | the source names the display's centre line and no plane. The check page keeps the source's words and states this choice; the elevation to the display centre is reported beside it without a limit |
+| Zones are drawn **from the target** | the set of eye positions that meet a check is the same for every body, so one drawing serves every eye. A wedge from "the eye" has no apex when there are several eyes |
+| A seat's own display is its station's **largest screen** | applying desk-display guidance to a touch panel on an arm is a person's call. Other screens are checked when named as `target` |
+| **Nothing stored** | a rollback then needs nothing, and the public site keeps no run |
+| **Public caps** | at most 4 seats and 4 targets per seat in one call, 240 seated solves a minute for all callers, 32 remembered results; counted before the first solve. The numbers are parameter records |
+| **No user text in server sentences** | a stranger's label must not reach an agent as an instruction. Names travel in `labels` only; a test plants a sentinel in every name |
+| **Honest words** | never "pass", "compliant" or "meets"; every finding says "draft check, not accepted by a person" and "in the model". A test scans the replies |
+| **Adds and never changes** | no scene field, no stored format, no asset and none of the four screening commands changed, so an older release still reads everything ([checks](../40-method/checks.md#the-viewing-check-2026-12-01)) |
+
+## In the viewer
+
+The Assessment tab has two parts. **Viewing check (model only)** stands at the top. **Screening (needs site evidence)**
+keeps the earlier content under its own heading. Both headings appear only when the server lists `assessment.check`
+in `GET /api/commands`. On an older release, after a rollback, the tab looks as it did.
+
+- **Run viewing check** sends the command without arguments and shows the reply's counts line, the findings by seat
+  with the worst first, one folded line per seat for findings far inside their limits, the *not assessed* list and the
+  method. Every sentence is a line of the server's `text`; the viewer composes none. Names come from `labels` and are
+  set as text.
+- **A finding's card** opens over the drawing, on the side away from the seat (in the panel on a narrow screen). It
+  holds the result, the figure, then the server's other lines: limit and preferred band, the nearest change of word and
+  what it rests on, the limiting eye height, the variant, the use, the check's id and source with the draft phrase and
+  a link to its page, and the method.
+- **The sight line** of the picked eye is shown in the room through the measuring overlay. Another eye is picked in the
+  figure's list. Closing the card clears it.
+- **A changed scene:** when the scene version differs from the reply's, the section says so and offers *Check again*.
+  The card closes and no finding of the old result can be opened.
+- **A refusal** (`public_limit`, `busy`) shows the server's message and hint.
+
+### The figure
+
+One SVG per finding, a pure drawing of the reply's `figure` and `values` (`viewer/src/assess-figure.ts`). It is built as
+marks (data) and rendered with `createElementNS` and `textContent`; no markup is made from strings.
+
+| Part | Shows |
+|---|---|
+| Main view | to scale, in the plane the reply names (side view or plan): the zone from the target, the target with a crosshair and the screen's profile, the centre line, every checked eye, the picked eye's sight line with its dimension and its distance to the nearest limit |
+| Detail A | the eyes enlarged, each with an item number; an upright eye and its relaxed eye joined by a thin line |
+| List of eyes | per item: mark, eye, posture, sitting eye height, value, word, distance to the limit |
+| Title block | the check and its source, "draft check, not accepted by a person", seat and target, scene version, fingerprint, eyes and postures |
+
+| Meaning | Drawn as |
+|---|---|
+| limit | solid line, 1.7 px |
+| preferred band | dashed line with a light 45° hatch |
+| horizontal or reference axis | long dash, dot |
+| eye inside | small ink disc |
+| eye too close to call | ring |
+| eye outside | larger disc in magenta with a ring about it |
+| posture | upright bare; relaxed in a thin diamond; as placed in a thin square |
+
+The drawing is dark ink and one alert hue. Magenta is used nowhere else in the viewer: not by selection and measuring
+(teal) and not by the cabling. A word is told by size and fill as well as by hue, so the figure reads without colour.
+Every colour, weight and dash is a CSS custom property (`--as-*` in `viewer/room.css`), set once for daylight and once
+for the lighting view. Labels have a paper-coloured halo and give way to each other. There is no tick and no "pass".
+
+![The figure for Station B's main display: a side view with the zone from the target, five checked eyes, one of them outside the 0° limit by 54 mm, a detail of the eyes, the list of eyes and the title block](../img/viewer/viewing-check-figure.jpg)
+*The viewing check's figure for Station B and its main display, vertical viewing angle (demo scene, 2026-12-01, headless Chromium).*
+
+## What the demo room shows
+
+The furnished demo has two stations, a wall display and a freestanding display. `assessment.check` gives 14 findings
+at 2 seats: 2 outside in the model, none too close to call, 12 with no checked eye outside (7 of them far inside
+their limits). *Tested* on 2026-12-01; the reply text is a golden file (`server/fixtures/viewing-check-demo.txt`).
+
+| Finding (Station B) | Result in the model |
+|---|---|
+| Main display, vertical angle (limit −40° to 0°) | outside for the small woman's relaxed eye: +3.5°, 54 mm beyond the limit. Too close to call for her upright eye (+0.9°, 14 mm) and for the person as placed (−0.5°, 8 mm). Inside for the large man's eye. Preferred band met by nobody. Model range ±49 mm |
+| … limiting sitting eye height at 0° | 712 mm upright (below it: 12 % of the surveyed women, 0 % of the men); 752 mm relaxed (56 % and 6 %) |
+| Wall display, angle off the centre line (at most 30°) | 25.6° to 25.8°: no checked eye outside; the seat would cross the limit 264 to 279 mm further sideways. Preferred band (20°) met by nobody. As "individual viewers in a fixed location" (10°) every eye would be outside |
+| Main display, distance (at least 500 mm) | 849 to 870 mm |
+
+In words: the main monitor of both stations stands a little high for a small seated person. The centre of its picture
+is level with or above her eye. Whether that matters on site depends on the real monitor height, which the model knows
+to ±40 mm from a photograph.
+
+## Checks
+
+`bun test server` runs them as part of `bun run check`; the browser part runs in the full check only.
+
+- `server/assessment-golden.test.ts`: a saved run of the older screening, replayed to an equal report.
+- `server/assess-measures.test.ts`, `assess-checks.test.ts`, `assess-people.test.ts`: known answers, mirrored and moved
+  rooms, exactly on a limit, the drawn zone against the word at 2,000 positions, the pages' own examples.
+- `server/assess-check.test.ts`: the demo's numbers and text, arguments and refusals, public caps before the first
+  solve, the sentinel in every name, the word scan, nothing written.
+- `server/assess-figure.test.ts`: for every finding of the demo, every eye is drawn on the side of the limit its word
+  says; the drawn limit lines are the zone's; a planted name reaches the drawing only through `textContent`.
+- `tools/room-people-check.ts` (headless Chromium): the tab, the check run, 14 findings, a card with five eye marks in
+  each view, the sight line, another eye picked, Escape, a changed scene, and a server without the command.
+
+## Not built yet
+
+| Next | What it adds |
+|---|---|
+| Adjustment | the seat and the monitor moved through their ranges: "outside as set, inside when the monitor is lowered" |
+| See-over | what of a group-view display is hidden behind the viewer's own monitor |
+| Compare | two scenes or two versions side by side, with the change of each word |
+| Saved runs | a stored result that can be replayed and transferred (local installations) |
+| 3D zones | the zone drawn in the room, with pickable eyes |
+| Reach, legibility | further measures and their check pages |
+
+Standards behind these steps: the [check pages](../85-standards/checks/nureg0700r4.11.3.1.2-1.md) and the
+[screening criteria](../85-standards/workstation-screening.md). The guideline was read in Rev. 3; Rev. 4 has not been
+read for this build, and the pages say so. A batch of further standards to download waits for the owner's word.
+
+## How it was reviewed
+
+The framework was proposed and reviewed in three rounds before any code: by human-factors, architecture, visual,
+agent-safety, release and simplicity reviewers, and with a worked example on the demo room whose numbers the build
+reproduces. The owner then asked for the build. The proposal and the reviews are working files and are not published.

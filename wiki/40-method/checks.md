@@ -2,7 +2,7 @@
 title: Checks
 tldr: Every automatic check of the asset and the platform (bun run check, 28 checks, 8 of them added by platform step 1 for the commands, the server, the live page and the deploy), of the distribution build (2) and of the viewer page (53), with what each verifies, the real failure it exists to catch, and its current result; plus the host's load test, what is not checked and how to add a check.
 status: living
-updated: 2026-11-25
+updated: 2026-12-01
 tags: [checks, quality, method, viewer]
 ---
 
@@ -135,6 +135,25 @@ build, every file is compared with the SHA-256 its package's `PROVENANCE.json` r
 | C-91 | manikin budgets | Download as sent, tone, clips, triangles, draw calls, GPU texture memory against `packaging.toml` | a package that outgrows the owner's 10 MB or the designer's 120,000 triangles, 12 draw calls, 128 MB | ok: 9.33, 9.66, 5.19, 5.20 MB |
 | C-92 | manikin glTF | Khronos validator on each GLB: nothing beyond the issues `PROVENANCE.json` accepts as inherited from the lab; only meshopt and KTX2 required | a broken GLB, or an extension the viewer cannot load | ok |
 | C-93 | manikin licences | A licence on every package and source; every CC-BY author and title in `assets/manikin/CREDITS.md`; the CMU terms there | a garment shown without its required credit | ok |
+
+### The viewing check (2026-12-01)
+
+The [viewing check](../50-implementation/assessment.md) added tests to two lines of the same run: `server` (C-76, `bun test server`)
+and, in the full run only, `several people` (`tools/room-people-check.ts`, the demo scene in headless Chromium).
+
+| Id | Where | Verifies, and how | The failure it exists to catch | Result |
+|---|---|---|---|---|
+| C-94 | `server`: `assessment-golden.test.ts` | A run of the older screening on the demo scene, saved as bytes before anything else changed, is replayed to an equal report | the new code changing what the older screening answers, or what a transferred project replays | ok |
+| C-95 | `server`: `assess-measures.test.ts`, `assess-checks.test.ts`, `assess-people.test.ts` | Known answers for the five measures; a mirrored and a moved room; a value exactly on a limit; the drawn zone against the word at 2,000 positions; the flip distance against an eye actually moved; every check page's own examples; more than 20 kinds of wrong block refused; the percentile eyes and the share by formula | a wrong sign or reference direction; a picture that disagrees with its word; a check page whose numbers its own examples do not meet | ok |
+| C-96 | `server`: `assess-check.test.ts` | The demo's numbers against the worked example and its text against a golden file; arguments and refusals; public caps counted before the first solve; the memo; a sentinel planted in every label and name never appears in `text` or in a refusal; no reply holds a word of judgement ("pass", "compliant", "meets" and ten more); nothing is written | a stranger's label reaching an agent as an instruction; a draft check reported as a rule; a public call that costs more than its cap | ok |
+| C-97 | `server`: `assess-figure.test.ts` | For every finding of the demo, in both views of its figure, every eye mark stands where the reply places the eye and on the side of the drawn limit that its word says (`inZone` on the drawn position); the drawn limit and preferred lines are the zone's; a planted name is in no attribute and reaches the drawing only through `textContent` | a figure that shows an eye inside while the text says outside; markup made from a label | ok, 4 tests |
+| C-98 | `several people`: the viewing check in the page | Assessment tab, *Run viewing check*, 14 findings in two seats, the first finding's card with five eye marks in each view, its sight line as the room's measurement, another eye picked, Escape, a changed scene (the result marked, nothing opens, *Check again*), and a page whose command list lacks `assessment.check` (no section, no error) | the section breaking the tab on an older server after a rollback; a stale figure shown as current | ok |
+
+**The rule for this release: it adds and never changes.** No scene field, no stored format, no asset build, and none of
+the four `assessment.*` screening commands, their arguments or their replies differ; `wiki/85-standards/workstation-screening.md`
+and `version.json` `reads` are as they were. C-94 holds the screening's answers; the agent-docs drift test holds the guide
+and both Skills to the commands; the release self-test (`bun run dist`) makes one viewing-check call and one refusal on
+the built server. A release that keeps this rule can be rolled back without touching data.
 
 Two older checks changed with step 1: `bun run render` and `ui-accept` start the server with an **empty
 temporary scene**, so no pose of the shared Playground can reach a published picture, and `ui-accept` empties it
@@ -269,7 +288,7 @@ To `bun run check` (`tools/check.ts`):
    `--fast` skips.
 5. **Prove it can fail.** Break the model on purpose once and see the check go red with a useful
    message (the infrastructure agent did this with a zero-height cylinder and a misspelt key).
-6. Add a row here with the next free id (`C-85`), and say what it exists to catch.
+6. Add a row here with the next free id (`C-99`), and say what it exists to catch.
 
 To the viewer acceptance script (`tools/ui-accept.ts`): add
 `await test("T54", "name", async () => { const s = await open(1440, 900); … record("T54", "name", pass, value, limit); await close(s); })`.

@@ -878,3 +878,21 @@ about 2.6 GB available, and Leitbild's other services use under 200 MB. After th
 active, leitbild.app and Synergon healthy, and a fresh public demo's five desk screens live again (the service at 630 MB
 with that run, no memory kills). At about 125 MB a further run, ten runs now fit.
 
+## 2026-12-01 · Viewing check: the first step of the assessment framework (built, not released)
+
+After three review rounds of the assessment framework the owner asked for the build
+([D-64](20-decisions/decision-log.md#d-64)). Built on the branch `assess-step1`, in two parts. The server side: one
+scene command, `assessment.check`, five draft check pages under `85-standards/checks/`, measures with flip distances,
+eyes by sitting eye height, public caps, a golden test that holds the older screening to its answers. The viewer
+side: the section "Viewing check (model only)" at the top of the Assessment tab, above the screening, and a card per
+finding with a figure drawn like a sheet of an engineering drawing (zone from the target, checked eyes, sight line,
+detail, list of eyes, title block), built with DOM calls from the reply's data.
+
+On the demo room: 14 findings at 2 seats, 2 outside in the model. Both are the main monitor's vertical angle: the
+centre of the picture is 54 mm above the relaxed eye of a woman at the 5th percentile of sitting eye height (+3.5°
+against a limit of 0°), and within the model's ±49 mm for her upright eye. The wall display is 25.6° to 25.8° off its
+centre line for both seats, inside the 30° limit by 264 to 279 mm of sideways seat movement.
+
+The release adds and never changes: no stored format, asset or existing command differs. Not built: adjustment
+through the seat's and monitor's ranges, see-over, comparison, saved runs, zones in the 3D view, reach. Checks: C-94
+to C-98 ([checks](40-method/checks.md#the-viewing-check-2026-12-01)). Page: [viewing check](50-implementation/assessment.md).
