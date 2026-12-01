@@ -14,7 +14,8 @@
 //     in the scene's order). An id is chosen by a caller and a label is written by a person: an id appears only in
 //     the data fields (`key`, `seats`, `releases`, an eye's id, the keys of `labels`, the values of `handles`), a
 //     label only in `labels`;
-//   - on the public site the caps are enforced before the first solve, by counting what the request plans;
+//   - on the public site the caps are enforced before the first solve, by counting what the request plans: the
+//     seats whose eyes are not yet solved for this scene. Other checks or another variant of a scene plan nothing;
 //   - nothing is written anywhere: a result is remembered in memory only.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -134,7 +135,9 @@ interface Pair { key: string; kind: TargetKind; instance: RoomInstance; release:
    *  station; panel: an own screen the live-content rule does not offer (it faces up). Both only when named as target. */
   choice: "main" | "other" | "panel" }
 interface Eye { ref: EyeRef; at: V3; mm: number | null }
-interface SeatSolve { eyes: Eye[]; lines: Partial<Record<Sex, { body: SolvedBody; slope: number }>> }
+interface SeatSolve { eyes: Eye[]; lines: Partial<Record<Sex, { body: SolvedBody; slope: number }>>;
+  /** what could not be solved at this seat, in the sentences' words */
+  missing: NotAssessed[] }
 type Args = { viewer?: string; target?: string; checks?: string[]; variant?: string | Record<string, string> };
 
 const fold = (s: string) => s.toLowerCase().replace(/[-_\s]+/g, " ").trim();
@@ -212,8 +215,8 @@ function chosenPairs(scene: RoomScene, catalog: RoomCatalog, perSeat: Pair[][], 
 }
 
 /** The checked eyes of one seat: the named eyes upright and relaxed, and the person as placed. */
-function solveSeat(catalog: RoomCatalog, h: Handles, seat: Seat, missing: NotAssessed[]): SeatSolve {
-  const { instance, person } = seat, out: SeatSolve = { eyes: [], lines: {} };
+function solveSeat(catalog: RoomCatalog, h: Handles, seat: Seat): SeatSolve {
+  const { instance, person } = seat, missing: NotAssessed[] = [], out: SeatSolve = { eyes: [], lines: {}, missing };
   const eyeOf = (state: PersonState): V3 => roomPoint(instance, catalog.eye!(instance, state));
   if (!catalog.eye || !catalog.configureOperator || !catalog.defaultPerson || !catalog.bodyMeasure) { missing.push({ what: h.seat(instance.id), why: WHY.noPeople }); return out; }
   try {
@@ -390,11 +393,12 @@ function checkInfo(c: Check): CheckInfo {
     variants: c.variants.map(v => ({ name: v.name, when: v.when, limit: v.limits.limit, ...(v.limits.preferred ? { preferred: v.limits.preferred } : {}) })), page: "85-standards/checks/" + c.id + ".md" };
 }
 
-interface Plan { handles: Handles; seats: Seat[]; pairs: Pair[][]; checks: Check[]; variant: (c: Check) => string | undefined; seatCount: number; missing: NotAssessed[] }
+interface Plan { handles: Handles; solve: (seat: Seat) => SeatSolve; seats: Seat[]; pairs: Pair[][]; checks: Check[]; variant: (c: Check) => string | undefined; seatCount: number; missing: NotAssessed[] }
 function compute(scene: RoomScene, catalog: RoomCatalog, plan: Plan, fingerprint: string): Core {
   const missing = plan.missing, h = plan.handles, made: Made[] = [], seats: SeatEyes[] = [];
   plan.seats.forEach((seat, n) => {
-    const solve = solveSeat(catalog, h, seat, missing);
+    const solve = plan.solve(seat);
+    missing.push(...solve.missing);
     seats.push({ seat: seat.instance.id, person: seat.person?.id ?? null, eyes: solve.eyes.map(e => ({ ...e.ref, at: point(e.at), sittingEyeHeightMm: e.mm === null ? null : roundTo(e.mm, R.length) })) });
     if (!solve.eyes.length) return;
     for (const pair of plan.pairs[n]!) for (const check of plan.checks) {
@@ -456,10 +460,12 @@ function label(text: string): string {
 }
 
 export interface ViewingCheckOptions { checksDir?: string; publicMode?: boolean; now?: () => number }
-/** One installation's viewing check: its memo and, on the public site, its allowance of solves a minute. */
+/** One installation's viewing check: its memo of results, the solved eyes of each seat of the scenes it has seen and, on
+ *  the public site, its allowance of solves a minute: one for all callers together and one for each visitor. `visitor`:
+ *  whom a call counts against (server/http-guards.ts visitorKey), when the server knows. */
 export function createViewingCheck(options: ViewingCheckOptions = {}) {
-  const memo = new Map<string, Core>(), planned: { at: number; solves: number }[] = [], spec = viewingCommands[0]!;
-  return function viewingCheck(scene: RoomScene, catalog: RoomCatalog, wire: RoomWire): CheckReply {
+  const memo = new Map<string, Core>(), solved = new Map<string, Map<string, SeatSolve>>(), planned: { at: number; solves: number; visitor: string | undefined }[] = [], spec = viewingCommands[0]!;
+  return function viewingCheck(scene: RoomScene, catalog: RoomCatalog, wire: RoomWire, visitor?: string): CheckReply {
     const args = (wire.args === undefined ? {} : wire.args) as Args;
     if (fits(spec.inputSchema, args)) throw refuse("invalid_args", "The arguments do not fit assessment.check.", "Send any of viewer and target (a name or id), checks (a list of check ids) and variant (a variant's name, or {check id: variant name}).");
     const checks = loadChecks(options.checksDir), ids = (list: Check[]) => list.map(c => ({ id: c.id }));
@@ -490,17 +496,25 @@ export function createViewingCheck(options: ViewingCheckOptions = {}) {
 
     const fingerprint = assessmentPin({ schema: SCHEMA, scene: content(scene), checks: selected, numbers: ASSESS, located: LOCATED_BY,
       plan: { seats: seats.map(s => s.instance.id), pairs: pairs.map(p => p.map(x => x.key)), variants: selected.map(c => variant(c) ?? null), seatCount } });
+    // the solved eyes depend on the scene alone, not on the checks, the variant or the target asked for: they are kept
+    // per scene and seat, so only a seat not yet solved for this scene plans solves
+    const sceneKey = assessmentPin({ scene: content(scene), numbers: ASSESS });
+    let eyes = solved.get(sceneKey);
+    if (eyes) { solved.delete(sceneKey); solved.set(sceneKey, eyes); }
     let core = memo.get(fingerprint);
     if (core) { memo.delete(fingerprint); memo.set(fingerprint, core); }
     else {
-      if (options.publicMode) {
-        const now = options.now?.() ?? Date.now(), solves = seats.length * SOLVES_PER_SEAT;
+      const solves = seats.filter(s => !eyes?.has(s.instance.id)).length * SOLVES_PER_SEAT;
+      if (options.publicMode && solves) {
+        const now = options.now?.() ?? Date.now(), sum = (list: typeof planned) => list.reduce((n, p) => n + p.solves, 0);
         while (planned.length && planned[0]!.at <= now - 60_000) planned.shift();
-        if (planned.reduce((sum, p) => sum + p.solves, 0) + solves > caps.solves_per_minute)
+        if (sum(planned) + solves > caps.solves_per_minute || (visitor !== undefined && sum(planned.filter(p => p.visitor === visitor)) + solves > caps.solves_per_minute_visitor))
           throw refuse("busy", "The viewing check has used its allowance of computing for this minute.", "Ask again in a minute, or name one viewer.");
-        planned.push({ at: now, solves });
+        planned.push({ at: now, solves, visitor });
       }
-      core = compute(scene, catalog, { handles, seats, pairs, checks: selected, variant, seatCount, missing }, fingerprint);
+      if (!eyes) { solved.set(sceneKey, eyes = new Map()); while (solved.size > caps.memo_entries) solved.delete(solved.keys().next().value!); }
+      const held = eyes, solve = (seat: Seat) => held.get(seat.instance.id) ?? held.set(seat.instance.id, solveSeat(catalog, handles, seat)).get(seat.instance.id)!;
+      core = compute(scene, catalog, { handles, solve, seats, pairs, checks: selected, variant, seatCount, missing }, fingerprint);
       memo.set(fingerprint, core);
       while (memo.size > caps.memo_entries) memo.delete(memo.keys().next().value!);
     }

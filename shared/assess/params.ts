@@ -9,7 +9,7 @@ export interface Population { mean: number; sd: number; p5: number; p95: number 
 export interface AssessParams {
   posture: { relaxed_drop: number };
   rounding: { angle: number; length: number; ratio: number; share: number; coordinate: number };
-  caps: { seats: number; targets_per_seat: number; solves_per_minute: number; memo_entries: number; label_chars: number };
+  caps: { seats: number; targets_per_seat: number; solves_per_minute: number; solves_per_minute_visitor: number; memo_entries: number; label_chars: number };
   far_inside: { range_multiple: number; without_range: number };
   limiting: { search_sd: number };
   population: Record<Sex, Population>;

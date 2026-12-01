@@ -81,7 +81,8 @@ values of `handles`.
 | Zones are drawn **from the target** | the set of eye positions that meet a check is the same for every body, so one drawing serves every eye. A wedge from "the eye" has no apex when there are several eyes |
 | A seat's own display is its station's **largest screen** | applying desk-display guidance to a touch panel on an arm is a person's call. Other screens are checked when named as `target` |
 | **Nothing stored** | a rollback then needs nothing, and the public site keeps no run |
-| **Public caps** | at most 4 seats and 4 targets per seat in one call, 240 seated solves a minute for all callers, 32 remembered results; counted before the first solve. The numbers are parameter records |
+| **Public caps** | at most 4 seats and 4 targets per seat in one call, 240 seated solves a minute for all callers and 80 for one visitor, 32 remembered results; counted before the first solve. The numbers are parameter records |
+| **Only real solves count** | the solved eyes of a seat depend on the scene alone, so they are kept per scene and seat. Other checks, another variant or another target of an unchanged scene plan no solve; before, every such call counted ten and one visitor could use up the minute for everybody |
 | **No user text in server sentences** | a stranger's label must not reach an agent as an instruction. Names travel in `labels` only; a test plants a sentinel in every name |
 | **No id in server sentences** | an id is chosen by whoever adds the instance or the person, so it is user text too: a display could be named "compliant-…" and the sentence would say so. `text`, `notAssessed`, `method` and every refusal name things by the server's handles; a test adds such ids through the commands and reads every sentence |
 | **Honest words** | never "pass", "compliant" or "meets"; every finding says "draft check, not accepted by a person" and "in the model". A test scans the replies |
@@ -227,7 +228,7 @@ to ±40 mm from a photograph.
 - `server/assess-measures.test.ts`, `assess-checks.test.ts`, `assess-people.test.ts`: known answers, mirrored and moved
   rooms, exactly on a limit, the drawn zone against the word at 2,000 positions, the pages' own examples.
 - `server/assess-check.test.ts`: the demo's numbers and text, arguments and refusals, public caps before the first
-  solve, the sentinel in every name, hostile ids added through the commands and found in no sentence, the word scan,
+  solve, 31 calls with other checks on one scene answered from two seats' solves, a visitor's own allowance, the sentinel in every name, hostile ids added through the commands and found in no sentence, the word scan,
   nothing written.
 - `server/assess-figure.test.ts`: for every finding of the demo, every eye is drawn on the side of the limit its word
   says; the drawn limit lines are the zone's; the geometry module gives the same eyes in the plane and in the room; a

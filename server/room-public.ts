@@ -50,6 +50,7 @@ const api = createRoomApi({
     const who = visitors.get(req);
     return !!who && creates.hit(who.visitor) && blockCreates.hit(who.block) && allCreates.hit("*");
   },
+  visitorOf: req => visitors.get(req)?.visitor,
 });
 const sweep = setInterval(() => windows.forEach(w => w.sweep()), 60_000);
 const streams = new Set<{ visitor: string; block: string }>();

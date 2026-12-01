@@ -1,5 +1,6 @@
 // The viewing check on the furnished demo scene and on scenes made for a purpose: the numbers of the worked example,
-// the reply text (a golden), arguments and refusals, public caps before the first solve, the memo, names written by
+// the reply text (a golden), arguments and refusals, public caps before the first solve, the allowance of solves (only
+// what has to be solved counts; one for everybody and one for each visitor), the memo, names written by
 // people kept out of the server's sentences, honest words only, and nothing stored.
 //
 // The sentences name seats, displays, desks and placed people by handles the server makes ("seat 1"): ids and labels are
@@ -381,6 +382,65 @@ test("public caps are enforced before the first solve; a remembered result plans
   expect(one).toBeGreaterThan(0);
   call(local, moved(0)); expect(solves).toBe(one);
   call(local, moved(1)); expect(solves).toBeGreaterThan(one);
+});
+
+test("the allowance counts what has to be solved: other checks or another variant of an unchanged scene plan nothing, and one visitor cannot use up everybody's", async () => {
+  const scene = demo(), ALL = [VERT, HORIZ, DIST, WALL_DIST, WALL_ANGLE], SOLVES_PER_SEAT = 5;   // two bodies per sex, and the person
+  let now = 2_000_000;
+  const call = (check: ReturnType<typeof createViewingCheck>, s: RoomScene, args: object = {}, visitor?: string) => check(s, counting, { id: "assessment.check", args }, visitor);
+  const moved = (n: number) => { const s = structuredClone(scene); s.instances.find(i => i.id === "display-a")!.x -= n * 0.001; return s; };
+  // every non-empty subset of the five checks, on one unchanged scene: 31 calls, each a result of its own
+  const open = createViewingCheck({ publicMode: true, now: () => now }), subsets = Array.from({ length: 31 }, (_, n) => ALL.filter((_, k) => (n + 1) >> k & 1));
+  solves = 0;
+  const fingerprints = subsets.map(checks => call(open, scene, { checks }).fingerprint);
+  expect(new Set(fingerprints).size).toBe(31);
+  expect(solves).toBe(2 * SOLVES_PER_SEAT);                                   // the two seats were solved once
+  // so were another variant, another viewer and another target; and a call for another scene is answered afterwards
+  call(open, scene, { variant: "individual viewers in a fixed location" }); call(open, scene, { viewer: "station-a" }); call(open, scene, { target: "wall-display" });
+  call(open, scene, { viewer: "station-b", target: "station-b/S_ts_screen" });
+  expect(solves).toBe(2 * SOLVES_PER_SEAT);
+  expect(call(open, moved(1)).counts.findings).toBe(14);
+  expect(solves).toBe(4 * SOLVES_PER_SEAT);
+  // a seat named alone solves that seat only; the other is solved when it is first asked for
+  const single = createViewingCheck({ publicMode: true, now: () => now });
+  solves = 0; call(single, scene, { viewer: "station-a" }); expect(solves).toBe(SOLVES_PER_SEAT);
+  call(single, scene); expect(solves).toBe(2 * SOLVES_PER_SEAT);
+  // the result is the same whether its eyes were solved for it or remembered
+  expect(call(single, scene, { checks: [VERT] })).toEqual(call(createViewingCheck(), scene, { checks: [VERT] }));
+
+  // one visitor's own allowance: a third of everybody's; a visitor who keeps changing a scene is refused, others are not
+  const shared = createViewingCheck({ publicMode: true, now: () => now }), own = Math.floor(ASSESS.caps.solves_per_minute_visitor / (2 * SOLVES_PER_SEAT));
+  expect(ASSESS.caps.solves_per_minute_visitor).toBeLessThan(ASSESS.caps.solves_per_minute);
+  for (let n = 0; n < own; n++) call(shared, moved(n), {}, "visitor-a");
+  solves = 0;
+  expect(refusal(() => call(shared, moved(own), {}, "visitor-a"))).toMatchObject({ code: "busy", message: "The viewing check has used its allowance of computing for this minute." });
+  expect(solves).toBe(0);
+  expect(call(shared, moved(own), {}, "visitor-b").counts.findings).toBe(14);           // another visitor, the same new scene
+  expect(call(shared, moved(own), { checks: [VERT] }, "visitor-a").counts.findings).toBe(2);   // now solved: it costs the first visitor nothing
+  expect(call(shared, moved(0), {}, "visitor-a").counts.findings).toBe(14);              // a remembered result
+  expect(refusal(() => call(shared, moved(own + 1), {}, "visitor-a")).code).toBe("busy");
+  now += 60_001;
+  expect(call(shared, moved(own + 1), {}, "visitor-a").counts.findings).toBe(14);
+
+  // through the scene API: the server's visitor key reaches the check
+  const dir = mkdtempSync(join(tmpdir(), "synergon-assess-visitor-"));
+  try {
+    for (const known of [true, false]) {
+      const api = createRoomApi({ dataDir: join(dir, String(known)), catalog, publicMode: true, ...(known ? { visitorOf: (req: Request) => req.headers.get("x-test-visitor") ?? undefined } : {}) });
+      const origin = "http://127.0.0.1:4173", post = async (path: string, body: unknown, who = "a") =>
+        (await api.fetch(new Request(origin + path, { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1", "x-test-visitor": who }, body: JSON.stringify(body) }))).json() as Promise<any>;
+      const list = await (await api.fetch(new Request(origin + "/api/workspaces"))).json() as any, tree = await (await api.fetch(new Request(origin + "/api/workspaces/" + list.workspaces[0].id))).json() as any;
+      const command = "/api/scenes/" + tree.projects[0].scenes[0].id + "/command", answers: boolean[] = [];
+      for (let n = 0; n <= own; n++) {
+        expect((await post(command, { id: "instances.move", args: { instance: "display-a", x: 2 + n * 0.01 } })).ok).toBe(true);
+        const reply = await post(command, { id: "assessment.check" });
+        answers.push(reply.ok); if (!reply.ok) expect(reply.error.code).toBe("busy");
+      }
+      expect(answers).toEqual([...Array.from({ length: own }, () => true), !known]);
+      if (known) expect((await post(command, { id: "assessment.check" }, "b")).ok).toBe(true);
+      api.close();
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("the memo: the same scene and arguments are not computed twice; a name or an unrelated edit does not make a new result", () => {

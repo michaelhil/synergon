@@ -25,6 +25,8 @@ interface RoomApiOptions {
   checksPath?: string;
   /** Called before a project command that creates something; false refuses it (the public rate limit). */
   allowCreate?: (req: Request) => boolean;
+  /** Whom a request counts against, when the server knows (the public site): the viewing check keeps an allowance for each. */
+  visitorOf?: (req: Request) => string | undefined;
   /** The apps and allowed sites of live screen content; the committed server/live-apps.json when absent. */
   apps?: LiveApps;
 }
@@ -60,7 +62,7 @@ async function body(req: Request, limit: number = LIMITS.bodyBytes): Promise<unk
   } finally { clearTimeout(timer); reader.releaseLock(); }
 }
 
-export function createRoomApi({ dataDir, catalog, publicMode = false, standardsPath, checksPath, allowCreate, apps = loadLiveApps({ public: publicMode }) }: RoomApiOptions) {
+export function createRoomApi({ dataDir, catalog, publicMode = false, standardsPath, checksPath, allowCreate, visitorOf, apps = loadLiveApps({ public: publicMode }) }: RoomApiOptions) {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const listeners = new Map<string, Set<(event: Uint8Array) => void>>();
   // Live screen content: what each open viewer reports per screen, by its stream's private token (memory only).
@@ -153,14 +155,14 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   };
   // The viewing check: its memo and public allowance live as long as this API; made on its first call.
   let viewingCheck: ReturnType<typeof import("./assess.ts").createViewingCheck> | undefined;
-  const run = async (id: string, wire: RoomWire, self: string) => {
+  const run = async (id: string, wire: RoomWire, self: string, visitor?: string) => {
     if (wire.id === "assessment.check") {
       // Reads the scene and answers: nothing is stored, no edit is recorded, and the project's saved assessments are not read.
       const { createViewingCheck } = await import("./assess.ts");
       const record = read(id);
       try {
         viewingCheck ??= createViewingCheck({ checksDir: checksPath, publicMode });
-        return { ok: true, version: record.scene.version, recorded: null, result: viewingCheck(record.scene, catalog, wire) };
+        return { ok: true, version: record.scene.version, recorded: null, result: viewingCheck(record.scene, catalog, wire, visitor) };
       } catch (e) {
         if (!(e instanceof RoomError)) throw e;
         return { ok: false, version: record.scene.version, error: e.wire() };
@@ -265,10 +267,10 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
       if (req.method !== "POST") return method();
       if (action === "seen") return report(id, await body(req, LIVE.maxReportBytes));
       const data = await body(req);
-      if (action === "mcp") { if (!projects.owns(id)) throw missing(); return await roomMcp(data, wire => run(id, wire, url.origin)); }
+      if (action === "mcp") { if (!projects.owns(id)) throw missing(); return await roomMcp(data, wire => run(id, wire, url.origin, visitorOf?.(req))); }
       if (!obj(data) || typeof data.id !== "string" || Object.keys(data).some(k => !["id", "args", "expectedVersion"].includes(k)))
         return fail(400, "invalid_command", "Send {id,args,expectedVersion?}.");
-      return json(await run(id, { id: data.id, args: data.args, expectedVersion: data.expectedVersion }, url.origin));
+      return json(await run(id, { id: data.id, args: data.args, expectedVersion: data.expectedVersion }, url.origin, visitorOf?.(req)));
     } catch (e) {
       if (e instanceof ProjectError) return fail(e.status,e.code,e.message,e.hint);
       if (e instanceof RequestError) return fail(e.status, e.code, e.message);
