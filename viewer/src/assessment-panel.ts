@@ -1,7 +1,7 @@
 // The room loads this module only when the Assessment tab is opened.
 import type { AssessmentReport,Evidence,Finding,ProfileInfo,Settings } from "../../shared/assessment.ts";
 import type { RoomScene } from "../../shared/room.ts";
-import { createViewingCheck } from "./assess-view.ts";
+import { createViewingCheck,type FindingSelection } from "./assess-view.ts";
 import { h,link } from "./dom.ts";
 import { action,field,section,select } from "./room-controls.ts";
 import type { RoomMeasurement } from "./room-view.ts";
@@ -11,6 +11,8 @@ interface PanelOptions {
   workspaceId:string;apiRoot:string;getScene:()=>RoomScene;showMeasurement:(value:RoomMeasurement|null)=>void;
   /** the drawing: where a viewing-check finding's card floats */
   stage?:HTMLElement;
+  /** the viewing check's selection (a finding and one of its eyes), or null: the room shows it (room-app.ts) */
+  showFinding?:(selection:FindingSelection|null)=>void;
 }
 interface RunReply {report:AssessmentReport;saved:{id:string;name:string}|null;replayed:boolean}
 const metres=(n:number)=>Number(n.toFixed(4))+" m";
@@ -32,7 +34,7 @@ function criterionLimits(f:Finding) {
   if (maximum!==undefined) return "At most "+metres(maximum);
   return "";
 }
-export function createAssessmentPanel({apiRoot,getScene,showMeasurement,stage}:PanelOptions) {
+export function createAssessmentPanel({apiRoot,getScene,showMeasurement,stage,showFinding}:PanelOptions) {
   const root=h("div","rm-assessment"),settingsPane=h("div"),results=h("div"),savedPane=h("div");
   const status=h("p","rm-help"),stale=note(""),work=h("div","rm-disclosure-body");
   status.setAttribute("role","status");status.setAttribute("aria-live","polite");
@@ -47,8 +49,9 @@ export function createAssessmentPanel({apiRoot,getScene,showMeasurement,stage}:P
   // The viewing check (model only) stands above the screening, which keeps its content under a heading of its own.
   // Both appear only on a server that knows assessment.check; on an older one the tab is as it was.
   const screening=h("h2","rm-heading as-group","Screening (needs site evidence)");screening.hidden=true;
-  const viewing=createViewingCheck({apiRoot,commandsUrl:API+"/commands",getScene,showMeasurement,stage,
-    available:yes=>{screening.hidden=!yes;},released:()=>selection()});
+  // A selected finding goes to the room through showFinding; with none selected the screening's own measurement shows again.
+  const viewing=createViewingCheck({apiRoot,commandsUrl:API+"/commands",getScene,stage,available:yes=>{screening.hidden=!yes;},
+    select:chosen=>{if(showFinding)showFinding(chosen);else showMeasurement(chosen?.measurement??null);if(!chosen)selection();}});
   root.append(viewing.node,screening,settingsPane,section("Run assessment",work),stale,results,savedPane);
   let info:ProfileInfo|null=null,reply:RunReply|null=null,picked=0,busy=false,active=false,started=false,displayedRevision=-1;
   let collectSettings:()=>Partial<Settings>=()=>({});

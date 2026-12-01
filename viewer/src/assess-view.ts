@@ -8,30 +8,41 @@
 // A server that does not list assessment.check (an older release after a rollback) gets no section at all.
 import type { CheckReply, Finding } from "../../shared/assess/reply.ts";
 import type { RoomScene } from "../../shared/room.ts";
-import { figureMarks, renderMarks, sayEye, sayValue, wordMark, worstEye } from "./assess-figure.ts";
+import { figureMarks, renderMarks, wordMark } from "./assess-figure.ts";
+import { sightLine, worstEye } from "./assess-geometry.ts";
 import { h, link } from "./dom.ts";
 import { floatingCard, placeFloatingCard } from "./room-component-card.ts";
 import { action, icon, iconAction, section } from "./room-controls.ts";
 import type { RoomMeasurement } from "./room-view.ts";
 
+/** What is selected in the viewing check: one finding and one of its eyes, with everything a drawing of it needs. */
+export interface FindingSelection {
+  reply: CheckReply; finding: Finding;
+  /** the finding's index in `reply.findings`, and the picked eye's in `finding.values` */
+  index: number; eye: number;
+  /** the picked eye's sight line as the room's measurement: from the eye to the target point, labelled with the value */
+  measurement: RoomMeasurement;
+}
 export interface ViewingOptions {
   /** the scene's API address (…/api/scenes/<id>) and the address of the command list (…/api/commands) */
   apiRoot: string; commandsUrl: string;
   getScene: () => RoomScene;
-  showMeasurement: (value: RoomMeasurement | null) => void;
+  /** Called whenever the selection changes: a finding opened, another eye picked, and null when nothing is selected
+   *  any more (the card closed, the tab left, the scene changed). The only way the selection leaves this section. */
+  select: (selection: FindingSelection | null) => void;
   /** where a finding's card floats: the drawing. Without it, or on a narrow screen, the card opens in the panel. */
   stage?: HTMLElement;
   /** whether this server knows the command: the panel shows its own heading for the older screening only then */
   available: (yes: boolean) => void;
-  /** the card closed: the panel may show its own measurement again */
-  released: () => void;
 }
 const COMMAND = "assessment.check";
 const note = (text: string, cls = "rm-help") => h("p", cls, text);
 /** A line of the reply as paragraphs: one per sentence that opens with a lead-in of its own ("Measured from: …"), the
  *  lead-in set apart. The words and their order are the server's; nothing is added or left out. */
 function paragraphs(line: string): HTMLElement[] {
-  return line.split(/(?<=\.) (?=(?:Preferred band met|Measured from:|Numbers from:|Rests on:|As "|Condition "))/).map(part => {
+  const parts = line.split(/\. (?=(?:Preferred band met|Measured from:|Numbers from:|Rests on:|As "|Condition "))/);
+  return parts.map((piece, n) => {
+    const part = n < parts.length - 1 ? piece + "." : piece;
     const colon = part.indexOf(": "), lead = colon > 0 ? part.slice(0, colon) : "";
     if (lead && lead.length <= 60 && /^[A-Z]/.test(lead) && !/["“.]/.test(lead)) return h("p", "as-line", h("b", null, lead), " " + part.slice(colon + 2));
     return h("p", "as-line", part);
@@ -47,7 +58,7 @@ export function createViewingCheck(o: ViewingOptions) {
   const body = section("Viewing check (model only)", intro, run, status, stale, results, inline);
   body.classList.add("as-section");
   node.append(body);
-  let reply: CheckReply | null = null, lines: string[] = [], known: boolean | null = null, busy = false, active = false;
+  let reply: CheckReply | null = null, lines: string[] = [], known: boolean | null = null, busy = false, active = false, staleAt = -1;
   let open: { index: number; picked: number; card: HTMLElement; frame: HTMLElement | null; figure: HTMLElement; watch?: ResizeObserver } | null = null;
 
   // ---- is the command there? An older server (after a rollback) does not list it: no section, nothing else changes.
@@ -134,19 +145,23 @@ export function createViewingCheck(o: ViewingOptions) {
     body.classList.toggle("as-stale", old);
     if (old) {
       if (open) close();
-      if (stale.hidden) stale.replaceChildren(note("The scene has changed since this check was made (scene version " + reply!.sceneVersion + "; now " + o.getScene().version + "). These results are of the scene as it was."),
-        action("Check again", () => void check(), "check"));
-    }
+      const now = o.getScene().version;
+      if (staleAt === -1) stale.replaceChildren(note(""), action("Check again", () => void check(), "check"));
+      if (staleAt !== now) stale.querySelector("p")!.textContent = "The scene has changed since this check was made (scene version " + reply!.sceneVersion + "; now " + now + "). These results are of the scene as it was.";
+      staleAt = now;
+    } else staleAt = -1;
     stale.hidden = !old;
     for (const row of results.querySelectorAll<HTMLButtonElement>(".as-finding")) row.disabled = old;
   }
 
   // ---- a finding's card
+  /** Tell the room what is selected now: the open finding and its picked eye. */
   function measure() {
     if (!active || !open || !reply || !current()) return;
-    const f = reply.findings[open.index]!, v = f.values[open.picked] ?? f.values[0];
-    if (!v) return;
-    o.showMeasurement({ points: [v.at, v.to], instances: [f.key.subject.eye, f.key.subject.target.split("/")[0]!], label: sayEye(v) + " · " + sayValue(f, v.value) });
+    const f = reply.findings[open.index]!, line = sightLine(f, open.picked) ?? sightLine(f, 0);
+    if (!line) return;
+    o.select({ reply, finding: f, index: open.index, eye: line.index,
+      measurement: { points: line.room, instances: [f.key.subject.eye, f.key.subject.target.split("/")[0]!], label: line.label } });
   }
   function drawFigure() {
     if (!open || !reply) return;
@@ -225,7 +240,7 @@ export function createViewingCheck(o: ViewingOptions) {
     const { index, frame, watch, card } = open, focused = (frame ?? card).contains(document.activeElement);
     open = null; watch?.disconnect(); frame?.remove(); inline.replaceChildren();
     for (const row of results.querySelectorAll<HTMLElement>(".as-finding")) row.setAttribute("aria-pressed", "false");
-    o.showMeasurement(null); o.released();
+    o.select(null);
     if (returnFocus && focused) results.querySelector<HTMLElement>(`.as-finding[data-finding="${index}"]`)?.focus({ preventScroll: true });
   }
 

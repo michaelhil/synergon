@@ -219,6 +219,12 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     await view.setView(next);
     mode=view.getView();syncMode();
   }
+  /** The viewing check's selection: one finding and one of its eyes, or null when none is selected. The one place the
+   *  room learns of it. Today the picked eye's sight line is the room's measurement; a drawing of the finding in the
+   *  room (zone, eyes, sight lines) attaches here. */
+  function showFinding(selection: import('./assess-view.ts').FindingSelection | null) {
+    view.setMeasurement(selection ? selection.measurement : null);
+  }
   let assessment: ReturnType<typeof import('./assessment-panel.ts').createAssessmentPanel> | undefined;
   let assessmentLoading = false;
   async function loadAssessment() {
@@ -226,7 +232,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     assessmentLoading = true;
     try {
       const { createAssessmentPanel } = await import('./assessment-panel.ts');
-      assessment = createAssessmentPanel({workspaceId: first.id, apiRoot: api, getScene: () => scene, showMeasurement: value => view.setMeasurement(value), stage: drawing});
+      assessment = createAssessmentPanel({workspaceId: first.id, apiRoot: api, getScene: () => scene, showMeasurement: value => view.setMeasurement(value), stage: drawing, showFinding});
       if (tab === 'assessment') renderPanel();
     } catch (error) {
       if (tab === 'assessment') scroll.replaceChildren(h('p', 'rm-error', 'Assessment could not open. ' + errorText(error)),

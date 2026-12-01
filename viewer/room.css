@@ -280,19 +280,28 @@
 .rm-drawing:has(.rv-stage[data-live-use]) .rw-cameras { visibility: hidden; }
 
 /* The viewing check (assess-view.ts) and its figure (assess-figure.ts). The figure is ink on paper with one alert hue
-   (magenta: not the teal of selection and measuring, not a cabling colour); every colour, weight and dash of it is one
-   of these tokens, set once for daylight and once for the lighting view. It reads without colour: a word is told by
-   size and fill, a posture by shape, a band by its line. */
-.as-card, .as-section {
-  --as-paper: #fdfdf9; --as-ink: #20332c; --as-ink-2: #55655c; --as-ink-3: #98a59c; --as-outside: #b0006a;
+   (magenta: not the teal of selection and measuring, not a cabling colour). Every colour, weight and dash of it is one
+   of these tokens, set once for daylight and once for the lighting view; a script reads them from the drawing's own
+   elements (getComputedStyle(element).getPropertyValue("--as-outside"), as the cabling layer reads its colours). The
+   figure reads without colour: a word is told by size and fill, a posture by its frame, a band by its line. */
+.room-app {
+  --as-ink: #20332c;        /* limit lines, eye marks, the sight line, text */
+  --as-ink-soft: #55655c;   /* dimension, leader and centre lines */
+  --as-note: #5a6a61;       /* notes, captions and the small headings */
+  --as-preferred: #20332c;  /* the preferred band's dashed line */
+  --as-outside: #b0006a;    /* the alert hue: an eye outside */
+  --as-close: #20332c;      /* the ring of an eye too close to call */
+  --as-paper: #fdfdf9;      /* the sheet */
+  --as-halo: #fdfdf9;       /* the halo behind labels and marks: the paper's colour */
   --as-tint: rgb(32 51 44 / 5.5%); --as-hatch: rgb(32 51 44 / 17%);
   --as-w-limit: 1.7px; --as-w-line: 1px; --as-w-thin: .7px; --as-dash-preferred: 6 3.5; --as-dash-centre: 13 3 2 3;
 }
-.rm-drawing-dim .as-card {
-  --as-paper: #1c2220; --as-ink: #e6ece4; --as-ink-2: #a9b6ac; --as-ink-3: #6c7a72; --as-outside: #ff79b8;
-  --as-tint: rgb(230 236 228 / 6.5%); --as-hatch: rgb(230 236 228 / 20%);
-  --rm-paper: #232a27; --rm-ink: #e6ece4; --rm-muted: #a4b1a8; --rm-faint: #3b4541; --rm-accent: #86d3be; --rm-tint: #2d3b36;
+.rm-drawing-dim {
+  --as-ink: #e6ece4; --as-ink-soft: #a9b6ac; --as-note: #a3b0a6; --as-preferred: #e6ece4; --as-outside: #ff79b8; --as-close: #e6ece4;
+  --as-paper: #1c2220; --as-halo: #1c2220; --as-tint: rgb(230 236 228 / 6.5%); --as-hatch: rgb(230 236 228 / 20%);
 }
+/* a finding's card over the lit room is dark, like its figure */
+.rm-drawing-dim .as-card { --rm-paper: #232a27; --rm-ink: #e6ece4; --rm-muted: #a4b1a8; --rm-faint: #3b4541; --rm-accent: #86d3be; --rm-tint: #2d3b36; }
 .as-figure { display: block; width: 100%; height: auto; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 .as-figure text { fill: var(--as-ink); font-size: 10px; font-variant-numeric: tabular-nums; }
 .as-paper { fill: var(--as-paper); }
@@ -301,27 +310,27 @@
 .as-zone { fill: var(--as-tint); }
 .as-hatch { fill: none; stroke: var(--as-hatch); stroke-width: var(--as-w-thin); }
 .as-limit { fill: none; stroke: var(--as-ink); stroke-width: var(--as-w-limit); }
-.as-preferred { fill: none; stroke: var(--as-ink); stroke-width: var(--as-w-line); stroke-dasharray: var(--as-dash-preferred); }
-.as-centre { fill: none; stroke: var(--as-ink-2); stroke-width: var(--as-w-thin); stroke-dasharray: var(--as-dash-centre); }
+.as-preferred { fill: none; stroke: var(--as-preferred); stroke-width: var(--as-w-line); stroke-dasharray: var(--as-dash-preferred); }
+.as-centre { fill: none; stroke: var(--as-ink-soft); stroke-width: var(--as-w-thin); stroke-dasharray: var(--as-dash-centre); }
 .as-profile { fill: none; stroke: var(--as-ink); stroke-width: 3px; stroke-linecap: butt; }
 .as-target { fill: var(--as-paper); stroke: var(--as-ink); stroke-width: var(--as-w-line); }
-.as-window { fill: none; stroke: var(--as-ink-2); stroke-width: var(--as-w-thin); }
+.as-window { fill: none; stroke: var(--as-ink-soft); stroke-width: var(--as-w-thin); }
 .as-sight { stroke: var(--as-ink); stroke-width: var(--as-w-line); }
-.as-dim-line, .as-extension, .as-leader, .as-drop, .as-scale { fill: none; stroke: var(--as-ink-2); stroke-width: var(--as-w-thin); }
+.as-dim-line, .as-extension, .as-leader, .as-drop, .as-scale { fill: none; stroke: var(--as-ink-soft); stroke-width: var(--as-w-thin); }
 .as-scale { stroke: var(--as-ink); stroke-width: var(--as-w-line); }
-.as-arrow { fill: var(--as-ink-2); }
-.as-figure .as-dim-text, .as-figure .as-ray-text, .as-figure .as-note, .as-figure .as-letter { paint-order: stroke; stroke: var(--as-paper); stroke-width: 4px; stroke-linejoin: round; }
+.as-arrow { fill: var(--as-ink-soft); }
+.as-figure .as-dim-text, .as-figure .as-ray-text, .as-figure .as-note, .as-figure .as-letter { paint-order: stroke; stroke: var(--as-halo); stroke-width: 4px; stroke-linejoin: round; }
 .as-figure .as-dim-text { font-size: 10.5px; font-weight: 650; }
 .as-figure .as-ray-text { font-weight: 600; }
-.as-figure .as-ray-text-preferred { font-weight: 450; fill: var(--as-ink-2); }
-.as-figure .as-note { font-size: 9.6px; fill: var(--as-ink-2); }
-.as-figure .as-head, .as-figure .as-cell-head { font-size: 7.6px; font-weight: 680; letter-spacing: .09em; fill: var(--as-ink-2); }
+.as-figure .as-ray-text-preferred { font-weight: 450; fill: var(--as-ink-soft); }
+.as-figure .as-note { font-size: 9.6px; fill: var(--as-note); }
+.as-figure .as-head, .as-figure .as-cell-head { font-size: 7.6px; font-weight: 680; letter-spacing: .09em; fill: var(--as-note); }
 .as-figure .as-head { font-size: 8.6px; fill: var(--as-ink); }
 .as-figure .as-letter { font-size: 11px; font-weight: 700; }
 .as-figure .as-strong { font-weight: 650; }
 .as-figure .as-cell-outside { fill: var(--as-outside); font-weight: 650; }
-.as-eye-shape { stroke: var(--as-paper); stroke-width: 1.2px; paint-order: stroke; fill: var(--as-ink); }
-.as-eye-close .as-eye-shape { fill: var(--as-paper); stroke: var(--as-ink); stroke-width: 1.4px; paint-order: normal; }
+.as-eye-shape { stroke: var(--as-halo); stroke-width: 1.2px; paint-order: stroke; fill: var(--as-ink); }
+.as-eye-close .as-eye-shape { fill: var(--as-paper); stroke: var(--as-close); stroke-width: 1.4px; paint-order: normal; }
 .as-eye-outside .as-eye-shape { fill: var(--as-outside); }
 .as-eye-ring { fill: none; stroke: var(--as-outside); stroke-width: var(--as-w-line); }
 .as-eye-posture { fill: none; stroke: var(--as-ink); stroke-width: var(--as-w-thin); }
