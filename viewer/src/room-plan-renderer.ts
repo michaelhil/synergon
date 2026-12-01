@@ -21,7 +21,11 @@ const format = (n: number) => n.toFixed(2) + " m";
 const path = (d: string, cls: string) => element("path", { d, class: cls });
 const meter = (x: number) => Number(x.toFixed(3));
 
-export interface RoomMeasurement { points: [RoomPoint, RoomPoint]; label: string; instances?:[string,string] }
+export interface RoomMeasurement {
+  points: [RoomPoint, RoomPoint]; label: string; instances?:[string,string];
+  /** drawn as a measurement in the plan only: the 3D view draws this line itself (a viewing-check finding's sight line) */
+  planOnly?: boolean;
+}
 export type RoomPlacement = Pick<RoomInstance, "x" | "y" | "yaw">;
 export interface RoomViewCallbacks {
   onFocusChange?(instance:string|null, mode:"plan"|"3d", selected:string|null, member?:string):void;
@@ -45,6 +49,9 @@ export interface Drawing {
   layers?: ReadonlySet<string>;
   /** The cabling layer's layer.list reply while it is shown (null until it has been read). */
   cabling?: CablingList | null;
+  /** A drawing laid over the plan by a module of its own (the viewing check, assess-plan.ts): given the pixel of a room
+   *  point, the pixels per metre and the plan's size in pixels, it returns its elements, which take no pointer. */
+  overlay?: ((at: (x: number, y: number) => Point, scale: number, size: Point) => SVGElement | null) | null;
 }
 type Gesture = { pointer: number; start: Point; local: Point; pan: Point; moved: boolean; rotate: boolean; object?: RoomInstance; member?: string; person?: RoomPerson };
 
@@ -89,6 +96,19 @@ export class RoomPlan {
     this.zoom=state.zoom;this.pan=[0,0];this.layout();
     const [x,y]=this.pixel(...state.center);
     this.pan=[this.width/2-x,this.height/2-y];this.paint();
+  }
+  /** Zoom and pan so that a box of the room (metres: east, north) fills the part of the view that `cover` (pixels at the
+   *  left and right edge) leaves free. Returns the camera as it was. */
+  frame(min: Point, max: Point, cover: { left: number; right: number }): PlanCamera {
+    const before = this.cameraState(), margin = 70;
+    this.zoom = 1; this.pan = [0, 0]; this.layout();
+    const freeW = Math.max(160, this.width - cover.left - cover.right - 2 * margin), freeH = Math.max(160, this.height - 2 * margin);
+    const wanted = Math.min(freeW / Math.max(.05, max[0] - min[0]), freeH / Math.max(.05, max[1] - min[1]));
+    this.zoom = Math.min(7, Math.max(.35, wanted / this.scale)); this.layout();
+    const [x, y] = this.pixel((min[0] + max[0]) / 2, (min[1] + max[1]) / 2);
+    this.pan = [cover.left + (this.width - cover.left - cover.right) / 2 - x, this.height / 2 - y];
+    this.paint();
+    return before;
   }
   cancel = () => {
     if (this.gesture && this.svg.hasPointerCapture(this.gesture.pointer)) this.svg.releasePointerCapture(this.gesture.pointer);
@@ -287,6 +307,9 @@ export class RoomPlan {
       const name = label([cx, cy + .3 * s + 12], q.label, sel ? "rv-object-label rv-active-label" : "rv-object-label");
       name.dataset.above = String(cy - .3 * s - 6); labels.append(name);
     }
+    // a module's own drawing (the viewing check: zone, eyes), under the measured line and the names
+    const over = this.drawing.overlay?.(P, s, [this.width, this.height]);
+    if (over) content.append(over);
     const active = instances.find(i => i.id === selected);
     const measurement = this.drawing.measurement;
     if (measurement && !this.preview) content.append(this.measured(measurement.points.map(p => P(p[0],p[1])) as [Point,Point], measurement.label));
