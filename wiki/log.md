@@ -988,3 +988,9 @@ was not confirmed. The checks stay drafts, not accepted by a person. Of the batc
 a program (NASA-STD-3001 Vol. 2 Rev. F, FAA HF-STD-001B); four wait for a save by hand.
 
 Pages: [viewing check](50-implementation/assessment.md), the [check pages](85-standards/checks/nureg0700r4.11.3.1.2-1.md).
+
+## 2026-12-01 · Released: the checks read in Rev. 4
+
+Release f0d7887 put the corrected check pages on the public site. The viewing check of the shared Control room there
+names Rev. 4's pages in every finding ("read in Rev. 4, p. 11-25", "11-26", "12-12") and no longer Rev. 3. The dry run
+and the deploy's own checks passed in a clean checkout.
