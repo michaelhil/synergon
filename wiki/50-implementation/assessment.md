@@ -95,7 +95,8 @@ in `GET /api/commands`. On an older release, after a rollback, the tab looks as 
   what it rests on, the limiting eye height, the variant, the use, the check's id and source with the draft phrase and
   a link to its page, and the method.
 - **The sight line** of the picked eye is shown in the room through the measuring overlay. Another eye is picked in the
-  figure's list. Closing the card clears it.
+  figure's list. Closing the card clears it. Every change of the selection (a finding and one of its eyes, or none)
+  reaches the room through one function, `showFinding` in `viewer/src/room-app.ts`.
 - **A changed scene:** when the scene version differs from the reply's, the section says so and offers *Check again*.
   The card closes and no finding of the old result can be opened.
 - **A refusal** (`public_limit`, `busy`) shows the server's message and hint.
@@ -103,7 +104,10 @@ in `GET /api/commands`. On an older release, after a rollback, the tab looks as 
 ### The figure
 
 One SVG per finding, a pure drawing of the reply's `figure` and `values` (`viewer/src/assess-figure.ts`). It is built as
-marks (data) and rendered with `createElementNS` and `textContent`; no markup is made from strings.
+marks (data) and rendered with `createElementNS` and `textContent`; no markup is made from strings. The shapes
+themselves come as numbers from a small pure module, `viewer/src/assess-geometry.ts`: the zone's edges, the eyes, the
+sight line, where its dimension goes and the distance to the nearest limit, in the figure's plane and in the room. A
+drawing in the 3D view can use the same numbers.
 
 | Part | Shows |
 |---|---|
@@ -124,8 +128,24 @@ marks (data) and rendered with `createElementNS` and `textContent`; no markup is
 
 The drawing is dark ink and one alert hue. Magenta is used nowhere else in the viewer: not by selection and measuring
 (teal) and not by the cabling. A word is told by size and fill as well as by hue, so the figure reads without colour.
-Every colour, weight and dash is a CSS custom property (`--as-*` in `viewer/room.css`), set once for daylight and once
-for the lighting view. Labels have a paper-coloured halo and give way to each other. There is no tick and no "pass".
+Labels have a paper-coloured halo and give way to each other. There is no tick and no "pass".
+
+Every colour, weight and dash is a CSS custom property in `viewer/room.css`, set once for daylight (on `.room-app`)
+and once for the lighting view (on `.rm-drawing-dim`). A script reads them from an element of the drawing with
+`getComputedStyle(element).getPropertyValue(name)`, as the cabling layer reads its colours.
+
+| Token | For | Daylight | Lighting view |
+|---|---|---|---|
+| `--as-ink` | limit lines, eye marks, the sight line, text | `#20332c` | `#e6ece4` |
+| `--as-ink-soft` | dimension, leader and centre lines | `#55655c` | `#a9b6ac` |
+| `--as-note` | notes, captions, small headings | `#5a6a61` | `#a3b0a6` |
+| `--as-preferred` | the preferred band's dashed line | `#20332c` | `#e6ece4` |
+| `--as-outside` | the alert hue: an eye outside | `#b0006a` | `#ff79b8` |
+| `--as-close` | the ring of an eye too close to call | `#20332c` | `#e6ece4` |
+| `--as-paper`, `--as-halo` | the sheet; the halo behind labels and marks | `#fdfdf9` | `#1c2220` |
+| `--as-tint`, `--as-hatch` | the zone's fill; the preferred band's hatch | ink at 5.5 % and 17 % | ink at 6.5 % and 20 % |
+| `--as-w-limit`, `--as-w-line`, `--as-w-thin` | line weights | 1.7, 1, 0.7 px | the same |
+| `--as-dash-preferred`, `--as-dash-centre` | dashes | `6 3.5`; `13 3 2 3` | the same |
 
 ![The figure for Station B's main display: a side view with the zone from the target, five checked eyes, one of them outside the 0° limit by 54 mm, a detail of the eyes, the list of eyes and the title block](../img/viewer/viewing-check-figure.jpg)
 *The viewing check's figure for Station B and its main display, vertical viewing angle (demo scene, 2026-12-01, headless Chromium).*
@@ -157,7 +177,8 @@ to ±40 mm from a photograph.
 - `server/assess-check.test.ts`: the demo's numbers and text, arguments and refusals, public caps before the first
   solve, the sentinel in every name, the word scan, nothing written.
 - `server/assess-figure.test.ts`: for every finding of the demo, every eye is drawn on the side of the limit its word
-  says; the drawn limit lines are the zone's; a planted name reaches the drawing only through `textContent`.
+  says; the drawn limit lines are the zone's; the geometry module gives the same eyes in the plane and in the room; a
+  planted name reaches the drawing only through `textContent`.
 - `tools/room-people-check.ts` (headless Chromium): the tab, the check run, 14 findings, a card with five eye marks in
   each view, the sight line, another eye picked, Escape, a changed scene, and a server without the command.
 
