@@ -56,7 +56,7 @@ export function createViewingCheck(o: ViewingOptions) {
       const list = await (await fetch(o.commandsUrl, { headers: { "X-Synergon-Client": "person" } })).json() as { commands?: { id?: string }[] };
       known = Array.isArray(list.commands) && list.commands.some(c => c?.id === COMMAND);
     } catch { known = null; }
-    node.hidden = known !== true; o.available(known === true);
+    node.hidden = known !== true; node.dataset.command = known === null ? "unanswered" : known ? "listed" : "absent"; o.available(known === true);
   }
   function gone() { known = false; reply = null; close(); node.hidden = true; o.available(false); }
 

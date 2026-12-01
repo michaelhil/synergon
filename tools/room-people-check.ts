@@ -128,9 +128,23 @@ try {
   await press("Check again");
   await wait(page, "document.querySelector('.as-stale-note').hidden && document.querySelectorAll('.as-finding').length === 14 && [...document.querySelectorAll('.as-finding')].every(b => !b.disabled)", 30_000);
   assert.match(await page.evaluate("document.querySelector('.as-print').textContent"), /^Scene version \d+; fingerprint of the inputs [0-9a-f]{12}\.$/);
+  // a server that does not list the command (an older release after a rollback): no section, the tab as it was
+  const older = await browser.page("about:blank");
+  await older.call("Page.addScriptToEvaluateOnNewDocument", { source: `{ const real = window.fetch; window.fetch = async (input, init) => { const answer = await real(input, init);
+    if (!String(input).endsWith("/api/commands")) return answer;
+    const list = await answer.json(); list.commands = list.commands.filter(c => c.id !== "assessment.check");
+    return new Response(JSON.stringify(list), { headers: { "content-type": "application/json" } }); }; }` });
+  await older.call("Page.navigate", { url: site + "/workspaces/" + scene });
+  await wait(older, "[...document.querySelectorAll('.rm-tabs button')].some(b => b.textContent === 'Assessment')");
+  await older.evaluate("[...document.querySelectorAll('.rm-tabs button')].find(b => b.textContent === 'Assessment').click()");
+  await wait(older, "[...document.querySelectorAll('button')].some(b => b.textContent === 'Run assessment') && document.querySelector('select[aria-label=\"Rule profile\"]')", 30_000);
+  await wait(older, "document.querySelector('.as-root').dataset.command === 'absent'", 10_000);
+  assert.deepEqual(await older.evaluate("[document.querySelector('.as-root').hidden, document.querySelector('.as-group').hidden, [...document.querySelectorAll('.rm-assessment h2')].filter(h => h.offsetParent).map(h => h.textContent)]"),
+    [true, true, ["Assessment settings", "Run assessment"]], "without the command the tab shows the screening alone");
+  assert.deepEqual(older.errors.filter((e) => !/favicon|ERR_|net::/i.test(e)), [], "page errors without the command");
   const errors = page.errors.filter((e) => !/favicon|ERR_|net::/i.test(e));
   assert.deepEqual(errors, [], "page errors");
-  console.log("several people: four drawn (two seated, two standing on the floor, no skin in a part, eyes and finger on target), moving = still in both lights, the key's shadow fitted and shared with the people's filter, plan markers, a drag, the panel, add and remove reach the view; the viewing check: run, 14 findings by seat, a card with its figure (five eyes in each view), its sight line, another eye picked, closed, a changed scene marked and checked again");
+  console.log("several people: four drawn (two seated, two standing on the floor, no skin in a part, eyes and finger on target), moving = still in both lights, the key's shadow fitted and shared with the people's filter, plan markers, a drag, the panel, add and remove reach the view; the viewing check: run, 14 findings by seat, a card with its figure (five eyes in each view), its sight line, another eye picked, closed, a changed scene marked and checked again, no section on a server without the command");
 } finally {
   await browser.close(); service.close(); rmSync(temp, { recursive: true, force: true });
 }
