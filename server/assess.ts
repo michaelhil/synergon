@@ -191,16 +191,16 @@ function solveSeat(catalog: RoomCatalog, seat: Seat, missing: NotAssessed[]): Se
   if (!catalog.eye || !catalog.configureOperator || !catalog.defaultPerson || !catalog.bodyMeasure) { missing.push({ what: instance.id, why: WHY.noPeople }); return out; }
   try {
     const base = catalog.defaultPerson(instance);
-    for (const named of NAMED_EYES) {
+    for (const which of NAMED_EYES) {
       const solved = (patch: object): SolvedBody => {
         const state = catalog.configureOperator!(instance, base, patch), height = catalog.bodyMeasure!(instance, state, EYE_MEASURE);
         if (height === undefined) throw new Error("no sitting eye height");
         return { mm: height, eye: eyeOf(state) };
       };
-      const median = solved(BODIES[named.sex].median), near = solved(BODIES[named.sex].near), slope = eyeSlope(median, near);
-      out.lines[named.sex] = { body: near, slope };
-      const upright = eyeAtHeight(near, slope, named.mm);
-      for (const posture of POSTURES) out.eyes.push({ ref: { eye: named.id, posture }, at: postured(upright, posture), mm: named.mm });
+      const median = solved(BODIES[which.sex].median), near = solved(BODIES[which.sex].near), slope = eyeSlope(median, near);
+      out.lines[which.sex] = { body: near, slope };
+      const upright = eyeAtHeight(near, slope, which.mm);
+      for (const posture of POSTURES) out.eyes.push({ ref: { eye: which.id, posture }, at: postured(upright, posture), mm: which.mm });
     }
   } catch { out.eyes = []; out.lines = {}; missing.push({ what: instance.id, why: WHY.solve }); }
   if (person) {
@@ -384,7 +384,7 @@ function compute(scene: RoomScene, catalog: RoomCatalog, plan: Plan, fingerprint
     const far = order.filter(m => m.rank === 3 && m.finding.key.subject.eye === seat.instance.id);
     if (!far.length) continue;
     for (const m of far) m.finding.lines = [lines.length, 1];
-    lines.push(seat.instance.id + ": " + plural(far.length, "check far inside its limits", "checks far inside their limits") + " (every checked eye further from the nearest limit than " + ASSESS.far_inside.range_multiple + " times the model range, or " + ASSESS.far_inside.without_range + " mm where the model states none): "
+    lines.push(seat.instance.id + ": " + plural(far.length, "draft check, not accepted by a person, far inside its limits", "draft checks, not accepted by a person, far inside their limits") + " (every checked eye further from the nearest limit than " + ASSESS.far_inside.range_multiple + " times the model range, or " + ASSESS.far_inside.without_range + " mm where the model states none): "
       + far.map(m => m.finding.key.subject.target + " " + m.finding.key.check).join("; ") + ".");
   }
   const count = (rank: number) => order.filter(m => m.rank === rank).length;

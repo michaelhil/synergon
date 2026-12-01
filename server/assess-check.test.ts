@@ -149,7 +149,11 @@ test("the demo scene: every finding carries what a picture needs, and the pictur
       expect(first).toContain("draft check, not accepted by a person: " + f.key.check + " (NUREG-0700 Rev. 4 guideline " + info.clause + " (\"" + info.strength + "\"): review guidance, not a requirement; read in " + info.editionRead);
       expect(lines.slice(at, at + count).join("\n")).toContain("Rests on: ");
       expect(lines.slice(at, at + count).join("\n")).toContain(": assumed by the assessor.");
-    } else expect(first).toStartWith(f.key.subject.eye + ": ");
+    } else {
+      expect(first).toStartWith(f.key.subject.eye + ": ");
+      expect(first).toMatch(/draft checks?, not accepted by a person, far inside (its|their) limits/);
+      expect(first).toContain(f.key.subject.target + " " + f.key.check);
+    }
   }
   // worst first
   const rank = (f: Finding) => f.far ? 3 : f.word === "outside" ? 0 : f.word === "too close to call" ? 1 : 2;
