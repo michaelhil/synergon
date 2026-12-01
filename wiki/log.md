@@ -962,3 +962,17 @@ A review of the viewer found three things to fix before a release and a list of 
 
 Pages: [viewing check](50-implementation/assessment.md#in-the-viewer), [checks](40-method/checks.md#the-viewing-check-2026-12-01)
 (C-99, C-100).
+
+## 2026-12-01 · Released: the viewing check, with its drawing in the room
+
+Release 7e50167 put the viewing check on the public site: the command `assessment.check`, the five draft check pages,
+its section in the Assessment tab, the figure of a finding, and the finding drawn in the 3D view and the plan (zone from
+the target, the checked eyes, the sight line, the angle as an arc with its value and limit). Before the release two
+independent reviews were fixed (handles instead of ids in the server's sentences, an allowance per visitor, the room
+camera after a finding, the card under the notices). The deploy's dry run and its checks passed in a clean checkout.
+Looked at on the public site in a headless browser: the shared Control room gives 7 findings at 1 seat, 3 of them
+outside in the model; a finding opens its card and its drawing in the room, with no page error. With one seat the wall
+display's check takes the source's variant for individual viewers (at most 10°), by default rule, not by a person; the
+seat stands 25.8° off the display's centre line there.
+
+Pages: [viewing check](50-implementation/assessment.md), [remote commands](80-reference/remote-commands.md#viewing-check).
