@@ -12,17 +12,17 @@ tags: [assessment, standards, checks, viewing]
 
 ## What the guideline says
 
-The centre of a workstation display's image area should be seen within 35° to the left or right, in the horizontal plane, of direct frontal viewing. Its additional information gives 15° to either side as preferred, and 60° to either side where several screens stand side by side and the task allows the head to turn. The source's codes for where it took this from are 100 (ANSI/HFES 100-2007) and 1472G; neither was checked against its own text.
+The centre of a workstation display's image area should be seen within 35° to the left or right, in the horizontal plane, of direct, frontal, perpendicular viewing. Its additional information gives 15° to either side as preferred, and 60° to either side where several screens stand side by side and the task allows the head to turn. The source's codes for where it took this from are 100 (ANSI/HFES 100-2007) and 1472G; neither was checked against its own text.
 
 ## What Synergon measures
 
-Seen from above: the angle from the station's forward axis (the asset's own forward direction, placed in the room) through the eye to the screen's target point, positive to the left. Height plays no part. The source's phrase for the reference is open to two readings (the screen's normal, or the user's straight-ahead line); a neighbouring guideline speaks of the user's straight-ahead line, and the model has no head direction, so the station's forward axis stands in for it. The angles to the screen's two side edges are reported beside the value as information, without a limit: a wide screen whose centre is straight ahead cannot be outside this check, whatever its width.
+Seen from above: the angle from the station's forward axis (the asset's own forward direction, placed in the room) through the eye to the screen's target point, positive to the left. Height plays no part. The source's word "perpendicular" leans toward the screen's normal as the reference: the angle between that normal and the line to the eye. Synergon measures from the station's forward axis instead, and states this as its own choice. A neighbouring guideline speaks of the user's straight-ahead line. The wider limit for screens side by side is tied to turning the head, which is about where a screen stands around the user. An angle off the screen's normal would put a screen far to one side inside the limit as soon as it is turned to face the seat; that angle is what the group-view check measures ([12.1.1.3.1-3](nureg0700r4.12.1.1.3.1-3.md)). And the model has no head direction, so the station's forward axis stands in for straight ahead. For a screen that stands straight ahead and faces the seat squarely, the two readings agree. The angles to the screen's two side edges are reported beside the value as information, without a limit: a wide screen whose centre is straight ahead cannot be outside this check, whatever its width.
 
 The flip distance is how far the eye or the screen would have to move sideways, across the forward axis, for the word to change.
 
 ## What is Synergon's, not the guideline's
 
-- The choice of the forward axis as the reference, and reporting the side edges.
+- The choice of the forward axis as the reference, where the source's "perpendicular" suggests the screen's normal, and reporting the side edges. A person accepting this check decides whether that reading holds.
 - The second variant needs a person to state that the screens stand side by side and that the task allows the head to turn. The check never chooses it by itself; the reply states what it would have given.
 
 ## The check
@@ -42,7 +42,7 @@ state = "draft"
 accepted = []
 target = "own display"
 measure = "plan-angle"
-reference = "the station's forward axis through the eye, seen from above, left positive (the source: direct frontal viewing)"
+reference = "the station's forward axis through the eye, seen from above, left positive (the source: direct, frontal, perpendicular viewing)"
 target_point = "centre of the image area"
 posture_from = "Synergon's envelope: upright and relaxed (the source states no posture)"
 also = "the angles to the screen's two side edges, without a limit"

@@ -18,7 +18,7 @@ The centre of a workstation display's image area should be seen at a vertical an
 
 From the solved eye midpoint of a seated person to the screen's target point (the origin of the screen's own frame in the posed model, the centre of its lit area): the angle above the horizontal through the eye, up positive, so a screen centre below the eye gives a negative value. Level with the eye, 0.0°, is inside. The value is compared unrounded and both ends are inclusive.
 
-Used by the scene command `assessment.check` for every screen of a seat's own station, for the eye at the 5th percentile of women's and the 95th percentile of men's sitting eye height, each upright and relaxed, and for the person as placed. The flip distance is how far the eye would have to move straight up or down (or the screen the other way) for the word to change.
+Used by the scene command `assessment.check` for a seat's main display (its station's largest screen) by default, and for another screen of its station when that screen is named as target, for the eye at the 5th percentile of women's and the 95th percentile of men's sitting eye height, each upright and relaxed, and for the person as placed. The flip distance is how far the eye would have to move straight up or down (or the screen the other way) for the word to change.
 
 ## What is Synergon's, not the guideline's
 

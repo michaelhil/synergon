@@ -37,6 +37,17 @@ test("the five built-in checks: drafts, accepted by nobody, numbers as read", ()
   expect(checks.find(c => c.clause === "12.1.1.3.1-2")!.condition).toBe("the whole display is viewed at one time");
 });
 
+test("the pages say what the source says and what the command does: the source's \"perpendicular\" is kept with the reason for the forward axis; the main display by default", () => {
+  const horizontal = page("nureg0700r4.11.3.1.2-2"), says = horizontal.split("## What the guideline says")[1]!.split("\n## ")[0]!, measures = horizontal.split("## What Synergon measures")[1]!.split("\n## ")[0]!;
+  expect(says).toContain("perpendicular");
+  expect(measures).toContain("\"perpendicular\" leans toward the screen's normal"); expect(measures).toContain("the station's forward axis instead, and states this as its own choice");
+  expect(checks.find(c => c.clause === "11.3.1.2-2")!.reference).toBe("the station's forward axis through the eye, seen from above, left positive (the source: direct, frontal, perpendicular viewing)");
+  // by default the command checks a seat's main display, and another screen of its station only when named (server/assess.ts)
+  const vertical = page(VERT);
+  expect(vertical).not.toContain("for every screen of a seat's own station");
+  expect(vertical).toContain("for a seat's main display (its station's largest screen) by default, and for another screen of its station when that screen is named as target");
+});
+
 test("every page's worked examples give the word and the number the page states, and the drawn zone agrees", () => {
   let n = 0;
   for (const c of checks) for (const e of c.examples) {
