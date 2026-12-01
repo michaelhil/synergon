@@ -2,7 +2,7 @@
 title: "Desk measurements and accuracy"
 tldr: Every size of the desk model comes from the photos, scaled by one metre rule; none has been checked with a tape. The large visible sizes are probably within 2–4 % (overall width 2.41 m ± 0.07 m). The phone's measuring app was good to about ±3 cm at best and up to 17 % off; the height travel and all screen tilts are assumed.
 status: living
-updated: 2026-11-27
+updated: 2026-12-01
 order: 3
 tags: [operator-desk, measurement, accuracy, images]
 ---
@@ -15,7 +15,7 @@ tags: [operator-desk, measurement, accuracy, images]
 - The scale rests on **one metre rule in one photo**. It is firm along the rule; nothing independent tests the depth and height directions.
 - Of the model's 130 numbers, 52 come from photos, 62 are assumed, 16 belong to invented parts. Each carries its label in the model's files.
 - The **phone's measuring app**: two labels on matt edges agreed within 1.5 %; three were 9–17 % off; the one measurement taken twice differed by 6 cm. Treat its labels as ± 3 cm at best, worse on dark glossy screens.
-- **Motions are assumed.** No part was photographed in two positions. The desk-height travel is locked in the model and the tilt ranges are placeholders.
+- **Motions are assumed.** No part was photographed in two positions. The desk-height travel (0.45 m, the whole upper console rising together) is a design intent, and the tilt ranges are placeholders.
 
 ## How a size was obtained
 
@@ -59,7 +59,7 @@ is an estimate, not a tested tolerance.
 | Keyboard unit | 0.47 m wide, 0.38 m deep | ± 0.02 | rule photo |
 | Legs | 0.77 m left and right of the centre line; at least 0.72 m long on the floor | ± 0.03 | two photos; one photo |
 | End screens, lower edge | 11.5 cm above the floor | ± 3 | one face-on photo |
-| Depth of the rear wall's base | 12.5 cm at most; **contested** | | carpet visible in two front photos; a rear photo suggests more |
+| Depth of the rear wall's base | 10 cm in the model; 12.5 cm at most; **contested** | | carpet visible in two front photos; a rear photo suggests more |
 | Assumed eye positions | seated about 1.2 m, standing about 1.6 m above the floor, 0.15 m in front of the desk edge | ± 0.1 | assumed from typical body sizes; a design reference, not a person |
 
 The complete list with the reasoning for each number is in the model's parameter files,
@@ -159,7 +159,7 @@ of sight** is not a size; a **sight line that grazes a surface** gives nothing; 
 
 | Motion | In the model | What is known |
 |---|---|---|
-| Desk height | present, **locked** at the photographed 0.77 m | A lifting leg is suggested by the leg's shape. No second height was photographed. In the model, more than 5 cm of travel brings a screen post against a rail whose size is a guess, so the number means nothing |
+| Desk height | 0.77 m as photographed, up to 1.22 m; the rear wall, canopy and large screens rise with the top ([overview](overview.md#raised-to-a-standing-height)). Assumed; locked for scripts unless they ask for an assumed adjustment | A lifting leg is suggested by the leg's shape. No second height was photographed, and nothing shows what rises. The 0.45 m is a common sit-stand travel, not a reading. Until 2026-12-01 only the top and the small screens rose, and the travel ended at 5 cm where a screen post met a rail |
 | Tilt of each small screen | 14.5–28° lean, placeholder | A pivoting bracket is visible from behind, in one position |
 | Tilt of each large screen | 2–14° forward, placeholder, locked | Bracket visible; range unknown |
 

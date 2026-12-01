@@ -82,12 +82,12 @@ tier = "cosmetic"
 evidence = "The fabric panels sit at the rear of the side boards; from the operator's side the dark felt face is set back between the boards (IMG_1795, IMG_1796)."
 
 [wall.base_depth]
-value = 0.125
+value = 0.10
 unit = "m"
 range = 0.03
 class = "photo"
 tier = "layout"
-evidence = "Depth of the open base, from the wall's rear face forward. Upper bound from visible carpet: in IMG_1795 the floor is seen right up to the lower edge of the panel under the top, and the sight lines through that edge meet the floor 0.91-0.93 m behind the front edge centre (three points); nothing of the base can stand on the floor in front of that. The base is therefore the open lower part of the wall itself, a few centimetres deeper than the side boards, not a cabinet that runs forward under the shelf as the blockout assumed (0.40 m) and the form round kept (0.30 m). Its dark perforated front panel is seen from behind in IMG_1809 and IMG_1816."
+evidence = "Depth of the open base, from the wall's rear face forward. Upper bound from visible carpet: in IMG_1795 the floor is seen right up to the lower edge of the panel under the top, and the sight lines through that edge meet the floor 0.91-0.93 m behind the front edge centre (three points); nothing of the base can stand on the floor in front of that. The base is therefore the open lower part of the wall itself, a few centimetres deeper than the side boards, not a cabinet that runs forward under the shelf as the blockout assumed (0.40 m) and the form round kept (0.30 m). Its dark perforated front panel is seen from behind in IMG_1809 and IMG_1816. SET BY A REVIEW FINDING, INSIDE ITS RANGE (2026-12-01): 0.125 m, the upper bound itself, put the base's front panel 16 mm into the post of the middle small display, which a height adjustment of more than 5 cm (ruling R20) would then drag up through the panel; 0.10 m leaves 9 mm between them. Not a measurement; the depth stays contested (a rear photo suggests more, see the wiki's questions page)."
 
 [wall.base_wall]
 value = 0.02
@@ -102,6 +102,13 @@ unit = "m"
 class = "invented"
 tier = "layout"
 evidence = "Stand-in boxes for the equipment in the open base (seen in IMG_1809, IMG_1816): each [depth, width, height, y of centre]. Sizes and places are not measured; they stand behind the base's front panel and may stand out to the rear."
+
+[wall.column]
+value = [0.05, 0.10, 0.485, 0.01]
+unit = "m"
+class = "invented"
+tier = "layout"
+evidence = "The assumed lifting columns of the rear wall: depth and width of the stage that rises, the distance of each from the centre line, and the wall thickness of the fixed sleeve it slides in. The sleeves stand at the two ends of the open base, against the side boards and outside the stand-in equipment, and end one base-wall thickness under the base's top; the rising stage is fixed under the wall's lowest rail. At the photographed height only its top two centimetres show above the sleeve (from behind, in the open base). No photo shows either: the photos show dark perforated cheeks at the ends of the base, which the sleeves stand in for. Part of the assumed height adjustment (desk.lift_travel, ruling R20). At full travel 0.26 m of the stage is still in its sleeve."
 
 [wall.rail_size]
 value = [0.015, 0.05]

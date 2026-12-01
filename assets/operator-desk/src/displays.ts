@@ -50,7 +50,7 @@ export const components: GroupModule["components"] = {
     for (const [x, y, z, yaw] of smallAxes(c)) {
       const put = (m: ReturnType<typeof k.box>, dx: number, zz: number) => k.place(k.translate(m, [dx, 0, 0]), [x, y, zz], [0, 0, yaw]);
       wood.push(put(k.box(pd, pw, ph, { bevel: c.p("detail.bevel") }), off + pd / 2, shelf + ft));
-      metal.push(put(k.box(fd, fw, ft), off + pd / 2, shelf), put(k.box(off, aw, ah), off / 2, z - ah / 2));
+      metal.push(put(k.box(fd, fw, ft), off + pd - fd / 2, shelf), put(k.box(off, aw, ah), off / 2, z - ah / 2));   // the foot ends under the post's rear face
     }
     return [k.part("wood_light", wood), k.part("metal_dark", metal)];
   },

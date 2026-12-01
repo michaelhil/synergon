@@ -166,7 +166,7 @@ unit = "m"
 class = "assumed"
 basis = "by_eye"
 tier = "cosmetic"
-evidence = "Metal foot plate of each post (IMG_1807): depth, width, thickness by eye."
+evidence = "Metal foot plate of each post (IMG_1807): depth, width, thickness by eye. It lies on the shelf with its rear edge under the post's rear face (until 2026-12-01 it was centred under the post, and the middle one reached 6 cm into the wall's base)."
 
 [screen.lift]
 value = 0.0008

@@ -4,20 +4,25 @@
 # Origin: on the floor, under the centre of the desktop's front edge (the middle of the hollow front edge, dropped to the floor).
 # Record formats: see assets/rig-b/spec/rig.toml and the asset contract of the modelling Skill.
 #
-# What is fixed and what would move: the rear wall with its canopy and the two large displays stands on the floor. The desktop
-# with everything on it (shelf, small displays, keyboard unit, mouse, end screens, parts under the top) is modelled as carried by
-# two lifting columns inside the legs: an ASSUMED, LOCKED height adjustment (no photo shows a second height; the real range and
-# what rides with it are questions to the site).
+# What is fixed and what would move: the two legs and the open equipment base of the rear wall stand on the floor. Everything
+# else is modelled as ONE carriage that rises together: the desktop with everything on it (shelf, small displays, keyboard unit,
+# mouse, end screens, parts under the top) on two lifting columns inside the legs, and the rear wall above its base (the side
+# boards from the base's top up, both fields, rail, canopy, the two large displays) on two lifting columns in sleeves inside the
+# base. An ASSUMED, LOCKED height adjustment (no photo shows a second height; the real range and what rides with it are
+# questions to the site). Why one carriage (owner's ruling R20, 2026-12-01): the small displays stand 8 cm under the large ones
+# and the large ones 11 cm under the canopy's spotlights, so in this model the top cannot reach a standing height unless all of
+# it rises.
 
 asset = "operator-desk"
 title = "Operator desk"
 frame = "Metres, right-handed, Z up, X forward (from the operator toward the displays), Y to the operator's left. The origin is on the floor under the centre of the desktop's front edge."
 groups = ["desk", "wall", "canopy", "displays", "input"]
 
-# Fixed frame of the orthographic views (the first asset's default frame is 2 m wide; this object is 2.4 m).
+# Fixed frame of the orthographic views (the first asset's default frame is 2 m wide; this object is 2.4 m, and 2.43 m high with
+# the console raised by its full assumed travel).
 [stage]
 min = [-1.5, -1.5, -0.15]
-max = [1.5, 1.5, 2.15]
+max = [1.5, 1.5, 2.55]
 
 # Limits for this asset: 60 000 triangles (brief); 56 draw primitives (coordinator's ruling R1: the kit merges per
 # component and material only, and merging named parts would defeat the segmentation).
@@ -72,7 +77,7 @@ pos = ["operator.eye_x", "0", "operator.seat_height + operator.eye_above_seat"]
 
 [nodes.D_eye_standing]
 parent = "C_desk"
-label = "Standing eye reference (ASSUMED design reference, not a person): median adult in shoes, on the centre line; meaningful only if the desk rises to a standing height, which is not known"
+label = "Standing eye reference (ASSUMED design reference, not a person): median adult in shoes, on the centre line; meaningful only with the desk raised to a standing height (an assumed adjustment; the real range is not known)"
 pos = ["operator.eye_x", "0", "operator.eye_standing_bare + operator.shoe"]
 
 [nodes.D_desk_front_fixed]
@@ -100,7 +105,7 @@ tags = ["structure", "floor"]
 [nodes.C_desk_carriage]
 parent = "C_desk"
 group = "desk"
-label = "Desktop and everything it carries (would move with the assumed height adjustment; real travel unknown)"
+label = "Everything that rises with the assumed height adjustment: the desktop with what it carries, and the rear wall with canopy and large displays. At the upper limit the desktop is about 1.22 m and the canopy's upper edge about 2.43 m above the floor (0.77 m and 1.98 m as photographed); real travel unknown"
 assembly = true
 joints = ["J_desk_height"]
 tags = ["adjustable"]
@@ -263,20 +268,22 @@ label = "Mouse"
 pos = ["mouse.xy[0]", "mouse.xy[1]", "desk.height"]
 tags = ["control", "hand"]
 
-# ------------------------------------------------------------------------------------------------ rear wall (fixed)
-# Wall frame: on the floor, on the centre line, at the front edge of the lower (vertical) part of the side boards.
+# ------------------------------------------------------------------------------------------------ rear wall (rides on the carriage; its base is fixed)
+# Wall frame: on the floor at the photographed height, on the centre line, at the front edge of the lower (vertical) part of the
+# side boards. The wall above its base rises with the carriage (ruling R20); the open base, the equipment in it and the ports
+# stay on the floor and hang on the root, in the same frame.
 [nodes.C_wall]
-parent = "C_desk"
+parent = "C_desk_carriage"
 group = "wall"
-label = "Rear wall"
+label = "Rear wall (rises with the assumed height adjustment; its open base stays on the floor)"
 assembly = true
 pos = ["wall.front_x", "0", "0"]
-tags = ["structure", "floor"]
+tags = ["structure", "adjustable"]
 
 [nodes.C_wall_frame]
 parent = "C_wall"
 group = "wall"
-label = "Frame of the rear wall (two kinked wooden side boards, aluminium rails)"
+label = "Frame of the rear wall above its base (two kinked wooden side boards, aluminium rails)"
 tags = ["structure"]
 
 [nodes.C_wall_upper]
@@ -292,29 +299,37 @@ label = "Lower field of the rear wall (grey felt behind, dark felt toward the op
 tags = ["structure"]
 
 [nodes.C_wall_base]
-parent = "C_wall"
+parent = "C_desk"
 group = "wall"
-label = "Open equipment base of the rear wall"
+label = "Open equipment base of the rear wall (fixed: stands on the floor; with the lower lengths of the side boards and the sleeves of the assumed lifting columns)"
+pos = ["wall.front_x", "0", "0"]
 tags = ["structure", "floor"]
 
 [nodes.C_wall_equipment]
-parent = "C_wall"
+parent = "C_desk"
 group = "wall"
 label = "Equipment in the open base (stand-in boxes)"
+pos = ["wall.front_x", "0", "0"]
+
+[nodes.C_wall_columns]
+parent = "C_wall"
+group = "wall"
+label = "Lifting columns of the rear wall, the rising stage (assumed; inside their fixed sleeves in the open base at the photographed height)"
+tags = ["structure", "adjustable"]
 
 # Ports of the desk: where its cords leave the rear of the open equipment base, near the floor; z points out along the cord
-# (to the rear). They stay with the fixed wall when the desk height changes.
+# (to the rear). They stay with the fixed base when the desk height changes.
 [nodes.D_port_power]
-parent = "C_wall"
+parent = "C_desk"
 label = "Power inlet (displays, KVM receivers, lift, lamps)"
-pos = ["wall.frame_depth", "ports.power_y", "ports.height"]
+pos = ["wall.front_x + wall.frame_depth", "ports.power_y", "ports.height"]
 rpy = ["0", "pi / 2", "0"]
 port = { class = "power.c14", dir = "in", wiring = "cord", load = "ports.power_load" }
 
 [nodes.D_port_data]
-parent = "C_wall"
+parent = "C_desk"
 label = "Network ports of the KVM receivers"
-pos = ["wall.frame_depth", "ports.data_y", "ports.height"]
+pos = ["wall.front_x + wall.frame_depth", "ports.data_y", "ports.height"]
 rpy = ["0", "pi / 2", "0"]
 port = { class = "data.rj45", dir = "both", wiring = "cord", count = 3 }
 
@@ -324,7 +339,7 @@ group = "wall"
 label = "Slotted rail on the operator side of the rear wall"
 tags = ["structure"]
 
-# ------------------------------------------------------------------------------------------------ canopy (fixed, on the wall)
+# ------------------------------------------------------------------------------------------------ canopy (on the wall, rises with it)
 # Canopy frame: at the wall's top, on the centre line, at the front edge of the side boards; the canopy runs toward -x.
 [nodes.C_canopy]
 parent = "C_wall"
@@ -364,7 +379,7 @@ group = "canopy"
 label = "Dark bar under the rear of the canopy (function not established)"
 pos = ["-canopy.depth + canopy.bar_x", "0", "-canopy.band_height + canopy.felt_recess"]
 
-# ------------------------------------------------------------------------------------------------ large displays (fixed, on the wall)
+# ------------------------------------------------------------------------------------------------ large displays (on the wall, rise with it)
 [nodes.C_big_arm]
 parent = "C_wall"
 group = "displays"
@@ -411,8 +426,9 @@ label = "Large display, right: centre of the lit area; -x is the outward normal 
 # ------------------------------------------------------------------------------------------------ joints
 # Height adjustment. ASSUMED and LOCKED (rulings R4, R12): the legs are covers of the kind that hide lifting columns, a cable
 # chain hangs under the top and the touch panel shows a desk-control page, but no second height is in the photos.
-# Neutral = the photographed height. The upper limit is NOT evidence of the real range: it is the output of the clearance
-# solver on this model's assumed geometry (see desk.lift_travel). The real range is a question to the site.
+# Neutral = the photographed height. The upper limit is NOT evidence of the real range: it is a design intent, a common sit-stand
+# travel (see desk.lift_travel), possible in this model only because the rear wall with canopy and large displays rides on the
+# same carriage (ruling R20). The real range and what really rides are questions to the site.
 [joints.J_desk_height]
 type = "prismatic"
 axis = [0, 0, 1]
@@ -490,9 +506,11 @@ locked = true
 
 # ------------------------------------------------------------------------------------------------ expected motion
 # When the desk height changes: the desktop, shelf, tray, block, side panels, lifting columns, the small displays with their
-# posts, the keyboard unit and the mouse move, with the frames on them. Legs, rear wall, canopy and large displays do not.
+# posts, the keyboard unit and the mouse move, with the frames on them; so do the rear wall above its base (frame, both fields,
+# rail, its lifting columns), the canopy and the large displays. The legs, the wall's open base, the equipment in it and the
+# ports do not.
 [motion]
-J_desk_height = ["C_desk_carriage", "C_desk_top", "C_desk_shelf", "C_desk_tray", "C_desk_handset", "C_wing_*", "C_leg_column_*", "C_small_*", "S_small_*", "D_small_*", "C_keyboard", "S_keyboard_touch", "D_keyboard", "D_touch_center", "C_mouse", "D_desk_front_edge", "D_desk_surface"]
+J_desk_height = ["C_desk_carriage", "C_desk_top", "C_desk_shelf", "C_desk_tray", "C_desk_handset", "C_wing_*", "C_leg_column_*", "C_small_*", "S_small_*", "D_small_*", "C_keyboard", "S_keyboard_touch", "D_keyboard", "D_touch_center", "C_mouse", "D_desk_front_edge", "D_desk_surface", "C_wall", "C_wall_frame", "C_wall_upper", "C_wall_lower", "C_wall_rail", "C_wall_columns", "C_canopy", "C_canopy_*", "C_big_*", "S_big_*", "D_big_*"]
 J_small_tilt_1 = ["C_small_display_1", "S_small_screen_1", "D_small_center_1"]
 J_small_tilt_2 = ["C_small_display_2", "S_small_screen_2", "D_small_center_2"]
 J_small_tilt_3 = ["C_small_display_3", "S_small_screen_3", "D_small_center_3"]

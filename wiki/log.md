@@ -1169,3 +1169,40 @@ Not verified: a real iPhone, and what the live frames cost one.
 
 Page: [live screen content](50-implementation/live-screen-content.md).
 
+## 2026-12-01 · The operator desk reaches a standing height
+
+The owner: "In the control room on prod, make the workstation on the right a stand-up station". The workstation on
+the right of the shared example "Control room" is the operator desk. Its height adjustment had 5 cm of travel, so two
+questions went to the owner. Answers: "Give the desk a standing range", then, shown that in the model the small
+screens stand 8 cm under the large ones and those 11 cm under the canopy's spotlights, "Whole console rises"
+([D-70](20-decisions/decision-log.md#d-70)).
+
+**Built** (branch `standing-desk`, asset `operator-desk`, same edition `operator-desk@1`, new build 82d82705bb32:
+11,422 triangles, 55 draw primitives, 141 numbers):
+
+- One carriage rises 0 to 0.45 m: the desktop with what it carries and the rear wall above its base with canopy and
+  large screens. Top 0.77 m to 1.22 m; canopy's upper edge 1.98 m to 2.43 m. Legs, the wall's open base, the
+  equipment in it and the ports stay on the floor. Assumed; scripts pass `allowAssumed`.
+- New, invented: two lifting columns of the wall, each in a fixed sleeve in the base; a top member on the base; a
+  joint in the wall's side boards at the top of the base.
+- The base is 10 cm deep instead of 12.5 cm (inside its range), and the foot of each small screen's post ends under
+  the post.
+
+**Reviewed** by two fresh, independent reviewers who saw only a packet of pictures and the photos:
+
+1. **Reject.** With the wall's side boards rising whole, boards and columns hung in the air behind the desk.
+2. After the base got the boards' lower lengths, the sleeves and the top member: **accept with minor fixes**, on
+   three conditions. A screen post that would pass through the base's front panel as the lift starts: fixed, 9 mm
+   clear over the first 8 cm by script. The raised heights in the description file: written into the carriage's
+   label. A look at the lift moved in the viewer: made at the release (next entry).
+
+The fixes after the second review were checked by the coordinator, not by a third reviewer. Left as they are: the leg
+columns are plain slabs with 19 cm in the leg at full height; the joint in the side boards shows as a fine line.
+
+**Checked:** the clearance sweep at both limits and all 64 corner poses finds nothing made worse; `bun run check`
+(result with the release). **Not known, as before:** whether the real desk rises, how far, and what rises with it. In
+the photos each side board looks like one piece from the floor up, so the real wall may not rise this way.
+
+Pages: [the desk's overview](75-operator-desk/overview.md#raised-to-a-standing-height),
+[questions for the site](75-operator-desk/questions-for-the-site.md).
+

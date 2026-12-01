@@ -2,7 +2,7 @@
 title: "Desk reviews, method changes, lessons"
 tldr: Three fresh reviewers accepted the desk model with minor fixes and found, in every round, things the builder could not see. Two auditors then showed that the record claimed more accuracy than it had tested, that some values had been set to satisfy a check, and that nobody had judged the sizes independently. The model card, the record and the written method were corrected; twelve lessons follow.
 status: living
-updated: 2026-11-27
+updated: 2026-12-01
 order: 4
 tags: [operator-desk, review, lessons, method]
 ---
@@ -79,8 +79,9 @@ check and then adjusted the model until it passed:
 |---|---|---|
 | Depth of a rail on the wall | cut from 15 to 12 mm so that a screen post cleared it | **put back** to 15 mm |
 | Lean of the small screens | 22° to 16° because neighbouring housings overlapped by 6 mm | kept, because 16° is inside the measured range; described as "set by the check", not as a measurement |
-| Height travel of the top | 40 cm, then 16 cm, then 5 cm: each time the largest value at which nothing collides | **locked**; labelled as an output of the check, not a property of the desk |
+| Height travel of the top | 40 cm, then 16 cm, then 5 cm: each time the largest value at which nothing collides | **locked**; labelled as an output of the check, not a property of the desk. Since 2026-12-01: 45 cm as a design intent, with the whole upper console rising ([overview](overview.md#raised-to-a-standing-height)) |
 | Tilt ranges of the screens | cut to where nothing collides | labelled the same way |
+| Depth of the wall's base (2026-12-01) | 12.5 cm to 10 cm, after a reviewer saw that the raised top would drag a screen post up through the base's front panel | kept, because 10 cm is inside the range and 12.5 cm was only an upper bound; described as "set by a review finding", not as a measurement |
 
 A limit found this way can never fail the check that produced it, so the check says nothing about
 it. And a 5 cm height range would read like a fact about the desk when it is only a fact about the

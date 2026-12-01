@@ -2,7 +2,7 @@
 title: "How the desk was modelled, step by step"
 tldr: The desk went from photos to a finished model in twelve steps - look at every photo, set the scale from a metre rule, measure by crossing sight lines, list the parts, build everything as plain boxes, have a stranger review it, shape it, review again, and audit the method. Each step is shown with its picture, and so is every correction made on the way.
 status: living
-updated: 2026-11-27
+updated: 2026-12-01
 order: 2
 tags: [operator-desk, method, modelling, review, images]
 ---
@@ -106,7 +106,9 @@ A fourth photo was **held back**: no size was taken from it. It is the test piec
 Before any shape exists, the desk is written down as a tree: 5 groups, 30 parts, 6 screen surfaces,
 the reference points, and the 6 motions with what each one carries. One new question came up that
 the first object never asked: *what rides on the height adjustment?* The small screens stand on the
-desk's shelf and were taken to rise with it; the large screens hang on the wall and stay.
+desk's shelf and were taken to rise with it; the large screens hang on the wall and stay. (Changed on
+2026-12-01: the wall, the canopy and the large screens now rise too, see
+[the overview](overview.md#raised-to-a-standing-height).)
 
 ![The simple first model with every part in its own flat colour and a legend naming the parts](../img/operator-desk/blockout-components.jpg)
 *Every part in its own colour. The list on the right is the parts list a reviewer checks the model against.*
@@ -169,7 +171,8 @@ Review 2 (5 minutes, a new reviewer): **accept with minor fixes**. Eight finding
 the canopy were "dull grey pucks" where the photos show them glowing; the leg blades were beige where
 the photos show grey; the felt looked like stone; and the base of the rear wall showed under the desk
 where the photo shows carpet. That last one went back to measuring: carpet is visible in two photos
-up to about 93 cm behind the front edge, so the base cannot be 30–40 cm deep. It is now 12.5 cm.
+up to about 93 cm behind the front edge, so the base cannot be 30–40 cm deep. It became 12.5 cm (10 cm since 2026-12-01, see
+[review and lessons](review-and-lessons.md)).
 
 ![The canopy of the model from below with its light strip, spotlights and green line lit](../img/operator-desk/reviewed-canopy-lit.jpg)
 *After review 2: the light strip, spotlight rings and green line give off light.*
@@ -237,7 +240,7 @@ check then failed, correctly: a limit that depends on desk height had to be work
 | Wall base 40 cm deep, then 30 cm | 12.5 cm at most | reviewer 2 saw it against carpet; then measured |
 | One reading put the end screens' lower edge 26 cm above the floor | 11.5 cm | that reading saw the surface edge-on; a face-on photo settled it |
 | Small screens lean back 22° | 16° (± 5°) | moved inside its range after a check showed neighbouring housings overlapping by 6 mm. Not a measurement; still a weak value |
-| Top can rise 40 cm | unknown; locked in the model | collision with the large screens; a question for the site |
+| Top can rise 40 cm | unknown; locked in the model (since 2026-12-01: 45 cm, the whole upper console rising together, assumed) | collision with the large screens; a question for the site |
 
 The pattern: **what was sized by eye along the camera's line of sight was wrong, every time**, by
 20–30 cm. What was measured across the line of sight held.

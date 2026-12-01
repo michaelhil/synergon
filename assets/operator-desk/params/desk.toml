@@ -79,7 +79,7 @@ unit = "m"
 class = "assumed"
 basis = "by_eye"
 tier = "layout"
-evidence = "The shelf runs back to just short of the wall's base (IMG_1807, IMG_1810); 2.5 cm short of the base's front panel as modelled."
+evidence = "The shelf runs back to just short of the wall's base (IMG_1807, IMG_1810); 5 cm short of the base's front panel as modelled."
 
 [desk.shelf_thickness]
 value = 0.025
@@ -98,12 +98,12 @@ tier = "cosmetic"
 evidence = "The shelf's rear edge is about as wide as the rear wall (IMG_1809); its corners are cut back toward the ears."
 
 [desk.lift_travel]
-value = 0.05
+value = 0.45
 unit = "m"
 class = "assumed"
 basis = "convention"
 tier = "critical"
-evidence = "DERIVED BY THE CLEARANCE SOLVER (the basis list has no word for that; it is not a convention and not evidence). NOT A PROPERTY OF THE DESK. Upper limit of an ASSUMED, LOCKED height adjustment, upward from the photographed height (the neutral): the output of the clearance solver (tools/clearance.ts --solve J_desk_height: the small displays' tilts at every combination of their limits, smallest gap 2 cm) on this model's assumed and invented geometry; 0.052 m found. What stops it there is the foot plate of the middle display's post, which comes 19 mm from the rail on the wall once it has risen 6 cm (both sized by eye). The small displays themselves would allow about 0.12 m (17 mm from the large displays at 0.13 m with all three tilted fully back; 10 mm at 0.16 m, the earlier limit; 24 mm at 0.16 m with the tilts neutral). None of this says anything about the real range, which no photo shows; a typical sit-stand travel is 0.4-0.65 m. Because the limit is the solver's own output, the clearance check cannot fail on it. First question to the site."
+evidence = "DESIGN INTENT, NOT A PROPERTY OF THE DESK. Upper limit of an ASSUMED, LOCKED height adjustment, upward from the photographed height (the neutral): a common sit-stand travel (0.4-0.65 m is typical), which puts the top at 1.22 m at its highest. No photo shows a second height. Set on the owner's ruling R20 (2026-12-01: the desk is to reach a standing height, and the whole upper console rises with the top). Until then the limit was 0.05 m, the output of the clearance solver while only the top and the small displays rose: the foot plate of the middle display's post met the rail on the wall after 6 cm, and the small displays the large ones after about 0.12 m. With the rear wall, the canopy and the large displays on the same carriage nothing in the model stops the travel (clearance sweep at 0.45 m: no finding); what limits it is the lifting columns' overlap with their fixed covers (0.19 m left in the leg, 0.26 m in the base's sleeve at the top). First question to the site: does the top rise, between which heights, and what rises with it."
 
 [leg.y]
 value = 0.77

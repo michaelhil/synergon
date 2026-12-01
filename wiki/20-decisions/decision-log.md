@@ -1,6 +1,6 @@
 ---
 title: Decision log
-tldr: 68 decisions, D-01 to D-68, each with context, alternatives, reason, who decided, status and consequences. D-01 to D-20 come from the approved plan, D-21 to D-37 from the first build, D-38 to D-46 from platform step 1, D-47 to D-55 from agent interface v2 (all 2026-11-23 and 24) and D-56 to D-68 from the work since, up to the control-room demo of 2026-12-01.
+tldr: 70 decisions, D-01 to D-70, each with context, alternatives, reason, who decided, status and consequences. D-01 to D-20 come from the approved plan, D-21 to D-37 from the first build, D-38 to D-46 from platform step 1, D-47 to D-55 from agent interface v2 (all 2026-11-23 and 24) and D-56 to D-68 from the work since, up to the control-room demo of 2026-12-01.
 status: living
 updated: 2026-12-01
 tags: [decisions, log, platform]
@@ -20,6 +20,7 @@ tags: [decisions, log, platform]
 - [D-59](#d-59) makes the HTTP command registry canonical and adds scoped discovery shared with MCP; [D-60](#d-60) is Workspace → Project → Scene; [D-61](#d-61) puts live web pages on the scene's flat screens, configurable by people and agents.
 - The control-room demo (live since 2026-12-01) added D-65 to D-68: rooms get an optional outline instead of a new format ([D-65](#d-65)); the demo becomes the control room and the former demo stays as the template `small` ([D-66](#d-66)); the task chair is furniture and nobody is seated at a desk in this step ([D-67](#d-67)); a spec's own material may name a built-in screen picture ([D-68](#d-68)).
 - Seating a person in the task chair (released 2026-12-01, the second release of that day) added [D-69](#d-69), which replaces D-67: a second binding for a plain chair, the person packages taken from a station's release, aims at other assets resolved by the callers, the desk a chair stands at worked out from where it stands, and an occupied chair as a seat of the viewing check.
+- [D-70](#d-70) (2026-12-01) lets the operator desk reach a standing height: the whole upper console rises with the top, an assumed mechanism the owner chose.
 - New decisions get the next free number. To retire one, mark it "superseded by D-xx"; never delete or renumber.
 
 ## How to read an entry
@@ -585,3 +586,13 @@ project's working files.
 - **Reason.** The video wall needed a picture of its own. Named in the asset's own spec, the picture changed no existing release.
 - **Alternatives.** A new key in the shared palette. The description file of every asset lists the whole palette, used or not ([asset contract](../40-method/asset-contract.md), section 9), so that would have changed existing assets' files.
 - **Consequences.** The builder verified that the model file and the description file of the wall display, the operator desk and Rig B are byte-identical before and after, so no existing release pin changed. One new generator test. [Asset contract](../40-method/asset-contract.md#7-materials-palette).
+
+<a id="d-70"></a>
+### D-70 — The operator desk reaches a standing height: the whole upper console rises with the top (2026-12-01)
+
+- **Decided by / status.** The owner, in two answers on 2026-12-01: first "give the desk a standing range", then, shown what stood in the way, "whole console rises". In force. Ruling R20 of the desk's working record.
+- **Context.** The owner asked for the operator desk on the right of the example control room as a stand-up station. The desk's height adjustment was assumed and locked, with 5 cm of travel: only the top and the small screens rose, and that travel was the clearance solver's output ([review and lessons](../75-operator-desk/review-and-lessons.md)). In the model the small screens stand 8 cm under the large ones and the large ones 11 cm under the canopy's spotlights.
+- **What.** One carriage rises: the desktop with what it carries, and the rear wall above its base with the canopy and the two large screens. The legs, the wall's open equipment base, the equipment in it and the ports stay on the floor. Travel 0 to 0.45 m (top 0.77 m to 1.22 m), a common sit-stand travel taken as a design intent. Two lifting columns in the wall's base are added as one invented part, each sliding in a fixed sleeve; the wall's side boards are divided at the top of the base, their lower lengths staying with it. The adjustment stays assumed and locked for scripts (they pass `allowAssumed`). Node ids did not change; the base, the equipment and the ports moved from the wall to the root of the tree.
+- **Reason.** It is the only way the five-screen desk reaches a standing height in this model without one part passing through another. The owner preferred it to the alternative offered.
+- **Alternatives.** Swapping in the sit-stand supervisor desk (one display): offered, not chosen. Raising only the top and the small screens: stops at 5 cm. Letting the large screens rise under a fixed canopy: 11 cm at most. Lifting the wall's side boards whole, off the floor, with no seam invented in a photographed part: built first and rejected by the independent reviewer (boards and columns hanging in the air). A second reviewer accepted the divided boards with minor fixes.
+- **Consequences.** A new build of `operator-desk@1` (same edition, new digest); scenes keep the build they were saved with until swapped. Nothing about the real desk is learned: whether it rises, how far and what rises with it stays the [first question to the site](../75-operator-desk/questions-for-the-site.md), and its answer replaces this. The joint in the side boards is invented: in the photos each board looks like one piece from the floor up, so the real wall may not rise this way. Raised by 0.45 m the canopy's upper edge stands at 2.43 m. The depth of the wall's base went from 12.5 cm to 10 cm, inside its range, so that a screen post clears the base when the top rises (listed as set by a review finding). [The desk's overview](../75-operator-desk/overview.md#raised-to-a-standing-height).
