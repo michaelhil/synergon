@@ -21,11 +21,11 @@ tags: [next-steps, planning, open-questions]
 ## After the control-room demo (2026-12-01)
 
 **Owner and agents.** The [control-room demo](../50-implementation/control-room-demo.md) is built and checked, and
-live since 2026-12-01. It leaves three steps open; the fourth, the release, is done:
+live since 2026-12-01. Of its four steps two are open; seating a person in the task chair and the release are done:
 
 | # | Step | Who | Status |
 |---|---|---|---|
-| 1 | **Seat a person in the task chair**, so that people can sit at the supervisor desk and the operator desks. A seated person is tied to Rig B's seat, grips, pods, pedals and screens today; another chair needs a second binding, on the server and in the viewer, and a look that passes the manikin's quality bar. The largest of the three open steps (*judgment*) | agents; the designer judges the look | **built** 2026-12-01 on the branch `seat-at-desks`, passed by an independent reviewer, **not released**: the owner decides ([a person seated in a task chair](../50-implementation/seated-in-a-chair.md), [D-69](../20-decisions/decision-log.md#d-69)) |
+| 1 | **Seat a person in the task chair**, so that people can sit at the supervisor desk and the operator desks. A seated person is tied to Rig B's seat, grips, pods, pedals and screens today; another chair needs a second binding, on the server and in the viewer, and a look that passes the manikin's quality bar. The largest of the three open steps (*judgment*) | agents; the designer judges the look | **done** 2026-12-01: built, passed by an independent reviewer and released the same day ([a person seated in a task chair](../50-implementation/seated-in-a-chair.md), [D-69](../20-decisions/decision-log.md#d-69)) |
 | 2 | **An outline editor in the room panel**: drag or type the corners of a room. Today an outline is set with `room.set`, by an agent or on the command line | agents | to do ([scene editor](../50-implementation/room-layout.md#rooms-of-any-outline)) |
 | 3 | **An independent review of the three concept assets** (video wall, supervisor desk, task chair). Every size is invented or assumed, and only the coordinator has looked at their contact sheets | a fresh reviewer agent, or a person who knows such furniture | to do |
 | 4 | **Release the demo to the public site** | owner decides; agents deploy | **done** 2026-12-01 (the owner: "Yes, release it") |

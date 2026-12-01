@@ -17,7 +17,7 @@ const SLIDES: Slide[] = [
     image: '/home/3-station.jpg', alt: 'An operator station in the 3D viewer with a seated operator holding the joysticks.' },
   { step: '4 · Room', title: 'Arrange the room',
     text: 'Give the room its shape, then place stations, desks, displays and people in it, in 2D or 3D.',
-    image: '/home/4-scene.jpg', alt: 'A control room in 3D: eight walls, a video wall at the head of the room, a supervisor desk in the middle, two operator desks, two operator stations and six people.' },
+    image: '/home/4-scene.jpg', alt: 'A control room in 3D: eight walls, a video wall at the head of the room, a supervisor desk in the middle, two operator desks, two operator stations and seven people, three of them seated at the desks.' },
   { step: '5 · Assessment', title: 'Measure and assess',
     text: 'Check viewing distances and clearances against cited guidelines, with an honest status for every finding.',
     image: '/home/5-assessment.jpg', alt: 'The floor plan with a viewing distance drawn at one station and the assessment findings beside it.' },

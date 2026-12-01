@@ -27,7 +27,7 @@ tags: [commands, agents, manikin, server, ergonomics, implementation]
 - **Format.** `synergon-scene/1` holds `person` in the document. Scene data from before the rename is converted once, at the server cutover, by a one-off script that keeps pose, version and history and adds the default person; the server itself reads only the current format.
 - **Not shown:** that any of it is right. The numbers rest on the rig's photo-estimated sizes and the survey's body. The gaze cone is a reporting convention quoted from memory, not an assessment.
 
-> **Since 2026-12-01 (branch `seat-at-desks`, not released):** this page describes a person seated in a rig. A person can
+> **Since 2026-12-01:** this page describes a person seated in a rig. A person can
 > also be seated in a task chair, by a second binding with its own rules for hands, feet and gaze and its own aims
 > at parts of other assets: [a person seated in a task chair](seated-in-a-chair.md). The room's commands for several
 > people are on [several people](several-people.md).

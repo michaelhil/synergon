@@ -1,6 +1,6 @@
 ---
 title: A person seated in a task chair
-tldr: A person can now be seated in the task chair, at a desk or anywhere, by a second binding beside the rig's - back on the backrest, feet on the floor, hands at the desk's keyboard, on the armrests or in the lap. The control-room demo seats its supervisor and an operator at each operator desk. An independent reviewer passed the look against the rig's seated operator. Built on the branch seat-at-desks, not released.
+tldr: A person can be seated in the task chair, at a desk or anywhere, by a second binding beside the rig's - back on the backrest, feet on the floor, hands at the desk's keyboard, on the armrests or in the lap. The control-room demo seats its supervisor and an operator at each operator desk. An independent reviewer passed the look against the rig's seated operator. Released on 2026-12-01.
 status: draft
 updated: 2026-12-01
 tags: [implementation, manikin, viewer, commands, scene-format, assessment, demo]
@@ -22,7 +22,7 @@ tags: [implementation, manikin, viewer, commands, scene-format, assessment, demo
   operator in both lights ([the review](#the-visual-review)).
 - **Honest limits:** the chair and both desks are concept or photo-built models; every size of the chair is invented
   or assumed. The operator desk's keyboard lies far onto a high worktop, so the operators reach for it with their
-  forearms on the desk. Built on the branch `seat-at-desks`; **not released**.
+  forearms on the desk. Released on 2026-12-01, in the second release of that day.
 
 Decision: [D-69](../20-decisions/decision-log.md#d-69). Checks:
 [C-105 to C-107](../40-method/checks.md#a-person-seated-in-a-task-chair-2026-12-01).
@@ -89,7 +89,7 @@ A person in a chair has `seat` (the chair's instance id) and, beside it, `sit`:
   points `D_floor`, `D_seat_ref`, `D_seat_front`, `D_backrest_ref`, `D_armrest_L`, `D_armrest_R`, the record
   `seat.eye_cushion_compression` and the measured cushion line.
 - The format's name stays `synergon-room/2`. An installation from before this step refuses a scene with `sit` (a field
-  it does not know) and knows the released chair as furniture.
+  it does not know) and knows only the earlier chair, which is furniture.
 
 ## Commands
 
@@ -154,8 +154,8 @@ Three changes to the [task chair](control-room-demo.md#the-task-chair), all in i
 | The cushion's top is measured on the built mesh along its centre line (`D_seat_ref` `surface`, three device records) | the binding reads the cushion as built, so the two cannot drift apart |
 | Seat depth: the cushion is 0.425 m long instead of 0.48 m (`seat.depth`, `seat.front_x`) | at 0.48 m the front edge reached 29 mm beyond the knee crease of a median woman with her back on the backrest. The seat is now 0.437 m deep from the backrest to the front edge, within the usual 0.40 to 0.44 m of a work chair (*assumed*) |
 
-The chair's release digest changed with them. A local installation keeps the released build beside the new one, so a
-scene pinned to the released chair still opens; that chair stays furniture.
+The chair's release digest changed with them. A local installation keeps the earlier build beside the new one, so a
+scene pinned to the earlier chair still opens; that chair stays furniture.
 
 ## The demo
 
@@ -225,4 +225,3 @@ of the keyboard was dropped: the wrists sank into the worktop.
 - **Armrest height** is fixed in the chair; a real chair's is adjustable.
 - **Other chairs.** The binding reads the points and records named above; no second chair exists to try it on.
 - **Frame cost of seven people** and the load time on Windows: *not measured*.
-- **A release.** The work is on the branch `seat-at-desks`. The public site's demo still has the standing supervisor.

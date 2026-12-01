@@ -1,6 +1,6 @@
 ---
 title: Several people in a scene
-tldr: A scene holds several people, each seated at a station, seated in a task chair or standing on the floor with aims (look at, point at), addressed by id in the person.* commands, undone one by one and carried in saved and exported scenes (format synergon-room/2; older scenes migrate). The small room (the demo until 2026-12-01) starts with four; the control-room demo has six, and seven on the branch seat-at-desks.
+tldr: A scene holds several people, each seated at a station, seated in a task chair or standing on the floor with aims (look at, point at), addressed by id in the person.* commands, undone one by one and carried in saved and exported scenes (format synergon-room/2; older scenes migrate). The small room (the demo until 2026-12-01) starts with four; the control-room demo has seven.
 status: draft
 updated: 2026-12-01
 tags: [manikin, viewer, commands, scene-format, performance]
@@ -12,8 +12,8 @@ tags: [manikin, viewer, commands, scene-format, performance]
 
 - **What:** a scene's `people` is a list. Each person has an `id`, a `label`, its body and look (`state`, as before) and is
   either **seated** at a station (`seat`: the station's instance id; one person per seat), **seated in a task chair**
-  (`seat`: the chair's instance id, and `sit`; [a person seated in a task chair](seated-in-a-chair.md); branch
-  `seat-at-desks`, not released) or **standing** on the floor
+  (`seat`: the chair's instance id, and `sit`; [a person seated in a task chair](seated-in-a-chair.md)) or
+  **standing** on the floor
   (`stand`: `x`, `y` in metres east and north, `heading` in degrees, 0 facing east and 90 north, the `release` whose person
   package draws it, and its `aims`).
 - **The small room** (template `small`; it was the demo, behind Open demo, `demo.open` and the first-run example, until
@@ -22,9 +22,9 @@ tags: [manikin, viewer, commands, scene-format, performance]
   headset), and two people standing at the front of the operator desk: a median man who points at the desk's left big
   screen and looks at it, and a median woman beside him who looks at the same screen. Their spots and headings are records
   of `assets/manikin/params/runtime-scene.toml` (`[small_room.*]`).
-- **The demo since 2026-12-01** (live on the public site) is a control room with six people: the two seated
-  operators, a supervisor and a desk operator standing at their desks, and two people standing in front of the wall
-  display, one pointing at it ([the control-room demo](control-room-demo.md#the-people)). Wherever this page says "the
+- **The demo since 2026-12-01** (live on the public site) is a control room with seven people: the two seated
+  operators in the rigs, a supervisor and two desk operators seated in task chairs at their desks, and two people
+  standing in front of the wall display, one pointing at it ([the control-room demo](control-room-demo.md#the-people)). Wherever this page says "the
   demo" below, it means the small room, on which every measurement and review here was made.
 - **Measured, not drawn only:** the server poses a standing person with the same solver as the page
   (`viewer/src/person/standing.ts`), so `person.measure` gives a standing person's eye as well as a seated one's.
@@ -132,8 +132,9 @@ holds for every body. Numbers: `runtime-person.toml` `[standing.*]`.
   `example: "small"`): four drawn, the standing soles within
   1 mm of the floor, no skin point inside any asset part's box, the eyes within 15° of the head and the pointing finger
   on its line, the plan markers, a drag that moves a person, its panel, add and remove reaching the open view.
-- `server/control-room.test.ts` and `tools/room-control-room-check.ts` (in `bun run check`): the control-room demo's six
-  people: who sits and who stands, everyone inside the outline, all six drawn, the standing ones with their soles on the
+- `server/control-room.test.ts` and `tools/room-control-room-check.ts` (in `bun run check`): the control-room demo's seven
+  people: who sits and who stands, everyone inside the outline, all drawn, the three in task chairs with no skin inside a
+  part of a desk or chair beyond the cushion's and backrest's designed sink, the standing ones with their soles on the
   floor and no skin inside an asset's part ([checks](../40-method/checks.md#the-control-room-demo-and-rooms-of-any-outline-2026-12-01)).
 
 ## Performance

@@ -1,6 +1,6 @@
 ---
 title: The control-room demo
-tldr: The demo is a concept control room in a room with eight walls - a video wall, a supervisor desk, two operator desks, two rigs and cabling with one deliberate problem. Live since 2026-12-01 with six people; on the branch seat-at-desks seven, three seated in task chairs at the desks (not released). Every size of the room and the three new assets is invented or assumed.
+tldr: The demo is a concept control room in a room with eight walls - a video wall, a supervisor desk, two operator desks, two rigs and cabling with one deliberate problem. Live since 2026-12-01; since a second release that day it has seven people, three of them seated in task chairs at the desks. Every size of the room and the three new assets is invented or assumed.
 status: draft
 updated: 2026-12-01
 tags: [implementation, demo, room, assets, cabling, assessment]
@@ -20,10 +20,10 @@ tags: [implementation, demo, room, assets, cabling, assessment]
   concept assets: the video wall, the supervisor desk and the task chair.
 - **Honest limits:** nothing here was measured on a real room. Every size of the room and of the three new assets is
   *invented* or *assumed*. No independent reviewer has looked at the three assets.
-- **Seated at the desks** (2026-12-01, branch `seat-at-desks`, **not released**): the supervisor and an operator at
-  each operator desk sit in task chairs ([a person seated in a task chair](seated-in-a-chair.md)). The released demo
-  on the public site has six people; there the supervisor and the operator of desk B stand and the chairs are
-  furniture. This page describes the scene of the branch and says where the released one differs.
+- **Seated at the desks** (a second release on 2026-12-01): the supervisor and an operator at each operator desk sit
+  in task chairs ([a person seated in a task chair](seated-in-a-chair.md)). In the first release of that day the demo
+  had six people: the supervisor and the operator of desk B stood and the chairs were furniture. This page describes
+  the demo as it is now and says where the first release differed.
 - **Released:** live on the public site since 2026-12-01. *Open demo* there gives the control room; the template `small`
   gives the earlier 8 × 6 m room.
 
@@ -48,7 +48,7 @@ The owner answered: "Approve, build it".
 ## The built demo
 
 ![The control room in the 3D view from the rear left: the video wall on the far wall showing a plant overview, two people standing in front of it, an operator desk on each side with an operator seated at it, the supervisor seated at the supervisor desk in the middle, two rigs with seated operators in the foreground](../img/control-room/demo-3d.jpg)
-*The demo in the 3D view (daylight, headless Chromium, 2026-12-01, branch `seat-at-desks`). The walls toward the camera are cut away. Look at the supervisor seated at the desk in the middle and at the operator seated at each operator desk.*
+*The demo in the 3D view (daylight, headless Chromium, 2026-12-01). The walls toward the camera are cut away. Look at the supervisor seated at the desk in the middle and at the operator seated at each operator desk.*
 
 ![The same room as a floor plan: eight walls, the wall display along the top wall, the double door drawn with two leaves in the bottom wall, the furniture and the people's markers](../img/control-room/demo-plan.jpg)
 *The same scene as a floor plan. Look at the outline with its cut rear corners and angled front walls, the doorway with two leaves in the rear wall, and the two dimension lines, which give the outline's box (13.20 × 12.20 m).*
@@ -57,7 +57,7 @@ The owner answered: "Approve, build it".
 *The demo as someone walking in through the entrance sees it (lighting view, eye height 1.7 m, headless Chromium, 2026-12-01). Look at how the supervisor sees the whole wall display between the two operator desks, and at the operator desks' canopies, which stand as high as a person.*
 
 ![Operator C, a woman in a cap and a blue jacket, seated in a task chair at operator desk B with both hands at its keyboard, looking at the screens in front of her](../img/control-room/demo-desk-b.jpg)
-*Operator C seated at operator desk B, her hands at the desk's keyboard (daylight, branch `seat-at-desks`). Look at the forearms laid over the worktop: the keyboard lies far onto a desk that is high for a seated person.*
+*Operator C seated at operator desk B, her hands at the desk's keyboard (daylight). Look at the forearms laid over the worktop: the keyboard lies far onto a desk that is high for a seated person.*
 
 | The room | Value | How it is known |
 |---|---|---|
@@ -77,7 +77,7 @@ Twelve o'clock is the direction from the supervisor desk toward the head wall.
 | Object | Id in the scene | Where |
 |---|---|---|
 | Wall display (the [video wall](#the-video-wall)) | `wall-display` | 12 o'clock, centred on the head wall |
-| [Supervisor desk](#the-supervisor-desk) | `supervisor-desk` | the centre of the clock, at 6.6 m east and 5.2 m north, facing the wall display; 0.04 m above its lowest height (worktop 0.78 m) for the tall supervisor seated at it (released demo: raised 0.36 m for a standing supervisor) |
+| [Supervisor desk](#the-supervisor-desk) | `supervisor-desk` | the centre of the clock, at 6.6 m east and 5.2 m north, facing the wall display; 0.04 m above its lowest height (worktop 0.78 m) for the tall supervisor seated at it (first release: raised 0.36 m for a standing supervisor) |
 | Operator desk A and B (the [operator desk built from photos](../75-operator-desk/overview.md)) | `desk-a`, `desk-b` | 10 and 2 o'clock, each 4.5 m from the supervisor desk (centre to centre), each turned 15° inward |
 | Station A and B (Rig B) | `station-a`, `station-b` | the pair at 4 o'clock, 4.5 m away, side by side, facing forward |
 | Freestanding display (a briefing display) | `display-a` | rear left, kept from the small room |
@@ -134,12 +134,12 @@ The loads on the new assets' ports (2200 W for the video wall, 320 W for the sup
 ## What the viewing check says
 
 This is the product's own check, `assessment.check` ([viewing check](assessment.md)). It works from the model only,
-with five draft checks that no person has accepted. On the branch `seat-at-desks` it gives 32 findings at 5 seats, 9 of
+with five draft checks that no person has accepted. Since the people sit at the desks it gives 32 findings at 5 seats, 9 of
 them outside (*tested*, 2026-12-01): the five seats are the two rigs and the three occupied task chairs, and a chair's
 own displays are the screens of the desk it stands at
-([the findings of the chairs](seated-in-a-chair.md#the-viewing-check)). Run on the released demo (*tested*, 2026-12-01): 14 findings at
+([the findings of the chairs](seated-in-a-chair.md#the-viewing-check)). Run on the demo of the first release, with its standing supervisor (*tested*, 2026-12-01): 14 findings at
 2 seats, 4 outside in the model, none too close to call, 10 with no checked eye outside (7 of them far inside their
-limits). The two seats are the rigs; nobody else is seated.
+limits). The two seats were the rigs. The rigs' findings are the same in both:
 
 | Finding | Result in the model |
 |---|---|
@@ -222,7 +222,7 @@ carried by its hinge and four arms with no rear stay (the builder's own note).
 ### The task chair
 
 ![Contact sheet of the task chair: a five-star base with castors, a gas lift, a dark blue seat and high backrest, a headrest and two armrests](../img/control-room/task-chair-sheet.jpg)
-*The task chair's contact sheet (the build of the branch `seat-at-desks`: the cushion is 55 mm shorter than in the released chair). The scale bar is 0.5 m.*
+*The task chair's contact sheet (the chair since the second release of 2026-12-01: its cushion is 55 mm shorter than in the first). The scale bar is 0.5 m.*
 
 | | |
 |---|---|
@@ -232,13 +232,13 @@ carried by its hinge and four arms with no rear stay (the builder's own note).
 | Reference points a seated person is bound to | `D_seat_ref` (with the cushion's measured top line), `D_seat_front`, `D_armrest_L`, `D_armrest_R`, `D_backrest_ref`, `D_floor` |
 | Screens, ports | none |
 | Size of the model | 24,422 triangles, 22 draw primitives, 0.50 MB |
-| Numbers behind it | 149: 120 invented, 29 assumed (released chair: 145) |
+| Numbers behind it | 149: 120 invented, 29 assumed (the first release's chair: 145) |
 
 *Furniture* is a new kind of asset: one with no screen and no desk surface. The viewer lists it under "Furniture" with
-a chair icon. On the branch `seat-at-desks` this chair is furniture a person can be seated in: its cushion is 0.425 m
-long (0.48 m in the released chair, too deep for a median woman) and it carries the cushion compression and the
+a chair icon. Since the second release of 2026-12-01 this chair is furniture a person can be seated in: its cushion is
+0.425 m long (0.48 m in the first release's chair, too deep for a median woman) and it carries the cushion compression and the
 measured cushion line the seated person needs ([what changed in the chair](seated-in-a-chair.md#the-chair)). The
-released chair is furniture only.
+first release's chair is furniture only.
 
 ## The small room, as a template of its own
 
@@ -267,16 +267,16 @@ about 2 s longer with the three new assets (their builds: 0.4 to 0.7 s each).
 
 ## Not built
 
-- **People seated at the desks, in the released demo.** The approved drawing said the task chair was needed "so people
-  can sit at desks". The released demo (2026-12-01) left that out: there the chair is furniture and the supervisor and
-  the desk operator stand ([D-67](../20-decisions/decision-log.md#d-67)). It is built since, on the branch
-  `seat-at-desks`, and waits for the owner's word to release ([a person seated in a task chair](seated-in-a-chair.md),
-  [D-69](../20-decisions/decision-log.md#d-69)).
 - **An editor for the outline.** The corners of an outline cannot be dragged or typed in the room panel. An outline is
   set with `room.set`, by an agent or on the command line.
 - **Live content on the supervisor desk's tilted display.**
 - **An independent review** of the three new assets.
 - **A new shared example on the public site.** The scene stored there as "Examples / Control room" was made before
   this release, and a release does not replace it: it stays the small room until someone replaces it by hand.
+
+Built since this list was first written: **people seated at the desks**. The approved drawing said the task chair was
+needed "so people can sit at desks"; the first release of 2026-12-01 left that out
+([D-67](../20-decisions/decision-log.md#d-67)), the second has it
+([a person seated in a task chair](seated-in-a-chair.md), [D-69](../20-decisions/decision-log.md#d-69)).
 
 What follows from this list is on [next steps](../90-next/next-steps.md#after-the-control-room-demo-2026-12-01).
