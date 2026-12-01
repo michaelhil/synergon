@@ -11,6 +11,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inZone } from "../shared/assess/measures.ts";
+import { screenWhy } from "../shared/room-content.ts";
 import { ASSESS } from "../shared/assess/params.ts";
 import type { CheckReply, CheckValue, Finding } from "../shared/assess/reply.ts";
 import { roomPoint, type RoomCatalog, type RoomScene } from "../shared/room.ts";
@@ -273,6 +274,40 @@ test("who is checked: occupied seats; an empty seat when named; a person not in 
   const b = createViewingCheck()(scene, bare, { id: "assessment.check", args: {} });
   expect(b.findings).toEqual([]);
   expect(b.notAssessed).toContainEqual({ what: "station-a", why: "this installation has no person packages for the station's release" });
+});
+
+test("own screens follow the live-content rule: a screen facing up is left out, said so, and checked when named", () => {
+  const scene = demo();
+  // the demo's touchscreen leans back but does not face up by that rule (its facing rises 0.5; the rule's limit is 0.7): it is paired
+  const ts = catalog.surfaces!(scene.instances.find(i => i.id === "station-b")!).find(s => s.screen === "S_ts_screen")!;
+  expect(screenWhy(ts)).toBeNull();
+  expect(run(scene).notAssessed.some(n => n.what.startsWith("Control panels"))).toBe(false);
+  // the same room with that screen lying flat
+  const flat: RoomCatalog = { ...catalog, surfaces: i => catalog.surfaces!(i).map(s => s.screen === "S_ts_screen" ? { ...s, facing: [0, 0, 1] } : s) };
+  const call = (args: object = {}) => createViewingCheck({ publicMode: true })(scene, flat, { id: "assessment.check", args });
+  const r = call();
+  expect(r.findings.some(f => f.key.subject.target.endsWith("/S_ts_screen"))).toBe(false);
+  expect(r.counts.findings).toBe(14);
+  expect(r.notAssessed).toContainEqual({ what: "Control panels and screens facing up: station-a/S_ts_screen, station-b/S_ts_screen", why: "not displays read from the seat by default (name one as target to check it as a display)" });
+  expect(r.text).toContain("Control panels and screens facing up: station-a/S_ts_screen, station-b/S_ts_screen (not displays read from the seat by default (name one as target to check it as a display))");
+  // named, it is checked as a display, and nothing is said to be left out
+  const named = call({ viewer: "station-b", target: "station-b/S_ts_screen" });
+  expect(named.findings.map(f => f.key.subject.target)).toEqual(["station-b/S_ts_screen", "station-b/S_ts_screen", "station-b/S_ts_screen"]);
+  expect(named.notAssessed.some(n => n.what.startsWith("Control panels"))).toBe(false);
+  // the station named alone keeps the default choice of its screens, and says what it left out; another target says nothing of it
+  const station = call({ target: "station-b" });
+  expect([...new Set(station.findings.map(f => f.key.subject.target))]).toEqual(["station-b/S_mon_screen"]);
+  expect(station.notAssessed.find(n => n.what.startsWith("Control panels"))!.what).toBe("Control panels and screens facing up: station-b/S_ts_screen");
+  expect(call({ target: "wall-display" }).notAssessed.some(n => n.what.startsWith("Control panels"))).toBe(false);
+});
+
+test("a collapsed line states a condition only a person can answer, once", () => {
+  const lines = run(demo()).text.split("\n").filter(l => /far inside (its|their) limits \(/.test(l));
+  expect(lines.length).toBe(2);
+  for (const l of lines) { expect(l).toEndWith(" Condition \"the whole display is viewed at one time\": assumed by the assessor."); expect(l.match(/assumed by the assessor/g)!.length).toBe(1); }
+  // a collapsed line without such a finding says nothing of it
+  const own = run(demo(), { viewer: "station-b", target: "station-b/S_mon_screen" }).text.split("\n").find(l => /far inside (its|their) limits \(/.test(l))!;
+  expect(own).toContain("station-b/S_mon_screen nureg0700r4.11.3.1.2-2."); expect(own).not.toContain("Condition");
 });
 
 test("public caps are enforced before the first solve; a remembered result plans no solve", () => {

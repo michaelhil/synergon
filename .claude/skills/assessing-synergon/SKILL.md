@@ -13,7 +13,7 @@ First call, on the scene's command endpoint (or MCP tool `assessment_check`):
 
 | Question | Call |
 |---|---|
-| the whole scene | `assessment.check {}`: every occupied seat against its station's screens and every placed display |
+| the whole scene | `assessment.check {}`: every occupied seat against its station's screens and every placed display (a control panel or a screen facing up is left out and listed under `notAssessed`; name it as `target` to check it as a display) |
 | one seat and one screen | `assessment.check {"viewer": "station-b", "target": "station-b/S_mon_screen"}` (ids or labels; a seated person's id also names its seat) |
 | one display for everyone | `assessment.check {"target": "wall-display"}` |
 | a person's reading of a guideline | add `"variant": "individual viewers in a fixed location"` or `{"<check id>": "<variant name>"}`; say that the user chose it |
