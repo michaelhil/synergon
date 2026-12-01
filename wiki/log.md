@@ -869,3 +869,12 @@ memory stays high after runs unload. So about two or three runs fit at once toda
 the service's memory cap, or lowering the count in `world.env`, is the owner's decision
 ([live screen content](50-implementation/live-screen-content.md)).
 
+## 2026-12-01 · Leitbild's world service gets 2 GB, so ten demo runs fit
+
+At the owner's request (after the measurement above) Leitbild 858af72e5 raised its world service's memory cap from 1 GB
+to 2 GB, through its own deploy with `--install` (the server's service files and platform settings were first compared
+with the repository: identical, so the install changed only this). The host has 3.8 GB; with the service idle it had
+about 2.6 GB available, and Leitbild's other services use under 200 MB. After the restart: cap 2 GB, all four services
+active, leitbild.app and Synergon healthy, and a fresh public demo's five desk screens live again (the service at 630 MB
+with that run, no memory kills). At about 125 MB a further run, ten runs now fit.
+
