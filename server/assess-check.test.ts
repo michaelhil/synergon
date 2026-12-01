@@ -11,7 +11,7 @@
 // of its last shown digit; the worked example's numbers are asserted beside it. After a change on purpose:
 //   SYNERGON_WRITE_FIXTURE=1 bun test server/assess-check.test.ts
 import { beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inZone } from "../shared/assess/measures.ts";
@@ -20,7 +20,7 @@ import { ASSESS } from "../shared/assess/params.ts";
 import { NAMED_EYES } from "../shared/assess/people.ts";
 import type { CheckReply, CheckValue, Finding } from "../shared/assess/reply.ts";
 import { roomPoint, type RoomCatalog, type RoomScene } from "../shared/room.ts";
-import { createViewingCheck, screenTarget, SOLVES_PER_SEAT } from "./assess.ts";
+import { CHECKS_DIR, createViewingCheck, screenTarget, SOLVES_PER_SEAT } from "./assess.ts";
 import { assessmentCommand } from "./assessment.ts";
 import { createRoomApi } from "./room-api.ts";
 import { loadRoomLibrary } from "./room-library.ts";
@@ -458,6 +458,23 @@ test("the allowance counts what has to be solved: other checks or another varian
       if (known) expect((await post(command, { id: "assessment.check" }, "b")).ok).toBe(true);
       api.close();
     }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the check pages are not read at every call: once on the public site, and again on a local installation when a page has changed", () => {
+  const scene = demo(), dir = mkdtempSync(join(tmpdir(), "synergon-assess-pages-"));
+  try {
+    cpSync(CHECKS_DIR, dir, { recursive: true });
+    const open = createViewingCheck({ checksDir: dir, publicMode: true }), local = createViewingCheck({ checksDir: dir });
+    const ask = (check: typeof open, args: object) => check(scene, catalog, { id: "assessment.check", args });
+    expect(ask(open, {}).counts.draftChecks).toBe(5); expect(ask(local, {}).counts.draftChecks).toBe(5);
+    // a page that is no longer a check: the public server keeps the pages it started with, the local one reads the edit
+    writeFileSync(join(dir, VERT + ".md"), "# not a check\n");
+    expect(ask(open, { viewer: "station-a" }).counts.draftChecks).toBe(5);
+    expect(refusal(() => ask(local, { viewer: "station-a" }))).toMatchObject({ code: "assessment_unavailable", message: "An installed check page is not a valid check." });
+    rmSync(dir, { recursive: true, force: true });
+    expect(ask(open, { viewer: "station-b" }).counts.findings).toBe(7);
+    expect(refusal(() => ask(local, { viewer: "station-b" })).code).toBe("assessment_unavailable");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

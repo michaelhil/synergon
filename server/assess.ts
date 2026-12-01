@@ -17,11 +17,11 @@
 //   - on the public site the caps are enforced before the first solve, by counting what the request plans: the
 //     seats whose eyes are not yet solved for this scene. Other checks or another variant of a scene plan nothing;
 //   - nothing is written anywhere: a result is remembered in memory only.
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { viewingCommands } from "../shared/assessment-commands.ts";
 import { checkBlock, chooseVariant, judge, summarise, validateCheck, type Check, type CheckVariant, type ChosenBy, type Judged, type TargetKind } from "../shared/assess/checks.ts";
-import { edgeAngles, measure, MEASURE_INFO, wordOf, zone, type Band, type Limits, type Measured, type MeasureKind, type Target, type V3 } from "../shared/assess/measures.ts";
+import { dot, edgeAngles, measure, MEASURE_INFO, sub, wordOf, zone, type Band, type Limits, type Measured, type MeasureKind, type Target, type V3 } from "../shared/assess/measures.ts";
 import { ASSESS, roundTo, type Sex } from "../shared/assess/params.ts";
 import { sayShown as say, shownValue } from "../shared/assess/say.ts";
 import { eyeAtHeight, eyeSlope, limitingHeight, NAMED_EYES, postured, POSTURES, shareBelow, type SolvedBody } from "../shared/assess/people.ts";
@@ -51,6 +51,19 @@ export function loadChecks(dir: string = CHECKS_DIR): Check[] {
     try { return parseCheckPage(readFileSync(join(dir, name), "utf8"), name.slice(0, -3)); }
     catch { throw unavailable("An installed check page is not a valid check."); }
   });
+}
+/** The check pages of one folder, read and validated once, and again only when a page's file has changed (its name,
+ *  time or size: a local installation's pages can be edited while it runs). `fixed`: never looked at again (the public
+ *  site's pages are part of its release). A folder that cannot be read is tried again at the next call. */
+export function checkPages(dir: string = CHECKS_DIR, fixed = false): () => Check[] {
+  let held: { stamp: string; checks: Check[] } | undefined;
+  const stampOf = () => { try { return readdirSync(dir).filter(f => f.endsWith(".md")).sort().map(f => { const s = statSync(join(dir, f)); return f + " " + s.mtimeMs + " " + s.size; }).join("\n"); } catch { return ""; } };
+  return () => {
+    if (held && fixed) return held.checks;
+    const stamp = stampOf();
+    if (held?.stamp !== stamp) held = { stamp, checks: loadChecks(dir) };
+    return held.checks;
+  };
 }
 
 // ---------------------------------------------------------------------------------------------- fixed words
@@ -160,8 +173,6 @@ function chosenSeats(scene: RoomScene, all: Seat[], viewer: string | undefined):
   throw refuse("unknown_viewer", "No station with a seat and no seated person matches the viewer.", "Use discover for the scene's instance ids, or state for its people.", ids(all));
 }
 
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** A screen as a target: its point is the posed S_ frame origin, never the middle of its mesh box (on a curved screen
  *  the box's middle is in front of the glass); size, flatness and facing from the catalogue's surfaces. */
 export function screenTarget(catalog: RoomCatalog, instance: RoomInstance, surface: SurfaceInfo): Target {
@@ -462,10 +473,11 @@ export interface ViewingCheckOptions { checksDir?: string; publicMode?: boolean;
  *  whom a call counts against (server/http-guards.ts visitorKey), when the server knows. */
 export function createViewingCheck(options: ViewingCheckOptions = {}) {
   const memo = new Map<string, Core>(), solved = new Map<string, Map<string, SeatSolve>>(), planned: { at: number; solves: number; visitor: string | undefined }[] = [], spec = viewingCommands[0]!;
+  const pages = checkPages(options.checksDir, options.publicMode);
   return function viewingCheck(scene: RoomScene, catalog: RoomCatalog, wire: RoomWire, visitor?: string): CheckReply {
     const args = (wire.args === undefined ? {} : wire.args) as Args;
     if (fits(spec.inputSchema, args)) throw refuse("invalid_args", "The arguments do not fit assessment.check.", "Send any of viewer and target (a name or id), checks (a list of check ids) and variant (a variant's name, or {check id: variant name}).");
-    const checks = loadChecks(options.checksDir), ids = (list: Check[]) => list.map(c => ({ id: c.id }));
+    const checks = pages(), ids = (list: Check[]) => list.map(c => ({ id: c.id }));
     const unknown = (args.checks ?? []).filter(id => !checks.some(c => c.id === id));
     if (unknown.length) throw refuse("unknown_check", "A check id is not one of this installation's checks.", "Use the ids listed in candidates.", ids(checks));
     const selected = args.checks ? checks.filter(c => args.checks!.includes(c.id)) : checks;

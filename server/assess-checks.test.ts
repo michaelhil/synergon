@@ -1,11 +1,12 @@
 // The check pages (wiki/85-standards/checks/) and their parser: every built-in page is a valid draft check whose own
 // worked examples run through the same measure and words as a real pair; a block that is wrong is refused with the reason.
 import { expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chooseVariant, exampleSubject, judge, runExample, summarise } from "../shared/assess/checks.ts";
 import { inZone, measure, zone, type Measured } from "../shared/assess/measures.ts";
-import { CHECKS_DIR, loadChecks, parseCheckPage } from "./assess.ts";
+import { checkPages, CHECKS_DIR, loadChecks, parseCheckPage } from "./assess.ts";
 
 const checks = loadChecks();
 const page = (id: string) => readFileSync(join(CHECKS_DIR, id + ".md"), "utf8");
@@ -96,6 +97,37 @@ test("a block that is wrong is refused, with the reason", () => {
 test("every page in the folder is a check, named by its id", () => {
   for (const f of readdirSync(CHECKS_DIR)) expect(f).toMatch(/^[a-z0-9][a-z0-9.-]*\.md$/);
   expect(() => loadChecks(join(CHECKS_DIR, "absent"))).toThrow("could not be read");
+});
+
+test("the pages are read and validated once for a server, and again when a page's file has changed", () => {
+  const dir = mkdtempSync(join(tmpdir(), "synergon-check-pages-")), file = join(dir, VERT + ".md"), good = page(VERT);
+  try {
+    cpSync(CHECKS_DIR, dir, { recursive: true });
+    // a local installation: the same list while no file changes, even when a page's text is swapped behind its time and size
+    const T = 1_700_000_000;                                    // a file time in whole seconds, so that it can be set again exactly
+    utimesSync(file, T, T);
+    const local = checkPages(dir), first = local();
+    expect(first.map(c => c.id)).toEqual(checks.map(c => c.id));
+    expect(local()).toBe(first);
+    const bad = good.replace('state = "draft"', 'state = "final"');
+    expect(bad.length).toBe(good.length);
+    writeFileSync(file, bad); utimesSync(file, T, T);
+    expect(statSync(file).mtimeMs).toBe(T * 1000);
+    expect(local()).toBe(first);
+    // an edited page (a new time) is read again: refused while it is wrong, back when it is right
+    utimesSync(file, T + 5, T + 5);
+    expect(() => local()).toThrow("An installed check page is not a valid check.");
+    expect(() => local()).toThrow("An installed check page is not a valid check.");
+    writeFileSync(file, good.replace("## The examples in words", "## The examples, in words")); utimesSync(file, T + 9, T + 9);
+    const again = local();
+    expect(again).not.toBe(first); expect(again).toEqual(first); expect(local()).toBe(again);
+    // the public site: its pages are part of the release and are read once
+    const fixed = checkPages(dir, true), once = fixed();
+    rmSync(dir, { recursive: true, force: true });
+    expect(fixed()).toBe(once);
+    expect(() => local()).toThrow("The installed check pages could not be read.");
+    expect(() => checkPages(dir, true)()).toThrow("The installed check pages could not be read.");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("the variant: asked for, else by the block's rule for the number of seats, else the first", () => {

@@ -59,8 +59,8 @@ export interface Measured {
 }
 
 const DEG = 180 / Math.PI;
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const plan = (a: V3): V3 | null => { const n = Math.hypot(a[0], a[1]); return n > 1e-9 ? [a[0] / n, a[1] / n, 0] : null; };
 /** 90° counter-clockwise, seen from above */
 const left = (a: V3): V3 => [-a[1], a[0], 0];

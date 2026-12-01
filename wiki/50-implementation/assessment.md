@@ -46,7 +46,7 @@ reply lists these under *not assessed*.
 
 | Thing | Where | In short |
 |---|---|---|
-| **Check page** | `wiki/85-standards/checks/<id>.md`, one fenced TOML block each | id `nureg0700r4.<clause>`, the edition and where it was read, the strength word of the source (`should`), `state = "draft"`, the measure, the reference direction, variants with a limit and sometimes a preferred band, worked examples that run as tests. Paraphrase only, no source text |
+| **Check page** | `wiki/85-standards/checks/<id>.md`, one fenced TOML block each | id `nureg0700r4.<clause>`, the edition and where it was read, the strength word of the source (`should`), `state = "draft"`, the measure, the reference direction, variants with a limit and sometimes a preferred band, worked examples that run as tests. Paraphrase only, no source text. A server reads and validates the pages once; a local installation reads them again when a page's file has changed |
 | **Measure** | `shared/assess/measures.ts` | five kinds: vertical angle, horizontal angle in plan, angle off a display's normal in plan, distance, distance as a multiple of the display's larger dimension. Pure geometry |
 | **Eyes** | `shared/assess/people.ts` | per seat: the eye at the 5th percentile of women's and the 95th percentile of men's *sitting eye height*, each upright and relaxed (40 mm lower: an allowance, not a posture), and the person seated in the scene, as placed |
 | **Command** | `assessment.check {viewer?, target?, checks?, variant?}` | without arguments: every occupied seat against its main display and every placed display |
