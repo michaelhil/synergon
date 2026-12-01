@@ -936,3 +936,29 @@ release and seven smaller ones. Fixed on branch `assess-step1`, each with a test
 
 Pages: [viewing check](50-implementation/assessment.md), [remote commands](80-reference/remote-commands.md#viewing-check),
 [checks](40-method/checks.md#the-viewing-check-2026-12-01).
+
+## 2026-12-01 · Viewing check: the viewer's review fixed (built, not released)
+
+A review of the viewer found three things to fix before a release and a list of smaller ones. Fixed on branch
+`assess-step1`, with a test or a browser step for each where one could be written:
+
+- **The room camera after a finding.** One asset shown alone while a finding was open threw the camera off the asset
+  and left the room camera on the finding; a finding opened while the camera still glided back lost the way back. The
+  camera of before the first finding is now data: it is given back by a glide, at once, or into the camera kept for
+  the room, whichever the view then needs, and a glide's end counts as where the camera stands. A camera the person
+  moved is left alone. *Fit* and a restored view stop a running glide.
+- **The card** lay over the view tools and the notices. It now lies under the notices and ends above the tools.
+- **Three words in the summary.** An eye too close to call was drawn and named like an eye with no check outside. Each
+  eye now carries its worst word of three, by the figure's own marks.
+- **Smaller:** a word the page does not know gets a mark of its own; the figure is a group with rows 24 px high; the
+  focus stays on a mark chosen by keyboard, and Escape closes the card from a mark and from its row; the panel tells
+  the room in one place and only on a change; a reply of another schema or form gives one sentence; a ratio with two
+  ends and an upper end alone are labelled rightly, by one function for a band's end; a placed person's handle is
+  looked up by id; in a narrow panel the figure keeps its size; the stamp keeps clear of a card and of the view tools;
+  the 3D layer is asked for again after a failed load; a test holds the two pieces of three.js's shader that the
+  reference axis replaces; the standing person's half width for the camera is a parameter record; dead code removed.
+- **Left for later** and listed on the page: the curved screen's bow and the screen's tilt in the figure, one shell
+  for all eyes of a distance to a display, the far-inside card's headline, internal names shown to the reader.
+
+Pages: [viewing check](50-implementation/assessment.md#in-the-viewer), [checks](40-method/checks.md#the-viewing-check-2026-12-01)
+(C-99, C-100).

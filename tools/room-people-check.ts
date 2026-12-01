@@ -214,9 +214,9 @@ try {
   for (let k = 0; k < 6; k++) { await openFinding(k % 3); await Bun.sleep(120); await closeCard(); await Bun.sleep(90); }
   await Bun.sleep(900);
   await stands(C0, "six quick open and close cycles");
-  // the check run again with a card open: the card stays on the new result, the room is not told "none" in between
+  // the check run again with a card open: the card stays on the new result and the finding stays framed (the room was
+  // told "none" in between, and the way back was lost)
   await openFinding(0); await Bun.sleep(900);
-  await page.evaluate("window.__told = 0; new MutationObserver(() => { if (document.querySelector('svg.as-room').hasAttribute('hidden') || !document.querySelector('svg.as-room .as-room-target')) window.__told++; }).observe(document.querySelector('svg.as-room'), { attributes: true, childList: true, subtree: true })");
   await press("Run viewing check");
   await wait(page, "!document.querySelector('.as-section').hasAttribute('aria-busy') && document.querySelector('.as-card svg.as-figure')", 30_000);
   await Bun.sleep(700);

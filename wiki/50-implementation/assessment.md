@@ -97,21 +97,37 @@ in `GET /api/commands`. On an older release, after a rollback, the tab looks as 
 
 - **Run viewing check** sends the command without arguments and shows the reply's counts line, the findings by seat
   with the worst first, one folded line per seat for findings far inside their limits, the *not assessed* list and the
-  method. Every sentence is a line of the server's `text`; the viewer composes none. Names come from `labels` and are
-  set as text.
+  method. Every sentence is a line of the server's `text`, shown as given; the viewer adds only short fixed phrases
+  of its own (the stale notice, "N far inside their limits", the labels in the room). Names come from `labels` and
+  are set as text.
 - **A finding's card** opens over the drawing, on the side away from the seat (in the panel on a narrow screen). It
   holds the result, the figure, then the server's other lines: limit and preferred band, the nearest change of word and
   what it rests on, the limiting eye height, the variant, the use, the check's id and source with the draft phrase and
   a link to its page, and the method.
 - **In the room** the finding is drawn as geometry ([below](#in-the-room)). Another eye is picked in the figure's
-  list or by its mark in the 3D view. Closing the card clears the drawing. Every change of the selection (a finding and
-  one of its eyes, or none) reaches the room through one function, `showFinding` in `viewer/src/room-app.ts`.
+  list (its rows are 24 px high: the stated way to pick an eye) or by its mark in the 3D view. Closing the card clears
+  the drawing. Every change of the selection (a finding and one of its eyes, or none) reaches the room through one
+  function, `showFinding` in `viewer/src/room-app.ts`. The panel tells the room in one place (`tell` in
+  `assess-view.ts`) and only when what the room shows changes: a repaint of the panel rebuilds nothing.
 - **The card and the room share the drawing.** The camera glides to the finding and frames it in the part of the
-  drawing the card leaves free; closing the card takes the camera back. A button in the card's heading makes the card
-  small (heading and result only), so the room has most of the drawing; the same button brings the whole card back.
+  drawing the card leaves free. A button in the card's heading makes the card small (heading and result only), so the
+  room has most of the drawing; the same button brings the whole card back. The card lies under the page's notices
+  and ends above the view tools, so both stay in reach.
+- **The camera of before.** The room camera as it stood before the first finding is kept as data. Closing the card
+  gives it back: by a glide; at once when the 3D view is not on screen or an operator's eye is; into the camera kept
+  for the room when one asset is shown alone. A glide's end counts as where the camera stands, so a finding opened
+  while the camera still glides back loses nothing. A camera the person moved is left where they put it: closing the
+  card, or making it small, moves the camera only while it still stands where the last frame put it. *Fit* and a
+  restored view stop a running glide.
+- **Keyboard.** Escape closes the card from inside it, from a mark in the 3D view and from the finding's row. Enter
+  on a mark picks its eye and the focus stays on that mark.
+- **A narrow screen:** the card opens in the panel, and the figure keeps its full size there and scrolls sideways.
 - **A changed scene:** when the scene version differs from the reply's, the section says so and offers *Check again*.
   The card closes, no finding of the old result can be opened, and every mark of it leaves the room.
 - **A refusal** (`public_limit`, `busy`) shows the server's message and hint.
+- **A reply this page cannot read.** A reply whose schema is not `synergon-check/1` (a newer server under a page left
+  open) gives one sentence, "Reload the page: the viewing check on the server is newer than this page.", and nothing
+  is drawn. A finding of the right schema without what the figure reads gives one sentence too and leaves no card.
 
 ### The figure
 
@@ -186,20 +202,29 @@ into shapes in room coordinates; `viewer/src/room-assess-3d.ts` draws them in th
 | Labels | the band's ends at the ends of their lines; the value with the limit on a plate ("+3.5° · limit −40° to 0°"); the distance to the nearest limit ("54 mm beyond the limit", "264 mm to the limit"). Numbers and fixed phrases only. A label keeps off the marks, the other labels and, where it can, the lines |
 | Stamp | one line at the foot of the drawing: "Viewing check, model only · draft checks · scene version N" |
 
-With a result and **no finding selected** the room shows only the checked eyes of every seat as small marks, in the
-alert hue where that eye is outside in a finding. Choosing one opens the finding it is worst in. When the scene has
-changed since the check, or the tab is left, nothing of the check is drawn.
+With a result and **no finding selected** the room shows only the checked eyes of every seat, each by the figure's
+own mark of the worst word it has in any finding of its seat: the alert disc for *outside*, the ring for *too close
+to call*, a small soft disc for neither. Its name says the same ("too close to call in 1 of 7 checks"). Choosing one
+opens the first finding in which it has that word. When the scene has changed since the check, or the tab is left,
+nothing of the check is drawn. A word this page does not know (a newer server's) is drawn as a dashed ring with the
+word beside it, never as the calm disc of *inside*.
 
-Colours, weights and dashes are the `--as-*` tokens, read from the drawing at every update, so the lighting view has
-its own. The plan is drawn on light paper in either view and keeps the daylight tokens. A saved picture carries the
+Colours, weights and dashes are the `--as-*` tokens, read from the drawing at every update while something of the
+check is shown, so the lighting view has its own. The plan is drawn on light paper in either view and keeps the daylight tokens. A saved picture carries the
 marks, the labels and the stamp.
 
 The camera looks at a vertical angle from the side and a little behind, at an angle in plan from above and behind the
 seat, at a distance from further behind. Of a few such places it takes the one from which the fewest of the eyes, the
-target and the labels are covered by another object of the room.
+target and the labels are covered by another object of the room. A standing person counts as a column; its half
+width is a parameter record (`[assess.view] standing_half_width`). It moves only the camera.
 
-The 3D drawing is a module of its own (30 kB), loaded when the check first has something to show in the 3D view. The
-default page loads nothing of it; the 3D view's own script grew by 3 kB (a layer's hooks and the camera glide).
+The 3D drawing is a module of its own (30 kB), loaded when the check first has something to show in the 3D view; if
+that load fails it is asked for again the next time. The default page loads nothing of it; the 3D view's own script
+grew by 3 kB (a layer's hooks and the camera glide). The long dash, dot of a reference axis replaces two pieces of
+three.js's fat-line shader; a test holds that each piece is in three's file exactly once.
+
+A placed person is named by the reply's handle ("placed person 2"), looked up by the id it stands for; no id is in a
+text or an attribute of the figure or of a mark.
 
 ![The vertical viewing angle of Station B's main display drawn in the 3D view: the wedge from the target with the 0° and −40° limits and the dashed preferred band, the cone's surface, five eye marks at the operator's head, one of them outside in magenta, the value +3.5° on a plate and 54 mm beyond the limit](../img/viewer/viewing-check-in-room.jpg)
 *The same finding as the figure above, drawn in the room (demo scene, 2026-12-01, headless Chromium, enlarged twice).*
@@ -255,7 +280,12 @@ to ±40 mm from a photograph.
 | Compare | two scenes or two versions side by side, with the change of each word |
 | Saved runs | a stored result that can be replayed and transferred (local installations) |
 | Reach, legibility | further measures and their check pages |
-| In the room | choosing a zone's edge for its check; the zones of several checks on one target cut into one solid; the person as an outline; a hatch on the preferred band in 3D |
+| In the room | choosing a zone's edge for its check; the zones of several checks on one target cut into one solid; the person as an outline; a hatch on the preferred band in 3D; stepping through eye marks that lie on each other |
+| A curved screen's bow in the plan figure | it is worked out from the first eye's edge angle and assumes that eye sits on the screen's axis; for a seat well off axis the drawn curve is wrong |
+| A screen's tilt in the side figure | the profile is drawn upright: the reply gives no tilt |
+| The shell of a distance to a display | it is a sphere about the picked eye's own nearest point of the display; the other eyes' marks stand against that eye's sphere, not their own |
+| A far-inside finding's card | its headline is the line it shares with the seat's other far-inside checks; the card says nothing of its own check's value |
+| Names for a reader | internal names are shown: "S_mon_screen", "women-p5" |
 
 Known limit of what is built: the model range of an angle seen from above (the horizontal angle to an own screen)
 also counts the seat's vertical records (cushion height and compression), though its flip distance is sideways. The
