@@ -11,7 +11,7 @@ import * as THREE from "three";
 import { LIVE, type SeenState } from "../../shared/room-content.ts";
 import type { RoomScene } from "../../shared/room.ts";
 import {
-  acceptMessage, bitmapOf, FAST_TIMEOUTS, readableDetail, isPhone, liveStorage, MessageGate, PROTOCOL, reportBody, ReportSchedule, resolveShows,
+  acceptMessage, bitmapOf, FAST_TIMEOUTS, readableDetail, liveStartsOn, liveStorage, MessageGate, PROTOCOL, reportBody, ReportSchedule, resolveShows,
   ScreenStatus, TIMEOUTS, type ContentListResult, type Reports, type ResolvedShow,
 } from "./room-content.ts";
 import type { PlacedAsset, ScreenLook } from "./room-assets-renderer.ts";
@@ -270,7 +270,7 @@ export function mountLiveContent(o: LiveContentOptions) {
   const framed = (() => { try { return window.top !== window; } catch { return true; } })();
   const entries = new Map<string, Entry>(), listeners = new Set<() => void>();
   let scene: RoomScene | undefined, list: ContentListResult | null = null, orbit: RoomOrbit | undefined;
-  let enabled = liveStorage.enabled() ?? !isPhone(), tabGone = false, disposed = false;
+  let enabled = liveStartsOn(), tabGone = false, disposed = false;
   let usingKey: string | null = null, restoreCamera: ((ms?: number) => void) | undefined, hoveredKey: string | null = null;
   let viewer: string | undefined, lastContent = "", lastInstances = "", listTimer: ReturnType<typeof setTimeout> | undefined;
   let listEpoch = 0, hoverFrame = 0, swallow: number | null = null, hiddenTimer: ReturnType<typeof setTimeout> | undefined;

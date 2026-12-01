@@ -67,7 +67,7 @@ Whether a screen is **offered** (can show content) comes from the release's own 
 
 When the app adds its own reason (Leitbild's refusal of its map in a foreign frame, for example), it appears as a small second line only if it reads as a plain sentence; error codes, addresses and stack text are never shown.
 
-**Your own switch.** *Settings › Live screen content* ("In this browser only. Off shows the built-in pictures.") turns it off for you alone; the status lines then say "Live screen content is off for this browser (Settings).". Phones start with it off (a touch-only device whose screen is under 600 CSS px on its shorter side); tablets such as an iPad and computers start with it on. When Synergon is itself shown inside another site's frame, *Show* and *Use* are hidden.
+**Your own switch.** *Settings › Live screen content* ("In this browser only. Off shows the built-in pictures.") turns it off for you alone; the status lines then say "Live screen content is off for this browser (Settings).". It starts on in every browser, phones included (until 2026-12-01 a phone started with it off; the owner, seeing only the built-in pictures on an iPhone, asked for it on: what the live frames cost a phone is *not measured*). When Synergon is itself shown inside another site's frame, *Show* and *Use* are hidden.
 
 **Save picture.** With live screens in view, *Save picture* asks Chrome or Edge once to share this tab and saves the picture as you see it. Where that is not possible, the live screens appear as labelled plates ("<item> · <view>") and the note says "Live screens are shown as labels. Use your system's screenshot to include them."
 
@@ -300,7 +300,7 @@ The constants live in `shared/room-content.ts` (`LIVE`) and at the top of `viewe
 ## Deferred
 
 - **Step 2, still open:** the selection outline (selecting a screen no longer tints its content, but shows no outline either); per-site context budgets for same-site Fieldwork views; the gate on the real public scene in Chrome and Safari at DPR 1, 1.25, 1.5 and 2.
-- **Step 3:** Leitbild pictures; phones measured.
+- **Step 3:** Leitbild pictures; phones measured (they start with live content on since 2026-12-01, unmeasured).
 - **Until asked for:** panel assets for walls and tabletops; image, video and camera kinds; shared runs between scenes (`share`); synchronised video; per-asset screen resolutions; a scene-level `look` for agents; a check that `S_` ids never disappear between asset editions.
 - **At the next admin run:** the headers listed under [deployment › next admin run](deployment.md#next-admin-run).
 

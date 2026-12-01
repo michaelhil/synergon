@@ -279,14 +279,11 @@ export const liveStorage = {
   setEnabled(on: boolean) { try { localStorage.setItem(KEYS.on, on ? "1" : "0"); } catch { /* this page only */ } },
 };
 
-/** Phones start with live content off (§5.9): a touch-only device with a small screen (shorter side under 600 CSS px).
- *  Tablets (an iPad's shorter side is 744 px or more) start with it on. */
-export function isPhone(screenSize: { width: number; height: number } = screen) {
-  try {
-    return matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches &&
-      Math.min(screenSize.width, screenSize.height) < 600;
-  } catch { return false; }
-}
+/** Live content starts on in every browser, phones included, unless this browser's own switch was set (Settings › Live
+ *  screen content, remembered in liveStorage). Until 2026-12-01 a phone (a touch-only device with a screen under 600 CSS px
+ *  on its shorter side) started with it off; the owner, seeing only the built-in pictures on an iPhone, asked for it on.
+ *  How the live frames cost a phone is not measured. */
+export const liveStartsOn = (stored: boolean | null = liveStorage.enabled()): boolean => stored ?? true;
 
 // ---- reports (§3.8) ---------------------------------------------------------------------------------------------
 

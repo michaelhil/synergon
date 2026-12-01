@@ -1131,3 +1131,23 @@ Still open from the review: the stiff keyboard hands and the dark notches at the
 Pages: [a person seated in a task chair](50-implementation/seated-in-a-chair.md),
 [the control-room demo](50-implementation/control-room-demo.md), [deployment](50-implementation/deployment.md).
 
+## 2026-12-01 · Live screen content starts on on phones too
+
+The owner opened the released demo on an iPhone and saw only the built-in screen pictures. That was the rule of the
+live screen content feature, not a fault of the day's releases: a phone (a touch-only device with a screen under
+600 CSS px on its shorter side) started with live content off. Asked whether phones should start with it on, the owner
+said: "Turn on for phones".
+
+**Changed.** Live content starts on in every browser unless that browser's own switch was set
+(`viewer/src/room-content.ts` `liveStartsOn`; the phone rule `isPhone` is gone). *Settings › Live screen content* still
+turns it off for one browser.
+
+**Checked.** One unit test replaces the phone rule's. On a phone-sized, touch-only headless Chromium page (390 × 844,
+the kind the old rule switched off) on a local server: the switch starts ticked and all nine screens of the demo show
+their live content (*tested*, once).
+
+**Not measured.** What the live frames cost a real phone (memory, frame rate, battery), and nothing was tried on an
+iPhone itself. Not released with this entry.
+
+Page: [live screen content](50-implementation/live-screen-content.md).
+

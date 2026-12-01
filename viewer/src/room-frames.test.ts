@@ -5,7 +5,7 @@ import { frameAddress, type AddressPolicy, type LiveApp, type SceneContent } fro
 import { runName } from "../../shared/run-name.ts";
 import { homography, mapPoint, PictureBudget, pictureSize } from "./room-frames.ts";
 import {
-  acceptMessage, cleanText, isPhone, MessageGate, readableDetail, readMessage, reportBody, ReportSchedule, resolveShows, ScreenStatus, siteLabel,
+  acceptMessage, cleanText, liveStartsOn, MessageGate, readableDetail, readMessage, reportBody, ReportSchedule, resolveShows, ScreenStatus, siteLabel,
   type ContentListResult,
 } from "./room-content.ts";
 
@@ -242,18 +242,9 @@ describe("words on plates and cards", () => {
 });
 
 describe("the live-content switch's start", () => {
-  test("phones start with it off; tablets (an iPad) and computers start with it on", () => {
-    const g = globalThis as { matchMedia?: unknown }, before = g.matchMedia;
-    const touch = (q: string) => ({ matches: q === "(pointer: coarse)" });
-    const mouse = (q: string) => ({ matches: q === "(any-pointer: fine)" });
-    try {
-      g.matchMedia = touch;
-      expect(isPhone({ width: 390, height: 844 })).toBe(true);    // a phone, upright
-      expect(isPhone({ width: 932, height: 430 })).toBe(true);    // a large phone, sideways
-      expect(isPhone({ width: 744, height: 1133 })).toBe(false);  // iPad mini
-      expect(isPhone({ width: 1024, height: 1366 })).toBe(false); // iPad Pro
-      g.matchMedia = mouse;
-      expect(isPhone({ width: 390, height: 844 })).toBe(false);
-    } finally { g.matchMedia = before; }
+  test("it starts on in every browser, phones included; a browser whose own switch was set keeps its choice", () => {
+    expect(liveStartsOn(null)).toBe(true);     // never switched: on (until 2026-12-01 a phone started with it off)
+    expect(liveStartsOn(false)).toBe(false);   // switched off in Settings: stays off
+    expect(liveStartsOn(true)).toBe(true);
   });
 });
