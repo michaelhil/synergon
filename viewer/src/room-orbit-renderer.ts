@@ -282,34 +282,45 @@ export class RoomOrbit {
     u.normalize();
     const across = new THREE.Vector3().crossVectors(up, u).normalize();
     if (across.dot(now) < 0) across.negate();
-    // what may stand between the camera and the drawing: the boxes of the other objects and of the standing people
+    // what may stand between the camera and the drawing: the other objects (their meshes, looked at only where a line
+    // of sight passes their box) and the standing people (each as a column: a posed body costs too much to test)
     this.furniture.updateMatrixWorld(true); this.people.updateMatrixWorld(true);
-    const others: THREE.Box3[] = [], part = new THREE.Box3();
-    // (the box of what is drawn of an object: its visible meshes; a person's as modelled, which is near enough here)
+    const others: { box: THREE.Box3; meshes: THREE.Mesh[] | null }[] = [], part = new THREE.Box3();
     const solid = (object: THREE.Object3D) => {
-      const box = new THREE.Box3();
+      const box = new THREE.Box3(), meshes: THREE.Mesh[] = [];
       object.traverseVisible(o => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh || !mesh.geometry) return;
         if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
         box.union(part.copy(mesh.geometry.boundingBox!).applyMatrix4(mesh.matrixWorld));
+        if (!(mesh as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(mesh);
       });
-      return box;
+      return { box, meshes };
     };
-    for (const model of this.drawing.models.values()) if (!view.own?.includes(model.id)) others.push(solid(model.holder));
-    for (const person of this.people.children) others.push(solid(person));
-    const see = (view.see ?? []).map(world), ray = new THREE.Ray();
+    for (const model of this.drawing.models.values()) if (!view.own?.includes(model.id)) { const other = solid(model.holder); if (!other.box.isEmpty()) others.push(other); }
+    for (const person of this.people.children) {
+      const { box } = solid(person), middle = box.getCenter(new THREE.Vector3());
+      if (box.isEmpty()) continue;
+      box.min.x = Math.max(box.min.x, middle.x - F.person); box.max.x = Math.min(box.max.x, middle.x + F.person);
+      box.min.z = Math.max(box.min.z, middle.z - F.person); box.max.z = Math.min(box.max.z, middle.z + F.person);
+      others.push({ box, meshes: null });
+    }
+    const see = (view.see ?? []).map(world), probe = new THREE.Raycaster();
     let z = new THREE.Vector3(), least = Infinity;
-    const places = F[view.from];
-    for (const [rank, [turn, rise]] of places.entries()) for (const side of [1, -1]) {
-      // side: `turn` degrees from straight across toward behind the seat; above: `turn` degrees aside of straight behind it
+    places: for (const [rank, [turn, rise]] of F[view.from].entries()) for (const side of [1, -1]) {
+      // side, behind: `turn` degrees from straight across toward behind the seat; above: `turn` degrees aside of straight behind it
       const flat = view.from !== "above" ? across.clone().multiplyScalar(side * Math.cos(rad(turn))).addScaledVector(u, Math.sin(rad(turn)))
         : u.clone().multiplyScalar(Math.cos(rad(turn))).addScaledVector(across, side * Math.sin(rad(turn)));
       const direction = flat.normalize().multiplyScalar(Math.cos(rad(rise))).addScaledVector(up, Math.sin(rad(rise))).normalize();
       let covered = 0;
-      for (const p of see) { ray.set(p, direction); if (others.some(b => ray.intersectsBox(b))) covered++; }
+      for (const p of see) {
+        probe.set(p, direction);
+        if (others.some(o => probe.ray.intersectsBox(o.box) && (!o.meshes || probe.intersectObjects(o.meshes, false).length > 0))) covered++;
+      }
       const score = covered * 100 + rank * 2 + (side < 0 ? 1 : 0);
       if (score < least) { least = score; z = direction; }
+      // (the first place with a clear view is the best of those still to come)
+      if (!covered) break places;
     }
     const x = new THREE.Vector3().crossVectors(up, z).normalize(), y = new THREE.Vector3().crossVectors(z, x);
     const centre = box.getCenter(new THREE.Vector3()), d = new THREE.Vector3();
@@ -327,9 +338,10 @@ export class RoomOrbit {
     this.animate(target.clone().addScaledVector(z, distance), target, zoom, ms, () => {});
   }
   /** Where the camera may stand to frame a drawing, best first, each as [turn, rise] in degrees (see frameBox); how far
-   *  about the drawing the frame reaches (metres) and the margin kept inside the view (pixels). Viewing choices. */
+   *  about the drawing the frame reaches (metres), the margin kept inside the view (pixels), and half the width a
+   *  standing person is taken to have (metres). Viewing choices. */
   private static readonly FRAME = { side: [[24, 16], [24, 28], [42, 22], [8, 20], [30, 40]], behind: [[50, 24], [38, 34], [62, 30], [50, 44]], above: [[26, 52], [12, 62], [40, 60], [0, 78]],
-    about: .07, margin: 62 } as const;
+    about: .07, margin: 62, person: .32 } as const;
   /** The camera of the current view (the room's orbit camera, or the operator's eye). */
   currentCamera(): THREE.Camera { return this.eyeActive ? this.eyeCamera : this.camera; }
   inEye() { return this.eyeActive; }

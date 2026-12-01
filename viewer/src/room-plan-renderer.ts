@@ -307,9 +307,6 @@ export class RoomPlan {
       const name = label([cx, cy + .3 * s + 12], q.label, sel ? "rv-object-label rv-active-label" : "rv-object-label");
       name.dataset.above = String(cy - .3 * s - 6); labels.append(name);
     }
-    // a module's own drawing (the viewing check: zone, eyes), under the measured line and the names
-    const over = this.drawing.overlay?.(P, s, [this.width, this.height]);
-    if (over) content.append(over);
     const active = instances.find(i => i.id === selected);
     const measurement = this.drawing.measurement;
     if (measurement && !this.preview) content.append(this.measured(measurement.points.map(p => P(p[0],p[1])) as [Point,Point], measurement.label));
@@ -319,6 +316,9 @@ export class RoomPlan {
       if (gap.metres > .0005) content.append(draw(gap, format(gap.metres) + " to door"));
       else content.append(draw(gap.opening, format(gap.opening.metres) + " clear opening"));
     }
+    // a module's own drawing (the viewing check: zone, eyes), over the measured line and under the names
+    const over = this.drawing.overlay?.(P, s, [this.width, this.height]);
+    if (over) content.append(over);
     content.append(labels, handles, this.legend());
     this.svg.replaceChildren(content);
     this.arrangeNames(labels);
@@ -327,7 +327,7 @@ export class RoomPlan {
   private arrangeNames(labels: SVGGElement) {
     // Keep the actual font's extents, endpoint marks and measuring line legible at any fit or zoom.
     const origin=this.svg.getBoundingClientRect();
-    const reserved = [...this.svg.querySelectorAll<SVGGraphicsElement>(".rv-measure-label,.rv-endpoint,.rv-feature,.rv-handle,.rv-path-label")].map(e=>{
+    const reserved = [...this.svg.querySelectorAll<SVGGraphicsElement>(".rv-measure-label,.rv-endpoint,.rv-feature,.rv-handle,.rv-path-label,.as-plan-label")].map(e=>{
       const b=e.getBoundingClientRect(); return new DOMRect(b.left-origin.left,b.top-origin.top,b.width,b.height);
     });
     const ruler = this.svg.querySelector<SVGLineElement>(".rv-measure-line");

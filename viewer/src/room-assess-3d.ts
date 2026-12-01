@@ -37,7 +37,7 @@ const STYLES: Record<LineStyle, { colour: string; weight: string; dash?: string;
 };
 /** Drawing choices in pixels and shares (no limit and no value): the hidden lines' dash and strength, how much stronger
  *  the zone's tint is in the room than on the sheet, the marks' size. */
-const LOOK = { sample: .035, weight: 1.35, hiddenDash: [2.5, 3.5], hiddenMix: .5, tintGain: 1.7, veil: .3, floorMix: .4, eye: 3.4, quiet: 2.5, labelGap: 11, labelHeight: 15 };
+const LOOK = { sample: .035, weight: 1.35, hiddenDash: [2.5, 3.5], hiddenMix: .5, tintGain: 1.7, veil: .3, floorMix: .4, edgeMix: .28, eye: 3.4, quiet: 2.5, labelGap: 11, labelHeight: 15 };
 const FALLBACK = { "--as-ink": "#20332c", "--as-ink-soft": "#55655c", "--as-preferred": "#20332c", "--as-halo": "#fdfdf9", "--as-w-limit": "1.7px", "--as-w-line": "1px", "--as-w-thin": ".7px", "--as-dash-preferred": "6 3.5", "--as-dash-centre": "13 3 2 3", "--as-tint": "rgb(32 51 44 / 5.5%)" } as Record<string, string>;
 
 function lineMaterial(o: { dashed?: boolean; centre?: boolean; hidden?: boolean }): LineMaterial {
@@ -175,7 +175,8 @@ export class AssessLayer implements OrbitLayer {
       const s = STYLES[style];
       // a line in the room is a little heavier than on the sheet: it stands before furniture, not on paper
       m.color.set(t[s.colour]!); m.linewidth = Math.max(1, px(s.weight) * LOOK.weight);
-      if (style === "floor") m.color.lerp(paper, LOOK.floorMix);
+      // where a surface is cut off is no limit: a paler line than any that stands for a number
+      if (style === "floor" || style === "edge") m.color.lerp(paper, style === "floor" ? LOOK.floorMix : LOOK.edgeMix);
       if (s.dash) { const d = dashes(s.dash); m.dashSize = d[0] ?? 6; m.gapSize = d[1] ?? 3; if (style === "centre") m.uniforms.dotSize!.value = d[2] ?? 2; }
     }
     this.hidden.color.set(t["--as-ink"]!).lerp(paper, LOOK.hiddenMix); this.hidden.linewidth = 1;
