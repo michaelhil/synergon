@@ -277,9 +277,11 @@ function makeFinding(catalog: RoomCatalog, h: Handles, check: Check, chosen: { v
       marginMm: j.margin === null ? null : mm(j.margin), at: point(m.witness[0]), to: point(m.witness[1]), inPlane: [roundTo(m.at[0], R.coordinate), roundTo(m.at[1], R.coordinate)], ...(extra ? { also: extra } : {}) };
   });
 
-  // the sitting eye height at which each limit is crossed, as set, and who is beyond it
+  // the sitting eye height at which each limit is crossed, as set, and who is beyond it: for a vertical angle only,
+  // which falls as the eye rises, so a limit is crossed once. A distance is shortest where the eye is level with the
+  // target and can cross a limit twice; an angle seen from above does not change with eye height. Nothing is said of those.
   const limiting: Limiting[] = [];
-  for (const [end, bound] of [["max", limits.limit.max], ["min", limits.limit.min]] as const) if (bound !== undefined) for (const posture of POSTURES) {
+  if (kind === "elevation") for (const [end, bound] of [["max", limits.limit.max], ["min", limits.limit.min]] as const) if (bound !== undefined) for (const posture of POSTURES) {
     const per = (sex: Sex): LimitingSex | null => {
       const line = solve.lines[sex];
       if (!line) return null;

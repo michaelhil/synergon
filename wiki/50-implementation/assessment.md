@@ -61,7 +61,7 @@ The reply (`synergon-check/1`):
 | `findings` | one per check and eye–target pair: the word, the values, the limit and preferred band, the variant, the use statement, what the words rest on, the figure, and which lines of `text` are its own |
 | a **value** | the number (rounded for display so that it reads as its word), its word, the **flip distance** (millimetres the eye must move for the word to change), the distance to the nearest limit, and the two points measured between |
 | **model range** | the combined stated range of the parameter records that locate the two ends (49 mm from the seated eye to Rig B's main screen). A flip distance below it gives *too close to call* |
-| **limiting eye height** | the sitting eye height at which a limit is crossed, with the share of the surveyed women and men beyond it, by formula |
+| **limiting eye height** | for a vertical angle only: the sitting eye height at which a limit is crossed, with the share of the surveyed women and men beyond it, by formula. A distance is shortest where the eye is level with the screen and can cross its limit at two eye heights, so none is given for it |
 | **variant** | which variant of a check was used, who chose it (a default rule, not a person), and what the other variant would have given |
 | **use** | what a person would have to state ("this seat's main display"); always "assumed by the assessor" in this step |
 | `notAssessed`, `method` | what was not looked at and why; one line on the model, the eyes, the postures and the estimates |

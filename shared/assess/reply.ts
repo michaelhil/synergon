@@ -123,7 +123,8 @@ export interface Finding {
    *  the display's size and position are layout values: no model range, every word stands. "no stated range": the asset
    *  states no range for what locates an end: likewise. */
   rests: { basis: "records" | "layout values" | "no stated range"; records: { asset: string; key: string; class: string; rangeMm: number }[]; rangeMm: number | null };
-  /** per limit and posture: the sitting eye height at which the limit is crossed, with the share beyond it */
+  /** for a vertical angle (measure "elevation"), per limit and posture: the sitting eye height at which the limit is
+   *  crossed, with the share beyond it. Empty for every other measure: a distance can cross a limit at two eye heights */
   limiting: Limiting[];
   values: CheckValue[];
   figure: Figure;

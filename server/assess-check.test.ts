@@ -327,6 +327,23 @@ test("own screens: the largest one the content rule offers is the seat's main di
   expect(call({ target: "wall-display" }).notAssessed.some(n => n.what.startsWith("Control panels"))).toBe(false);
 });
 
+test("limiting sitting eye heights are given for a vertical angle only: a distance can cross its limit at two eye heights", () => {
+  const scene = demo(), station = scene.instances.find(i => i.id === "station-b")!, person = scene.people.find(p => p.id === "operator-b")!;
+  // the main screen brought to 0.45 m in front of the placed eye and 0.15 m below it: 474 mm away, and 500 mm for an eye
+  // 68 mm higher, inside the heights looked at. (An eye 368 mm lower would cross the limit again.)
+  const eye = catalog.eye!(station, person.state), close: RoomCatalog = { ...catalog, point: (i, member) => i.id === "station-b" && member === "S_mon_screen" ? [eye[0] + 0.45, eye[1], eye[2] - 0.15] : catalog.point(i, member) };
+  const r = createViewingCheck()(scene, close, { id: "assessment.check", args: { viewer: "station-b", target: "station-b/S_mon_screen" } });
+  const dist = finding(r, "station-b", "station-b/S_mon_screen", DIST), vert = finding(r, "station-b", "station-b/S_mon_screen", VERT), horiz = finding(r, "station-b", "station-b/S_mon_screen", HORIZ);
+  near([value(dist, "placed:operator-b", "as placed").value], [0.474], 0.001);
+  expect(dist.values.map(v => v.nominal)).toContain("outside"); expect(dist.values.map(v => v.nominal)).toContain("inside");   // the limit is crossed among the checked eyes
+  expect(dist.limiting).toEqual([]); expect(horiz.limiting).toEqual([]);
+  expect(vert.limiting.length).toBeGreaterThan(0);
+  const lines = (f: Finding) => r.text.split("\n").slice(f.lines[0], f.lines[0] + f.lines[1]).filter(l => l.startsWith("Limiting sitting eye height"));
+  expect(lines(dist)).toEqual([]); expect(lines(horiz)).toEqual([]);
+  // the demo as it stands: only the vertical angles carry them
+  for (const f of run(demo()).findings) expect(f.limiting.length > 0).toBe(f.measure === "elevation");
+});
+
 test("a collapsed line states a condition only a person can answer, once", () => {
   const lines = run(demo()).text.split("\n").filter(l => /far inside (its|their) limits \(/.test(l));
   expect(lines.length).toBe(2);
