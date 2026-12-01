@@ -278,3 +278,104 @@
 .rw-pop .rw-hint { margin: -2px 0 6px 24px; font-size: 12px; color: #5f7066; }
 /* while a screen is used, nothing covers it: the view tools and notices step aside */
 .rm-drawing:has(.rv-stage[data-live-use]) .rw-cameras { visibility: hidden; }
+
+/* The viewing check (assess-view.ts) and its figure (assess-figure.ts). The figure is ink on paper with one alert hue
+   (magenta: not the teal of selection and measuring, not a cabling colour); every colour, weight and dash of it is one
+   of these tokens, set once for daylight and once for the lighting view. It reads without colour: a word is told by
+   size and fill, a posture by shape, a band by its line. */
+.as-card, .as-section {
+  --as-paper: #fdfdf9; --as-ink: #20332c; --as-ink-2: #55655c; --as-ink-3: #98a59c; --as-outside: #b0006a;
+  --as-tint: rgb(32 51 44 / 5.5%); --as-hatch: rgb(32 51 44 / 17%);
+  --as-w-limit: 1.7px; --as-w-line: 1px; --as-w-thin: .7px; --as-dash-preferred: 6 3.5; --as-dash-centre: 13 3 2 3;
+}
+.rm-drawing-dim .as-card {
+  --as-paper: #1c2220; --as-ink: #e6ece4; --as-ink-2: #a9b6ac; --as-ink-3: #6c7a72; --as-outside: #ff79b8;
+  --as-tint: rgb(230 236 228 / 6.5%); --as-hatch: rgb(230 236 228 / 20%);
+  --rm-paper: #232a27; --rm-ink: #e6ece4; --rm-muted: #a4b1a8; --rm-faint: #3b4541; --rm-accent: #86d3be; --rm-tint: #2d3b36;
+}
+.as-figure { display: block; width: 100%; height: auto; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.as-figure text { fill: var(--as-ink); font-size: 10px; font-variant-numeric: tabular-nums; }
+.as-paper { fill: var(--as-paper); }
+.as-border { fill: none; stroke: var(--as-ink); stroke-width: var(--as-w-line); }
+.as-rule { stroke: var(--as-ink); stroke-width: var(--as-w-thin); }
+.as-zone { fill: var(--as-tint); }
+.as-hatch { fill: none; stroke: var(--as-hatch); stroke-width: var(--as-w-thin); }
+.as-limit { fill: none; stroke: var(--as-ink); stroke-width: var(--as-w-limit); }
+.as-preferred { fill: none; stroke: var(--as-ink); stroke-width: var(--as-w-line); stroke-dasharray: var(--as-dash-preferred); }
+.as-centre { fill: none; stroke: var(--as-ink-2); stroke-width: var(--as-w-thin); stroke-dasharray: var(--as-dash-centre); }
+.as-profile { fill: none; stroke: var(--as-ink); stroke-width: 3px; stroke-linecap: butt; }
+.as-target { fill: var(--as-paper); stroke: var(--as-ink); stroke-width: var(--as-w-line); }
+.as-window { fill: none; stroke: var(--as-ink-2); stroke-width: var(--as-w-thin); }
+.as-sight { stroke: var(--as-ink); stroke-width: var(--as-w-line); }
+.as-dim-line, .as-extension, .as-leader, .as-drop, .as-scale { fill: none; stroke: var(--as-ink-2); stroke-width: var(--as-w-thin); }
+.as-scale { stroke: var(--as-ink); stroke-width: var(--as-w-line); }
+.as-arrow { fill: var(--as-ink-2); }
+.as-figure .as-dim-text, .as-figure .as-ray-text, .as-figure .as-note, .as-figure .as-letter { paint-order: stroke; stroke: var(--as-paper); stroke-width: 4px; stroke-linejoin: round; }
+.as-figure .as-dim-text { font-size: 10.5px; font-weight: 650; }
+.as-figure .as-ray-text { font-weight: 600; }
+.as-figure .as-ray-text-preferred { font-weight: 450; fill: var(--as-ink-2); }
+.as-figure .as-note { font-size: 9.6px; fill: var(--as-ink-2); }
+.as-figure .as-head, .as-figure .as-cell-head { font-size: 7.6px; font-weight: 680; letter-spacing: .09em; fill: var(--as-ink-2); }
+.as-figure .as-head { font-size: 8.6px; fill: var(--as-ink); }
+.as-figure .as-letter { font-size: 11px; font-weight: 700; }
+.as-figure .as-strong { font-weight: 650; }
+.as-figure .as-cell-outside { fill: var(--as-outside); font-weight: 650; }
+.as-eye-shape { stroke: var(--as-paper); stroke-width: 1.2px; paint-order: stroke; fill: var(--as-ink); }
+.as-eye-close .as-eye-shape { fill: var(--as-paper); stroke: var(--as-ink); stroke-width: 1.4px; paint-order: normal; }
+.as-eye-outside .as-eye-shape { fill: var(--as-outside); }
+.as-eye-ring { fill: none; stroke: var(--as-outside); stroke-width: var(--as-w-line); }
+.as-eye-posture { fill: none; stroke: var(--as-ink); stroke-width: var(--as-w-thin); }
+.as-balloon circle, .as-row-no { fill: var(--as-paper); stroke: var(--as-ink); stroke-width: var(--as-w-thin); }
+.as-figure .as-balloon-text { font-size: 8.6px; font-weight: 650; }
+.as-picked.as-balloon circle, .as-picked .as-row-no { fill: var(--as-ink); }
+.as-figure .as-picked.as-balloon text, .as-figure .as-picked .as-balloon-text { fill: var(--as-paper); }
+.as-figure .as-picked .as-cell { font-weight: 650; }
+.as-row { cursor: pointer; outline: none; }
+.as-row-hit { fill: transparent; }
+.as-row:hover .as-row-hit, .as-row:focus-visible .as-row-hit { fill: var(--as-tint); }
+.as-row:focus-visible .as-row-hit { stroke: var(--as-ink); stroke-width: var(--as-w-line); }
+.as-balloon, .as-main .as-eye, .as-detail .as-eye { cursor: pointer; }
+.rm-heading.as-group { padding: 18px 21px 0; font-size: 15px; letter-spacing: -.02em; }
+.as-section .rm-help + .rm-button { margin-top: 12px; }
+.as-section [role=status]:empty { display: none; }
+.as-section [role=status] { margin-top: 10px; }
+.as-stale-note { display: grid; gap: 8px; justify-items: start; margin-top: 12px; padding: 10px 12px; border: 1px solid #c7a58c; border-radius: 5px; background: #fff9ef; }
+.as-stale-note .rm-help { color: var(--rm-ink); }
+.as-stale .as-results { opacity: .5; }
+.as-counts { margin-top: 14px !important; font-size: 12.5px; line-height: 1.5; }
+.as-counts:focus { outline: none; }
+.as-seat { margin-top: 16px; }
+.as-seat h3 { font-size: 13px; font-weight: 620; }
+.as-seat h3 small { margin-left: 8px; font-size: 11.5px; font-weight: 430; color: var(--rm-muted); }
+.as-findings { display: grid; gap: 2px; margin: 6px -9px 0; }
+.rm-button.as-finding { width: 100%; min-height: 44px; justify-content: flex-start; gap: 10px; padding: 6px 9px; border: 0; background: none; text-align: left; font-weight: 520; }
+.rm-button.as-finding[aria-pressed=true] { background: var(--rm-tint); color: #135649; }
+.as-finding-text { display: grid; gap: 1px; min-width: 0; }
+.as-finding-text small { font-size: 11.5px; font-weight: 430; color: var(--rm-muted); overflow-wrap: anywhere; }
+.as-word-mark { flex: none; width: 18px; height: 18px; overflow: visible; }
+.as-far { margin-top: 4px; border-top: 0; }
+.as-far .as-findings { margin-top: 0; }
+.as-not { margin-top: 14px; }
+.as-list { margin: 0 0 10px; padding-left: 17px; display: grid; gap: 5px; color: var(--rm-muted); font-size: 12px; line-height: 1.45; }
+.as-list b { color: var(--rm-ink); font-weight: 560; }
+.as-print { margin-top: 10px !important; font-variant-numeric: tabular-nums; }
+.as-inline:empty { display: none; }
+.as-inline { margin: 14px -21px -20px; border-top: 1px solid var(--rm-faint); }
+/* A finding's card: over the drawing (wide enough for its figure at full size), or in the panel on a narrow screen. */
+.rm-floating-card.as-card { z-index: 7; width: min(604px, calc(100% - 12px)); max-height: calc(100% - 28px); color: var(--rm-ink); }
+.as-card-body.rm-component-card { padding: 16px 20px 18px; }
+.as-card-body .rm-card-head { margin-bottom: 12px; }
+.as-card-body .rm-card-head h2 { font-size: 17px; letter-spacing: -.02em; }
+.as-card-body .rm-card-head h2:focus { outline: none; }
+.as-result { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; }
+.as-result .as-word-mark { margin-top: 1px; }
+.as-result .as-line { font-size: 13.5px; line-height: 1.5; }
+.as-figure-host { margin: 0 0 16px; }
+.as-line { font-size: 12.5px; line-height: 1.55; color: var(--rm-ink); overflow-wrap: anywhere; }
+.as-line + .as-line { margin-top: 3px; }
+.as-line b { font-weight: 640; }
+.as-block { padding: 9px 0; border-top: 1px solid var(--rm-faint); }
+.as-identity .as-line, .as-method .as-line { font-size: 11.5px; color: var(--rm-muted); }
+.as-links { margin-top: 6px; font-size: 12px; }
+.as-links .rm-link { margin: 0 14px 0 0; }
+.rm-drawing-dim .as-card .rm-button:hover:not(:disabled) { background: #313c38; border-color: #4a5a53; color: var(--rm-accent); }
