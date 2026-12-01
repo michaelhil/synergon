@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { loadChecks } from "../server/assess.ts";
 import { loadRoomLibrary } from "../server/room-library.ts";
 import { frameSrcMeta } from "../server/live-apps.ts";
 import { ROOM_SCHEMA } from "../shared/room.ts";
@@ -46,9 +47,13 @@ export async function buildRoomRelease(out: string) {
   // One guide for both installations; its local-only section says so itself.
   copyFileSync(join(view, "room-guide.txt"), join(out, "llms.txt"));
   const guide = "workstation-screening.md", source = join(ROOT, "wiki", "85-standards", guide);
+  // The viewing check's pages go beside it: the server reads its copy (server/standards/checks), the site serves the
+  // other. A release is not built from a page that is not a valid check.
+  const checks = join(ROOT, "wiki", "85-standards", "checks"), pages = loadChecks(checks).map(c => c.id + ".md");
   for (const folder of ["standards", "server/standards"]) {
-    mkdirSync(join(out, folder), { recursive: true });
+    mkdirSync(join(out, folder, "checks"), { recursive: true });
     copyFileSync(source, join(out, folder, guide));
+    for (const page of pages) copyFileSync(join(checks, page), join(out, folder, "checks", page));
   }
   const tmp = mkdtempSync(join(tmpdir(), "synergon-room-assets-"));
   try {
@@ -119,6 +124,22 @@ export async function verifyDisposableRoom(origin: string, room: Awaited<ReturnT
   if (!assessment.ok) throw new Error("public assessment failed: " + JSON.stringify(assessment.error));
   const customer = await apply("assessment.configure", { profile: "customer-layout" });
   if (customer.ok || customer.error?.code !== "local_only") throw new Error("public server accepted a private customer profile");
+  // The viewing check: answered from the model, never an edit, in honest words; and its public cap holds.
+  // (First a pause: the public server takes ten writes a second from one network block, and this probe sends more than ten.)
+  await Bun.sleep(1100);
+  const viewing = await apply("assessment.check", { viewer: "station-b", target: "station-b/S_mon_screen" });
+  const told = viewing.ok ? String(viewing.result?.text) : "";
+  if (!viewing.ok || viewing.recorded !== null || viewing.version !== saved.version || viewing.result.counts?.findings !== 3 || viewing.result.counts.acceptedChecks !== 0 ||
+    !told.startsWith("station-b → station-b/S_mon_screen · ") || !told.includes("draft check, not accepted by a person") || !told.includes("review guidance, not a requirement"))
+    throw new Error("public viewing check failed: " + JSON.stringify(viewing.error ?? told).slice(0, 400));
+  const loose = JSON.stringify(viewing.result).replaceAll("review guidance, not a requirement", "").replaceAll("nothing verified on site", "")
+    .match(/\b(compliant|compliance|complies|pass|passed|fail|failed|meets|satisfies|acceptable|approved|requirement|verified)\b/i);
+  if (loose) throw new Error("the public viewing check's reply uses the word " + loose[0]);
+  if ((await call("scenes/" + id + "/state")).version !== saved.version) throw new Error("the viewing check changed the scene");
+  const display = (await call("catalog")).releases.find((r: { kind: string; retained?: boolean }) => r.kind === "display" && !r.retained);
+  const third = await apply("instances.add", { release: display.id, instance: "release-check-display", x: 1, y: 1 });
+  const capped = await apply("assessment.check");
+  if (!third.ok || capped.ok || capped.error?.code !== "public_limit") throw new Error("the public viewing check did not refuse a fifth target for one seat: " + JSON.stringify(capped.error ?? capped.result?.counts));
   for (const [local, args] of Object.entries({
     "project.record": { project: meta.project.id, markdown: "# Check\n", previous: "" }, "project.save": { project: meta.project.id, scene: id, name: "Check" },
     "project.export": { project: meta.project.id }, "project.import": { package: {} },
@@ -137,7 +158,7 @@ export async function verifyDisposableRoom(origin: string, room: Awaited<ReturnT
     throw new Error("index.html lacks the frame-src meta tag of server/live-apps.json right after <head>, or has another policy");
   const catalogFile = await fetch(origin + "/server/room-catalog.json", { headers, redirect: "manual" });
   if (catalogFile.status !== 404) throw new Error("server catalog file is downloadable");
-  for (const file of ["standards/workstation-screening.md", "wiki/85-standards/workstation-screening.html"]) {
+  for (const file of ["standards/workstation-screening.md", "wiki/85-standards/workstation-screening.html", "standards/checks/nureg0700r4.11.3.1.2-1.md", "wiki/85-standards/checks/nureg0700r4.11.3.1.2-1.html"]) {
     if (!(await fetch(origin + "/" + file)).ok) throw new Error("missing screening source " + file);
   }
   return { workspace: ws, scene: id };
