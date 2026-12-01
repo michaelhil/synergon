@@ -7,9 +7,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inZone } from "../shared/assess/measures.ts";
+import { ASSESS } from "../shared/assess/params.ts";
 import type { CheckReply, Finding } from "../shared/assess/reply.ts";
 import type { RoomCatalog, RoomScene } from "../shared/room.ts";
-import { figureMarks, renderMarks, wordMark, type Mark } from "../viewer/src/assess-figure.ts";
+import { eyeMark, figureMarks, renderMarks, wordMark, type Mark } from "../viewer/src/assess-figure.ts";
 import { dimensionAnchor, eyePoints, limitMargin, planeAxes, sayValue, sightLine, toRoom, worstEye, zoneEdges } from "../viewer/src/assess-geometry.ts";
 import { createViewingCheck } from "./assess.ts";
 import { loadRoomLibrary } from "./room-library.ts";
@@ -41,7 +42,7 @@ test("the demo's figures: every eye is drawn on the side of the limit its word s
   expect(reply.findings.length).toBe(14);
   let eyes = 0;
   for (const f of reply.findings) for (const picked of [undefined, 0, f.values.length - 1]) {
-    const sheet = figureMarks(reply, f, picked), zone = f.figure.zone;
+    const sheet = figureMarks(reply, f, picked ?? worstEye(f)), zone = f.figure.zone;
     expect(sheet.tag).toBe("svg");
     expect(sheet.attrs["data-plane"]).toBe(f.figure.plane);
     expect(sheet.attrs["data-picked"]).toBe(String(picked ?? worstEye(f)));
@@ -73,7 +74,7 @@ test("the demo's figures: every eye is drawn on the side of the limit its word s
 
 test("the demo's figures: the limit and the preferred band are drawn from the target, as the zone has them", () => {
   for (const f of reply.findings) {
-    const sheet = figureMarks(reply, f), zone = f.figure.zone;
+    const sheet = figureMarks(reply, f, worstEye(f)), zone = f.figure.zone;
     for (const { view, origin, scale, plane } of views(sheet)) for (const band of ["limit", "preferred"] as const) {
       const lines = all(view, m => has(m, band === "limit" ? "as-limit" : "as-preferred")), ends = zone[band];
       if (!ends) { expect(lines.length).toBe(0); continue; }
@@ -96,7 +97,7 @@ test("the demo's figures: the limit and the preferred band are drawn from the ta
 
 test("the demo's figures: the worked example's values are written as the reply's text writes them", () => {
   const f = reply.findings.find(x => x.key.check === "nureg0700r4.11.3.1.2-1" && x.key.subject.eye === "station-b")!;
-  const sheet = figureMarks(reply, f), texts = all(sheet, m => m.tag === "text").map(m => m.text);
+  const sheet = figureMarks(reply, f, worstEye(f)), texts = all(sheet, m => m.tag === "text").map(m => m.text);
   // the worst eye is picked: the small woman's relaxed eye, 54 mm beyond the 0° limit
   expect(f.values[worstEye(f)]).toMatchObject({ eye: "women-p5", posture: "relaxed" });
   for (const want of ["+3.5°", "54 mm", "−40°", "0°", "−54 mm", "698 mm", "too close to call", "outside", "draft check, not accepted by a person", "nureg0700r4.11.3.1.2-1", "Station B → Station B · S_mon_screen", "SIDE VIEW", "DETAIL A"])
@@ -104,7 +105,7 @@ test("the demo's figures: the worked example's values are written as the reply's
   expect(texts.join("\n")).not.toMatch(/-0\b|NaN|undefined|Infinity/);
   expect(sayValue(f, 0)).toBe("0.0°");
   const wall = reply.findings.find(x => x.key.check === "nureg0700r4.12.1.1.3.1-3" && x.key.subject.eye === "station-b" && x.key.subject.target === "wall-display/S_screen")!;
-  const wallTexts = all(figureMarks(reply, wall), m => m.tag === "text").map(m => m.text);
+  const wallTexts = all(figureMarks(reply, wall, worstEye(wall)), m => m.tag === "text").map(m => m.text);
   for (const want of ["25.8°", "264 mm", "30°", "20°", "PLAN", "the display's normal"]) expect(wallTexts).toContain(want);
   // the person seated in the scene goes by the name the reply's sentences use, the server's handle; the id in the
   // eye's `placed:<person id>` is written nowhere
@@ -112,12 +113,12 @@ test("the demo's figures: the worked example's values are written as the reply's
   expect(texts).toContain("placed person 2"); expect(texts).toContain("women-p5, men-p95 (upright, relaxed); placed person 2");
   expect(all(sheet, m => m.tag === "title").map(m => m.text)).toContain("placed person 2: too close to call");
   expect(all(sheet, m => m.attrs["aria-label"] !== undefined).map(m => m.attrs["aria-label"]).filter(a => String(a).includes("placed"))).toEqual(["Item 5: placed person 2, −0.5°, too close to call"]);
-  for (const x of reply.findings) for (const m of all(figureMarks(reply, x), () => true)) {
+  for (const x of reply.findings) for (const m of all(figureMarks(reply, x, worstEye(x)), () => true)) {
     expect(m.text ?? "").not.toContain("placed:"); expect(m.text ?? "").not.toContain("operator-");
     for (const value of Object.values(m.attrs)) { expect(String(value)).not.toContain("placed:"); expect(String(value)).not.toContain("operator-"); }
   }
   // no word of judgement that the reply itself may not use
-  for (const x of reply.findings) expect(all(figureMarks(reply, x), m => m.tag === "text").map(m => m.text).join("\n")).not.toMatch(/\b(pass(ed)?|fail(ed)?|complian\w+|complies|meets|satisfies|acceptable|approved)\b/i);
+  for (const x of reply.findings) expect(all(figureMarks(reply, x, worstEye(x)), m => m.tag === "text").map(m => m.text).join("\n")).not.toMatch(/\b(pass(ed)?|fail(ed)?|complian\w+|complies|meets|satisfies|acceptable|approved)\b/i);
 });
 
 test("the geometry of the demo's findings as numbers (assess-geometry.ts): one set for the sheet and for the room", () => {
@@ -131,17 +132,17 @@ test("the geometry of the demo's findings as numbers (assess-geometry.ts): one s
     expect(eyes.map(e => e.index)).toEqual(f.values.map((_, n) => n));
     for (const e of eyes) {
       const value = f.values[e.index]!;
-      expect(e.room).toEqual(value.at); expect(e.plane).toEqual(value.inPlane);
+      expect(e.room).toEqual(value.at);
       // (a plan has no height: there the comparison is of the two horizontal coordinates)
       const flat = (p: number[]) => f.figure.plane === "plan" ? p.slice(0, 2) : p;
-      expect(Math.abs(dist(flat(e.room), flat(e.to)) - Math.hypot(...e.plane))).toBeLessThan(0.0005);
-      expect(dist(flat(toRoom(f.figure, e.plane, value)), flat(e.room))).toBeLessThan(0.0005);
-      if (e.index === 0) expect(dist(flat(toRoom(f.figure, e.plane)), flat(e.room))).toBeLessThan(0.001);
-      expect(inZone(zone, "limit", e.plane)).toBe(e.nominal !== "outside");
+      expect(Math.abs(dist(flat(value.at), flat(value.to)) - Math.hypot(...value.inPlane))).toBeLessThan(0.0005);
+      expect(dist(flat(toRoom(f.figure, value.inPlane, value)), flat(e.room))).toBeLessThan(0.0005);
+      if (e.index === 0) expect(dist(flat(toRoom(f.figure, value.inPlane)), flat(e.room))).toBeLessThan(0.001);
+      expect(inZone(zone, "limit", value.inPlane)).toBe(value.nominal !== "outside");
       // the sight line and its dimension
-      const line = sightLine(f, e.index)!, anchor = dimensionAnchor(f, e.index)!;
-      expect(line.room).toEqual([value.at, value.to]); expect(line.plane).toEqual([value.inPlane, [0, 0]]);
-      expect(line.says).toBe(sayValue(f, value.value)); expect(line.label.endsWith(" · " + line.says)).toBe(true);
+      const line = sightLine(f, e.index, reply), anchor = dimensionAnchor(f, e.index);
+      expect(line.room).toEqual([value.at, value.to]);
+      expect(line.label.endsWith(" · " + sayValue(f, value.value))).toBe(true);
       if (anchor.kind === "angle") {
         expect(f.unit).toBe("deg");
         const turn = Math.atan2(anchor.from[0] * anchor.to[1] - anchor.from[1] * anchor.to[0], anchor.from[0] * anchor.to[0] + anchor.from[1] * anchor.to[1]) * 180 / Math.PI;
@@ -153,10 +154,11 @@ test("the geometry of the demo's findings as numbers (assess-geometry.ts): one s
       const margin = limitMargin(f, e.index);
       if (value.marginMm !== null) {
         expect(margin).not.toBeNull();
-        expect(Math.abs(dist(margin!.from, margin!.to) * 1000 - Math.abs(value.marginMm))).toBeLessThan(2 + Math.abs(value.marginMm) * 0.01);
+        // (to the step the reply gives a distance to: [assess.rounding] length)
+        expect(Math.abs(dist(margin!.from, margin!.to) * 1000 - Math.abs(value.marginMm))).toBeLessThanOrEqual(ASSESS.rounding.length);
         const beyond = ([a, b]: number[], k: number): [number, number] => [margin!.from[0] + (a! - margin!.from[0]) * k, margin!.from[1] + (b! - margin!.from[1]) * k];
-        expect(inZone(zone, "limit", beyond(margin!.to, 0.98))).toBe(e.nominal !== "outside");
-        expect(inZone(zone, "limit", beyond(margin!.to, 1.02))).toBe(e.nominal === "outside");
+        expect(inZone(zone, "limit", beyond(margin!.to, 0.98))).toBe(value.nominal !== "outside");
+        expect(inZone(zone, "limit", beyond(margin!.to, 1.02))).toBe(value.nominal === "outside");
       }
     }
     // the zone's edges: a ray per end of a wedge, an arc per radius of a ring, each saying the band's end it stands for
@@ -175,6 +177,30 @@ test("the geometry of the demo's findings as numbers (assess-geometry.ts): one s
   expect(says("nureg0700r4.11.3.1.2-3")).toEqual(["limit 500 mm"]);
 });
 
+test("the figure for a screen reader and a pointer: a group with buttons in it, rows 24 high; a word this page does not know is no calm disc", () => {
+  const f = reply.findings[0]!, sheet = figureMarks(reply, f, worstEye(f));
+  // (an image's children are presentational: the rows inside would take focus without being announced)
+  expect(sheet.attrs.role).toBe("group");
+  const rows = all(sheet, m => has(m, "as-row"));
+  expect(rows.map(r => r.attrs.role)).toEqual(f.values.map(() => "button"));
+  const hits = rows.map(r => r.kids.find(k => has(k, "as-row-hit"))!);
+  expect(hits.every(h => Number(h.attrs.height) >= 24)).toBe(true);
+  expect(hits.map(h => Number(h.attrs.y))).toEqual(hits.map((_, n) => Number(hits[0]!.attrs.y) + 24 * n));
+  // each row's own marks and texts lie within its hit rectangle
+  for (const [n, row] of rows.entries()) for (const t of all(row, m => m.tag === "text"))
+    expect(Number(t.attrs.y) > Number(hits[n]!.attrs.y) && Number(t.attrs.y) < Number(hits[n]!.attrs.y) + 24).toBe(true);
+  // the words this page knows have their marks; any other gets a mark of its own, with the word written beside it
+  const cls = (word: string) => eyeMark([0, 0], { word, posture: "upright" }, 3).attrs.class;
+  expect(["outside", "too close to call", "inside", "preferred"].map(cls)).toEqual(["as-key-eye as-eye-outside", "as-key-eye as-eye-close", "as-key-eye as-eye-inside", "as-key-eye as-eye-inside"]);
+  expect(cls("not assessed")).toBe("as-key-eye as-eye-unknown");
+  expect(all(wordMark("could not be measured"), m => has(m, "as-eye-unknown")).length).toBe(1);
+  expect(all(wordMark("no checked eye outside"), m => has(m, "as-eye-inside")).length).toBe(1);
+  const odd = { ...f, values: f.values.map((v, n) => n === 0 ? { ...v, word: "not assessed" as never } : v) }, oddSheet = figureMarks(reply, odd, 0);
+  expect(all(oddSheet, m => has(m, "as-eye-inside") && m.attrs["data-eye"] === "0").length).toBe(0);
+  expect(all(oddSheet, m => has(m, "as-eye-unknown") && m.attrs["data-eye"] === "0").length).toBe(3);
+  expect(all(oddSheet, m => m.tag === "text").map(m => m.text)).toContain("not assessed");
+});
+
 const SENTINEL = "ZZ-SENTINEL-<script>alert(1)</script>\"'&-ZZ";
 test("a name written by a person reaches the drawing as text only, through textContent", () => {
   const scene = demo();
@@ -186,7 +212,7 @@ test("a name written by a person reaches the drawing as text only, through textC
   const dirty = (s: string | undefined) => !!s && /SENTINEL|<script|alert\(/i.test(s);
   let asText = 0;
   for (const f of planted.findings) {
-    const sheet = figureMarks(planted, f);
+    const sheet = figureMarks(planted, f, worstEye(f));
     for (const m of all(sheet, () => true)) {
       for (const [name, value] of Object.entries(m.attrs)) { expect(dirty(name)).toBe(false); expect(dirty(value)).toBe(false); }
       expect(dirty(m.tag)).toBe(false);

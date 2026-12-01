@@ -43,7 +43,14 @@ function box(group: THREE.Group, x: number, y: number, z: number, sx: number, sy
 }
 type Wall = "north" | "east" | "south" | "west";
 /** How the camera frames a drawing in the room (frameBox). */
-export interface FrameView { along: RoomPoint; from: "side" | "behind" | "above"; see?: RoomPoint[]; own?: string[] }
+export interface FrameView {
+  /** a horizontal room direction the drawing runs along (from a target toward a seat), and from where it is looked at */
+  along: RoomPoint; from: "side" | "behind" | "above";
+  /** the points that should not be covered by another object; the objects that hold the drawing and do not count */
+  see: RoomPoint[]; own: string[];
+  /** half the width a standing person is taken to have, as a column about the middle of its box (metres) */
+  standing: number;
+}
 /** A drawing of its own in the room, made by a module that is loaded only when it is wanted (the viewing check's
  *  geometry, room-assess-3d.ts). Its materials are unlit and fixed, so its shaders are built once, in the background. */
 export interface OrbitLayer {
@@ -109,6 +116,10 @@ export class RoomOrbit {
   private clearColour = 0xeeeee8;
   private lost = false;
   private glide = 0;
+  /** where a running glide ends (animate); undefined when the camera stands */
+  private glideGoal: { position: THREE.Vector3; target: THREE.Vector3; zoom: number } | undefined;
+  /** A glide in progress is given up: the camera stays where something else now puts it (a fit, a restored view). */
+  private stopGlide() { cancelAnimationFrame(this.glide); this.glide = 0; this.glideGoal = undefined; }
   /** A full render is due (anything but live pictures changed); otherwise a pending render is content-only. */
   private fullPending = false;
   private renders = 0;
@@ -249,31 +260,16 @@ export class RoomOrbit {
     const ready = this.background(layer.group, this.scene) ?? Promise.resolve();
     return ready.catch(() => {}).then(() => { layer.update(!this.drawing?.focused); this.invalidate(); });
   }
-  removeLayer(layer: OrbitLayer) {
-    const at = this.layers.indexOf(layer);
-    if (at >= 0) this.layers.splice(at, 1);
-    layer.group.removeFromParent(); this.invalidate();
-  }
   /** Glide the room camera, within `ms`, to look at a box of the room (room metres), the box filling the part of the
    *  view that `cover` (pixels at the left and right edge) leaves free. `along` is a horizontal room direction the
    *  drawing runs along (from a target toward a seat): `side` looks across it from a little behind and above, so that
    *  what lies in the vertical plane along it reads; `behind` from further behind the seat, so that a surface facing
    *  the seat shows its face; `above` looks down along it from behind the seat. Among a few such
    *  places the camera takes the one from which the fewest of the points `see` are covered by another object of the
-   *  room (by its box; the objects `own` hold the drawing and do not count), and of equals the one nearest to where it
-   *  is now. Returns how to go back to the camera as it was. Not while the view is an operator's eye. */
-  frameBox(min: RoomPoint, max: RoomPoint, view: FrameView, cover: { left: number; right: number }, ms: number): (glideMs?: number) => void {
-    if (this.eyeActive || !this.drawing) return () => {};
-    const before = this.cameraState();
-    this.frameBoxTo(min, max, view, cover, ms);
-    return (glideMs = ms) => {
-      if (this.eyeActive) return;
-      this.animate(new THREE.Vector3().fromArray(before.position), new THREE.Vector3().fromArray(before.target), before.zoom, glideMs, () => {});
-    };
-  }
-  /** The same glide without a way back (the next finding while one is framed). */
-  frameBoxTo(min: RoomPoint, max: RoomPoint, view: FrameView, cover: { left: number; right: number }, ms: number) {
-    if (this.eyeActive || !this.drawing) return;
+   *  room (the objects `own` hold the drawing and do not count), and of equals the one nearest to where it is now.
+   *  Returns the camera the glide ends at; null while the view is an operator's eye (nothing is framed then). */
+  frameBox(min: RoomPoint, max: RoomPoint, view: FrameView, cover: { left: number; right: number }, ms: number): OrbitCamera | null {
+    if (this.eyeActive || !this.drawing) return null;
     this.finishGrab(false);
     const F = RoomOrbit.FRAME, rad = THREE.MathUtils.degToRad, up = new THREE.Vector3(0, 1, 0);
     const box = new THREE.Box3().setFromPoints([world(min), world(max)]).expandByScalar(F.about);
@@ -297,15 +293,15 @@ export class RoomOrbit {
       });
       return { box, meshes };
     };
-    for (const model of this.drawing.models.values()) if (!view.own?.includes(model.id)) { const other = solid(model.holder); if (!other.box.isEmpty()) others.push(other); }
+    for (const model of this.drawing.models.values()) if (!view.own.includes(model.id)) { const other = solid(model.holder); if (!other.box.isEmpty()) others.push(other); }
     for (const person of this.people.children) {
       const { box } = solid(person), middle = box.getCenter(new THREE.Vector3());
       if (box.isEmpty()) continue;
-      box.min.x = Math.max(box.min.x, middle.x - F.person); box.max.x = Math.min(box.max.x, middle.x + F.person);
-      box.min.z = Math.max(box.min.z, middle.z - F.person); box.max.z = Math.min(box.max.z, middle.z + F.person);
+      box.min.x = Math.max(box.min.x, middle.x - view.standing); box.max.x = Math.min(box.max.x, middle.x + view.standing);
+      box.min.z = Math.max(box.min.z, middle.z - view.standing); box.max.z = Math.min(box.max.z, middle.z + view.standing);
       others.push({ box, meshes: null });
     }
-    const see = (view.see ?? []).map(world), probe = new THREE.Raycaster();
+    const see = view.see.map(world), probe = new THREE.Raycaster();
     let z = new THREE.Vector3(), least = Infinity;
     places: for (const [rank, [turn, rise]] of F[view.from].entries()) for (const side of [1, -1]) {
       // side, behind: `turn` degrees from straight across toward behind the seat; above: `turn` degrees aside of straight behind it
@@ -336,12 +332,22 @@ export class RoomOrbit {
     const target = centre.clone().addScaledVector(x, -(cover.left - cover.right) / 2 * perPixel / zoom);
     const distance = this.camera.position.distanceTo(this.controls.target);
     this.animate(target.clone().addScaledVector(z, distance), target, zoom, ms, () => {});
+    return this.cameraGoal();
+  }
+  /** Glide the room camera, within `ms`, to a camera it had (also while an operator's eye is the view: the room camera
+   *  is then not on screen and is set at once by `ms` 0). */
+  glideTo(state: OrbitCamera, ms: number) {
+    this.animate(new THREE.Vector3().fromArray(state.position), new THREE.Vector3().fromArray(state.target), state.zoom, ms, () => {});
+  }
+  /** The room camera as it stands, or while it glides the camera the glide ends at. */
+  cameraGoal(): OrbitCamera {
+    const now = this.cameraState(), goal = this.glideGoal;
+    return goal ? { ...now, position: goal.position.toArray(), target: goal.target.toArray(), zoom: goal.zoom } : now;
   }
   /** Where the camera may stand to frame a drawing, best first, each as [turn, rise] in degrees (see frameBox); how far
-   *  about the drawing the frame reaches (metres), the margin kept inside the view (pixels), and half the width a
-   *  standing person is taken to have (metres). Viewing choices. */
+   *  about the drawing the frame reaches (metres) and the margin kept inside the view (pixels). Viewing choices. */
   private static readonly FRAME = { side: [[24, 16], [24, 28], [42, 22], [8, 20], [30, 40]], behind: [[50, 24], [38, 34], [62, 30], [50, 44]], above: [[26, 52], [12, 62], [40, 60], [0, 78]],
-    about: .07, margin: 62, person: .32 } as const;
+    about: .07, margin: 62 } as const;
   /** The camera of the current view (the room's orbit camera, or the operator's eye). */
   currentCamera(): THREE.Camera { return this.eyeActive ? this.eyeCamera : this.camera; }
   inEye() { return this.eyeActive; }
@@ -448,6 +454,7 @@ export class RoomOrbit {
   }
   private animate(position: THREE.Vector3, target: THREE.Vector3, zoom: number, ms: number, atEnd: () => void, finish?: () => void) {
     cancelAnimationFrame(this.glide);
+    this.glideGoal = { position: position.clone(), target: target.clone(), zoom };
     const p0 = this.camera.position.clone(), t0 = this.controls.target.clone(), z0 = this.camera.zoom, start = performance.now();
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const step = () => {
@@ -455,7 +462,7 @@ export class RoomOrbit {
       this.camera.position.lerpVectors(p0, position, e); this.controls.target.lerpVectors(t0, target, e);
       this.camera.zoom = z0 + (zoom - z0) * e;
       this.camera.up.set(0, 1, 0); this.camera.lookAt(this.controls.target);
-      if (k >= 1) { atEnd(); finish?.(); }
+      if (k >= 1) { this.glideGoal = undefined; atEnd(); finish?.(); }
       this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld();
       this.invalidateView();
       if (k < 1) this.glide = requestAnimationFrame(step); else this.glide = 0;
@@ -583,6 +590,7 @@ export class RoomOrbit {
     return {position:this.camera.position.toArray(),target:this.controls.target.toArray(),zoom:this.camera.zoom,halfWidth:this.halfWidth,halfHeight:this.halfHeight};
   }
   restoreCamera(state:OrbitCamera) {
+    this.stopGlide();
     this.awaitingFocusedModel=false;this.pendingOperatorFit=undefined;
     this.leaveEye(); this.halfWidth=state.halfWidth;this.halfHeight=state.halfHeight;
     this.camera.position.fromArray(state.position);this.controls.target.fromArray(state.target);this.camera.zoom=state.zoom;
@@ -631,6 +639,7 @@ export class RoomOrbit {
   fit(preset:CameraPreset="overview") {
     this.finishGrab(false);
     if (!this.drawing) return;
+    this.stopGlide();
     this.leaveEye();
     this.furniture.updateMatrixWorld(true);
     const { width:w, depth:d, height:h } = this.drawing.scene.room;

@@ -63,7 +63,7 @@ export const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 export const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const plan = (a: V3): V3 | null => { const n = Math.hypot(a[0], a[1]); return n > 1e-9 ? [a[0] / n, a[1] / n, 0] : null; };
 /** 90° counter-clockwise, seen from above */
-const left = (a: V3): V3 => [-a[1], a[0], 0];
+export const left = (a: V3): V3 => [-a[1], a[0], 0];
 const finite = (...v: number[]) => v.every(Number.isFinite);
 
 /** The value at a plane position: the one place a measure's number is made. */
@@ -134,9 +134,13 @@ export function wordOf(value: number, { limit, preferred }: Limits): Word {
 export type Zone =
   | { shape: "wedge"; unit: "deg"; limit: [number, number]; preferred?: [number, number] }
   | { shape: "ring"; unit: "m"; limit: [number, number | null]; preferred?: [number, number | null] };
+/** How a wedge gives an end its band leaves open: straight up or down for a vertical angle, straight behind for an
+ *  angle in plan (degrees). A drawing leaves such an end out (viewer/src/assess-geometry.ts drawable). */
+export const OPEN_END = { elevation: 90, plan: 180 } as const;
 export function zone(kind: MeasureKind, limits: Limits, scale = 1): Zone {
+  const up = OPEN_END.elevation, round = OPEN_END.plan;
   const wedge = (b: Band): [number, number] =>
-    kind === "elevation" ? [0 - (b.max ?? 90), 0 - (b.min ?? -90)] : kind === "plan-angle" ? [b.min ?? -180, b.max ?? 180] : [0 - (b.max ?? 180), b.max ?? 180];
+    kind === "elevation" ? [0 - (b.max ?? up), 0 - (b.min ?? -up)] : kind === "plan-angle" ? [b.min ?? -round, b.max ?? round] : [0 - (b.max ?? round), b.max ?? round];
   const ring = (b: Band): [number, number | null] => [(b.min ?? 0) * scale, b.max === undefined ? null : b.max * scale];
   if (MEASURE_INFO[kind].shape === "wedge")
     return { shape: "wedge", unit: "deg", limit: wedge(limits.limit), ...(limits.preferred ? { preferred: wedge(limits.preferred) } : {}) };

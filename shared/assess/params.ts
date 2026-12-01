@@ -11,6 +11,7 @@ export interface AssessParams {
   rounding: { angle: number; length: number; ratio: number; share: number; coordinate: number; extra_digits: number };
   caps: { seats: number; targets_per_seat: number; solves_per_minute: number; solves_per_minute_visitor: number; memo_entries: number; label_chars: number };
   far_inside: { range_multiple: number; without_range: number };
+  view: { standing_half_width: number };
   limiting: { search_sd: number };
   population: Record<Sex, Population>;
   body_model: Record<Sex, { mean: number; sd: number }>;

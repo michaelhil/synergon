@@ -18,15 +18,14 @@ import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import type { V3 } from "../../shared/assess/measures.ts";
-import { eyeMark, renderMarks } from "./assess-figure.ts";
+import { eyeMark, meet, renderMarks, svgNode as svg, targetMark, type Box } from "./assess-figure.ts";
 import { stamp, summaryEyes, type AssessShown, type LineStyle, type RoomLabel, type RoomShapes } from "./assess-room.ts";
 import type { OrbitLayer } from "./room-orbit-renderer.ts";
 
-const NS = "http://www.w3.org/2000/svg";
 const world = ([x, y, z]: V3) => new THREE.Vector3(x, z, -y);
 /** How each kind of line is drawn: its colour and weight tokens, its dash token, and whether what is hidden behind the
  *  room's objects is drawn again (fainter, short dashes). */
-const STYLES: Record<LineStyle, { colour: string; weight: string; dash?: string; hidden: boolean; least?: number }> = {
+const STYLES: Record<LineStyle, { colour: string; weight: string; dash?: string; hidden: boolean }> = {
   limit: { colour: "--as-ink", weight: "--as-w-limit", hidden: true },
   edge: { colour: "--as-ink-soft", weight: "--as-w-line", hidden: true },
   preferred: { colour: "--as-preferred", weight: "--as-w-line", dash: "--as-dash-preferred", hidden: true },
@@ -38,21 +37,24 @@ const STYLES: Record<LineStyle, { colour: string; weight: string; dash?: string;
 /** Drawing choices in pixels and shares (no limit and no value): the hidden lines' dash and strength, how much stronger
  *  the zone's tint is in the room than on the sheet, the marks' size. */
 const LOOK = { sample: .035, weight: 1.35, hiddenDash: [2.5, 3.5], hiddenMix: .5, tintGain: 1.7, veil: .3, floorMix: .4, edgeMix: .28, eye: 3.4, quiet: 2.5, labelGap: 11, labelHeight: 15 };
-const FALLBACK = { "--as-ink": "#20332c", "--as-ink-soft": "#55655c", "--as-preferred": "#20332c", "--as-halo": "#fdfdf9", "--as-w-limit": "1.7px", "--as-w-line": "1px", "--as-w-thin": ".7px", "--as-dash-preferred": "6 3.5", "--as-dash-centre": "13 3 2 3", "--as-tint": "rgb(32 51 44 / 5.5%)" } as Record<string, string>;
+/** The tokens the materials take (room.css). */
+const TOKENS = ["--as-ink", "--as-ink-soft", "--as-preferred", "--as-halo", "--as-w-limit", "--as-w-line", "--as-w-thin", "--as-dash-preferred", "--as-dash-centre", "--as-tint"];
+/** The long dash, dot of a reference axis: two pieces of three's fat-line fragment shader, each replaced once. The first
+ *  declares the dot's length beside the gap's; the second is the dash test, given a second, short dash in every period
+ *  (lengths in pixels: dashScale is pixels per metre). A test holds that three's file has each piece exactly once: were
+ *  the test's piece missing the axis would be an even dash, were the declaration's missing the shader would not build. */
+export const CENTRE_PATCH: [find: string, put: string][] = [
+  ["uniform float gapSize;", "uniform float gapSize;\n\t\t\tuniform float dotSize;"],
+  ["if ( mod( vLineDistance + dashOffset, dashSize + gapSize ) > dashSize ) discard;",
+    "float asAt = mod( vLineDistance + dashOffset, dashSize + gapSize + dotSize + gapSize ); if ( ( asAt > dashSize && asAt < dashSize + gapSize ) || asAt > dashSize + gapSize + dotSize ) discard;"],
+];
 
 function lineMaterial(o: { dashed?: boolean; centre?: boolean; hidden?: boolean }): LineMaterial {
   const m = new LineMaterial({ color: 0x20332c, linewidth: 1, worldUnits: false, dashed: !!o.dashed, transparent: true, depthWrite: false, toneMapped: false, fog: false });
   if (o.hidden) m.depthFunc = THREE.GreaterDepth;
   if (o.centre) {
-    // long dash, dot: the fat line's own dash test, with a second, short dash in every period (lengths in pixels:
-    // dashScale is pixels per metre). Without the replaced line the material is an even dash.
     m.uniforms.dotSize = { value: 2 };
-    m.onBeforeCompile = shader => {
-      shader.fragmentShader = shader.fragmentShader
-        .replace("uniform float gapSize;", "uniform float gapSize;\n\t\t\tuniform float dotSize;")
-        .replace("if ( mod( vLineDistance + dashOffset, dashSize + gapSize ) > dashSize ) discard;",
-          "float asAt = mod( vLineDistance + dashOffset, dashSize + gapSize + dotSize + gapSize ); if ( ( asAt > dashSize && asAt < dashSize + gapSize ) || asAt > dashSize + gapSize + dotSize ) discard;");
-    };
+    m.onBeforeCompile = shader => { for (const [find, put] of CENTRE_PATCH) shader.fragmentShader = shader.fragmentShader.replace(find, put); };
     m.customProgramCacheKey = () => "as-centre-line";
   }
   return m;
@@ -76,16 +78,8 @@ function segments(lines: V3[][]): LineSegmentsGeometry {
   g.setAttribute("instanceDistanceEnd", new THREE.InterleavedBufferAttribute(buffer, 1, 1));
   return g;
 }
-function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}, text?: string) {
-  const e = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-interface Placed { node: SVGGElement; back?: SVGCircleElement; at: THREE.Vector3; reach: number }
+interface Placed { node: SVGGElement; back: SVGCircleElement; at: THREE.Vector3; reach: number }
 interface Written { node: SVGTextElement; plate: SVGRectElement | null; leader: SVGLineElement; at: THREE.Vector3; away: THREE.Vector3; role: RoomLabel["role"]; width: number }
-interface Box { x0: number; y0: number; x1: number; y1: number }
-const meet = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
 export class AssessLayer implements OrbitLayer {
   readonly group = new THREE.Group();
@@ -103,7 +97,9 @@ export class AssessLayer implements OrbitLayer {
   private readonly marks = svg("g", { class: "as-room-marks" });
   private readonly leaders = svg("g", { class: "as-room-leaders" });
   private readonly texts = svg("g", { class: "as-room-labels" });
-  private readonly note = svg("text", { class: "as-room-stamp", x: 14 });
+  private readonly note = svg("text", { class: "as-room-stamp" });
+  /** where the stamp stands: found again when the view's size or what is shown changes (afterRender) */
+  private stampAt: [number, number] | null = null;
   private shown: AssessShown | null = null;
   private shapes: RoomShapes | null = null;
   private summary: AssessShown["reply"] | null = null;
@@ -132,43 +128,50 @@ export class AssessLayer implements OrbitLayer {
     this.overlay.setAttribute("hidden", "");
     host.append(this.overlay);
     const choose = (e: Event) => {
-      if (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ") return;
       const hit = (e.target as Element | null)?.closest?.("[data-finding]");
       if (!hit || !this.shown) return;
+      // Escape on a mark closes the finding's card, as it does from inside the card
+      if (e instanceof KeyboardEvent && e.key === "Escape" && this.shapes && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); this.shown.close(); return; }
+      if (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ") return;
       e.preventDefault(); e.stopPropagation();
       this.shown.pick(Number(hit.getAttribute("data-finding")), Number(hit.getAttribute("data-eye")));
     };
     this.overlay.addEventListener("click", choose); this.overlay.addEventListener("keydown", choose);
-    this.restyle();
   }
   /** The shaders are built (the orbit view's addLayer settled): from now on the drawing shows. */
   start() { this.ready = true; this.warm.visible = false; this.sync(); }
 
-  /** What to show now: a finding, the quiet summary, or nothing. Rebuilt only when it changed. */
+  /** What to show now: a finding, the quiet summary, or nothing. Rebuilt only when it changed. A mark that held the
+   *  keyboard's focus holds it again (the same finding's same eye), so that an eye chosen by keyboard can be followed
+   *  by the next. */
   show(shown: AssessShown | null) {
-    this.shown = shown;
+    this.shown = shown; this.stampAt = null;
     const shapes = shown?.shapes ?? null, summary = shown && !shapes ? shown.reply : null;
-    if (shapes === this.shapes && summary === this.summary) { this.note.textContent = shown ? stamp(shown.reply) : ""; return; }
+    if (shown) { this.note.textContent = stamp(shown.reply); this.restyle(); }
+    if (shapes === this.shapes && summary === this.summary) return;
+    const held = this.overlay.contains(document.activeElement) ? document.activeElement!.closest("[data-finding]") : null;
+    const again = held && `[data-finding="${Number(held.getAttribute("data-finding"))}"][data-eye="${Number(held.getAttribute("data-eye"))}"]`;
     this.shapes = shapes; this.summary = summary;
     this.clear();
-    this.note.textContent = shown ? stamp(shown.reply) : "";
     if (shapes && shown) this.build(shapes, shown.selection?.index ?? 0);
     else if (summary) this.quiet(summary);
     this.sync();
+    if (again) this.marks.querySelector<SVGGElement>(again)?.focus({ preventScroll: true });
   }
   private sync() {
     const on = this.ready && this.whole && !!this.shown;
     this.drawn.visible = on && !!this.shapes; this.overlay.toggleAttribute("hidden", !on);
   }
-  update(whole: boolean) { this.whole = whole; this.restyle(); this.sync(); }
+  /** The drawing changed (the lighting view may have been switched): the tokens are read again, while something is shown. */
+  update(whole: boolean) { this.whole = whole; if (this.shown) this.restyle(); this.sync(); }
 
   // ---- the tokens: read from the drawing (they differ in the lighting view), applied to the fixed materials
-  private token(name: string) { return getComputedStyle(this.host).getPropertyValue(name).trim() || FALLBACK[name] || ""; }
   private restyle() {
-    const names = Object.keys(FALLBACK), values = names.map(n => this.token(n)), key = values.join("|");
-    if (key === this.styled) return;
+    const style = getComputedStyle(this.host), values = TOKENS.map(n => style.getPropertyValue(n).trim()), key = values.join("|");
+    // (no token: the style sheet is not there, and nothing of the page is right; the materials stay as they are)
+    if (key === this.styled || values.some(v => !v)) return;
     this.styled = key;
-    const t = Object.fromEntries(names.map((n, k) => [n, values[k]!])) as Record<string, string>;
+    const t = Object.fromEntries(TOKENS.map((n, k) => [n, values[k]!])) as Record<string, string>;
     const px = (name: string) => parseFloat(t[name]!) || 1, dashes = (name: string) => t[name]!.split(/[\s,]+/).map(Number).filter(Number.isFinite);
     const paper = new THREE.Color(t["--as-halo"]);
     for (const [style, m] of this.lines) {
@@ -211,14 +214,13 @@ export class AssessLayer implements OrbitLayer {
       for (let i = k === 1 ? 0 : 1; i <= n; i++) this.along.push(a.clone().lerp(b, i / n));
     }
     // the target's crosshair, the eyes, the labels: elements over the picture
-    const cross = svg("g", { class: "as-room-target" });
-    cross.append(svg("circle", { class: "as-target", r: 4.5 }), svg("line", { class: "as-target", x1: -9, x2: 9 }), svg("line", { class: "as-target", y1: -9, y2: 9 }));
+    const cross = renderMarks(targetMark([0, 0])) as SVGGElement;
+    cross.classList.add("as-room-target");
     this.marks.append(cross); this.target = { node: cross, back: this.backs.appendChild(svg("circle", { class: "as-room-back", r: 7.5 })), at: world(s.target), reach: 10 };
     for (const eye of s.eyes) {
-      const mark = renderMarks(eyeMark([0, 0], eye, eye.index, LOOK.eye)) as SVGGElement, reach = LOOK.eye * (eye.word === "outside" ? 2.2 : 1.25) + LOOK.eye * 1.25;
-      mark.prepend(svg("circle", { class: "as-room-hit", r: Math.max(11, reach + 3) }));
-      mark.querySelector("title")!.textContent = eye.says;
       // (its name for a screen reader is its title element: text, set as text; no id goes into an attribute)
+      const mark = renderMarks(eyeMark([0, 0], eye, LOOK.eye, { index: eye.index, title: eye.says })) as SVGGElement, reach = LOOK.eye * (eye.word === "outside" ? 2.2 : 1.25) + LOOK.eye * 1.25;
+      mark.prepend(svg("circle", { class: "as-room-hit", r: Math.max(11, reach + 3) }));
       mark.setAttribute("data-finding", String(finding)); mark.setAttribute("role", "button"); mark.setAttribute("tabindex", "0");
       mark.setAttribute("aria-pressed", String(eye.picked));
       if (eye.picked) mark.classList.add("as-room-picked");
@@ -236,15 +238,17 @@ export class AssessLayer implements OrbitLayer {
       this.labels.push({ node, plate, leader, at: world(label.at), away: world(label.away), role: label.role, width: label.text.length * (label.role === "value" ? 6.5 : 6.1) + (plate ? 16 : 8) });
     }
   }
-  // ---- no finding selected: the checked eyes of every seat
+  // ---- no finding selected: the checked eyes of every seat, each by the figure's own mark of its worst word (a small
+  //      disc, the ring of too close to call, the alert disc of outside), without the posture's frame
   private quiet(reply: AssessShown["reply"]) {
     for (const eye of summaryEyes(reply)) {
-      const mark = svg("g", { class: "as-eye as-room-quiet" + (eye.outside ? " as-eye-outside" : ""), "data-finding": eye.finding, "data-eye": eye.index, role: "button", tabindex: 0 });
-      const r = eye.outside ? LOOK.quiet * 1.45 : LOOK.quiet;
-      mark.append(svg("title", {}, eye.says), svg("circle", { class: "as-room-hit", r: 9 }), svg("circle", { class: "as-eye-shape", r }));
+      const mark = renderMarks(eyeMark([0, 0], { word: eye.word ?? "inside", posture: "upright" }, LOOK.quiet, { index: eye.index, title: eye.says })) as SVGGElement, r = LOOK.quiet * (eye.word === "outside" ? 2.2 : 1.25);
+      mark.prepend(svg("circle", { class: "as-room-hit", r: 9 }));
+      mark.classList.add("as-room-quiet");
+      mark.setAttribute("data-finding", String(eye.finding)); mark.setAttribute("role", "button"); mark.setAttribute("tabindex", "0");
       this.eyes.push({ node: mark, back: this.backs.appendChild(svg("circle", { class: "as-room-back", r: r + 2 })), at: world(eye.room), reach: r });
+      this.marks.append(mark);
     }
-    for (const e of [...this.eyes].sort((a, b) => Number(a.node.classList.contains("as-eye-outside")) - Number(b.node.classList.contains("as-eye-outside")))) this.marks.append(e.node);
   }
   private clear() {
     for (const o of this.drawn.children) (o as THREE.Mesh).geometry.dispose();
@@ -274,8 +278,17 @@ export class AssessLayer implements OrbitLayer {
     if (this.overlay.hasAttribute("hidden")) return;
     if (this.overlay.getAttribute("width") !== String(width) || this.overlay.getAttribute("height") !== String(height)) {
       this.overlay.setAttribute("width", String(width)); this.overlay.setAttribute("height", String(height)); this.overlay.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      this.stampAt = null;
     }
-    this.note.setAttribute("y", String(height - 14));
+    if (!this.stampAt) {
+      // the stamp: at the foot of the drawing, beside a card that stands on the left; over the view tools where they
+      // would cover it (a narrow screen)
+      const own = this.host.getBoundingClientRect(), tools = this.host.closest(".rm-drawing")?.querySelector(".rw-cameras")?.getBoundingClientRect();
+      const x = (this.shown?.cover.left ?? 0) + 14, wide = this.note.getComputedTextLength();
+      const under = !!tools && tools.width > 0 && x + wide + 8 > tools.left - own.left && tools.top - own.top < height - 4;
+      this.stampAt = [x, under ? tools.top - own.top - 9 : height - 14];
+      this.note.setAttribute("x", String(Math.round(this.stampAt[0]))); this.note.setAttribute("y", String(Math.round(this.stampAt[1])));
+    }
     const v = new THREE.Vector3(), place = (p: THREE.Vector3): [number, number] | null => {
       v.copy(p).project(camera);
       return v.z < -1 || v.z > 1 ? null : [Math.round((v.x + 1) * width / 2 * 10) / 10, Math.round((1 - v.y) * height / 2 * 10) / 10];
@@ -283,11 +296,10 @@ export class AssessLayer implements OrbitLayer {
     const taken: Box[] = [];
     for (const mark of [...this.eyes, ...(this.target ? [this.target] : [])]) {
       const p = place(mark.at);
-      mark.node.style.display = p ? "" : "none";
-      if (mark.back) mark.back.style.display = p ? "" : "none";
+      mark.node.style.display = mark.back.style.display = p ? "" : "none";
       if (!p) continue;
       mark.node.setAttribute("transform", `translate(${p[0]} ${p[1]})`);
-      mark.back?.setAttribute("transform", `translate(${p[0]} ${p[1]})`);
+      mark.back.setAttribute("transform", `translate(${p[0]} ${p[1]})`);
       taken.push({ x0: p[0] - mark.reach, y0: p[1] - mark.reach, x1: p[0] + mark.reach, y1: p[1] + mark.reach });
     }
     // labels: beside the point they belong to, on the side away from the geometry they describe; a label gives way to

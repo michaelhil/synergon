@@ -5,22 +5,15 @@
 // picked eye's sight line is the plan's own measured line, with the value as its label.
 // Elements are made with createElementNS and textContent; they take no pointer, so the furniture stays draggable.
 import type { V3 } from "../../shared/assess/measures.ts";
-import { eyeMark, renderMarks } from "./assess-figure.ts";
+import { eyeMark, renderMarks, svgNode as el, targetMark } from "./assess-figure.ts";
 import { stamp, summaryEyes, type AssessShown, type LineStyle } from "./assess-room.ts";
 
-const NS = "http://www.w3.org/2000/svg";
 type Point = [number, number];
-function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}, text?: string) {
-  const e = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
 const n1 = (x: number) => Math.round(x * 10) / 10;
 /** The classes of the 2D figure's own lines (room.css). A zone seen from above shows its lines in plan only for a wedge. */
 const CLASS: Partial<Record<LineStyle, string>> = { limit: "as-limit", preferred: "as-preferred", centre: "as-centre", edge: "as-plan-edge", thin: "as-plan-thin" };
 
-export function planAssessment(shown: Pick<AssessShown, "reply" | "selection" | "shapes">, at: (x: number, y: number) => Point, _scale: number, size: Point): SVGElement {
+export function planAssessment(shown: Pick<AssessShown, "reply" | "shapes">, at: (x: number, y: number) => Point, size: Point): SVGElement {
   const g = el("g", { class: "as-plan", "pointer-events": "none" }), s = shown.shapes;
   const P = (p: V3): Point => at(p[0], p[1]), path = (points: V3[], close = false) => "M" + points.map(p => P(p).map(n1).join(" ")).join("L") + (close ? "Z" : "");
   if (s) {
@@ -42,19 +35,14 @@ export function planAssessment(shown: Pick<AssessShown, "reply" | "selection" | 
           x: n1(p[0] + (p[0] - q[0]) / n * reach), y: n1(p[1] + (p[1] - q[1]) / n * drop + 3.8) }, label.text));
       }
     }
-    const target = P(s.target), cross = el("g", { class: "as-plan-target", transform: `translate(${n1(target[0])} ${n1(target[1])})` });
-    cross.append(el("circle", { class: "as-target", r: 4.5 }), el("line", { class: "as-target", x1: -9, x2: 9 }), el("line", { class: "as-target", y1: -9, y2: 9 }));
-    g.append(cross);
+    g.append(renderMarks(targetMark(P(s.target).map(n1) as Point)));
     // the picked eye and the eyes outside last: on top where marks lie on each other (an upright and a relaxed eye do)
     const order = (e: typeof s.eyes[number]) => (e.picked ? 2 : 0) + (e.word === "outside" ? 1 : 0);
-    for (const eye of [...s.eyes].sort((a, b) => order(a) - order(b))) {
-      const p = P(eye.room), mark = renderMarks(eyeMark([n1(p[0]), n1(p[1])], eye, eye.index, 3));
-      mark.querySelector("title")!.textContent = eye.says;
-      g.append(mark);
-    }
-  } else for (const eye of [...summaryEyes(shown.reply)].sort((a, b) => Number(a.outside) - Number(b.outside))) {
-    const p = P(eye.room), mark = el("g", { class: "as-eye as-room-quiet" + (eye.outside ? " as-eye-outside" : ""), transform: `translate(${n1(p[0])} ${n1(p[1])})` });
-    mark.append(el("title", {}, eye.says), el("circle", { class: "as-eye-shape", r: eye.outside ? 3.6 : 2.5 }));
+    for (const eye of [...s.eyes].sort((a, b) => order(a) - order(b))) g.append(renderMarks(eyeMark(P(eye.room).map(n1) as Point, eye, 3, { index: eye.index, title: eye.says })));
+  } else for (const eye of summaryEyes(shown.reply)) {
+    // each by the figure's own mark of its worst word, without the posture's frame; the worst last, on top
+    const mark = renderMarks(eyeMark(P(eye.room).map(n1) as Point, { word: eye.word ?? "inside", posture: "upright" }, 2.5, { index: eye.index, title: eye.says }));
+    mark.classList.add("as-room-quiet");
     g.append(mark);
   }
   g.append(el("text", { class: "as-room-stamp", x: 140, y: size[1] - 15 }, stamp(shown.reply)));

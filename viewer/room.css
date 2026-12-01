@@ -337,6 +337,8 @@
 .as-eye-shape { stroke: var(--as-halo); stroke-width: 1.2px; paint-order: stroke; fill: var(--as-ink); }
 .as-eye-close .as-eye-shape { fill: var(--as-paper); stroke: var(--as-close); stroke-width: 1.4px; paint-order: normal; }
 .as-eye-outside .as-eye-shape { fill: var(--as-outside); }
+/* a word this page does not know (a newer server's): neither the calm disc nor the alert */
+.as-eye-unknown .as-eye-shape { fill: none; stroke: var(--as-ink-soft); stroke-width: 1.2px; stroke-dasharray: 1.8 1.5; paint-order: normal; }
 .as-eye-ring { fill: none; stroke: var(--as-outside); stroke-width: var(--as-w-line); }
 .as-eye-posture { fill: none; stroke: var(--as-ink); stroke-width: var(--as-w-thin); }
 .as-balloon circle, .as-row-no { fill: var(--as-paper); stroke: var(--as-ink); stroke-width: var(--as-w-thin); }
@@ -364,8 +366,8 @@
 .as-room .as-eye { pointer-events: auto; cursor: pointer; outline: none; }
 .as-room .as-eye:hover .as-room-hit { fill: var(--as-halo); fill-opacity: .55; }
 .as-room .as-eye:focus-visible .as-room-hit { fill: none; stroke: var(--as-ink); stroke-width: 1.5px; }
-.as-room-quiet .as-eye-shape { fill: var(--as-ink-soft); }
-.as-room-quiet.as-eye-outside .as-eye-shape { fill: var(--as-outside); }
+/* no finding selected: the figure's own marks by each eye's worst word; an eye with neither word is a soft disc */
+.as-room-quiet.as-eye-inside .as-eye-shape { fill: var(--as-ink-soft); }
 .as-plan-edge, .as-plan-thin { fill: none; stroke: var(--as-ink-soft); stroke-width: var(--as-w-thin); }
 .as-plan-edge { stroke: var(--as-ink); }
 .rm-heading.as-group { padding: 18px 21px 0; font-size: 15px; letter-spacing: -.02em; }
@@ -393,9 +395,15 @@
 .as-list b { color: var(--rm-ink); font-weight: 560; }
 .as-print { margin-top: 10px !important; font-variant-numeric: tabular-nums; }
 .as-inline:empty { display: none; }
+/* in the panel (a narrow screen) the figure keeps its full size and scrolls sideways: scaled to the panel its text
+   would be 4 px high */
+.as-inline .as-figure-host { overflow-x: auto; }
+.as-inline .as-figure { width: 560px; max-width: none; }
 .as-inline { margin: 14px -21px -20px; border-top: 1px solid var(--rm-faint); }
 /* A finding's card: over the drawing (wide enough for its figure at full size), or in the panel on a narrow screen. */
-.rm-floating-card.as-card { z-index: 7; width: min(604px, calc(100% - 12px)); max-height: calc(100% - 28px); color: var(--rm-ink); }
+/* over the other floating cards, under the notices (z-index 6); it ends above the view tools at the foot of the
+   drawing (they stand 60 px high from its edge), so that they stay whole and in reach when the card is on their side */
+.rm-floating-card.as-card { z-index: 5; width: min(604px, calc(100% - 12px)); max-height: calc(100% - 90px); color: var(--rm-ink); }
 .as-card-body.rm-component-card { padding: 16px 20px 18px; }
 .as-card-tools { display: flex; gap: 2px; flex: none; }
 /* the card made small: its heading and its result; the figure and the other lines wait behind the same button */

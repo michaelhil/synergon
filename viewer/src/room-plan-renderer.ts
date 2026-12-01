@@ -50,8 +50,8 @@ export interface Drawing {
   /** The cabling layer's layer.list reply while it is shown (null until it has been read). */
   cabling?: CablingList | null;
   /** A drawing laid over the plan by a module of its own (the viewing check, assess-plan.ts): given the pixel of a room
-   *  point, the pixels per metre and the plan's size in pixels, it returns its elements, which take no pointer. */
-  overlay?: ((at: (x: number, y: number) => Point, scale: number, size: Point) => SVGElement | null) | null;
+   *  point and the plan's size in pixels, it returns its elements, which take no pointer. */
+  overlay?: ((at: (x: number, y: number) => Point, size: Point) => SVGElement | null) | null;
 }
 type Gesture = { pointer: number; start: Point; local: Point; pan: Point; moved: boolean; rotate: boolean; object?: RoomInstance; member?: string; person?: RoomPerson };
 
@@ -97,18 +97,20 @@ export class RoomPlan {
     const [x,y]=this.pixel(...state.center);
     this.pan=[this.width/2-x,this.height/2-y];this.paint();
   }
+  /** The zoom a person or a frame may reach. */
+  private static zoomWithin = (zoom: number) => Math.min(7, Math.max(.35, zoom));
   /** Zoom and pan so that a box of the room (metres: east, north) fills the part of the view that `cover` (pixels at the
-   *  left and right edge) leaves free. Returns the camera as it was. */
+   *  left and right edge) leaves free. Returns the camera it ends at. */
   frame(min: Point, max: Point, cover: { left: number; right: number }): PlanCamera {
-    const before = this.cameraState(), margin = 70;
+    const margin = 70;
     this.zoom = 1; this.pan = [0, 0]; this.layout();
     const freeW = Math.max(160, this.width - cover.left - cover.right - 2 * margin), freeH = Math.max(160, this.height - 2 * margin);
     const wanted = Math.min(freeW / Math.max(.05, max[0] - min[0]), freeH / Math.max(.05, max[1] - min[1]));
-    this.zoom = Math.min(7, Math.max(.35, wanted / this.scale)); this.layout();
+    this.zoom = RoomPlan.zoomWithin(wanted / this.scale); this.layout();
     const [x, y] = this.pixel((min[0] + max[0]) / 2, (min[1] + max[1]) / 2);
     this.pan = [cover.left + (this.width - cover.left - cover.right) / 2 - x, this.height / 2 - y];
     this.paint();
-    return before;
+    return this.cameraState();
   }
   cancel = () => {
     if (this.gesture && this.svg.hasPointerCapture(this.gesture.pointer)) this.svg.releasePointerCapture(this.gesture.pointer);
@@ -173,7 +175,7 @@ export class RoomPlan {
     e.preventDefault();
     if (this.gesture || !this.drawing) return;
     const p = this.pointer(e), local = this.local(p);
-    this.zoom = Math.min(7, Math.max(.35, this.zoom * Math.exp(-e.deltaY * (e.deltaMode === 1 ? .035 : .0015))));
+    this.zoom = RoomPlan.zoomWithin(this.zoom * Math.exp(-e.deltaY * (e.deltaMode === 1 ? .035 : .0015)));
     this.layout();
     const after = this.pixel(...local);
     this.pan = [this.pan[0] + p[0] - after[0], this.pan[1] + p[1] - after[1]];
@@ -317,7 +319,7 @@ export class RoomPlan {
       else content.append(draw(gap.opening, format(gap.opening.metres) + " clear opening"));
     }
     // a module's own drawing (the viewing check: zone, eyes), over the measured line and under the names
-    const over = this.drawing.overlay?.(P, s, [this.width, this.height]);
+    const over = this.drawing.overlay?.(P, [this.width, this.height]);
     if (over) content.append(over);
     content.append(labels, handles, this.legend());
     this.svg.replaceChildren(content);

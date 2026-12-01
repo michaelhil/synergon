@@ -5,13 +5,12 @@ import type { RoomOrbit } from "./room-orbit-renderer.ts";
 import { mountLiveContent } from "./room-frames.ts";
 import type { RoomAvatar } from "./room-person-renderer.ts";
 import { personPackageUrl, prefetchPerson } from "./room-person-prefetch.ts";
-import type { CameraPreset, RoomViewLink } from "./room-camera-state.ts";
+import type { CameraPreset, OrbitCamera, PlanCamera, RoomViewLink } from "./room-camera-state.ts";
 import { PERSON_SELECTION, seatedAt, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRelease, type RoomScene, type RoomTarget, type StandPoints } from "../../shared/room.ts";
 import type { JointValue } from "../../shared/pose.ts";
 import { CABLING, cablingLegend, type CablingList } from "./room-cabling.ts";
 import type { AssessShown } from "./assess-room.ts";
 import type { AssessLayer } from "./room-assess-3d.ts";
-import type { PlanCamera } from "./room-camera-state.ts";
 
 export type { RoomMeasurement, RoomPlacement, RoomViewCallbacks } from "./room-plan-renderer.ts";
 export type RoomViewMode = "plan" | "3d";
@@ -125,12 +124,9 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   /** The information layers shown in this browser (not a scene edit), and the cabling layer's layer.list reply. */
   let layers=new Set<string>(), cabling:CablingList|null=null;
   const showLegend=()=>{ legend.hidden=!layers.has(CABLING) || !!focused; };
-  // The viewing check in the room (assess-room.ts): what the Assessment tab asks to be drawn, the 3D layer that draws it
-  // (room-assess-3d.ts, loaded when first wanted), and the cameras as they were before a finding was framed.
-  let assess:AssessShown|null=null, assessLayer:AssessLayer|undefined, assessLoading:Promise<void>|undefined;
-  let framed3d="", framedPlan="", back3d:(()=>void)|undefined, backPlan:PlanCamera|undefined;
-  /** How long the camera glides to a finding and back (milliseconds; none where the person asked for less motion). */
-  const GLIDE_MS=420;
+  // The viewing check in the room (assess-room.ts): what the Assessment tab asks to be drawn, and the 3D layer that
+  // draws it (room-assess-3d.ts, loaded when first wanted; asked for again if that failed).
+  let assess:AssessShown|null=null, assessLayer:AssessLayer|undefined, assessLoading:Promise<void>|undefined, assessFailed=false;
   function syncAssess() {
     if (disposed) return;
     if (assessLayer) { assessLayer.show(assess); orbit?.invalidate(); }
@@ -141,33 +137,54 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
         await orbit.addLayer(layer);
         if (disposed) { layer.dispose(); return; }
         assessLayer=layer; layer.start(); layer.show(assess); orbit.invalidate();
-      }).catch(report);
+        // (loaded after a failure: the notice of that failure goes)
+        if (assessFailed) { assessFailed=false; statusLine(); }
+      }).catch(e=>{ assessFailed=true; report(e); }).finally(()=>{ if (!assessLayer) assessLoading=undefined; });
     }
     frameAssess();
   }
-  /** A selected finding is framed once in the view it is shown in, in the part of the drawing its card leaves free; with
-   *  none selected the camera goes back to where it was. */
+  // A selected finding is framed in the view it is shown in, in the part of the drawing its card leaves free. Per view:
+  // which finding and which cover were framed last, the camera that frame ends at, and the camera as it stood before
+  // the first finding was framed. That last one is data: it is given back by a glide, at once (the 3D view not on
+  // screen, or an operator's eye), or into the camera kept for the room while one asset is shown.
+  interface Framed<C> { finding:string; cover:string; at:C; before:C }
+  let framed3d:Framed<OrbitCamera>|undefined, framedPlan:Framed<PlanCamera>|undefined;
+  /** How long the camera glides to a finding and back (milliseconds; none where the person asked for less motion). */
+  const GLIDE_MS=420;
+  const near=(a:number[],b:number[],by:number)=>a.every((x,k)=>Math.abs(x-b[k]!)<=by);
+  /** The same camera, to a couple of millimetres: a person who moved it since is left where they are. */
+  const sameOrbit=(a:OrbitCamera,b:OrbitCamera)=>near(a.position,b.position,2e-3) && near(a.target,b.target,2e-3) && Math.abs(a.zoom-b.zoom)<=1e-3*Math.max(1,b.zoom);
+  const samePlan=(a:PlanCamera,b:PlanCamera)=>near(a.center,b.center,2e-3) && Math.abs(a.zoom-b.zoom)<=1e-3;
   function frameAssess() {
     const s=assess?.shapes, chosen=assess?.selection;
     if (!assess || !s || !chosen) {
-      back3d?.(); back3d=undefined; framed3d="";
-      if (backPlan) { plan.restoreCamera(backPlan); backPlan=undefined; }
-      framedPlan="";
+      // nothing selected: a camera that still stands where the last frame put it goes back to where it stood before
+      if (framed3d && orbit) {
+        const {at,before}=framed3d;
+        if (focused) { if (roomReturn?.orbit && sameOrbit(roomReturn.orbit,at)) roomReturn.orbit=before; }
+        else if (sameOrbit(orbit.cameraGoal(),at)) orbit.glideTo(before,mode==="3d" && !eye ? GLIDE_MS : 0);
+      }
+      if (framedPlan) {
+        const {at,before}=framedPlan;
+        if (focused) { if (roomReturn?.plan && samePlan(roomReturn.plan,at)) roomReturn.plan=before; }
+        else if (samePlan(plan.cameraState(),at)) plan.restoreCamera(before);
+      }
+      framed3d=framedPlan=undefined;
       return;
     }
     if (focused) return;
-    // (framed again when the card takes another share of the drawing: made smaller, or moved to the other side)
-    const key=[assess.reply.fingerprint,chosen.index,Math.round(assess.cover.left),Math.round(assess.cover.right)].join("/"), [min,max]=s.box;
-    if (mode==="3d" && orbit && framed3d!==key) {
-      const key3=assess.reply.findings[chosen.index]?.key.subject;
-      const how={along:s.toSeat,from:s.zone.shape==="shell"?"behind" as const:s.plane==="side"?"side" as const:"above" as const,see:[...s.eyes.map(e=>e.room),s.target,...s.labels.map(l=>l.at)],
-        own:key3?[key3.eye,key3.target.split("/")[0]!]:[]};
-      if (back3d) orbit.frameBoxTo(min,max,how,assess.cover,GLIDE_MS); else back3d=orbit.frameBox(min,max,how,assess.cover,GLIDE_MS);
-      framed3d=key;
+    // a new finding is framed; the same finding again (its card made smaller or whole) only while the camera still
+    // stands where the last frame put it
+    const finding=assess.reply.fingerprint+"/"+chosen.index, cover=Math.round(assess.cover.left)+"/"+Math.round(assess.cover.right), [min,max]=s.box;
+    if (mode==="3d" && orbit && !eye && (framed3d?.finding!==finding || framed3d.cover!==cover)) {
+      const here=orbit.cameraGoal(), moved=framed3d?.finding===finding && !sameOrbit(here,framed3d.at);
+      const at=moved ? null : orbit.frameBox(min,max,s.frame,assess.cover,GLIDE_MS);
+      if (at) framed3d={finding,cover,at,before:framed3d?.before ?? here}; else if (framed3d) framed3d={...framed3d,finding,cover};
     }
-    if (mode==="plan" && framedPlan!==key) {
-      const before=plan.frame([min[0],min[1]],[max[0],max[1]],assess.cover);
-      backPlan ??= before; framedPlan=key;
+    if (mode==="plan" && (framedPlan?.finding!==finding || framedPlan.cover!==cover)) {
+      const here=plan.cameraState(), moved=framedPlan?.finding===finding && !samePlan(here,framedPlan.at);
+      if (moved) framedPlan={...framedPlan!,cover};
+      else framedPlan={finding,cover,at:plan.frame([min[0],min[1]],[max[0],max[1]],assess.cover),before:framedPlan?.before ?? here};
     }
   }
   const cameraChanged=()=>stage.dispatchEvent(new Event("room-camera-change",{bubbles:true}));
@@ -398,7 +415,8 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     if (id && !focused) {
       roomReturn=cameraState();
       // Plan and orbit keep distinct navigation. Preserve the inactive room orbit too.
-      if (orbit)roomReturn.orbit=orbit.cameraState();
+      // (a camera still gliding is kept as where its glide ends)
+      if (orbit)roomReturn.orbit=orbit.cameraGoal();
     }
     const previous=roomReturn;
     leaveEye();focused=id;

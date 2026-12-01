@@ -11,17 +11,15 @@
 //   arc3()     the measured angle as two room directions about a centre; the angle between them is the value.
 //
 // Pure: no DOM, no three.js, no state.
-import type { V3 } from "../../shared/assess/measures.ts";
+import { dot, left, sub, type V3 } from "../../shared/assess/measures.ts";
+import { ASSESS } from "../../shared/assess/params.ts";
 import type { CheckReply, CheckValue, Finding } from "../../shared/assess/reply.ts";
-import { DEG, drawable, eyePoints, limitMargin, planeAxes, sayEye, sayValue, toRoom, typeset, worstEye, zoneEdges, type EyePoint, type Names } from "./assess-geometry.ts";
+import { DEG, drawable, eyePoints, limitMargin, planeAxes, sayEnd, sayEye, sayValue, toRoom, zoneEdges, type EyePoint, type Names } from "./assess-geometry.ts";
+import type { FrameView } from "./room-orbit-renderer.ts";
 
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const along = (a: V3, d: V3, k: number): V3 => [a[0] + d[0] * k, a[1] + d[1] * k, a[2] + d[2] * k];
-const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const size = (a: V3) => Math.hypot(a[0], a[1], a[2]);
 const unit = (a: V3): V3 => { const n = size(a) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
-/** 90° counter-clockwise, seen from above. */
-const left = (a: V3): V3 => [-a[1], a[0], 0];
 const UP: V3 = [0, 0, 1];
 /** The horizontal unit direction at `deg` counter-clockwise (seen from above) from a horizontal reference. */
 const turned = (ref: V3, deg: number): V3 => { const c = Math.cos(deg * DEG), s = Math.sin(deg * DEG), l = left(ref); return [ref[0] * c + l[0] * s, ref[1] * c + l[1] * s, 0]; };
@@ -70,9 +68,9 @@ export interface Arc3 {
 }
 /** The measured angle of one eye as geometry in the room (null for a distance). The angle is computed here from the two
  *  witness points, not copied from the value: a test holds the two equal. */
-export function arc3(f: Finding, index = worstEye(f)): Arc3 | null {
-  const v = f.values[index];
-  if (!v || f.unit !== "deg") return null;
+export function arc3(f: Finding, index: number): Arc3 | null {
+  const v = f.values[index]!;
+  if (f.unit !== "deg") return null;
   const sight = sub(v.to, v.at), flat: V3 = [sight[0], sight[1], 0];
   if (f.measure === "elevation") {
     const from = size(flat) > 1e-9 ? unit(flat) : unit([-f.figure.reference[0], -f.figure.reference[1], 0]), to = unit(sight);
@@ -90,19 +88,18 @@ export function arc3(f: Finding, index = worstEye(f)): Arc3 | null {
 }
 
 // ---------------------------------------------------------------------------------------------- numbers as text
-/** A finding's limit as the reply's text writes it: "−40° to 0°", "at least 500 mm", "at most 30°"; a ratio with its
- *  length ("at least 816 mm (0.5 ×)"). */
+/** A finding's limit in the reply's own form, each end written as the zone's lines are labelled: "−40° to 0°",
+ *  "−35° to +35°", "at most 30°", "at least 500 mm"; a ratio with its length ("at least 816 mm (0.5 ×)"). For a
+ *  distance "at least" and "at most" go by which end's arc is drawn. */
 export function sayLimit(f: Pick<Finding, "figure" | "measure" | "unit" | "limit" | "preferred">): string {
-  const b = f.limit, end = (x: number) => typeset(String(Number(x.toFixed(3)) + 0)) + "°";
+  const b = f.limit, end = (x: number) => sayEnd(f.measure, x);
   if (f.unit === "deg") return b.min !== undefined && b.max !== undefined ? end(b.min) + " to " + end(b.max) : b.min !== undefined ? "at least " + end(b.min) : "at most " + end(b.max ?? 0);
-  const radii = zoneEdges(f).filter(e => e.band === "limit").map(e => e.says);
-  if (b.min !== undefined && b.max !== undefined && radii.length === 2) return radii[0] + " to " + radii[1];
-  return (b.min !== undefined ? "at least " : "at most ") + (radii[0] ?? "");
+  const arcs = zoneEdges(f).flatMap(e => e.band === "limit" && e.shape === "arc" ? [e] : []);
+  return arcs.length === 2 ? arcs[0]!.says + " to " + arcs[1]!.says : arcs[0] ? (arcs[0].end === "min" ? "at least " : "at most ") + arcs[0].says : "";
 }
 /** The picked eye's value with the limit beside it: "+3.5° · limit −40° to 0°", "849 mm · limit at least 500 mm". */
-export function sayMeasured(f: Finding, index = worstEye(f)): string {
-  const v = f.values[index];
-  if (!v) return "";
+export function sayMeasured(f: Finding, index: number): string {
+  const v = f.values[index]!;
   const own = f.unit === "ratio" && v.also?.distanceMm !== undefined ? v.also.distanceMm + " mm (" + sayValue(f, v.value) + ")" : sayValue(f, v.value);
   return own + " · limit " + sayLimit(f);
 }
@@ -114,9 +111,9 @@ export function sayMeasured(f: Finding, index = worstEye(f)): string {
  *  footprint. */
 export type LineStyle = "limit" | "edge" | "preferred" | "centre" | "sight" | "thin" | "floor";
 export interface RoomLine { style: LineStyle; points: V3[]; band?: "limit" | "preferred" }
-/** The one light surface of a drawing, as triangles over `positions` (x, y, z per point). `limit`: the limit's own
- *  surface (a cone, the horizontal plane, a sphere); `zone`: the zone itself, cut level at the picked eye's height. */
-export interface RoomSurface { of: "limit" | "zone"; positions: number[]; index: number[] }
+/** A light surface of a drawing, as triangles over `positions` (x, y, z per point): the limit's own surface (a cone,
+ *  the horizontal plane, a sphere), or for a wedge the zone itself, cut level at the picked eye's height. */
+export interface RoomSurface { positions: number[]; index: number[] }
 export interface RoomLabel {
   text: string; role: "limit" | "preferred" | "value" | "note";
   /** the point it belongs to, and a point it is pushed away from on the screen (the geometry it describes) */
@@ -124,15 +121,17 @@ export interface RoomLabel {
 }
 export interface RoomEye extends EyePoint { picked: boolean; says: string }
 export interface RoomShapes {
-  measure: Finding["measure"]; plane: "side" | "plan";
   zone: Zone3;
   lines: RoomLine[]; surfaces: RoomSurface[]; labels: RoomLabel[];
-  eyes: RoomEye[]; picked: number;
+  eyes: RoomEye[];
   /** the point the value was measured to, where the crosshair goes */
   target: V3;
-  arc: Arc3 | null;
-  /** everything drawn lies in this box; `toSeat` is the horizontal unit direction from the target toward the picked eye */
-  box: [V3, V3]; toSeat: V3;
+  /** everything drawn lies in this box */
+  box: [V3, V3];
+  /** how a camera frames it: along the horizontal direction from the target toward the picked eye; a vertical angle
+   *  from the side, a distance's shell from behind the seat, an angle in plan from above; the points that should not
+   *  be covered, and the objects that hold the drawing (the seat's station and the target's) */
+  frame: FrameView;
 }
 
 /** How far a zone is drawn beyond the farthest checked eye, how wide a cone or a shell is shown about the direction to
@@ -172,15 +171,15 @@ function arrowheads(centre: V3, from: V3, to: V3, radius: number): V3[][] {
 }
 const sweep = (from: number, to: number): number[] => { const n = Math.max(1, Math.ceil(Math.abs(to - from) / DRAW.step)); return Array.from({ length: n + 1 }, (_, k) => from + (to - from) * k / n); };
 /** A fan of triangles from the first point over the others. */
-function fan(of: RoomSurface["of"], points: V3[]): RoomSurface {
+function fan(points: V3[]): RoomSurface {
   const index: number[] = [];
   for (let k = 1; k + 1 < points.length; k++) index.push(0, k, k + 1);
-  return { of, positions: points.flat(), index };
+  return { positions: points.flat(), index };
 }
 
-/** The drawing of one finding in the room, for the picked eye (the worst when none is named). */
-export function roomShapes(f: Finding, picked = worstEye(f), names?: Names): RoomShapes {
-  const index = f.values[picked] ? picked : worstEye(f), pv = f.values[index]!, zone = zone3(f, pv), edges = zoneEdges(f);
+/** The drawing of one finding in the room, for the picked eye. */
+export function roomShapes(f: Finding, index: number, names: Names): RoomShapes {
+  const pv = f.values[index]!, zone = zone3(f, pv), edges = zoneEdges(f);
   const lines: RoomLine[] = [], surfaces: RoomSurface[] = [], labels: RoomLabel[] = [];
   const toSeat = planeAxes({ plane: "side", reference: f.figure.reference }, pv).u, arc = arc3(f, index);
   const eyes: RoomEye[] = eyePoints(f).map(e => ({ ...e, picked: e.index === index, says: sayEye(e, names) + " · " + sayValue(f, f.values[e.index]!.value) + " · " + e.word }));
@@ -195,7 +194,7 @@ export function roomShapes(f: Finding, picked = worstEye(f), names?: Names): Roo
       if (edge.shape !== "ray") continue;
       const rim = rounds.map(a => point(edge.deg, a));
       if (edge.band === "limit") {
-        surfaces.push(fan("limit", [A, ...rim]));
+        surfaces.push(fan([A, ...rim]));
         lines.push({ style: "edge", band: "limit", points: [point(edge.deg, -DRAW.spread), A, point(edge.deg, DRAW.spread)] }, { style: "edge", band: "limit", points: rim });
       }
       lines.push({ style: edge.band, band: edge.band, points: [A, point(edge.deg, 0)] });
@@ -212,7 +211,7 @@ export function roomShapes(f: Finding, picked = worstEye(f), names?: Names): Roo
     const [lo, hi] = [Math.max(-180, zone.limit[0]), Math.min(180, zone.limit[1])], whole = hi - lo >= 360;
     const point = (deg: number, base = A1, r = R): V3 => along(base, turned(zone.reference, deg), r);
     const rim = sweep(lo, hi).map(d => point(d)), floor = sweep(lo, hi).map(d => point(d, A0));
-    surfaces.push(fan("zone", [A1, ...rim]));
+    surfaces.push(fan([A1, ...rim]));
     lines.push({ style: "edge", points: rim }, { style: "floor", points: whole ? floor : [A0, ...floor, A0] });
     for (const edge of edges) {
       if (edge.shape !== "ray") continue;
@@ -237,7 +236,7 @@ export function roomShapes(f: Finding, picked = worstEye(f), names?: Names): Roo
         for (const e of rises) for (const a of rounds) positions.push(...point(r, e, a));
         const w = rounds.length;
         for (let i = 0; i + 1 < rises.length; i++) for (let j = 0; j + 1 < w; j++) { const k = i * w + j; indexOf.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); }
-        surfaces.push({ of: "limit", positions, index: indexOf });
+        surfaces.push({ positions, index: indexOf });
         lines.push({ style: "edge", band: "limit", points: [...rounds.map(a => point(r, e0, a)), ...rises.map(e => point(r, e, DRAW.shellSpread)), ...[...rounds].reverse().map(a => point(r, e1, a)), ...[...rises].reverse().map(e => point(r, e, -DRAW.shellSpread))] });
         lines.push({ style: "edge", band: "limit", points: rounds.map(a => point(r, rise, a)) });
       }
@@ -277,31 +276,37 @@ export function roomShapes(f: Finding, picked = worstEye(f), names?: Names): Roo
 
   const all = [...lines.flatMap(l => l.points), ...eyes.map(e => e.room), pv.to];
   const box: [V3, V3] = [[0, 1, 2].map(k => Math.min(...all.map(p => p[k]!))) as V3, [0, 1, 2].map(k => Math.max(...all.map(p => p[k]!))) as V3];
-  return { measure: f.measure, plane: f.figure.plane, zone, lines, surfaces, labels, eyes, picked: index, target: pv.to, arc, box, toSeat };
+  const frame: FrameView = { along: toSeat, from: zone.shape === "shell" ? "behind" : zone.shape === "cones" ? "side" : "above",
+    see: [...eyes.map(e => e.room), pv.to, ...labels.map(l => l.at)], own: [f.key.subject.eye, f.key.subject.target.split("/")[0]!], standing: ASSESS.view.standing_half_width };
+  return { zone, lines, surfaces, labels, eyes, target: pv.to, box, frame };
 }
 
 // ---------------------------------------------------------------------------------------------- nothing selected
 export interface SummaryEye {
   seat: string; eye: CheckValue["eye"]; posture: CheckValue["posture"]; room: V3;
-  /** outside in any finding of this seat (by more than the model range) */
-  outside: boolean;
+  /** the worst word this eye has in any finding of its seat: outside (by more than the model range), too close to
+   *  call (within the model range of a limit), or neither (null) */
+  word: "outside" | "too close to call" | null;
   /** the finding this eye opens, and its index among that finding's values: the first (the reply lists the worst
-   *  first) in which this eye is outside, else too close to call, else the seat's first */
+   *  first) in which this eye has that word; with neither, the seat's first */
   finding: number; index: number;
   says: string;
 }
-/** The checked eyes of every seat, for the room with no finding selected. */
+const WORST = ["outside", "too close to call"] as const;
+/** The checked eyes of every seat, for the room with no finding selected: in drawing order, the worst last (on top
+ *  where marks lie on each other). */
 export function summaryEyes(reply: Pick<CheckReply, "findings" | "seats" | "handles">): SummaryEye[] {
   const out: SummaryEye[] = [];
   for (const seat of reply.seats) for (const eye of seat.eyes) {
-    const own = reply.findings.map((f, finding) => ({ f, finding, index: f.values.findIndex(v => v.eye === eye.eye && v.posture === eye.posture) })).filter(x => x.f.key.subject.eye === seat.seat && x.index >= 0);
+    const own = reply.findings.map((f, finding) => ({ finding, index: f.values.findIndex(v => v.eye === eye.eye && v.posture === eye.posture), f })).filter(x => x.f.key.subject.eye === seat.seat && x.index >= 0);
     if (!own.length) continue;
-    const word = (w: CheckValue["word"]) => own.find(x => x.f.values[x.index]!.word === w);
-    const outside = word("outside"), chosen = outside ?? word("too close to call") ?? own[0]!;
-    out.push({ seat: seat.seat, eye: eye.eye, posture: eye.posture, room: eye.at, outside: !!outside, finding: chosen.finding, index: chosen.index,
-      says: sayEye(eye, reply) + (outside ? " · outside in " + own.filter(x => x.f.values[x.index]!.word === "outside").length + " of " + own.length + " checks" : " · no check outside") });
+    const having = (w: CheckValue["word"]) => own.filter(x => x.f.values[x.index]!.word === w);
+    const word = WORST.find(w => having(w).length) ?? null, chosen = word ? having(word)[0]! : own[0]!;
+    out.push({ seat: seat.seat, eye: eye.eye, posture: eye.posture, room: eye.at, word, finding: chosen.finding, index: chosen.index,
+      says: sayEye(eye, reply) + " · " + (word ? word + " in " + having(word).length + " of " + own.length + " checks" : "no check outside or too close to call") });
   }
-  return out;
+  const rank = (e: SummaryEye) => e.word === null ? 0 : e.word === "outside" ? 2 : 1;
+  return out.sort((a, b) => rank(a) - rank(b));
 }
 
 /** What the room shows of the viewing check: the reply, and the selected finding with its picked eye (null: the quiet
@@ -314,11 +319,13 @@ export interface AssessShown {
   /** pixels of the drawing covered by the finding's card at its left and right edge: the view frames the finding in
    *  the part left free */
   cover: { left: number; right: number };
-  /** the same in the plan, as elements: `at` gives the pixel of a room point (east, north), `scale` pixels per metre,
-   *  `size` the plan's width and height in pixels */
-  plan(at: (x: number, y: number) => [number, number], scale: number, size: [number, number]): SVGElement | null;
+  /** the same in the plan, as elements: `at` gives the pixel of a room point (east, north), `size` the plan's width
+   *  and height in pixels */
+  plan(at: (x: number, y: number) => [number, number], size: [number, number]): SVGElement | null;
   /** a mark of the room was chosen: that finding and that eye */
   pick(finding: number, eye: number): void;
+  /** Escape on a mark of the room: the finding's card closes */
+  close(): void;
 }
 /** The one line that says what the marks in the room are. Fixed words and the scene version. */
 export const stamp = (reply: Pick<CheckReply, "sceneVersion">) => "Viewing check, model only · draft checks · scene version " + reply.sceneVersion;
