@@ -16,7 +16,7 @@ test("the five built-in checks: drafts, accepted by nobody, numbers as read", ()
   expect(checks.map(c => c.id)).toEqual(["nureg0700r4.11.3.1.2-1", "nureg0700r4.11.3.1.2-2", "nureg0700r4.11.3.1.2-3", "nureg0700r4.12.1.1.3.1-2", "nureg0700r4.12.1.1.3.1-3"]);
   for (const c of checks) {
     expect(c.state).toBe("draft"); expect(c.accepted).toEqual([]); expect(c.text).toBe("paraphrase only");
-    expect(c.edition).toBe("NUREG-0700 Rev. 4 (2026)"); expect(c.edition_read).toStartWith("Rev. 3");
+    expect(c.edition).toBe("NUREG-0700 Rev. 4 (2026)"); expect(c.edition_read).toStartWith("Rev. 4");
     expect(c.strength).toBe("should");
     // the page says the same in its front matter and in a fixed sentence
     const md = page(c.id);
@@ -78,7 +78,7 @@ test("a block that is wrong is refused, with the reason", () => {
   bad("preferred_min = -25", "preferred_min = -45", "the preferred band is not inside the limits");
   bad("max = 0\n", "max = 0\nmaxx = 3\n", "unknown key maxx");
   bad('clause = "11.3.1.2-1"', 'clause = "11.3.1.2-9"', "its id does not end with its clause");
-  bad('edition_read = "Rev. 3 (OSTI 1644018), p. 11-23"\n', "", "'edition_read' is missing");
+  bad('edition_read = "Rev. 4, p. 11-25"\n', "", "'edition_read' is missing");
   bad('expect = "preferred"', 'expect = "inside"', /example 2 gives preferred .* the block expects inside/);
   bad('expect = "outside"', 'expect = "inside"', "its examples need one outside and one not outside");
   bad("value = -14.0", "value = -15.0", /example 1 gives -14\.03.* the block states -15/);

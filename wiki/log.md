@@ -976,3 +976,15 @@ display's check takes the source's variant for individual viewers (at most 10°)
 seat stands 25.8° off the display's centre line there.
 
 Pages: [viewing check](50-implementation/assessment.md), [remote commands](80-reference/remote-commands.md#viewing-check).
+
+## 2026-12-01 · Viewing check: its five guidelines read in Rev. 4
+
+The owner allowed the download of the free standards and saved NUREG-0700 Rev. 4 by hand (its site refuses programs).
+The five guidelines behind the draft checks were read in it: 11.3.1.2-1 and -2 on printed page 11-25, 11.3.1.2-3 on
+11-26, 12.1.1.3.1-2 and -3 on 12-12. Every number, the strength word "should" and the place of each number (guideline
+or additional information) are as the pages had them from Rev. 3; nothing in a check changed. The pages and the
+server's sentences now say "read in Rev. 4" with the Rev. 4 page; the two group-view pages no longer say that Rev. 4
+was not confirmed. The checks stay drafts, not accepted by a person. Of the batch, two further documents were saved by
+a program (NASA-STD-3001 Vol. 2 Rev. F, FAA HF-STD-001B); four wait for a save by hand.
+
+Pages: [viewing check](50-implementation/assessment.md), the [check pages](85-standards/checks/nureg0700r4.11.3.1.2-1.md).

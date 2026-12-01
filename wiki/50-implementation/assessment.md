@@ -292,8 +292,10 @@ also counts the seat's vertical records (cushion height and compression), though
 range is then larger than those records justify, so more values read *too close to call*: it errs on the cautious side.
 
 Standards behind these steps: the [check pages](../85-standards/checks/nureg0700r4.11.3.1.2-1.md) and the
-[screening criteria](../85-standards/workstation-screening.md). The guideline was read in Rev. 3; Rev. 4 has not been
-read for this build, and the pages say so. A batch of further standards to download waits for the owner's word.
+[screening criteria](../85-standards/workstation-screening.md). The five guidelines were read in Rev. 4 itself
+on 2026-12-01 (printed pages 11-25, 11-26 and 12-12); its numbers are those of Rev. 3, which the pages were first
+read in. The owner allowed the batch of free standards; what is saved and what its sites refused to a program is
+listed in the reference folder outside the repository.
 
 ## How it was reviewed
 

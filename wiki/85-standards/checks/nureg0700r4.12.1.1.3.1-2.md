@@ -8,7 +8,7 @@ tags: [assessment, standards, checks, viewing]
 
 # Check: minimum viewing distance to a group-view display
 
-**Draft check, not accepted by a person.** NUREG-0700 Rev. 4 guideline 12.1.1.3.1-2 ("should"): review guidance, not a requirement. The numbers were read in Rev. 3 (OSTI copy, printed page 12-12) on 2026-12-01 and agree with earlier readings of Rev. 4 recorded in this project. Not confirmed: that Rev. 4, which adds a section of its own on group-view displays, keeps this guideline unchanged. This page paraphrases; it holds no source text.
+**Draft check, not accepted by a person.** NUREG-0700 Rev. 4 guideline 12.1.1.3.1-2 ("should"): review guidance, not a requirement. The numbers were read in Rev. 4 itself (published January 2026, printed page 12-12) on 2026-12-01; Rev. 3 (printed page 12-12) gives the same numbers. This page paraphrases; it holds no source text.
 
 ## What the guideline says
 
@@ -32,7 +32,7 @@ Used by `assessment.check` for every seat against every placed display. Its size
 id = "nureg0700r4.12.1.1.3.1-2"
 title = "Minimum viewing distance to a group-view display"
 edition = "NUREG-0700 Rev. 4 (2026)"
-edition_read = "Rev. 3, p. 12-12"
+edition_read = "Rev. 4, p. 12-12"
 source = "https://www.nrc.gov/docs/ML2602/ML26022A094.pdf"
 clause = "12.1.1.3.1-2"
 strength = "should"
