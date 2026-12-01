@@ -44,6 +44,11 @@ const finding = (r: CheckReply, seat: string, target: string, check: string): Fi
 };
 const value = (f: Finding, eye: string, posture: string): CheckValue => f.values.find(v => v.eye === eye && v.posture === posture)!;
 const numbers = (f: Finding) => f.values.map(v => v.value);
+/** Numbers as shown, to one unit of their last digit: another processor may round a last digit the other way. */
+const near = (got: (number | null | undefined)[], want: number[], step: number) => {
+  expect(got.length).toBe(want.length);
+  got.forEach((g, n) => { if (typeof g !== "number" || Math.abs(g - want[n]!) > step * 1.01) expect(got).toEqual(want); });
+};
 
 test("the demo scene: the worked example's numbers (station B, as set)", () => {
   const r = run(demo());
@@ -52,64 +57,66 @@ test("the demo scene: the worked example's numbers (station B, as set)", () => {
   expect(r.seats.map(s => [s.seat, s.person])).toEqual([["station-a", "operator-a"], ["station-b", "operator-b"]]);
   // the checked eyes with their sitting eye heights; heights above the floor as the worked example has them
   const eyes = r.seats[1]!.eyes;
-  expect(eyes.map(e => [e.eye, e.posture, e.sittingEyeHeightMm])).toEqual([["women-p5", "upright", 698], ["women-p5", "relaxed", 698], ["men-p95", "upright", 860], ["men-p95", "relaxed", 860], ["placed:operator-b", "as placed", 720]]);
+  expect(eyes.map(e => [e.eye, e.posture, e.sittingEyeHeightMm])).toEqual([["women-p5", "upright", 698], ["women-p5", "relaxed", 698], ["men-p95", "upright", 860], ["men-p95", "relaxed", 860], ["placed:operator-b", "as placed", 720]]);   // 698 and 860 are records; 720 is the preset's 719.8
   [1.258, 1.218, 1.419, 1.379, 1.280].forEach((z, n) => expect(Math.abs(eyes[n]!.at[2] - z)).toBeLessThan(0.0011));
 
   // vertical angle to the own screen: +0.9 / +3.5 for the small eye, −9.9 / −7.3 for the tall one, −0.5 as placed
   const vert = finding(r, "station-b", "station-b/S_mon_screen", VERT);
-  expect(numbers(vert)).toEqual([0.9, 3.5, -9.9, -7.3, -0.5]);
-  expect(vert.values.map(v => v.also!.eyeAboveTargetMm)).toEqual([-14, -54, 147, 107, 8]);
+  near(numbers(vert), [0.9, 3.5, -9.9, -7.3, -0.5], 0.1);
+  near(vert.values.map(v => v.also!.eyeAboveTargetMm), [-14, -54, 147, 107, 8], 1);
   expect(vert.values.map(v => v.nominal)).toEqual(["outside", "outside", "inside", "inside", "inside"]);
   // the model knows the two ends to ±49 mm (monitor centre ±40, cushion top ±25, compression ±15)
   expect(vert.rests).toEqual({ basis: "records", rangeMm: 49, records: [
     { asset: "rig-b", key: "stand.monitor_centre", class: "photo", rangeMm: 40 }, { asset: "rig-b", key: "seat.cushion_top_z_rear", class: "photo", rangeMm: 25 },
     { asset: "rig-b", key: "seat.eye_cushion_compression", class: "assumed", rangeMm: 15 }] });
   expect(vert.values.map(v => v.word)).toEqual(["too close to call", "outside", "inside", "inside", "too close to call"]);
-  expect(vert.values.map(v => v.marginMm)).toEqual([-14, -54, 147, 107, 8]);
+  near(vert.values.map(v => v.marginMm), [-14, -54, 147, 107, 8], 1);
   expect(vert.word).toBe("outside");
   expect(vert.outside).toEqual([{ eye: "women-p5", posture: "relaxed" }]);
   expect(vert.tooClose).toEqual([{ eye: "women-p5", posture: "upright" }, { eye: "placed:operator-b", posture: "as placed" }]);
   expect(vert.preferredBy).toEqual({ met: [], tooClose: [] });                                  // nobody is in the preferred band
   // the limiting body: the eye is level with the screen centre at 712 mm upright and 752 mm relaxed
-  expect(vert.limiting).toEqual([
-    { posture: "upright", end: "max", bound: 0, women: { mm: 712, outside: "below", share: 0.12 }, men: { mm: 712, outside: "below", share: 0 } },
-    { posture: "relaxed", end: "max", bound: 0, women: { mm: 752, outside: "below", share: 0.56 }, men: { mm: 752, outside: "below", share: 0.06 } }]);
+  expect(vert.limiting).toMatchObject([
+    { posture: "upright", end: "max", bound: 0, women: { outside: "below" }, men: { outside: "below" } }, { posture: "relaxed", end: "max", bound: 0, women: { outside: "below" }, men: { outside: "below" } }]);
+  near(vert.limiting.flatMap(l => [l.women!.mm, l.men!.mm]), [712, 712, 752, 752], 1);
+  near(vert.limiting.flatMap(l => [l.women!.share, l.men!.share]), [0.12, 0, 0.56, 0.06], 0.01);
 
   // horizontal angle: 0.0 for everyone, never "-0"; the screen's side edges near 37° and 38°
   const horiz = finding(r, "station-b", "station-b/S_mon_screen", HORIZ);
   expect(numbers(horiz)).toEqual([0, 0, 0, 0, 0]);
   for (const v of horiz.values) expect(Object.is(v.value, -0)).toBe(false);
   expect(horiz.values[0]!.also!.edgesDeg![1]).toBeGreaterThan(37.2); expect(horiz.values[0]!.also!.edgesDeg![1]).toBeLessThan(37.5);
-  expect(horiz.values[2]!.also!.edgesDeg).toEqual([-38.3, 38.3]);
+  near(horiz.values[2]!.also!.edgesDeg!, [-38.3, 38.3], 0.1);
   expect(horiz).toMatchObject({ word: "no checked eye outside", far: true });
 
   // distance to the own screen: 868 / 870 mm and 855 / 849 mm against 500
   const dist = finding(r, "station-b", "station-b/S_mon_screen", DIST);
-  expect(numbers(dist)).toEqual([0.868, 0.87, 0.855, 0.849, 0.868]);
+  near(numbers(dist), [0.868, 0.87, 0.855, 0.849, 0.868], 0.001);
   expect(dist).toMatchObject({ word: "no checked eye outside", far: false, limit: { min: 0.5 }, unit: "m" });
 
   // the wall display, seen from above: 25.6° and 25.8°; the seat 279 / 264 mm inside the 30° line
   const wall = finding(r, "station-b", "wall-display/S_screen", WALL_ANGLE);
-  expect(numbers(wall)).toEqual([25.6, 25.6, 25.8, 25.8, 25.6]);
-  expect(wall.values.map(v => v.marginMm)).toEqual([279, 279, 264, 264, 279]);
-  expect(wall.values.map(v => v.also!.elevationDeg)).toEqual([17.1, 17.8, 14.5, 15.2, 16.7]);
+  near(numbers(wall), [25.6, 25.6, 25.8, 25.8, 25.6], 0.1);
+  near(wall.values.map(v => v.marginMm), [279, 279, 264, 264, 279], 1);
+  near(wall.values.map(v => v.also!.elevationDeg), [17.1, 17.8, 14.5, 15.2, 16.7], 0.1);
   expect(wall.rests).toEqual({ basis: "layout values", records: [], rangeMm: null });           // no range: every word stands
   expect(wall.values.every(v => v.word === "inside")).toBe(true);
   expect(wall).toMatchObject({ word: "no checked eye outside", far: false, preferredBy: { met: [], tooClose: [] } });
   // two seats share the display: "several viewers" by default rule; as individual fixed viewers both eyes are outside by about 0.85 m
-  expect(wall.variant).toEqual({ name: "several viewers", chosenBy: "default rule", others: [{ name: "individual viewers in a fixed location", word: "outside", outside: wall.values.map(({ eye, posture }) => ({ eye, posture })), worstMarginMm: -857 }] });
+  expect(wall.variant).toMatchObject({ name: "several viewers", chosenBy: "default rule", others: [{ name: "individual viewers in a fixed location", word: "outside", outside: wall.values.map(({ eye, posture }) => ({ eye, posture })) }] });
+  near([wall.variant.others[0]!.worstMarginMm], [-857], 1);
   // its distance: 1.76 to 1.79 times its width to the nearest point of the active area
   const far = finding(r, "station-b", "wall-display/S_screen", WALL_DIST);
-  expect(numbers(far)).toEqual([1.79, 1.79, 1.76, 1.76, 1.78]);
+  near(numbers(far), [1.79, 1.79, 1.76, 1.76, 1.78], 0.01);
   expect(far).toMatchObject({ far: true, use: { target: "group-view display", condition: "the whole display is viewed at one time", source: "assumed by the assessor" } });
-  expect(far.target.sizeMm).toEqual([1632, 917]);
+  near(far.target.sizeMm!, [1632, 917], 1);
 
   // the person placed at Station A (the median man): −6.8°, 852 mm, 25.8°
-  expect(value(finding(r, "station-a", "station-a/S_mon_screen", VERT), "placed:operator-a", "as placed").value).toBe(-6.8);
-  expect(value(finding(r, "station-a", "station-a/S_mon_screen", DIST), "placed:operator-a", "as placed").value).toBe(0.852);
-  expect(value(finding(r, "station-a", "wall-display/S_screen", WALL_ANGLE), "placed:operator-a", "as placed").value).toBe(25.8);
+  near([value(finding(r, "station-a", "station-a/S_mon_screen", VERT), "placed:operator-a", "as placed").value], [-6.8], 0.1);
+  near([value(finding(r, "station-a", "station-a/S_mon_screen", DIST), "placed:operator-a", "as placed").value], [0.852], 0.001);
+  near([value(finding(r, "station-a", "wall-display/S_screen", WALL_ANGLE), "placed:operator-a", "as placed").value], [25.8], 0.1);
   // Station A mirrors Station B
-  expect(numbers(finding(r, "station-a", "station-a/S_mon_screen", VERT)).slice(0, 4)).toEqual([0.9, 3.5, -9.9, -7.3]);
+  near(numbers(finding(r, "station-a", "station-a/S_mon_screen", VERT)).slice(0, 4), [0.9, 3.5, -9.9, -7.3], 0.1);
 });
 
 test("the demo scene: every finding carries what a picture needs, and the picture agrees with the word", () => {
@@ -159,7 +166,7 @@ test("the demo scene: every finding carries what a picture needs, and the pictur
   const rank = (f: Finding) => f.far ? 3 : f.word === "outside" ? 0 : f.word === "too close to call" ? 1 : 2;
   expect(r.findings.map(rank)).toEqual(r.findings.map(rank).slice().sort());
   expect(lines[0]).toStartWith("station-a → station-a/S_mon_screen · vertical viewing angle · draft check, not accepted by a person: " + VERT);
-  expect(lines[1]).toStartWith("As set: outside in the model for women-p5 relaxed (+3.5°); too close to call in this model for women-p5 upright (+0.9°); inside the limit for men-p95 upright (-9.9°)");
+  expect(lines[1]).toMatch(/^As set: outside in the model for women-p5 relaxed \(\+3\.[456]°\); too close to call in this model for women-p5 upright \(\+[01]\.[089]°\); inside the limit for men-p95 upright \(-/);
   // what is not looked at is said
   for (const what of ["Standing viewers (2 in this scene)", "See-over", "Reach to controls", "Legibility", "Forward lean", "Seat and monitor moved through their ranges", "Desks without a seat: desk-a"])
     expect(r.notAssessed.map(n => n.what)).toContain(what);
@@ -214,7 +221,7 @@ test("arguments: a viewer, a target, checks and a variant; names resolve by id o
   for (const variant of ["individual viewers in a fixed location", { [WALL_ANGLE]: "individual viewers in a fixed location" }]) {
     const f = finding(run(scene, { viewer: "station-b", target: "wall-display", variant }), "station-b", "wall-display/S_screen", WALL_ANGLE);
     expect(f).toMatchObject({ word: "outside", limit: { max: 10 }, variant: { name: "individual viewers in a fixed location", chosenBy: "argument", others: [{ name: "several viewers", word: "no checked eye outside" }] } });
-    expect(f.values.map(v => v.marginMm)).toEqual([-852, -852, -857, -857, -852]);
+    near(f.values.map(v => v.marginMm), [-852, -852, -857, -857, -852], 1);
   }
   const wide = finding(run(scene, { viewer: "station-b", variant: "screens side by side, head may turn" }), "station-b", "station-b/S_ts_screen", HORIZ);
   expect(wide).toMatchObject({ limit: { min: -60, max: 60 }, word: "no checked eye outside" });
