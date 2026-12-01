@@ -1151,3 +1151,21 @@ iPhone itself. Not released with this entry.
 
 Page: [live screen content](50-implementation/live-screen-content.md).
 
+## 2026-12-01 · Released: live screen content starts on on phones
+
+The owner: "Yes, release it". Release **20261201T205536Z-a0af5d4**, the third of the day (the one before is
+20261201T191232Z-4e99843, to which `bun run deploy --rollback` switches back).
+
+How: the commit a0af5d4 on top of a43ff2b; `bun run deploy --dry-run` (all checks passed, 0 failures, 1 warning: the
+rig's 13 parameter records read by nothing; 503 s); pushed to `origin/main`; `bun run deploy --prepared` (18 s; every
+live check passed, nothing rolled back).
+
+Then on the public site, on a phone-sized, touch-only headless Chromium page (390 × 844; *tested*, once): the site
+answers revision a0af5d4; the demo's seven people were drawn after 8.9 s; *Settings › Live screen content* starts
+ticked; nine frames are on the page and the wall display shows the scenario's map. Three messages on the page, all
+from outside addresses of a camera feed's provider that did not resolve, none from Synergon.
+
+Not verified: a real iPhone, and what the live frames cost one.
+
+Page: [live screen content](50-implementation/live-screen-content.md).
+
