@@ -1,6 +1,6 @@
 ---
 title: Viewing check (assessment, step 1)
-tldr: The first step of the assessment framework. One scene command, assessment.check, asks whether seated viewers see their own screen and the placed displays within five draft checks, in the model as drawn. It stores nothing. The viewer shows the reply by seat and draws each finding as a figure.
+tldr: The first step of the assessment framework. One scene command, assessment.check, asks whether seated viewers see their own screen and the placed displays within five draft checks, in the model as drawn. It stores nothing. The viewer shows the reply by seat and draws each finding as a figure and, in the 3D view and the plan, as geometry in the room: the zone from the target, the checked eyes, the angle.
 status: living
 updated: 2026-12-01
 tags: [implementation, assessment, standards, agents, viewer]
@@ -19,6 +19,8 @@ tags: [implementation, assessment, standards, agents, viewer]
   than the model itself is known.
 - **In the viewer:** a section at the top of the Assessment tab, the findings by seat with the worst first, and a card
   per finding with a figure drawn like a sheet of an engineering drawing.
+- **In the room:** the selected finding is drawn in the 3D view and in the plan: the zone from the target (cone, wedge
+  or shell), the checked eyes as marks that can be chosen, the sight line, the angle with its value and limit.
 - **Additive.** The older screening, its four commands, every stored format and every asset are unchanged
   ([D-64](../20-decisions/decision-log.md#d-64)).
 
@@ -94,11 +96,14 @@ in `GET /api/commands`. On an older release, after a rollback, the tab looks as 
   holds the result, the figure, then the server's other lines: limit and preferred band, the nearest change of word and
   what it rests on, the limiting eye height, the variant, the use, the check's id and source with the draft phrase and
   a link to its page, and the method.
-- **The sight line** of the picked eye is shown in the room through the measuring overlay. Another eye is picked in the
-  figure's list. Closing the card clears it. Every change of the selection (a finding and one of its eyes, or none)
-  reaches the room through one function, `showFinding` in `viewer/src/room-app.ts`.
+- **In the room** the finding is drawn as geometry ([below](#in-the-room)). Another eye is picked in the figure's
+  list or by its mark in the 3D view. Closing the card clears the drawing. Every change of the selection (a finding and
+  one of its eyes, or none) reaches the room through one function, `showFinding` in `viewer/src/room-app.ts`.
+- **The card and the room share the drawing.** The camera glides to the finding and frames it in the part of the
+  drawing the card leaves free; closing the card takes the camera back. A button in the card's heading makes the card
+  small (heading and result only), so the room has most of the drawing; the same button brings the whole card back.
 - **A changed scene:** when the scene version differs from the reply's, the section says so and offers *Check again*.
-  The card closes and no finding of the old result can be opened.
+  The card closes, no finding of the old result can be opened, and every mark of it leaves the room.
 - **A refusal** (`public_limit`, `busy`) shows the server's message and hint.
 
 ### The figure
@@ -150,6 +155,48 @@ and once for the lighting view (on `.rm-drawing-dim`). A script reads them from 
 ![The figure for Station B's main display: a side view with the zone from the target, five checked eyes, one of them outside the 0° limit by 54 mm, a detail of the eyes, the list of eyes and the title block](../img/viewer/viewing-check-figure.jpg)
 *The viewing check's figure for Station B and its main display, vertical viewing angle (demo scene, 2026-12-01, headless Chromium).*
 
+### In the room
+
+The selected finding is drawn in the room itself: in the 3D view, and for an angle measured in plan also in the floor
+plan. The numbers are the figure's own. A pure module, `viewer/src/assess-room.ts`, turns `figure.zone` and `values`
+into shapes in room coordinates; `viewer/src/room-assess-3d.ts` draws them in the 3D view and
+`viewer/src/assess-plan.ts` in the plan.
+
+| Check | The zone, drawn from the target | Beside it |
+|---|---|---|
+| Vertical viewing angle | the horizontal plane through the target and the cone at the limit angle above it, as sectors toward the seat (light surfaces); the limit's two lines and the preferred band's two dashed lines in the vertical plane through the picked eye | the eye's horizontal (long dash, dot), the sight line, the arc between them |
+| Angle off a display's centre line; horizontal angle to an own display | a vertical-sided wedge about the display's normal (or the seat's axis): a flat sector at the picked eye's height with its limit edges, the preferred edges dashed, the centre line; its footprint on the floor, faint, with posts at the limit edges | the level line from under the target to the eye, the arc at the display (or at the eye), the true sight line as a thin line |
+| Minimum distance; distance as a multiple of display size | the near limit as a patch of a sphere about the target point (for a display: about the nearest point of its active area), toward the seat; the limit's arc in the vertical plane through the picked eye, with its radius written | the sight line with the distance on it |
+
+| Part | Drawn as |
+|---|---|
+| Lines in the scene | unlit lines of a fixed width in pixels (three.js fat lines), not tone-mapped, casting no shadow; a little heavier than on the sheet. Where a surface is merely cut off the line is pale: only a limit is drawn strong |
+| Hidden parts | what stands behind furniture or a person is drawn again, fainter and in short dashes |
+| Surface | one light tint per limit surface; no stacked volumes |
+| The room | a little paler while a finding is shown (one sheet across the view), so the lines carry; the room and the people still read |
+| Checked eyes | the figure's own marks, as elements over the picture, always in front (an eye sits inside the manikin's head). A mark is a button: choosing it picks that eye; it is reached by keyboard too |
+| Target | a crosshair over the picture at the point the value was measured to |
+| Labels | the band's ends at the ends of their lines; the value with the limit on a plate ("+3.5° · limit −40° to 0°"); the distance to the nearest limit ("54 mm beyond the limit", "264 mm to the limit"). Numbers and fixed phrases only. A label keeps off the marks, the other labels and, where it can, the lines |
+| Stamp | one line at the foot of the drawing: "Viewing check, model only · draft checks · scene version N" |
+
+With a result and **no finding selected** the room shows only the checked eyes of every seat as small marks, in the
+alert hue where that eye is outside in a finding. Choosing one opens the finding it is worst in. When the scene has
+changed since the check, or the tab is left, nothing of the check is drawn.
+
+Colours, weights and dashes are the `--as-*` tokens, read from the drawing at every update, so the lighting view has
+its own. The plan is drawn on light paper in either view and keeps the daylight tokens. A saved picture carries the
+marks, the labels and the stamp.
+
+The camera looks at a vertical angle from the side and a little behind, at an angle in plan from above and behind the
+seat, at a distance from further behind. Of a few such places it takes the one from which the fewest of the eyes, the
+target and the labels are covered by another object of the room.
+
+The 3D drawing is a module of its own (30 kB), loaded when the check first has something to show in the 3D view. The
+default page loads nothing of it; the 3D view's own script grew by 3 kB (a layer's hooks and the camera glide).
+
+![The vertical viewing angle of Station B's main display drawn in the 3D view: the wedge from the target with the 0° and −40° limits and the dashed preferred band, the cone's surface, five eye marks at the operator's head, one of them outside in magenta, the value +3.5° on a plate and 54 mm beyond the limit](../img/viewer/viewing-check-in-room.jpg)
+*The same finding as the figure above, drawn in the room (demo scene, 2026-12-01, headless Chromium, enlarged twice).*
+
 ## What the demo room shows
 
 The furnished demo has two stations, a wall display and a freestanding display. `assessment.check` gives 14 findings
@@ -179,8 +226,14 @@ to ±40 mm from a photograph.
 - `server/assess-figure.test.ts`: for every finding of the demo, every eye is drawn on the side of the limit its word
   says; the drawn limit lines are the zone's; the geometry module gives the same eyes in the plane and in the room; a
   planted name reaches the drawing only through `textContent`.
+- `server/assess-room.test.ts`: for every finding of the demo, the zone as a shape in the room places every checked
+  eye, at its room position, inside or outside the limit and the preferred band as its word says; every drawn limit
+  line and surface lies on that shape's boundary; the arc's angle, computed from the two witness points, is the value;
+  the labels are the reply's numbers; a planted name is in no label.
 - `tools/room-people-check.ts` (headless Chromium): the tab, the check run, 14 findings, a card with five eye marks in
-  each view, the sight line, another eye picked, Escape, a changed scene, and a server without the command.
+  each view, the sight line, another eye picked, Escape, a changed scene, and a server without the command. In the 3D
+  view: ten eye marks with no finding selected, the selected finding's geometry in the scene with five eye marks, a
+  mark chosen there, the card made small; the wedge in the plan; deselecting and a changed scene clear the room.
 
 ## Not built yet
 
@@ -190,8 +243,8 @@ to ±40 mm from a photograph.
 | See-over | what of a group-view display is hidden behind the viewer's own monitor |
 | Compare | two scenes or two versions side by side, with the change of each word |
 | Saved runs | a stored result that can be replayed and transferred (local installations) |
-| 3D zones | the zone drawn in the room, with pickable eyes |
 | Reach, legibility | further measures and their check pages |
+| In the room | choosing a zone's edge for its check; the zones of several checks on one target cut into one solid; the person as an outline; a hatch on the preferred band in 3D |
 
 Standards behind these steps: the [check pages](../85-standards/checks/nureg0700r4.11.3.1.2-1.md) and the
 [screening criteria](../85-standards/workstation-screening.md). The guideline was read in Rev. 3; Rev. 4 has not been

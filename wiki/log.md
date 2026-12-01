@@ -894,5 +894,22 @@ against a limit of 0°), and within the model's ±49 mm for her upright eye. The
 centre line for both seats, inside the 30° limit by 264 to 279 mm of sideways seat movement.
 
 The release adds and never changes: no stored format, asset or existing command differs. Not built: adjustment
-through the seat's and monitor's ranges, see-over, comparison, saved runs, zones in the 3D view, reach. Checks: C-94
+through the seat's and monitor's ranges, see-over, comparison, saved runs, reach. Checks: C-94
 to C-98 ([checks](40-method/checks.md#the-viewing-check-2026-12-01)). Page: [viewing check](50-implementation/assessment.md).
+
+## 2026-12-01 · Viewing check: the finding drawn in the room (built, not released)
+
+The owner asked for cones, angles and geometry in the 3D view. The selected finding is now drawn in the room itself,
+from the figure's own numbers: the zone from the target (the horizontal plane and the cone at the limit angle for a
+vertical angle, a vertical-sided wedge for an angle in plan, a patch of a sphere for a distance), the limit as solid
+lines and the preferred band dashed, the checked eyes as the figure's marks, the sight line, the angle as an arc, the
+value with its limit on a plate and the distance to the nearest limit. Lines are unlit and of a fixed width; what
+stands behind furniture is drawn again fainter and dashed; the room turns a little paler behind the drawing. A mark of
+an eye can be chosen in the 3D view. The plan shows the wedge, its eyes and labels. With no finding selected the room
+shows the checked eyes of every seat. The camera frames the finding beside its card, and the card can be made small.
+Saved pictures carry the marks, the labels and a stamp.
+
+A test holds the picture to the number: the zone as a shape in the room places every checked eye of the demo as its
+word says, every drawn limit lies on that shape, and the arc's angle is the value (C-99, C-100,
+[checks](40-method/checks.md#the-viewing-check-2026-12-01)). The 3D drawing is a module of its own, loaded when first
+wanted. Page: [viewing check, in the room](50-implementation/assessment.md#in-the-room).
