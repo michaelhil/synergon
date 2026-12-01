@@ -103,6 +103,17 @@ try {
   assert.deepEqual(await drawn(), { shown: true, finding: null, orbit: { shown: true, finding: null, summary: true, eyes: 10, labels: [], objects: [] }, plan: { eyes: 0, limits: 0 } }, "the quiet summary in the 3D view");
   assert.deepEqual(await page.evaluate("[document.querySelectorAll('svg.as-room .as-eye').length, document.querySelectorAll('svg.as-room .as-eye.as-eye-outside').length, document.querySelector('svg.as-room .as-room-stamp').textContent, !!window.__synergonView.scene().getObjectByName('assessment')]"),
     [10, 2, "Viewing check, model only · draft checks · scene version " + (await (await fetch(site + "/api/scenes/" + scene + "/state")).json() as any).version, true]);
+  // three states, as the reply has them, by the figure's own marks: an eye too close to call in a finding is a ring and
+  // is named so (it was drawn and named like an eye with no check outside)
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('svg.as-room .as-eye.as-eye-close title')].map(t => t.textContent)"),
+    ["women-p5 upright · too close to call in 1 of 7 checks", "women-p5 upright · too close to call in 1 of 7 checks", "placed person 2 · too close to call in 1 of 7 checks"]);
+  assert.deepEqual(await page.evaluate("[document.querySelectorAll('svg.as-room .as-eye.as-eye-inside').length, document.querySelectorAll('svg.as-room .as-eye.as-eye-outside .as-eye-ring').length, [...new Set([...document.querySelectorAll('svg.as-room .as-eye.as-eye-inside title')].map(t => t.textContent.split(' · ')[1]))]]"),
+    [5, 2, ["no check outside or too close to call"]]);
+  // the camera as it stands before any finding is opened: every finding closed leaves it here again (further below)
+  const cam = async () => JSON.parse(await page.evaluate("JSON.stringify(window.__synergonView.camera())")) as { position: number[]; target: number[]; zoom: number };
+  const off = (a: Awaited<ReturnType<typeof cam>>, b: Awaited<ReturnType<typeof cam>>) => Math.max(...a.position.map((x, k) => Math.abs(x - b.position[k]!)), ...a.target.map((x, k) => Math.abs(x - b.target[k]!)), Math.abs(a.zoom - b.zoom));
+  const stands = async (want: Awaited<ReturnType<typeof cam>>, what: string) => { const by = off(await cam(), want); assert(by < 3e-3, `${what}: the camera is ${by.toFixed(3)} off`); };
+  const C0 = await cam();
   await page.evaluate("document.querySelector('.as-finding').click()");
   await wait(page, "document.querySelector('.as-card svg.as-figure')", 10_000);
   // the selected finding in the 3D view: the scene holds the assessment group with the zone's surfaces and lines, an eye
@@ -110,6 +121,12 @@ try {
   await wait(page, "window.__synergonView.assessment().orbit?.finding === 0", 10_000);
   const inRoom = await drawn();
   assert.deepEqual([inRoom.orbit!.eyes, inRoom.orbit!.summary, inRoom.orbit!.labels], [5, false, ["0°", "\u221240°", "\u221215°", "\u221225°", "+3.5° · limit \u221240° to 0°", "54 mm beyond the limit"]], "the finding's marks and labels in the 3D view");
+  // the whole card (it stands on the right for Station A) leaves the view tools in reach and lies under a notice;
+  // a row of its list of eyes, the stated way to pick an eye, is at least 24 px high
+  assert.deepEqual(await page.evaluate(`(() => { const card = document.querySelector('.as-card'), tools = document.querySelector('.rw-cameras'), toggle = document.querySelector('.rm-mode-toggle').getBoundingClientRect();
+    const hit = document.elementFromPoint(toggle.left + toggle.width / 2, toggle.top + toggle.height / 2);
+    return [getComputedStyle(card).zIndex, Number(getComputedStyle(card).zIndex) < Number(getComputedStyle(document.querySelector('.rm-notice')).zIndex), tools.contains(hit), card.getBoundingClientRect().bottom <= tools.getBoundingClientRect().top,
+      card.querySelector('svg.as-figure').getAttribute('role'), [...card.querySelectorAll('.as-row-hit')].every(r => r.getBoundingClientRect().height >= 24)]; })()`), ["5", true, true, true, "group", true], "the card and the view tools");
   assert.deepEqual(inRoom.orbit!.objects, ["assessment-zone", "assessment-zone", "assessment-limit", "assessment-edge", "assessment-preferred", "assessment-centre", "assessment-sight", "assessment-thin", "assessment-hidden"], "the finding's geometry in the scene");
   assert.deepEqual(await page.evaluate(`(() => { const group = window.__synergonView.scene().getObjectByName('assessment-drawn'), marks = [...document.querySelectorAll('svg.as-room .as-eye')];
     return [group.visible, group.children.length, marks.length, marks.filter(m => m.classList.contains('as-eye-outside')).length, marks.filter(m => m.getAttribute('aria-pressed') === 'true').map(m => m.dataset.eye), document.querySelectorAll('svg.as-room .as-room-target').length]; })()`),
@@ -118,6 +135,28 @@ try {
   await page.evaluate("document.querySelector('svg.as-room .as-eye[data-eye=\"4\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
   await wait(page, "document.querySelector('.as-card svg.as-figure').dataset.picked === '4' && document.querySelector('svg.as-room .as-eye[aria-pressed=\"true\"]')?.dataset.eye === '4'", 10_000);
   assert.equal((await drawn()).orbit!.labels.at(-2), "\u22126.8° · limit \u221240° to 0°");
+  await page.evaluate("document.querySelector('svg.as-room .as-eye[data-eye=\"1\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+  await wait(page, "document.querySelector('.as-card svg.as-figure').dataset.picked === '1'", 10_000);
+  // by keyboard: Enter on a mark picks its eye and the focus stays on that mark (it fell to the page)
+  const keyDown = (name: "Enter" | "Escape") => page.call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: name, code: name, windowsVirtualKeyCode: name === "Enter" ? 13 : 27 });
+  await page.evaluate("document.querySelector('svg.as-room .as-eye[data-eye=\"3\"]').focus()");
+  await keyDown("Enter");
+  await wait(page, "document.querySelector('.as-card svg.as-figure').dataset.picked === '3'", 10_000);
+  assert.deepEqual(await page.evaluate("[document.activeElement?.getAttribute('data-eye'), !!document.activeElement?.closest('svg.as-room'), document.activeElement?.getAttribute('aria-pressed')]"), ["3", true, "true"], "the focus stays on the chosen mark");
+  // a repaint of the panel (the tab pressed again) tells the room nothing: the same geometry, the same marks
+  await page.evaluate("window.__kept = [window.__synergonView.scene().getObjectByName('assessment-limit').geometry, document.querySelector('svg.as-room .as-eye')]");
+  await press("Assessment");
+  assert.deepEqual(await page.evaluate("[window.__kept[0] === window.__synergonView.scene().getObjectByName('assessment-limit').geometry, window.__kept[1] === document.querySelector('svg.as-room .as-eye'), document.activeElement?.getAttribute('data-eye')]"), [true, true, "3"], "a repaint of the panel rebuilds nothing in the room");
+  // Escape on a mark closes the card and gives the focus to the finding's row; Escape on that row closes it too
+  await keyDown("Escape");
+  await wait(page, "!document.querySelector('.as-card') && document.activeElement?.dataset.finding === '0'", 10_000);
+  await page.evaluate("document.querySelector('.as-finding').click()");
+  await wait(page, "document.querySelector('.as-card svg.as-figure')", 10_000);
+  await page.evaluate("document.querySelector('.as-finding').focus()");
+  await keyDown("Escape");
+  await wait(page, "!document.querySelector('.as-card') && document.activeElement?.dataset.finding === '0'", 10_000);
+  await page.evaluate("document.querySelector('.as-finding').click()");
+  await wait(page, "document.querySelector('.as-card svg.as-figure') && window.__synergonView.assessment().orbit?.finding === 0", 10_000);
   await page.evaluate("document.querySelector('svg.as-room .as-eye[data-eye=\"1\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
   await wait(page, "document.querySelector('.as-card svg.as-figure').dataset.picked === '1'", 10_000);
   // the card made small and whole again: the finding stays drawn
@@ -132,7 +171,7 @@ try {
   assert.equal(card.title, "Vertical viewing angle to a workstation display");
   assert.equal(card.kicker, "Station A → Station A · S_mon_screen");
   assert.deepEqual([card.main, card.detail, card.rows, card.outside, card.picked, card.plane, card.pressed], [5, 5, 5, 1, "1", "side", "true"], "five checked eyes in each view, one outside, the worst picked");
-  assert(card.text.includes("draft check, not accepted by a person") && card.text.includes("As set outside in the model for women-p5 relaxed") && card.text.includes("nothing verified on site"), "the server's lines, the draft phrase and the method");
+  assert(card.text.includes("draft check, not accepted by a person") && card.text.includes("As set: outside in the model for women-p5 relaxed") && card.text.includes("nothing verified on site"), "the server's lines, the draft phrase and the method");
   assert.equal(card.page, "/wiki/85-standards/checks/nureg0700r4.11.3.1.2-1.html");
   // its sight line in the room: the measurement overlay, seen in the plan (the 3D view draws it as a line without a label)
   await page.evaluate("document.querySelector('.rm-mode-toggle').click()");
@@ -145,7 +184,7 @@ try {
   await wait(page, "document.querySelector('.as-card svg.as-figure').dataset.picked === '2' && document.querySelector('.rv-measure')?.getAttribute('aria-label') === 'men-p95 upright · \u22129.9°'", 10_000);
   // closed with Escape: the card and the sight line go, the finding is no longer pressed
   await page.evaluate("document.querySelector('.as-card h2').focus()");
-  await page.call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await keyDown("Escape");
   await wait(page, "!document.querySelector('.as-card') && !document.querySelector('.rv-measure') && document.querySelector('.as-finding').getAttribute('aria-pressed') === 'false'", 10_000);
   // nothing selected: the plan shows the checked eyes of both seats; a finding measured in plan draws its wedge there
   assert.deepEqual((await drawn()).plan, { eyes: 10, limits: 0 });
@@ -160,6 +199,76 @@ try {
   await wait(page, "document.querySelector('.rv-stage').dataset.view === '3d' && window.__synergonView.assessment().orbit?.summary === true", 20_000);
   assert.deepEqual(await page.evaluate("(() => { const a = window.__synergonView.assessment().orbit, group = window.__synergonView.scene().getObjectByName('assessment-drawn'); return [a.finding, a.eyes, a.objects, group.visible, group.children.length, document.querySelectorAll('svg.as-room .as-room-label').length]; })()"),
     [null, 10, [], false, 0, 0], "deselecting removes the finding's geometry");
+  // ---- the camera of before a finding (kept as data): every way out of a finding leaves the room camera where it stood
+  const openFinding = async (n: number) => { await page.evaluate(`document.querySelectorAll('.as-finding')[${n}].click()`); await wait(page, "document.querySelector('.as-card svg.as-figure')", 10_000); };
+  const closeCard = () => page.evaluate("document.querySelector('.as-card [title=\"Close finding\"]')?.click()");
+  const setCamera = (c: object) => page.evaluate(`window.__synergonView.setCamera(${JSON.stringify(c)})`);
+  await Bun.sleep(600);
+  await stands(C0, "after the first finding, closed from the plan");
+  // opened and closed; another opened while the camera still glides back, and closed
+  await openFinding(0); await Bun.sleep(900);
+  const C1 = await cam();
+  assert(off(C0, C1) > 0.5, "a finding is framed");
+  await closeCard(); await Bun.sleep(150); await openFinding(1); await Bun.sleep(900); await closeCard(); await Bun.sleep(900);
+  await stands(C0, "a finding opened while the camera glided back from another");
+  for (let k = 0; k < 6; k++) { await openFinding(k % 3); await Bun.sleep(120); await closeCard(); await Bun.sleep(90); }
+  await Bun.sleep(900);
+  await stands(C0, "six quick open and close cycles");
+  // the check run again with a card open: the card stays on the new result, the room is not told "none" in between
+  await openFinding(0); await Bun.sleep(900);
+  await page.evaluate("window.__told = 0; new MutationObserver(() => { if (document.querySelector('svg.as-room').hasAttribute('hidden') || !document.querySelector('svg.as-room .as-room-target')) window.__told++; }).observe(document.querySelector('svg.as-room'), { attributes: true, childList: true, subtree: true })");
+  await press("Run viewing check");
+  await wait(page, "!document.querySelector('.as-section').hasAttribute('aria-busy') && document.querySelector('.as-card svg.as-figure')", 30_000);
+  await Bun.sleep(700);
+  await stands(C1, "the check run again with the card open keeps the finding framed");
+  await closeCard(); await Bun.sleep(900);
+  await stands(C0, "closed after the check was run again with the card open");
+  // Fit while the camera glides to a finding is not undone by the glide; a camera the person moved is left alone when
+  // the card is made small and when it is closed
+  await openFinding(0); await Bun.sleep(80);
+  await page.evaluate("document.querySelector('[title=\"Fit room to view\"]').click()"); await Bun.sleep(900);
+  const fitted = await cam();
+  await page.evaluate("document.querySelector('.as-card .as-card-size').click()"); await Bun.sleep(700);
+  await stands(fitted, "the card made small after the person moved the camera");
+  await page.evaluate("document.querySelector('.as-card .as-card-size').click()");
+  await closeCard(); await Bun.sleep(900);
+  await stands(fitted, "the card closed after the person moved the camera");
+  assert(off(fitted, C1) > 0.5, "Fit during the glide is not undone by it");
+  await setCamera(C0); await Bun.sleep(200);
+  // the card made small frames again while the camera stands where the frame put it, and closing goes back
+  await openFinding(0); await Bun.sleep(900);
+  await page.evaluate("document.querySelector('.as-card .as-card-size').click()"); await Bun.sleep(900);
+  assert(off(await cam(), C1) > 0.05, "the smaller card frames the finding again");
+  await page.evaluate("document.querySelector('.as-card .as-card-size').click()"); await Bun.sleep(900);
+  await closeCard(); await Bun.sleep(900);
+  await stands(C0, "closed after the card was made small and whole");
+  // one asset shown while a finding is open: the asset is framed as without a finding, and the room camera is the one of
+  // before the finding when the whole scene comes back
+  const focus = async (label: string) => { await page.evaluate("document.querySelector('.rm-scope-trigger').click()"); await Bun.sleep(150);
+    await page.evaluate(`[...document.querySelectorAll('.rm-scope-option')].find(b => b.getAttribute('aria-label') === ${JSON.stringify("Focus on " + label)}).click()`); await wait(page, "document.querySelector('.rv-stage').dataset.focusedAsset", 20_000); await Bun.sleep(2200); };
+  const unfocus = async () => { await page.evaluate("document.querySelector('.rm-scope-back').click()"); await wait(page, "!document.querySelector('.rv-stage').dataset.focusedAsset && document.querySelectorAll('.as-finding').length === 14", 20_000); await Bun.sleep(1200); };
+  await focus("Station B");
+  const alone = await cam();
+  await unfocus();
+  await stands(C0, "an asset shown alone and the whole scene again, without a finding");
+  await openFinding(0); await Bun.sleep(900);
+  await focus("Station B");
+  await stands(alone, "an asset shown alone while a finding was open");
+  assert.deepEqual(await page.evaluate("[!!document.querySelector('.as-card'), window.__synergonView.assessment().shown]"), [false, false]);
+  await unfocus();
+  await stands(C0, "the whole scene again after an asset was shown alone with a finding open");
+  // an operator's eye entered with a finding open, the card closed there, the eye left
+  await openFinding(0); await Bun.sleep(900);
+  await page.evaluate("window.__synergonView.eye([6.95, 0.12, 1.55], [6.25, 1.45, 1.15], 45)"); await Bun.sleep(300);
+  await closeCard(); await Bun.sleep(300);
+  await page.evaluate("window.__synergonView.leaveEye()"); await Bun.sleep(500);
+  await stands(C0, "the card closed in an operator's eye");
+  // the stamp keeps clear of a card that stands on the left (Station B's first finding)
+  await openFinding(7); await Bun.sleep(900);
+  assert.deepEqual(await page.evaluate(`(() => { const s = document.querySelector('svg.as-room .as-room-stamp').getBoundingClientRect(), c = document.querySelector('.as-card').getBoundingClientRect(), stage = document.querySelector('.rm-drawing').getBoundingClientRect();
+    return [c.left - stage.left < 30, s.width > 100, s.left < c.right && c.left < s.right && s.top < c.bottom && c.top < s.bottom]; })()`), [true, true, false], "the stamp and a card on the left");
+  await closeCard(); await Bun.sleep(900);
+  await stands(C0, "the last finding closed");
   // the scene changes: the result is of the scene as it was
   await page.evaluate("document.querySelector('.as-finding').click()");
   await wait(page, "document.querySelector('.as-card svg.as-figure')", 10_000);
@@ -172,6 +281,14 @@ try {
   await press("Check again");
   await wait(page, "document.querySelector('.as-stale-note').hidden && document.querySelectorAll('.as-finding').length === 14 && [...document.querySelectorAll('.as-finding')].every(b => !b.disabled)", 30_000);
   assert.match(await page.evaluate("document.querySelector('.as-print').textContent"), /^Scene version \d+; fingerprint of the inputs [0-9a-f]{12}\.$/);
+  // with the tab left nothing of the check is shown, and a repaint of the 3D view reads none of its style tokens
+  await press("Layout");
+  await wait(page, "window.__synergonView.assessment().shown === false", 10_000);
+  await page.evaluate("{ window.__styles = 0; const real = window.getComputedStyle; window.getComputedStyle = (e, ...more) => { if (e?.classList?.contains('rv-orbit')) window.__styles++; return real.call(window, e, ...more); }; }");
+  await post("/api/scenes/" + scene + "/command", { id: "person.remove", args: { person: "visitor" } });
+  await wait(page, "!document.querySelector('.rv-stage').dataset.people?.split(' ').includes('visitor')");
+  await Bun.sleep(300);
+  assert.equal(await page.evaluate("window.__styles"), 0, "style tokens read while nothing of the check is shown");
   // a server that does not list the command (an older release after a rollback): no section, the tab as it was
   const older = await browser.page("about:blank");
   await older.call("Page.addScriptToEvaluateOnNewDocument", { source: `{ const real = window.fetch; window.fetch = async (input, init) => { const answer = await real(input, init);
@@ -186,9 +303,67 @@ try {
   assert.deepEqual(await older.evaluate("[document.querySelector('.as-root').hidden, document.querySelector('.as-group').hidden, [...document.querySelectorAll('.rm-assessment h2')].filter(h => h.offsetParent).map(h => h.textContent)]"),
     [true, true, ["Assessment settings", "Run assessment"]], "without the command the tab shows the screening alone");
   assert.deepEqual(older.errors.filter((e) => !/favicon|ERR_|net::/i.test(e)), [], "page errors without the command");
+  // a server newer than the page: a reply of another schema gives one plain sentence and draws nothing; a finding of the
+  // right schema without what the figure reads gives one sentence too, leaves no half-built card and throws nothing
+  const newer = await browser.page("about:blank");
+  await newer.call("Page.addScriptToEvaluateOnNewDocument", { source: `{ const real = window.fetch; window.fetch = async (input, init) => { const answer = await real(input, init);
+    if (!String(input).endsWith("/command") || !String(init?.body).includes("assessment.check") || !window.__mangle) return answer;
+    const receipt = await answer.json();
+    if (window.__mangle === "schema") receipt.result.schema = "synergon-check/2"; else delete receipt.result.findings[0].figure;
+    return new Response(JSON.stringify(receipt), { headers: { "content-type": "application/json" } }); }; }` });
+  await newer.call("Page.navigate", { url: site + "/workspaces/" + scene });
+  await newer.viewport(1280, 880);
+  await wait(newer, "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 4");
+  const pressNewer = (text: string) => newer.evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent === ${JSON.stringify(text)}).click()`);
+  await pressNewer("Assessment");
+  await wait(newer, "[...document.querySelectorAll('button')].some(b => b.textContent === 'Run viewing check')", 30_000);
+  await newer.evaluate("window.__mangle = 'schema'");
+  await pressNewer("Run viewing check");
+  await wait(newer, "document.querySelector('.as-section [role=status]').textContent.startsWith('Reload the page')", 30_000);
+  assert.deepEqual(await newer.evaluate("[document.querySelector('.as-section [role=status]').textContent, document.querySelectorAll('.as-finding').length, window.__synergonView.assessment().shown]"),
+    ["Reload the page: the viewing check on the server is newer than this page.", 0, false]);
+  await newer.evaluate("window.__mangle = 'figure'");
+  await pressNewer("Run viewing check");
+  await wait(newer, "document.querySelectorAll('.as-finding').length === 14", 30_000);
+  await newer.evaluate("document.querySelector('.as-finding').click()");
+  await Bun.sleep(400);
+  assert.deepEqual(await newer.evaluate("[document.querySelector('.as-section [role=status]').textContent, document.querySelectorAll('.as-card').length, document.querySelector('.as-finding').getAttribute('aria-pressed')]"),
+    ["This finding cannot be shown: the reply is not of the form this page knows. Reload the page.", 0, "false"]);
+  await newer.evaluate("document.querySelectorAll('.as-finding')[1].click()");
+  await wait(newer, "document.querySelector('.as-card svg.as-figure') && window.__synergonView.assessment().orbit?.finding === 2 && document.querySelector('.as-section [role=status]').textContent === ''", 20_000);
+  // a narrow drawing: the stamp stands clear of the view tools
+  await newer.viewport(390, 800); await Bun.sleep(900);
+  assert.deepEqual(await newer.evaluate(`(() => { const s = document.querySelector('svg.as-room .as-room-stamp').getBoundingClientRect(), t = document.querySelector('.rw-cameras').getBoundingClientRect();
+    return [s.width > 100, s.left < t.right && t.left < s.right && s.top < t.bottom && t.top < s.bottom]; })()`), [true, false], "the stamp and the view tools on a narrow screen");
+  // a narrow screen: the card opens in the panel, and its figure keeps its full size there (it was scaled to 0.47)
+  await newer.evaluate("document.querySelector('.as-card [title=\"Close finding\"]')?.click()");
+  await newer.evaluate("document.querySelector('.rm-reopen')?.click()"); await Bun.sleep(500);
+  await newer.evaluate("document.querySelectorAll('.as-finding')[1].click()");
+  await wait(newer, "document.querySelector('.as-inline svg.as-figure')", 10_000);
+  assert.deepEqual(await newer.evaluate("(() => { const f = document.querySelector('.as-inline svg.as-figure'), host = f.parentElement; return [Math.round(f.getBoundingClientRect().width), host.scrollWidth > host.clientWidth, getComputedStyle(host).overflowX, document.querySelectorAll('.as-card').length]; })()"),
+    [560, true, "auto", 0], "the figure in the narrow panel");
+  assert.deepEqual(newer.errors.filter((e) => !/favicon|ERR_|net::/i.test(e)), [], "page errors with replies this page cannot read");
+  // the 3D layer's script fails to load once (a network blip, a page left open over a release): it is asked for again
+  // the next time something is to be shown, and the notice of the failure goes
+  const scripts = new Set<string>(), queue = ["/room-entry.js"]; let layerScript = "";
+  while (queue.length) { const path = queue.pop()!; if (scripts.has(path)) continue; scripts.add(path); const text = await (await fetch(site + path)).text(); if (text.includes("assessment-hidden")) layerScript = path; for (const m of text.matchAll(/"\.\/(room-[a-z0-9]+\.js)"/g)) queue.push("/" + m[1]); }
+  assert(layerScript, "the 3D layer's script among the page's scripts");
+  const blip = await browser.page("about:blank");
+  await blip.call("Network.enable"); await blip.call("Network.setBlockedURLs", { urls: [site + layerScript] });
+  await blip.call("Page.navigate", { url: site + "/workspaces/" + scene });
+  await blip.viewport(1280, 880);
+  await wait(blip, "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 4");
+  await blip.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent === 'Assessment').click()");
+  await wait(blip, "[...document.querySelectorAll('button')].some(b => b.textContent === 'Run viewing check')", 30_000);
+  await blip.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent === 'Run viewing check').click()");
+  await wait(blip, "document.querySelectorAll('.as-finding').length === 14 && /dynamically imported module/.test(document.querySelector('.rv-status').textContent)", 30_000);
+  assert.equal(await blip.evaluate("window.__synergonView.assessment().orbit"), null);
+  await blip.call("Network.setBlockedURLs", { urls: [] });
+  await blip.evaluate("document.querySelector('.as-finding').click()");
+  await wait(blip, "window.__synergonView.assessment().orbit?.finding === 0 && window.__synergonView.assessment().orbit.eyes === 5 && document.querySelector('.rv-status').hidden", 20_000);
   const errors = page.errors.filter((e) => !/favicon|ERR_|net::/i.test(e));
   assert.deepEqual(errors, [], "page errors");
-  console.log("several people: four drawn (two seated, two standing on the floor, no skin in a part, eyes and finger on target), moving = still in both lights, the key's shadow fitted and shared with the people's filter, plan markers, a drag, the panel, add and remove reach the view; the viewing check: run, 14 findings by seat, a card with its figure (five eyes in each view), in the 3D view the summary's ten eye marks, the finding's geometry in the scene with five eye marks, a mark chosen there, the card made small, the wedge in the plan, deselected and a changed scene clear the room, its sight line, another eye picked, closed, a changed scene marked and checked again, no section on a server without the command");
+  console.log("several people: four drawn (two seated, two standing on the floor, no skin in a part, eyes and finger on target), moving = still in both lights, the key's shadow fitted and shared with the people's filter, plan markers, a drag, the panel, add and remove reach the view; the viewing check: run, 14 findings by seat, a card with its figure (five eyes in each view), in the 3D view the summary's ten eye marks, the finding's geometry in the scene with five eye marks, a mark chosen there, the card made small, the wedge in the plan, deselected and a changed scene clear the room, its sight line, another eye picked, closed, a changed scene marked and checked again, no section on a server without the command; the summary's three words, the card under the notices and clear of the view tools, focus kept on a chosen mark, Escape from a mark and a row, the camera back after every way out of a finding (a glide interrupted, the check run again, Fit, a moved camera left alone, one asset shown, an operator's eye), no style read while nothing is shown, a reply of another schema or form told in one sentence, the figure at full size in a narrow panel, the 3D layer's script asked for again after it failed to load");
 } finally {
   await browser.close(); service.close(); rmSync(temp, { recursive: true, force: true });
 }
