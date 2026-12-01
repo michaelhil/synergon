@@ -10,11 +10,18 @@ export const ROOM_SCHEMA = "synergon-room/2" as const;
 /** The format before several people (one `person`, seated at a host); read and migrated (migrateScene), never written. */
 export const ROOM_SCHEMA_V1 = "synergon-room/1" as const;
 
-export interface RoomOpening { offset: number; width: number }
+/** An opening in a wall. Without `wall`: the door on the south wall and the window on the north wall, the offset measured
+ *  east from the west corner. With `wall` (a wall number of the outline, see shared/room-shape.ts): on that wall, the
+ *  offset measured along it from its first point. */
+export interface RoomOpening { offset: number; width: number; wall?: number }
 export interface RoomDimensions {
+  /** the room's box in metres: an outline spans it exactly */
   width: number; depth: number; height: number;
-  door: RoomOpening;   // south wall, offset from west
-  window: RoomOpening; // north wall, offset from west
+  door: RoomOpening;
+  /** null: a room without a window */
+  window: RoomOpening | null;
+  /** The room's outline when it is not the rectangle: its corners [x, y] counter-clockwise (shared/room-shape.ts). */
+  outline?: [number, number][];
 }
 export interface RoomInstance {
   id: string;
@@ -114,7 +121,8 @@ export interface RoomJoint {
 export interface RoomPort { id: string; label: string; class: string; dir: "in" | "out" | "both"; wiring: "cord" | "fixed" | "both";
   count: number; load?: number; rating?: number }
 export interface RoomRelease {
-  id: string; label: string; kind: "station" | "display" | "desk" | "equipment";
+  /** furniture: an asset without a seat, a screen or a desk surface (a chair) */
+  id: string; label: string; kind: "station" | "display" | "desk" | "equipment" | "furniture";
   asset: string; version: string; digest: string; modelUrl: string; manifestUrl: string;
   anchor: RoomPoint; variant?: string; frame?: string;
   members: RoomMember[]; joints: RoomJoint[];

@@ -2,7 +2,7 @@
 title: Scene editor
 tldr: Arrange a scene's room, edit its assets and operator, and discover the same instance-qualified controls through HTTP, MCP or the CLI.
 status: living
-updated: 2026-11-28
+updated: 2026-12-01
 tags: [implementation, viewer, server, assets]
 ---
 
@@ -10,13 +10,59 @@ tags: [implementation, viewer, server, assets]
 
 ## TL;DR
 
-Open the Synergon homepage or run `bun run serve` for a local installation. The homepage tells the story in seven slides (photos, model, person, room, assessment, AI control, wiki). Choose **Open demo** for a freshly reset, furnished demo scene, or pick a workspace, project and scene from the breadcrumb **Workspaces ▾ › Projects ▾ › Scenes ▾** in the bar at the top and press **Play** (it starts filled with your last scene); **Wiki** at the right of that bar opens this wiki. In the editor the head of the left panel shows `Workspace ▾ › Project ▾` and the scene's name, each with its list and **New …** ([workspaces, projects and scenes](workspaces-projects-scenes.md)). The view title **Whole scene ▾** shows one asset on its own when you choose it. The **2D / 3D** switch at the left of the view controls in the lower right changes between the floor plan and the 3D view. A fresh installation also creates the furnished **Control room**. The local room store lives under `work/room-layout`. Set `--data <folder>` and `--port <number>` to run another independent installation.
+Open the Synergon homepage or run `bun run serve` for a local installation. The homepage tells the story in seven slides (photos, model, person, room, assessment, AI control, wiki). Choose **Open demo** for a freshly reset, furnished demo scene (since 2026-12-01 [a control room](control-room-demo.md), on the public site too; before that the small 8 × 6 m room), or pick a workspace, project and scene from the breadcrumb **Workspaces ▾ › Projects ▾ › Scenes ▾** in the bar at the top and press **Play** (it starts filled with your last scene); **Wiki** at the right of that bar opens this wiki. In the editor the head of the left panel shows `Workspace ▾ › Project ▾` and the scene's name, each with its list and **New …** ([workspaces, projects and scenes](workspaces-projects-scenes.md)). The view title **Whole scene ▾** shows one asset on its own when you choose it. The **2D / 3D** switch at the left of the view controls in the lower right changes between the floor plan and the 3D view. A fresh installation also creates the furnished **Control room**. The local room store lives under `work/room-layout`. Set `--data <folder>` and `--port <number>` to run another independent installation.
 
 ## Arrange and measure
 
-Use **Add object** to select a release. Drag an object in plan, use its rotation handle or enter exact placement in the left panel. Select a part to inspect its station's adjustments. Change the release to swap the selected placement. The drawing uses the whole height of the window: the view tools float over its lower right corner, half see-through. **3D** there is a toggle: highlighted, the drawing is the 3D orbit view (the default); pressed again, it is the floor plan with dimensions. **Fit** frames the room. The **Measure** tab compares qualified points and the selected object's projected footprint with the doorway. One operator can occupy a station. The furnished room pairs two north-facing stations with a shared wall display. The display's adjustable mount sets its height, and the station monitors' own joints set their heights. The freestanding screen faces the pair from the east side.
+Use **Add object** to select a release. Drag an object in plan, use its rotation handle or enter exact placement in the left panel. Select a part to inspect its station's adjustments. Change the release to swap the selected placement. The drawing uses the whole height of the window: the view tools float over its lower right corner, half see-through. **3D** there is a toggle: highlighted, the drawing is the 3D orbit view (the default); pressed again, it is the floor plan with dimensions. **Fit** frames the room. The **Measure** tab compares qualified points and the selected object's projected footprint with the doorway. One operator can occupy a station. The furnished demo is a control room: a video wall at the head of the room, a supervisor desk in the middle, two operator desks, two north-facing stations and a freestanding briefing display ([the control-room demo](control-room-demo.md)). The wall display's adjustable mount sets its height, and the station monitors' own joints set their heights. The earlier furnished room (8 × 6 m, two north-facing stations with a shared wall display, the freestanding screen facing the pair from the east side) is kept as the template `small`.
 
-A scene uses a rectangular floor with east and north coordinates measured from its southwest corner. Door and window offsets are measured east from the west wall. Positive yaw turns east towards north. Every asset declares a floor anchor. Rig B's deck origin sits 0.20 m above that anchor. Doorway approach is the shortest distance from the threshold to one rotated bounding footprint. The unblocked opening is the longest continuous interval at the threshold after subtracting every footprint. A doorway measurement includes the defining points and edges. These are plan projections, including overhanging features.
+A scene's floor is a rectangle by default, or any outline ([below](#rooms-of-any-outline)). East and north coordinates are measured from the southwest corner of the room's box. In a rectangle the door is on the south wall and the window on the north wall, and their offsets are measured east from the west corner. Positive yaw turns east towards north. Every asset declares a floor anchor. Rig B's deck origin sits 0.20 m above that anchor. Doorway approach is the shortest distance from the threshold to one rotated bounding footprint. The unblocked opening is the longest continuous interval at the threshold after subtracting every footprint. A doorway measurement includes the defining points and edges. These are plan projections, including overhanging features. They work for a door on any wall of an outline.
+
+## Rooms of any outline
+
+Since 2026-12-01 a room need not be a rectangle (built and *tested*; live since 2026-12-01;
+[D-65](../20-decisions/decision-log.md#d-65)). A rectangular room is stored exactly as before, and the scene format is
+unchanged (`synergon-room/2`).
+
+| Part | How it works |
+|---|---|
+| Outline | optional: the room's corners `[x, y]` in metres (x east, y north), listed counter-clockwise, 3 to 32 of them. Width and depth are the outline's box: the outline spans x from 0 to the width and y from 0 to the depth exactly. Each wall is at least 0.2 m long and the outline must not cross itself |
+| Wall numbers | the walls are numbered from 0 in the outline's order: wall *k* runs from corner *k* to corner *k* + 1. Each is named by the side it closes (south, south-east, east, …) |
+| Openings on a wall | a door or a window may carry `wall` (a wall number). Its offset is then measured along that wall from the wall's first corner. Without `wall` it is as before: the door on the south wall, the window on the north wall |
+| No window | `window` may be `null` |
+| People | a standing person must stand inside the outline (before: inside the box) |
+
+**In the floor plan** the floor is the outline. Each wall is drawn between its openings. A doorway of 1.8 m or more is
+drawn with two leaves. The captions "Window" and "Door" sit beside their wall. The floor area shown for an empty room
+is the outline's area, and the two dimension lines give the box.
+
+**In the 3D view** the floor slab follows the outline and there is one wall per side, with the outer corners mitred. A
+wall is cut away while the camera is on its outer side, as before for four walls. The floor grid is cut to the outline.
+Ceiling lights that would hang over a cut-off corner of the box are left out. The door's lintel is at most 2.4 m up
+(before: 82 % of the room height; nothing changes for rooms up to 2.9 m high).
+
+**In the room panel** a room with an outline reads, for example, "8 walls · width and depth are the outline's box and
+scale it". The Doorway section names its wall. There is no Window section when the room has none. **The outline's
+corners cannot be dragged or typed in the panel yet**: an outline is set with `room.set`, by an agent or on the command
+line. An outline editor is not built.
+
+**`room.set`** takes `outline` (or `null` to return to the rectangle), `window: null`, and `wall` in the door and the
+window. An outline given alone brings its own width and depth. Changing the width or depth of a room with an outline
+scales the outline. It refuses, with the reason: an outline listed clockwise, one that does not span its box, one that
+crosses itself, a wall shorter than 0.2 m, an opening that does not fit its wall, a door and a window that overlap on
+one wall, and a change that would leave a standing person outside the new outline.
+
+```json
+{"id":"room.set","args":{"outline":[[1.5,0],[11.7,0],[13.2,1.5],[13.2,10.2],[10.8,12.2],[2.4,12.2],[0,10.2],[0,1.5]],
+  "door":{"wall":0,"offset":3.9,"width":2.4},"window":null}}
+```
+
+**Door clearance** (`measure.clearance`, the plan's "to door" and "clear opening" lines, the door-opening screening
+criterion) works on any wall: it is computed in the doorway's own frame. On a wall that runs east the door's jambs are
+still named `door/west-jamb` and `door/east-jamb`; on any other wall they are `door/first-jamb` and `door/second-jamb`.
+
+A project file with an outline or with `window: null` cannot be read by an older Synergon, which refuses room fields it
+does not know. *Judgment*: acceptable; the same holds for every earlier addition to the scene.
 
 ## Edit a component or operator
 
@@ -84,7 +130,7 @@ A scene has its own artificial lighting, saved with the scene and changed with o
 | Screens | Screens glow and give light; brightness (also how bright they glow) | `screens: {on, intensity}` |
 | Asset lamps | On, brightness, colour for every asset's own lamps (a desk's downlights and light strip); per asset in its card under **Lamps** | `lamps: {on, intensity, colour}`, with `instance` for one asset |
 
-A design change is an undoable edit. A simulation sends its values with `"live": true`: every viewer follows at once and the value is stored, but it is not an undoable edit and adds no revision, so it never buries a person's own edits (at most 10 a second per scene). For example `{"instance":"desk-a","lamps":{"colour":"#ff2a1a"},"live":true}` for an alarm: the lit strip and its light both turn red. A viewer in daylight sees a dot on the lamp button when the lighting changes; small discs mark the ceiling lights in the lighting view. Switching the lighting view or changing the grid builds the new shaders in the background ("Preparing the lighting."), so the view never freezes. A grid uses at most 12 real light sources: a denser grid shows every fixture but is lit by a coarser grid of the same total brightness. Values are visual (relative brightness), not lux; lights cast no shadows except an asset's own downlights.
+A design change is an undoable edit. A simulation sends its values with `"live": true`: every viewer follows at once and the value is stored, but it is not an undoable edit and adds no revision, so it never buries a person's own edits (at most 10 a second per scene). For example `{"instance":"desk-a","lamps":{"colour":"#ff2a1a"},"live":true}` for an alarm: the lit strip and its light both turn red. A viewer in daylight sees a dot on the lamp button when the lighting changes; small discs mark the ceiling lights in the lighting view. Switching the lighting view or changing the grid builds the new shaders in the background ("Preparing the lighting."), so the view never freezes. A grid uses at most 12 real light sources: a denser grid shows every fixture but is lit by a coarser grid of the same total brightness. Values are visual (relative brightness), not lux; lights cast no shadows except an asset's own downlights, and of those only the first two of a scene since 2026-12-01 ([F-35](../60-lessons/failures-and-fixes.md#f-35)).
 
 ## Live screen content
 

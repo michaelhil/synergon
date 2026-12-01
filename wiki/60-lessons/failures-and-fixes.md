@@ -1,8 +1,8 @@
 ---
 title: Failures and fixes
-tldr: Every failure of the project as a numbered incident (F-01 to F-33), each with what happened, who found it, the cause, the fix, the guard that now prevents it and its status. Starts with the missing left joystick.
+tldr: Every failure of the project as a numbered incident (F-01 to F-35), each with what happened, who found it, the cause, the fix, the guard that now prevents it and its status. Starts with the missing left joystick.
 status: living
-updated: 2026-11-29
+updated: 2026-12-01
 tags: [lessons, failures, checks, review, planning, viewer]
 ---
 
@@ -10,7 +10,7 @@ tags: [lessons, failures, checks, review, planning, viewer]
 
 ## TL;DR
 
-- 33 entries: 12 from planning (two of them from the trial builds), 5 from measuring and building, 6 from the model reviews, 3 from the viewer, 4 from project hygiene and record keeping, 1 from running many agents at once (the usage-limit interruption), and 2 from GitHub's runner (the first automatic deployment, the live content browser check).
+- 35 entries: 12 from planning (two of them from the trial builds), 5 from measuring and building, 6 from the model reviews, 3 from the viewer, 4 from project hygiene and record keeping, 1 from running many agents at once (the usage-limit interruption), 2 from GitHub's runner (the first automatic deployment, the live content browser check), 1 from measuring performance (F-34) and 1 from the lighting view of the control-room demo (F-35).
 - The owner found 4 of them by looking (F-01, F-23, F-24, F-25). Fresh reviewing agents found 14. Scripted checks found 6. The builders, the coordinator and the documentation writers found the rest.
 - Almost every failure has the same shape: **something was left unstated or unchecked, and the result still looked finished.** A model without its left side, a "verified" accuracy figure, a slider that did nothing.
 - Every fix is paired with a guard: a check that runs on every build, a rule in the briefs, or a reviewer step. Guards that were planned and **not** exercised in this run are named as open (F-09).
@@ -63,6 +63,7 @@ IDs are stable. Check names refer to the list printed by `bun run check` (see [.
 | F-31 | Banned-word check false positive on images | check | hygiene | fixed |
 | F-32 | First automatic deploy refused: favicon 404 and a two-minute benchmark on the runner | check | deployment | fixed |
 | F-33 | Live content browser check failed different steps on each runner run: shader builds stall software WebGL for up to a minute; reports at the server's exact rate limit | check | deployment | fixed |
+| F-35 | Two operator desks in one scene asked the lighting view for 17 texture units where a GPU gives 16 | coordinator | viewer | fixed (released 2026-12-01) |
 
 ---
 
@@ -436,3 +437,13 @@ IDs are stable. Check names refer to the list printed by `bun run check` (see [.
 - **Fix.** The GPU work was cut (see [live screen content](../50-implementation/live-screen-content.md#running-cost-orbiting-and-a-still-camera)). Measurements were re-taken on mains power, with `caffeinate -d`, in a window the coordinator cleared, each case in a fresh browser, median of 3, before and after on the same machine state.
 - **Guard.** `tools/live-orbit-measure.ts` measures the real demo (lighting view on, production apps) headed and headless, with traces and a GPU-waited render benchmark (`--bench`); it kills its browser on any exit. Lesson: measure the scene the owner opens, in the view it opens in, on mains power, alone on the machine.
 - **Status.** Fixed for Synergon's own cost (content off: 24 → 60 fps). Leitbild's work at `rate 0` remains (p95 33 ms with Leitbild on the desk).
+
+<a id="f-35"></a>
+### F-35 — Two operator desks asked the lighting view for more texture units than a GPU gives
+
+- **What happened.** With two operator desks in one scene (the control-room demo, 2026-12-01) the lighting view logged "THREE.WebGLTextures: Trying to use 17 texture units while this GPU supports only 16" on every frame, in headless Chromium. Sixteen is also what many real GPUs give a material.
+- **Found by.** The coordinator, in the first headless picture of the new demo.
+- **Cause.** Each desk's two canopy spot lamps cast a shadow of their own, and each shadow map takes a texture unit, beside the room's two shadows, the area lights' two tables and the material's own pictures.
+- **Fix.** Only the first lamps of a scene, in its order, cast a shadow of their own (`runtime-lighting.toml` `[lamp_shadow] count = 2`; `viewer/src/room-orbit-renderer.ts` `lampShadows`). The other lamps still light.
+- **Guard.** The browser check of the control-room demo (`tools/room-control-room-check.ts`, [C-104](../40-method/checks.md#the-control-room-demo-and-rooms-of-any-outline-2026-12-01)) fails on any warning on the page and wants 2 of 4 lamps with a shadow of their own.
+- **Status.** Fixed; released 2026-12-01. [The light in the 3D view](../50-implementation/lighting.md#the-lights).

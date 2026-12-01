@@ -10,7 +10,7 @@ import { sceneShape } from "./project-package.ts";
 import { ROOM_SCHEMA, ROOM_SCHEMA_V1, type RoomCatalog } from "../shared/room.ts";
 
 let tmp = "", catalog: RoomCatalog;
-beforeAll(async () => { tmp = mkdtempSync(join(tmpdir(), "room-people-")); catalog = (await loadRoomLibrary(tmp)).catalog; });
+beforeAll(async () => { tmp = mkdtempSync(join(tmpdir(), "room-people-")); catalog = (await loadRoomLibrary(tmp)).catalog; }, 120_000);
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 const session = (record: RoomRecord) => {
   let current = record;
@@ -19,7 +19,7 @@ const session = (record: RoomRecord) => {
 };
 
 test("the demo starts with four people: two seated operators and two standing at the desk, on the floor, eyes at standing height", () => {
-  const s = session(newRoom("d2b0c1e4-3f5a-4b6c-8d7e-9f0a1b2c3d4e", "Demo", catalog, "demo"));
+  const s = session(newRoom("d2b0c1e4-3f5a-4b6c-8d7e-9f0a1b2c3d4e", "Demo", catalog, "small"));
   expect(s.scene.schema).toBe(ROOM_SCHEMA);
   expect(s.scene.people.map(p => [p.id, p.seat ?? "stand"])).toEqual([["operator-a", "station-a"], ["operator-b", "station-b"], ["standing-1", "stand"], ["standing-2", "stand"]]);
   const [a, b, one, two] = s.scene.people;
@@ -44,7 +44,7 @@ test("the demo starts with four people: two seated operators and two standing at
 });
 
 test("person commands: add seated and standing, move, aim at a screen and a person, remove, undo per person", () => {
-  const s = session(newRoom("e1c2d3f4-5a6b-4c7d-8e9f-0a1b2c3d4e5f", "People", catalog, "demo"));
+  const s = session(newRoom("e1c2d3f4-5a6b-4c7d-8e9f-0a1b2c3d4e5f", "People", catalog, "small"));
   expect(() => s.call("person.add", { seat: "station-a" })).toThrow("already sits");
   const added = s.call("person.add", { person: "visitor", label: "Visitor", stand: { x: 2, y: 1.5, heading: 90 }, preset: "P5 woman" }).person;
   expect(added).toMatchObject({ id: "visitor", label: "Visitor", stand: { x: 2, y: 1.5, heading: 90 } });
@@ -87,7 +87,7 @@ const V1 = (person: unknown) => ({ schema: ROOM_SCHEMA_V1, id: "0f1e2d3c-4b5a-49
   instances: [{ id: "station-a", label: "Station A", release: catalog.releases.find(r => r.seat)!.id, x: 3, y: 3, yaw: 90, pose: {} }], person });
 
 test("a stored scene of the format before several people opens: the one person becomes operator, its history undoes", () => {
-  const state = structuredClone(newRoom("x", "x", catalog, "demo").scene.people[0].state);
+  const state = structuredClone(newRoom("x", "x", catalog, "small").scene.people[0].state);
   const record = parseRoom(JSON.stringify({ scene: V1({ host: "station-a", state }), history: [
     { version: 1, command: "instances.add", key: "instance/station-a", before: null, index: 0 },
     { version: 2, command: "person.set", key: "person", before: null }] }));
@@ -101,7 +101,7 @@ test("a stored scene of the format before several people opens: the one person b
 });
 
 test("a project file's scene of the format before several people imports; a scene of a newer release is refused honestly", () => {
-  const state = structuredClone(newRoom("x", "x", catalog, "demo").scene.people[0].state);
+  const state = structuredClone(newRoom("x", "x", catalog, "small").scene.people[0].state);
   const scene = sceneShape(V1({ host: "station-a", state }));
   expect(scene.schema).toBe(ROOM_SCHEMA);
   expect(scene.people[0]).toMatchObject({ id: "operator", seat: "station-a" });

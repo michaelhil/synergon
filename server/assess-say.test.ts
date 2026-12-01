@@ -64,7 +64,7 @@ beforeAll(async () => {
 }, 120_000);
 
 test("a whole reply: a display moved to just nearer than its distance limit reads the same in the sentence, the figure and the room", () => {
-  const RATIO = "nureg0700r4.12.1.1.3.1-2", demo: RoomScene = newRoom("5c1e0a11-0d00-4000-8000-000000000002", "Control room", catalog, "demo").scene;
+  const RATIO = "nureg0700r4.12.1.1.3.1-2", demo: RoomScene = newRoom("5c1e0a11-0d00-4000-8000-000000000002", "Control room", catalog, "small").scene;
   const station = demo.instances.find(i => i.id === "station-b")!, from = demo.instances.find(i => i.id === "display-a")!;
   // the display slid toward the seat by t (0: where it stands, 1: on the seat's own place)
   const at = (t: number): CheckReply => {

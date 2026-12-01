@@ -1,8 +1,8 @@
 ---
 title: Decision log
-tldr: 61 decisions, D-01 to D-61, each with context, alternatives, reason, who decided, status and consequences. D-01 to D-20 come from the approved plan, D-21 to D-37 from the first build, D-38 to D-46 from platform step 1 and D-47 to D-55 from agent interface v2 (all 2026-11-23 and 24).
+tldr: 68 decisions, D-01 to D-68, each with context, alternatives, reason, who decided, status and consequences. D-01 to D-20 come from the approved plan, D-21 to D-37 from the first build, D-38 to D-46 from platform step 1, D-47 to D-55 from agent interface v2 (all 2026-11-23 and 24) and D-56 to D-68 from the work since, up to the control-room demo of 2026-12-01.
 status: living
-updated: 2026-11-28
+updated: 2026-12-01
 tags: [decisions, log, platform]
 ---
 
@@ -18,6 +18,7 @@ tags: [decisions, log, platform]
 - Agent interface v2 (2026-11-24, "step 1.5") added D-47 to D-52: built here and deployed on the owner's word ([D-47](#d-47)); intent commands in plain words ([D-48](#d-48)); assumed adjustments moved and marked ([D-49](#d-49)); MCP served by the server itself ([D-50](#d-50)); pictures from the browser and views to every local page ([D-51](#d-51)); the meaning of each adjustment next to the page's words ([D-52](#d-52)); a trace of every request in the browser ([D-53](#d-53)); the camera anywhere, a person's eye by stature, and Follow ([D-54](#d-54)); a consent question in the browser ([D-55](#d-55)).
 - The name Synergon, its own subdomain and the wiki at `/wiki` are D-56; public workspaces modelled on Leitbild's are D-57 (both 2026-11-25).
 - [D-59](#d-59) makes the HTTP command registry canonical and adds scoped discovery shared with MCP; [D-60](#d-60) is Workspace → Project → Scene; [D-61](#d-61) puts live web pages on the scene's flat screens, configurable by people and agents.
+- The control-room demo (live since 2026-12-01) added D-65 to D-68: rooms get an optional outline instead of a new format ([D-65](#d-65)); the demo becomes the control room and the former demo stays as the template `small` ([D-66](#d-66)); the task chair is furniture and nobody is seated at a desk in this step ([D-67](#d-67)); a spec's own material may name a built-in screen picture ([D-68](#d-68)).
 - New decisions get the next free number. To retire one, mark it "superseded by D-xx"; never delete or renumber.
 
 ## How to read an entry
@@ -532,3 +533,39 @@ project's working files.
 - **Reason.** A photo-estimated model can show where a layout stands against guidance, but it cannot verify a room; saying only that keeps the result honest and useful. Draft checks let the mechanism ship before a person has reviewed every page. A release that stores nothing and changes no format can be rolled back without care.
 - **Alternatives.** Sampled bodies in the first release (cut: too slow for the public server; the limiting eye height gives the shares by formula, without sampling); stored runs, comparison and a printable page (later steps); accepted checks from the start (no person has reviewed the pages yet); zones drawn from the eye (no apex when there are several eyes).
 - **Consequences.** The older screening is unchanged and keeps its section, under the heading "Screening (needs site evidence)". Public caps are parameter records. Every reply and every figure says "draft check, not accepted by a person". This release adds and never changes: no scene field, stored format, asset or existing command differs, and `version.json` `reads` is as it was. [Viewing check](../50-implementation/assessment.md).
+
+<a id="d-65"></a>
+### D-65 — Rooms get an optional outline and openings on a named wall, instead of a new room format (2026-12-01)
+
+- **Decided by / status.** The coordinator (an AI agent), within the layout the owner approved on 2026-12-01 ("Approve, build it"); the layout itself, a room with "a more interestting geometry", is the owner's. In force; released 2026-12-01.
+- **What.** A room keeps its box (`width`, `depth`, `height`) and may carry `outline`: its corners counter-clockwise, spanning the box. Walls are numbered in the outline's order. A door or window may carry `wall`, with its offset measured along that wall; `window` may be `null`. `room.set` takes all of it and refuses what cannot be a room, with the reason. The scene format stays `synergon-room/2`, and a rectangular room is stored exactly as before.
+- **Reason.** No stored scene and no test of a rectangular room changes, and nothing has to be migrated. Width and depth keep their meaning (the box), so the dimension lines, the room panel's two fields and scaling still work.
+- **Alternatives.** A new room format.
+- **Consequences.** A project file with an outline or `window: null` cannot be read by an older Synergon, which refuses room fields it does not know (*judgment*: acceptable, as for every earlier addition). The outline cannot be edited in the room panel yet. [Scene editor](../50-implementation/room-layout.md#rooms-of-any-outline).
+
+<a id="d-66"></a>
+### D-66 — The demo becomes the control room; the former demo stays as the template `small` (2026-12-01)
+
+- **Decided by / status.** The owner asked for the default demo to become a credible control room and approved the layout; the coordinator (an AI agent) decided to keep the former demo and where the tests run. In force; released 2026-12-01.
+- **What.** *Open demo*, `demo.open`, the first-run example and the template `demo` make the control room. The former demo (8 × 6 m, two stations, four people, its cabling with `W011`) is the template `small` in `workspace.create`, `project.create` and `project.scene`. The feature tests and the five older browser checks stay on the small room: they name it (`newRoom(…, "small")`), or start their server with `example: "small"`.
+- **Reason.** The feature tests and the older browser checks were written for the small room's layout and hold its known answers (the viewing check's golden text, the 24 cables, the four people). Kept on the small room they test the features as before. The new room has its own test and its own browser check.
+- **Alternatives.** Replacing the small room and moving every test to the new room.
+- **Consequences.** Everything the wiki wrote about "the demo" before 2026-12-01 describes the small room. Since the release on 2026-12-01 the public site's *Open demo* gives the control room too. [The control-room demo](../50-implementation/control-room-demo.md).
+
+<a id="d-67"></a>
+### D-67 — The task chair is furniture; nobody is seated at a desk in this step (2026-12-01)
+
+- **Decided by / status.** The coordinator (an AI agent). It departs from one line of the approved drawing, which said the task chair was needed "so people can sit at desks". In force; released 2026-12-01. Reported to the owner with the result on 2026-12-01, with seating a person at a desk offered as the next step.
+- **What.** The task chair is an asset of the new kind `furniture`: no seat for a person, no screen, no desk surface. The supervisor and the operator of desk B stand at their desks; only the two operators in the rigs are seated.
+- **Reason.** A seated person is tied to Rig B's own seat, grips, armrest pods, pedals and screens: the code that seats a person (`viewer/src/person/rig-binding.ts`) reads the rig's parameters and reference points by name. Seating a person in another chair needs a second such binding, on the server and in the viewer, and a look that passes the manikin's quality bar. That is a piece of work of its own.
+- **Alternatives.** Building the second binding in this step: not attempted.
+- **Consequences.** The viewing check has only the two rigs as seats in the demo and lists the three desks as not assessed. The chair names `D_seat_ref`, `D_seat_front`, `D_armrest_L`, `D_armrest_R` and `D_backrest_ref` for later use. Seating a person at a desk is the largest open step ([next steps](../90-next/next-steps.md#after-the-control-room-demo-2026-12-01)).
+
+<a id="d-68"></a>
+### D-68 — A spec's own material may name a built-in screen picture (2026-12-01)
+
+- **Decided by / status.** The coordinator (an AI agent), within the owner's approved layout. In force; released 2026-12-01.
+- **What.** In an asset's spec, `[materials] x = { ..., screen = "<name>" }` makes that material a lit screen showing a built-in picture of `generator/textures.ts`. Only that asset's GLB embeds the picture; an unknown name stops the build. The video wall's picture `screen_wall` is the first use, and the supervisor desk's display shows it too.
+- **Reason.** The video wall needed a picture of its own. Named in the asset's own spec, the picture changed no existing release.
+- **Alternatives.** A new key in the shared palette. The description file of every asset lists the whole palette, used or not ([asset contract](../40-method/asset-contract.md), section 9), so that would have changed existing assets' files.
+- **Consequences.** The builder verified that the model file and the description file of the wall display, the operator desk and Rig B are byte-identical before and after, so no existing release pin changed. One new generator test. [Asset contract](../40-method/asset-contract.md#7-materials-palette).

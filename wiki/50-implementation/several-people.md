@@ -1,8 +1,8 @@
 ---
 title: Several people in a scene
-tldr: A scene holds several people, each seated at a station or standing on the floor with aims (look at, point at), addressed by id in the person.* commands, undone one by one and carried in saved and exported scenes (format synergon-room/2; older scenes migrate). The demo starts with four.
+tldr: A scene holds several people, each seated at a station or standing on the floor with aims (look at, point at), addressed by id in the person.* commands, undone one by one and carried in saved and exported scenes (format synergon-room/2; older scenes migrate). The small room (the demo until 2026-12-01) starts with four; the control-room demo has six.
 status: draft
-updated: 2026-11-30
+updated: 2026-12-01
 tags: [manikin, viewer, commands, scene-format, performance]
 ---
 
@@ -14,14 +14,19 @@ tags: [manikin, viewer, commands, scene-format, performance]
   either **seated** at a station (`seat`: the station's instance id; one person per seat) or **standing** on the floor
   (`stand`: `x`, `y` in metres east and north, `heading` in degrees, 0 facing east and 90 north, the `release` whose person
   package draws it, and its `aims`).
-- **The demo** (Open demo, `demo.open`, the first-run example) starts with four people, all in the light skin tone (the
+- **The small room** (template `small`; it was the demo, behind Open demo, `demo.open` and the first-run example, until
+  2026-12-01) starts with four people, all in the light skin tone (the
   owner's choice): Operator A at Station A (median man, glasses and headset), Operator B at Station B (small woman, P5,
   headset), and two people standing at the front of the operator desk: a median man who points at the desk's left big
   screen and looks at it, and a median woman beside him who looks at the same screen. Their spots and headings are records
-  of `assets/manikin/params/runtime-scene.toml`.
+  of `assets/manikin/params/runtime-scene.toml` (`[small_room.*]`).
+- **The demo since 2026-12-01** (live on the public site) is a control room with six people: the two seated
+  operators, a supervisor and a desk operator standing at their desks, and two people standing in front of the wall
+  display, one pointing at it ([the control-room demo](control-room-demo.md#the-people)). Wherever this page says "the
+  demo" below, it means the small room, on which every measurement and review here was made.
 - **Measured, not drawn only:** the server poses a standing person with the same solver as the page
   (`viewer/src/person/standing.ts`), so `person.measure` gives a standing person's eye as well as a seated one's.
-- **Reviewed:** the designer passed all four at working distance in the demo's default lighting view (L4−); close
+- **Reviewed:** the designer passed all four at working distance in the small room's default lighting view (L4−); close
   views are still open ([the review](#the-visual-review)).
 
 ## The scene format
@@ -111,15 +116,19 @@ holds for every body. Numbers: `runtime-person.toml` `[standing.*]`.
 
 ## Checks
 
-- `server/room-people.test.ts`: the demo's four (seats, standing eyes on the floor at standing height, the screen in
+- `server/room-people.test.ts`: the small room's four (seats, standing eyes on the floor at standing height, the screen in
   front), the commands, undo per person, aims that wait, migration of a stored /1 record with its history, a /1 scene of a
   project file, and what an older installation would refuse.
 - `tools/room-browsers-check.ts` (in `bun run check`): the standing pair from the owner's viewpoint drawn alike in Chrome,
   Chrome offered only Firefox's texture formats, and Firefox and WebKit when Playwright's builds are installed; no refused
   texture upload ([the light in the 3D view](lighting.md#firefox-the-inside-out-garments)).
-- `tools/room-people-check.ts` (in `bun run check`): the demo in headless Chrome: four drawn, the standing soles within
+- `tools/room-people-check.ts` (in `bun run check`): the small room in headless Chrome (its server is started with
+  `example: "small"`): four drawn, the standing soles within
   1 mm of the floor, no skin point inside any asset part's box, the eyes within 15° of the head and the pointing finger
   on its line, the plan markers, a drag that moves a person, its panel, add and remove reaching the open view.
+- `server/control-room.test.ts` and `tools/room-control-room-check.ts` (in `bun run check`): the control-room demo's six
+  people: who sits and who stands, everyone inside the outline, all six drawn, the standing ones with their soles on the
+  floor and no skin inside an asset's part ([checks](../40-method/checks.md#the-control-room-demo-and-rooms-of-any-outline-2026-12-01)).
 
 ## Performance
 

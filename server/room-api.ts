@@ -29,6 +29,9 @@ interface RoomApiOptions {
   visitorOf?: (req: Request) => string | undefined;
   /** The apps and allowed sites of live screen content; the committed server/live-apps.json when absent. */
   apps?: LiveApps;
+  /** What a new installation's furnished example and its demo.open are: the demo (a control room, the default) or the
+   *  small room (on the server of a check written for the small room's layout). */
+  example?: "demo" | "small";
 }
 const CREATES = new Set(["workspace.create", "project.create", "project.scene", "workspace_create", "project_create", "project_scene"]);
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store" } });
@@ -62,7 +65,7 @@ async function body(req: Request, limit: number = LIMITS.bodyBytes): Promise<unk
   } finally { clearTimeout(timer); reader.releaseLock(); }
 }
 
-export function createRoomApi({ dataDir, catalog, publicMode = false, standardsPath, checksPath, allowCreate, visitorOf, apps = loadLiveApps({ public: publicMode }) }: RoomApiOptions) {
+export function createRoomApi({ dataDir, catalog, publicMode = false, standardsPath, checksPath, allowCreate, visitorOf, apps = loadLiveApps({ public: publicMode }), example = "demo" }: RoomApiOptions) {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const listeners = new Map<string, Set<(event: Uint8Array) => void>>();
   // Live screen content: what each open viewer reports per screen, by its stream's private token (memory only).
@@ -112,13 +115,13 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     const e = event(s);
     for (const send of group) send(e);
   }
-  const projects = new ProjectStore(dataDir, catalog, publish, publicMode, apps);
+  const projects = new ProjectStore(dataDir, catalog, publish, publicMode, apps, example);
   migrateRooms(dataDir, projects, publicMode);
   if (projects.empty()) {
     // A new installation opens with one furnished example when the library has the parts for it.
     const demo = catalog.releases.some(r => r.kind === "station") && catalog.releases.some(r => r.variant === "wall") &&
       catalog.releases.some(r => r.variant === "freestanding" && r.version === "1");
-    void projects.run("project.create", { workspace: DEFAULT_WORKSPACE, name: "Examples", sceneName: "Control room", template: demo ? "demo" : "empty" });
+    void projects.run("project.create", { workspace: DEFAULT_WORKSPACE, name: "Examples", sceneName: "Control room", template: demo ? example : "empty" });
   }
   const missing = () => new RequestError(404, "no_scene", "Unknown scene.");
   const read = (id: string) => {

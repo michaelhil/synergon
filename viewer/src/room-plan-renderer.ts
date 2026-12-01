@@ -1,5 +1,8 @@
 // A dimensioned, north-up floor drawing in CSS pixels. Its geometry is in room metres.
 import { doorClearance, type DoorGap } from "../../shared/room-geometry.ts";
+import { openingSpan, roomArea, roomOutline, roomWalls, wallRuns, type OpeningSpan } from "../../shared/room-shape.ts";
+/** From this clear width a doorway is drawn with two leaves (metres; a drawing convention, as the door's swing is). */
+export const DOUBLE_DOOR = 1.8;
 import { PERSON_SELECTION, roomPoint, seatedAt, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRelease, type RoomScene } from "../../shared/room.ts";
 import type { PlanCamera } from "./room-camera-state.ts";
 import type { PlacedAsset } from "./room-assets-renderer.ts";
@@ -206,8 +209,9 @@ export class RoomPlan {
     if (!this.drawing || this.width <= 1 || this.height <= 1) return;
     const { scene, releases, models, selected, member } = this.drawing;
     this.layout();
-    const { room } = scene, { width: w, depth: d, door, window: win } = room, s = this.scale, P = this.pixel;
+    const { room } = scene, { width: w, depth: d } = room, s = this.scale, P = this.pixel;
     const [left, bottom] = P(0, 0), [right, top] = P(w, d);
+    const outline = roomOutline(room), walls = roomWalls(room);
     const content = document.createDocumentFragment();
     this.svg.setAttribute("viewBox", `0 0 ${this.width} ${this.height}`);
     this.svg.setAttribute("data-scale", String(s));
@@ -216,29 +220,46 @@ export class RoomPlan {
     const minor = step * s, major = 2 * minor;
     grid.append(path(`M${minor} 0V${major}M0 ${minor}H${major}`, "rv-minor"), path(`M0 ${major}V0H${major}`, "rv-major"));
     defs.append(grid); content.append(defs);
-    const floor = { x: left, y: top, width: w * s, height: d * s };
-    content.append(element("rect", { ...floor, class: "rv-floor" }), element("rect", { ...floor, fill: `url(#${this.uid}-grid)` }));
+    const floor = "M" + outline.map(p => P(p[0], p[1]).join(" ")).join("L") + "Z";
+    content.append(element("path", { d: floor, class: "rv-floor" }), element("path", { d: floor, fill: `url(#${this.uid}-grid)` }));
 
-    const wall = (x: number, y: number, tx: number, ty: number) => line(P(x,y), P(tx,ty), "rv-wall");
-    content.append(wall(0, 0, 0, d), wall(w, 0, w, d), wall(0,d,win.offset,d), wall(win.offset + win.width,d,w,d),
-      wall(0,0,door.offset,0), wall(door.offset + door.width,0,w,0));
-    const [wx, wy] = P(win.offset, d), ww = win.width * s;
-    content.append(element("rect", { x: wx, y: wy - 3, width: ww, height: 6, class: "rv-window" }),
-      line([wx,wy], [wx+ww,wy], "rv-window-mid"), line([wx+ww/2,wy-3], [wx+ww/2,wy+3], "rv-window-mid"));
-    const [dx, dy] = P(door.offset, 0), dw = door.width * s;
-    content.append(path(`M ${dx+dw} ${dy} A ${dw} ${dw} 0 0 0 ${dx} ${dy-dw}`, "rv-swing"),
-      line([dx,dy], [dx,dy-dw], "rv-leaf"), line([dx,dy], [dx+dw,dy], "rv-threshold"));
+    for (const wall of walls) for (const [from, to] of wallRuns(room, wall))
+      content.append(line(P(wall.a[0] + wall.along[0] * from, wall.a[1] + wall.along[1] * from), P(wall.a[0] + wall.along[0] * to, wall.a[1] + wall.along[1] * to), "rv-wall"));
+    // An opening is drawn in its wall's own frame: x along the wall from the opening's first end, -y into the room.
+    const onWall = (span: OpeningSpan) => {
+      const [x, y] = P(span.a[0], span.a[1]);
+      return element("g", { transform: `translate(${x},${y}) rotate(${-Math.atan2(span.wall.along[1], span.wall.along[0]) * 180 / Math.PI})` });
+    };
+    // where a feature's name goes: outside the wall, beside the middle of the opening
+    const outside = (span: OpeningSpan, by: number): Point => {
+      const [x, y] = P((span.a[0] + span.b[0]) / 2, (span.a[1] + span.b[1]) / 2);
+      return [x - span.wall.inward[0] * by, y + span.wall.inward[1] * by];
+    };
+    const win = openingSpan(room, "window"), door = openingSpan(room, "door")!;
+    if (win) {
+      const ww = (win.to - win.from) * s, g = onWall(win);
+      g.append(element("rect", { x: 0, y: -3, width: ww, height: 6, class: "rv-window" }),
+        line([0,0], [ww,0], "rv-window-mid"), line([ww/2,-3], [ww/2,3], "rv-window-mid"));
+      content.append(g);
+      if (ww > 60) content.append(label(outside(win, -15), "Window", "rv-feature"));
+    }
+    {
+      const dw = (door.to - door.from) * s, g = onWall(door), double = door.to - door.from >= DOUBLE_DOOR, r = double ? dw / 2 : dw;
+      // one leaf hinged at the first end; a wide doorway has two leaves meeting in the middle
+      g.append(path(`M ${r} 0 A ${r} ${r} 0 0 0 0 ${-r}`, "rv-swing"), line([0,0], [0,-r], "rv-leaf"), line([0,0], [dw,0], "rv-threshold"));
+      if (double) g.append(path(`M ${r} 0 A ${r} ${r} 0 0 1 ${dw} ${-r}`, "rv-swing"), line([dw,0], [dw,-r], "rv-leaf"));
+      content.append(g);
+      if (dw > 22) {
+        const entry = label(outside(door, 19), "Door", "rv-feature");
+        entry.append(element("title", {}, door.wall.name.replace(/^./, c => c.toUpperCase()) + " doorway · " + format(door.to - door.from))); content.append(entry);
+      }
+    }
     content.append(this.dimension([left, top], [right, top], -29, format(w)),
       this.dimension([left, top], [left, bottom], -29, format(d), true));
-    if (ww > 60) content.append(label([wx + ww/2, wy + 15], "Window", "rv-feature"));
-    if (dw > 22) {
-      const entry = label([dx+dw/2,dy+19], "Door", "rv-feature");
-      entry.append(element("title", {}, "South doorway · " + format(door.width))); content.append(entry);
-    }
     if (!scene.instances.length) {
       const mid = P(w/2, d/2);
       content.append(label([mid[0],mid[1]-9], "FLOOR AREA", "rv-area-title"),
-        label([mid[0],mid[1]+12], Math.round(w*d*100)/100 + " m²", "rv-area"));
+        label([mid[0],mid[1]+12], Math.round(roomArea(room)*100)/100 + " m²", "rv-area"));
     }
     const labels = element("g"), handles = element("g");
     const instances = scene.instances.map(i => i.id === this.preview?.id ? this.preview : i);

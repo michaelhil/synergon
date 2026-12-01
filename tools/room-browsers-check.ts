@@ -90,7 +90,7 @@ function compare(a: Shot, b: Shot) {
 }
 
 const temp = mkdtempSync(join(tmpdir(), "synergon-room-browsers-"));
-const service = await serveRoom({ port: 0, dataDir: temp }), site = service.url.origin;
+const service = await serveRoom({ port: 0, dataDir: temp, example: "small" }), site = service.url.origin;
 const problems: string[] = [], notes: string[] = [];
 const gpu = process.platform === "darwin" ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 let chrome: Browser | null = null, fox: Browser | null = null, kit: Browser | null = null;

@@ -13,6 +13,7 @@ import { DEMO_WORKSPACE, firstNote, forgetScene, hierarchy, lastScene, openDemo,
 import { cctColour } from '../../shared/light-colour.ts';
 import { effectiveLighting, PERSON_SELECTION, ROOM_PEOPLE_MAX, seatedAt, type RoomInstance, type RoomJoint, type RoomLighting, type RoomPerson, type RoomPoint, type RoomRef, type RoomRelease, type RoomScene } from '../../shared/room.ts';
 import { footprint } from '../../shared/room-geometry.ts';
+import { openingSpan, scaleOutline } from '../../shared/room-shape.ts';
 import { personControls, roomOperatorControls } from './room-operator-controls.ts';
 import { embeddable, frameAddress, type AppSource, type SceneContent } from '../../shared/room-content.ts';
 import { liveStorage, screenKey, siteLabel } from './room-content.ts';
@@ -25,7 +26,7 @@ interface Distance { metres: number; from: RoomRef & { point: RoomPoint }; to: R
 interface Span { metres: number; edges: [string, string] }
 interface Clearance extends Span { opening: Span }
 /** A release's kind in words (the library, the object list). */
-const kindLabel = (r: RoomRelease) => r.kind === 'station' ? 'Operator station' : r.kind === 'desk' ? 'Operator desk' : r.kind === 'equipment' ? 'Cabling equipment' : 'Display';
+const kindLabel = (r: RoomRelease) => r.kind === 'station' ? 'Operator station' : r.kind === 'desk' ? (r.asset === 'operator-desk' ? 'Operator desk' : 'Desk') : r.kind === 'equipment' ? 'Cabling equipment' : r.kind === 'furniture' ? 'Furniture' : 'Display';
 const shortRelease = (release: RoomRelease) => release.label + ' · v' + release.version + (release.retained ? ' (earlier build)' : '');
 const distanceFormat = new Intl.NumberFormat('en', { minimumFractionDigits: 2, maximumFractionDigits: 3, useGrouping: false });
 const metres = (n: number) => distanceFormat.format(n) + ' m';
@@ -610,7 +611,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       if (chosenRelease === r.id) row.append(icon('check')); picker.append(row);
     }
     const asset = byRelease.get(chosenRelease)!;
-    const base = asset.kind === 'station' ? 'Station' : asset.kind === 'desk' ? 'Desk' : asset.kind === 'equipment' ? asset.label : 'Display';
+    const base = asset.kind === 'station' ? 'Station' : asset.kind === 'desk' ? 'Desk' : asset.kind === 'equipment' || asset.kind === 'furniture' ? asset.label : 'Display';
     let no = 1; while (scene.instances.some(i => i.label === base + ' ' + no)) no++;
     const automaticName = base + ' ' + no;
     const input = h('input'); input.type = 'text'; input.maxLength = 80; input.value = newLabel; input.placeholder = automaticName;
@@ -636,22 +637,32 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     const { room, version } = scene;
     const dims = h('div','rm-slider-list');
     for(const key of ['width','depth','height'] as const) {
-      const value=room[key], low=key==='width'?Math.max(...[room.door,room.window].map(o=>o.offset+o.width)):.01;
+      // a rectangle's width cannot go below its openings; an outline's box scales, and the server says when an opening no longer fits
+      const value=room[key], low=key==='width'&&!room.outline?Math.max(...[room.door,room.window].map(o=>o?o.offset+o.width:0),.01):.01;
       dims.append(sceneSlider({key,label:{width:'Width',depth:'Depth',height:'Height'}[key],value,unit:'m',step:.01,
         low,high:Math.max(low+.01,2*value),min:key==='width'?low:undefined},'room',
-        n=>write('room.set',{[key]:n},version),(draft,n)=>{draft.room[key]=n;}));
+        n=>write('room.set',{[key]:n},version),(draft,n)=>{
+          const r=draft.room;
+          if(r.outline&&key!=='height')r.outline=scaleOutline(r.outline,[r.width,r.depth],key==='width'?[n,r.depth]:[r.width,n]);
+          r[key]=n;
+        }));
     }
+    if(room.outline)dims.append(h('p','rm-help',room.outline.length+' walls · width and depth are the outline\u2019s box and scale it'));
     const shell=section('Room dimensions',dims);
-    for(const [key,name,wall] of [['door','Doorway','South wall'],['window','Window','North wall']] as const) {
-      const opening=room[key], sliders=h('div','rm-slider-list');
+    for(const [key,name] of [['door','Doorway'],['window','Window']] as const) {
+      const opening=room[key], span=openingSpan(room,key);
+      if(!opening||!span)continue;   // a room without a window
+      const sliders=h('div','rm-slider-list'), wall=span.wall.name.replace(/^./,c=>c.toUpperCase())+' wall';
       for(const axis of ['offset','width'] as const){
         const low=axis==='offset'?0:Math.min(.01,opening.width);
-        const high=room.width-opening[axis==='offset'?'width':'offset'];
+        const high=span.wall.length-opening[axis==='offset'?'width':'offset'];
         sliders.append(sceneSlider({key:axis,label:axis==='offset'?'Offset':'Width',value:opening[axis],unit:'m',step:.01,
           low,high,min:axis==='offset'?0:undefined,max:high},'room/'+key,
-          n=>write('room.set',{[key]:{...opening,[axis]:n}},version),(draft,n)=>{draft.room[key][axis]=n;}));
+          n=>write('room.set',{[key]:{...opening,[axis]:n}},version),(draft,n)=>{draft.room[key]![axis]=n;}));
       }
-      shell.append(details('room/'+key,name,[h('p','rm-help',wall+' · offset from west corner'),sliders],metres(opening.width)));
+      // a rectangle's openings are measured from the west corner; an outline's along the wall from its first corner
+      const origin=room.outline||opening.wall!==undefined?'offset along the wall, counter-clockwise':'offset from west corner';
+      shell.append(details('room/'+key,name,[h('p','rm-help',wall+' · '+origin),sliders],metres(opening.width)));
     }
     return [shell, lightingProperties()];
   }

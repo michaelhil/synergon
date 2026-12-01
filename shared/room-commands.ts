@@ -14,7 +14,8 @@ const vector: Schema = { type: "array", items: number, minItems: 3, maxItems: 3 
 const value: Schema = { anyOf: [number, vector] };
 const ref = object({ instance: text, member: text }, ["instance", "member"]);
 const screenRef = object({ instance: text, screen: text }, ["instance", "screen"]);
-const opening = object({ offset: number, width: number }, ["offset", "width"]);
+const opening = object({ offset: number, width: number, wall: { type: "integer", minimum: 0 } }, ["offset", "width"]);
+const outline: Schema = { type: "array", items: { type: "array", items: number, minItems: 2, maxItems: 2 }, minItems: 3, maxItems: 32 };
 const modes = (names: string[]): Schema => ({ type: "string", enum: names });
 // A content block's shape (content.set); its meaning (apps, items, views, addresses, limits) is checked by validateContent.
 const word = (maxLength: number): Schema => ({ type: "string", maxLength });
@@ -75,7 +76,7 @@ export const roomCommands = [
       section: { type: "array", items: number, minItems: 2, maxItems: 2 }, carries: { type: "array", items: id, minItems: 1, maxItems: 8 }, label: text }, ["kind", "points", "section", "carries"])) },
     links: { type: "object", additionalProperties: nullable(object({ from: portEnd, to: portEnd, cable: id,
       via: { type: "array", items: { type: "string", maxLength: 32 }, maxItems: 8 } }, ["from", "to", "cable"])) } }), true),
-  tool("room.set","Set the rectangular room in metres. Door (south) and window (north) offsets measure east from the west wall.", object({ width: number, depth: number, height: number, door: opening, window: opening }), true),
+  tool("room.set","Set the room in metres; omitted values stay. A rectangle is width × depth × height with the door on its south wall and the window on its north wall, their offsets measured east from the west corner. outline gives the room any shape: its corners [x, y] (x east, y north) counter-clockwise, spanning x from 0 to width and y from 0 to depth (width and depth follow the outline if omitted; changing width or depth later scales it; null returns to the rectangle). The outline's walls are numbered from 0 in its order (wall k runs from corner k to corner k + 1); a door or window with wall sits on that wall, its offset measured along it from the wall's first corner. window null: a room without a window.", object({ width: number, depth: number, height: number, door: opening, window: nullable(opening), outline: nullable(outline) }), true),
   tool("scene.reset", "Reset the explicit joint settings on one placement or the whole room to their release neutrals. Placement and occupants are preserved. One undo restores all affected settings.", object({instance:text}), true),
   tool("history.list", "Read recent room edits and recorded version numbers, newest first.", object({})),
   tool("undo", "Undo a retained edit by its recorded version, or the latest applicable edit. Disjoint later edits survive.", object({ version }), true),

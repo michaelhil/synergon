@@ -2,7 +2,7 @@
 title: Glossary
 tldr: Plain-language meanings of every technical term this wiki uses - from asset contract, blockout and camera solve to tier, triangulate and build folder - in one alphabetical table, each with the page where it matters most.
 status: living
-updated: 2026-11-28
+updated: 2026-12-01
 tags: [overview, glossary, reference]
 ---
 
@@ -53,6 +53,7 @@ tags: [overview, glossary, reference]
 | Closure check | In planning: a final fresh agent checking that the adversarial reviewers' findings were actually dealt with | [patterns](../60-lessons/patterns.md#p-04) |
 | Closure, scale closure | After fixing the scale on one large feature, measuring other parts of known size in the same frame to see whether they come out right. Here: within 0–2 % | [measurement results](../50-implementation/measurement-results.md#scale-and-closure) |
 | Component | A named part of the model with its own node (`C_…`), for example the seat pan or the left joystick lever | [decomposition](../40-method/decomposition.md) |
+| Concept asset | An asset built without photographs or measurements, to furnish a scene: every size is invented or assumed, and it says so. The video wall, the supervisor desk and the task chair | [the control-room demo](../50-implementation/control-room-demo.md#the-three-concept-assets) |
 | Contact sheet | One image with six standard views of the model and a footer with its counts and any omitted parts | [tool reference](../80-reference/tools.md#render-sets) |
 | Coordinator | The main session: writes briefs, makes rulings, assembles and checks results, writes notes. It modelled nothing | [agent process](../40-method/agent-process.md) |
 | Cosmetic, critical, layout | See *tier* | |
@@ -74,6 +75,7 @@ tags: [overview, glossary, reference]
 | Exposure, tone curve | How bright the rendered picture is and how bright colours are compressed so that whites do not clip | [viewer](../50-implementation/viewer.md#the-exposure-correction) |
 | Eye point | A reference frame where an operator's eyes would be: three of them (small woman, median adult, tall man), derived from the seat reference | [measurement results](../50-implementation/measurement-results.md#the-owners-three-figures) |
 | Focal length | The camera setting that decides how wide the picture is; in pixels here (about 1515 px in the working frame) | [measuring from photos](../40-method/measuring-from-photos.md) |
+| Furniture (kind of asset) | An asset with no seat for a person, no screen and no desk surface, such as the task chair. The other kinds are station, display, desk and equipment | [the control-room demo](../50-implementation/control-room-demo.md#the-task-chair) |
 | Functional surface | A surface that matters for use and has its own node (`S_…`), such as a screen's active area | [asset contract](../40-method/asset-contract.md) |
 | Gate | In the plan: a point where the owner approves before work continues. In this run replaced by reviewer rounds | [deviations](../30-plan/deviations.md) |
 | Gauge features | The features used to define the frame and scale (here the deck). They match the photos by construction, so they never count as evidence that anything is right | [patterns](../60-lessons/patterns.md#p-06) |
@@ -106,6 +108,7 @@ tags: [overview, glossary, reference]
 | Node | One named element of the model's tree: a component (`C_`), joint frame (`J_`), reference frame (`D_`) or surface (`S_`) | [asset contract](../40-method/asset-contract.md#3-names) |
 | Omitted list | The list of components deliberately not built, each with a reason; printed on every contact sheet. Empty for Rig B | [checks](../40-method/checks.md#c-08) |
 | Operator's eye | A view from the median eye point, as the operator would see the station | [viewer](../50-implementation/viewer.md) |
+| Outline (of a room) | The room's corners, listed counter-clockwise, when the room is not a rectangle. Its walls are numbered from 0 in that order; width and depth are the outline's box | [scene editor](../50-implementation/room-layout.md#rooms-of-any-outline) |
 | Parameter record | One number (or list) with its value, unit, range, class, basis, tier and evidence, in `assets/rig-b/params/*.toml` | [filling gaps](../40-method/filling-gaps.md) |
 | Parametric | Built from named numbers that can be changed, so the model can be rebuilt with new sizes without touching the code | [requirements](../10-request/requirements.md) |
 | Pedal set | The three foot pedals on a tray with a heel plate, in front of the seat | |
@@ -133,10 +136,12 @@ tags: [overview, glossary, reference]
 | Show (live content) | What one screen shows: a source (an app item or a web page) and, for an app item, a view. The scene's `content` holds its sources and shows | [live screen content](../50-implementation/live-screen-content.md) |
 | Signature features | Three to five features that make a part recognisable; a modeller writes them down before shaping | [agent process](../40-method/agent-process.md#the-modellers-loop) |
 | Single-view | A basis: one sight line from one photo, made to meet an assumed plane (a deck, a symmetry plane). The assumption is stated in the evidence | [filling gaps](../40-method/filling-gaps.md) |
+| Small room | The furnished 8 × 6 m scene with two stations, a wall display, a freestanding display, an operator desk and four people. It was the demo until 2026-12-01 and is now the template `small`. What older pages call "the demo" is this room | [the control-room demo](../50-implementation/control-room-demo.md#the-small-room-as-a-template-of-its-own) |
 | Skill (Agent Skill) | A folder of instructions (`SKILL.md` plus references) that an agent loads for a kind of task; here `modeling-3d-assets-from-references` | [skills and agents](../80-reference/skills-and-agents.md) |
 | Spec | `assets/rig-b/spec/rig.toml`: the component tree, mount frames, joints, reference frames and the check tables | [asset contract](../40-method/asset-contract.md#5-the-spec-specrigtoml) |
 | Status plate | What a live screen shows while its page is not showing: *Starting…*, *Not answering*, *This view could not start.*, *The scenario has ended.* and so on, never something else | [live screen content](../50-implementation/live-screen-content.md) |
 | Structure from motion | A method that finds matching features across overlapping photos and solves the cameras and some 3D points together; used once, to seed the cameras | [measuring from photos](../40-method/measuring-from-photos.md) |
+| Supervisor's clock | How the control-room demo is laid out: directions seen from the supervisor desk, with 12 o'clock toward the head wall | [the control-room demo](../50-implementation/control-room-demo.md#what-stands-where-by-the-supervisors-clock) |
 | Subagent | An agent started by another agent (here by the coordinator) for one part of the work, with its own brief, returning a report | [agent process](../40-method/agent-process.md) |
 | Tier | How much a value matters: critical (changes reach, posture or vision results), layout (clearances, fit, recognition), cosmetic (appearance only) | [filling gaps](../40-method/filling-gaps.md#the-tier-how-much-a-value-matters) |
 | Timeline | The file in which every tool and agent appends one line per step with a time stamp and measured seconds | [timeline and performance](../50-implementation/timeline-and-performance.md) |

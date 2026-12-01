@@ -1,14 +1,62 @@
-# Numbers of the people in a furnished demo scene (server/room-model.ts newRoom, demoPeople). Record shape as in
-# runtime-person.toml (value, unit, range, class, basis, tier, evidence). Owner: the several-people feature (2026-11-29).
-# The room: x east, y north from the south-west corner, metres; heading in degrees, 0 = facing east, 90 = facing north.
+# Numbers of the furnished scenes a new room can start from (server/room-model.ts newRoom): the demo, a control room
+# ([demo.*]), and the small two-station room that was the demo until 2026-12-01 ([small_room.*]). Record shape as in
+# runtime-person.toml (value, unit, range, class, basis, tier, evidence).
+# A room: x east, y north from the south-west corner of its box, metres; yaw and heading in degrees, 0 = facing east,
+# 90 = facing north.
+
+# ---- the small room (8 x 6 m; owner: the several-people feature, 2026-11-29) ---------------------------------------------
 # The operator desk (desk-a) stands with its back to the east wall: its front edge at x 6.78, its two big screens' centres at
 # x 7.72, y 0.84 and 1.96, 1.44 m up. Two people stand in front of it, side by side, each turned partly toward the other and
 # partly toward the screens, as for a conversation about what the screens show.
 
-[demo.standing_1]
+[small_room.standing_1]
 at = { value = [6.22, 1.88], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The demo's first standing person: 0.56 m in front of the desk's front edge (clear of it with the body's depth and the pointing arm's reach), level with the desk's left big screen, which this person points at." }
 heading = { value = -15, unit = "deg", range = 15, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Turned 15 deg from facing the desk toward the colleague on the right (south): the screen pointed at is 18 deg to this person's left (the body turns a little more toward it as the arm points), the colleague 81 deg to the right." }
 
-[demo.standing_2]
+[small_room.standing_2]
 at = { value = [6.30, 0.98], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The demo's second standing person: 0.48 m in front of the desk's front edge, 0.9 m from the first (a conversation distance, personal space 0.45 to 1.2 m), level with the desk's right big screen." }
 heading = { value = 50, unit = "deg", range = 15, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Turned 50 deg from facing the desk toward the colleague on the left (north): the screen being pointed at, which this person looks at, is 15 deg to the right, the colleague 45 deg to the left (REVIEW-P2: the head turns first, the eyes stay within 15 deg of it)." }
+
+# ---- the demo: a control room (owner's layout of 2026-12-01, drawn to scale and approved the same day) ---------------------
+# Everything is placed by the supervisor's clock: the supervisor desk in the middle, the wall display at 12 o'clock on the
+# head (north) wall, the two operator desks at 10 and 2 o'clock, the two rigs at 4 o'clock facing forward, the entrance
+# at 6 o'clock in the middle of the rear (south) wall. All sizes of the room are a concept, not a surveyed room.
+
+[demo.room]
+size = { value = [13.2, 12.2], unit = "m", range = 1.0, class = "invented", tier = "layout", evidence = "The room's box, width (east) by depth (north): room for the wall display 7.7 m in front of the supervisor's eyes, 1.4 m of passage outside the operator desks and 2 m behind the rigs; about 154 m2, the size of a small main control room." }
+height = { value = 4.0, unit = "m", range = 0.5, class = "invented", tier = "layout", evidence = "Ceiling height that takes a video wall whose top edge is 3.3 m up, with room for the ceiling lights above it." }
+outline = { value = [[1.5, 0], [11.7, 0], [13.2, 1.5], [13.2, 10.2], [10.8, 12.2], [2.4, 12.2], [0, 10.2], [0, 1.5]], unit = "m", range = 0.5, class = "invented", tier = "layout", evidence = "Eight walls, counter-clockwise from the west end of the rear wall: the rear wall with the entrance, two rear corners cut off at 45 degrees (1.5 m), the side walls, two front walls angled 40 degrees toward the head wall, and the 8.4 m head wall that carries the wall display." }
+door = { value = [3.9, 2.4], unit = "m", range = 0.3, class = "invented", tier = "layout", evidence = "The entrance on the rear wall (wall 0, 10.2 m long): offset 3.9 m from the wall's west end and 2.4 m clear, a double door centred on the room's centre line (x 6.6), behind the supervisor." }
+lights = { value = [4, 3], unit = "count", range = 1, class = "invented", tier = "layout", evidence = "Ceiling lights across (east) and along (north) the room: one about every 3.3 by 4 m, so the larger room is lit as evenly as the small one with 3 by 2." }
+
+[demo.place]
+supervisor_desk = { value = [6.6, 5.2, 90], unit = "1", range = 0.3, class = "invented", tier = "layout", evidence = "The supervisor desk (x, y metres; yaw degrees): on the room's centre line, facing the wall display; the centre of the clock the rest is placed by." }
+wall_display = { value = [6.6, 12.2, 90], unit = "1", range = 0.1, class = "invented", tier = "layout", evidence = "The wall display (x, y of the wall plane; yaw): centred on the head wall at 12 o'clock; its back is put on the wall by its own depth." }
+desk_a = { value = [2.58, 7.0, 75], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Operator desk A (anchor x, y; yaw): its footprint centre 4.5 m from the supervisor desk at 10 o'clock (2.70, 7.45), turned 15 degrees inward so the operator faces the middle of the room's front." }
+desk_b = { value = [10.62, 7.0, 105], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Operator desk B: the mirror image of desk A at 2 o'clock (footprint centre 10.50, 7.45), turned 15 degrees inward." }
+station_a = { value = [9.47, 2.95, 90], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Rig A (Station A): the left of the two rigs whose pair stands 4.5 m from the supervisor desk at 4 o'clock (pair centre 10.50, 2.95), facing forward." }
+station_b = { value = [11.52, 2.95, 90], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Rig B (Station B): beside rig A, 2.05 m centre to centre (0.5 m between the platforms), 0.9 m clear of the east wall." }
+display_a = { value = [2.7, 2.75, 218], unit = "1", range = 0.5, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The freestanding display kept from the small room, as a briefing display in the rear left of the room, its screen turned toward the middle." }
+chair_a = { value = [2.44, 6.47, 75], unit = "1", range = 0.2, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The task chair at operator desk A, pushed in at the operator's place (0.55 m behind the desk's front edge)." }
+chair_b = { value = [11.48, 5.93, 150], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The task chair of operator desk B, pushed back and turned: its operator has stood up." }
+chair_s = { value = [7.45, 3.75, 60], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The supervisor's task chair, pushed back to the right of the standing supervisor." }
+
+[demo.pose]
+supervisor_desk_height = { value = 0.36, unit = "m", range = 0.1, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The supervisor desk raised from its seated height by this much for a standing supervisor (a worktop about 1.10 m up, near standing elbow height of a tall man less 0.1 m)." }
+station_monitor_height = { value = -0.075, unit = "m", range = 0.05, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The rigs' monitors lowered a little, as in the small room: below the sight lines from both seats to the wall display." }
+
+[demo.supervisor]
+at = { value = [6.6, 4.28], unit = "m", range = 0.2, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The supervisor stands at the raised desk, 0.42 m behind its user-side edge (y 4.70), on the centre line." }
+heading = { value = 90, unit = "deg", range = 10, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Facing the desk and, over it, the wall display." }
+
+[demo.operator_c]
+at = { value = [10.75, 6.52], unit = "m", range = 0.2, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The operator of desk B has stood up and stands at the operator's place, 0.5 m behind the desk's front edge." }
+heading = { value = 105, unit = "deg", range = 10, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Facing the desk, as it is turned." }
+
+[demo.standing_1]
+at = { value = [5.05, 8.45], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The first of two people talking in front of the wall display: 3.6 m from it (half its width, the nearest a viewer should stand to take in all of it), left of the centre line so the supervisor's view of the middle stays free." }
+heading = { value = 84, unit = "deg", range = 15, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Facing the wall display, turned a little toward the colleague on the left; points at the display." }
+
+[demo.standing_2]
+at = { value = [4.3, 8.7], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The second person, 0.8 m to the left of the first (a conversation distance) and a little nearer the display." }
+heading = { value = 70, unit = "deg", range = 15, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Turned 20 degrees toward the colleague and the part of the display being pointed at." }

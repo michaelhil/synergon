@@ -13,7 +13,7 @@ import { serveRoom } from "./room-serve.ts";
 process.env.SYNERGON_DEMO_CONTENT ??= "off";
 
 const temp = mkdtempSync(join(tmpdir(), "synergon-room-people-"));
-const service = await serveRoom({ port: 0, dataDir: temp }), site = service.url.origin;
+const service = await serveRoom({ port: 0, dataDir: temp, example: "small" }), site = service.url.origin;
 const browser = await Browser.launch();
 async function wait(page: Page, test: string, ms = 120_000) {
   const t0 = Date.now();

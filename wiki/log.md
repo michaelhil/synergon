@@ -2,7 +2,7 @@
 title: Project log
 tldr: The dated, append-only record of the project - from the owner's first request through planning, plan approval, implementation, the owner's mid-run requests, the model reviews, the viewer redesign, the usage-limit interruption and recovery, to the final fixes. Newest entries at the bottom; append, never rewrite.
 status: living
-updated: 2026-11-29
+updated: 2026-12-01
 tags: [meta, log, history]
 ---
 
@@ -994,3 +994,56 @@ Pages: [viewing check](50-implementation/assessment.md), the [check pages](85-st
 Release f0d7887 put the corrected check pages on the public site. The viewing check of the shared Control room there
 names Rev. 4's pages in every finding ("read in Rev. 4, p. 11-25", "11-26", "12-12") and no longer Rev. 3. The dry run
 and the deploy's own checks passed in a clean checkout.
+
+## 2026-12-01 · Control-room demo: built on the branch `control-room`, not released
+
+**The request.** The owner asked for the default demo to become "a credible demo of a future nuclear control room": a
+room with a more interesting geometry and a large central entrance, a large wall display at the head of the room, a
+central supervisor desk with a flat, tilted display, two of the custom workstations at 2 and 10 o'clock from it, and two
+rigs behind it to the right at 4 o'clock, facing forward; first a layout drawing, then the build
+([verbatim](10-request/original-request.md#2026-12-01-the-control-room-demo)).
+
+**The drawing and the approval.** The coordinator drew the layout to scale (13.2 × 12.2 m, eight walls) with the
+proposal beside it, including a plan-view estimate of who sees how much of the wall display. The owner answered
+"Approve, build it".
+
+**What was built.**
+
+- **Rooms of any outline:** a room may carry an outline of 3 to 32 corners, a door or window on a named wall, and no
+  window. The plan, the 3D view, the room panel, `room.set` and the door clearance follow it. The scene format is
+  unchanged ([D-65](20-decisions/decision-log.md#d-65)).
+- **Three concept assets,** without photographs, every size invented or assumed: the video wall (7.2 × 2.0 m, with a
+  new built-in plant-overview picture), the supervisor desk (a sit-stand console with a tilted display in its top) and
+  the task chair (a new kind of asset, furniture). A spec's own material may now name a built-in screen picture
+  ([D-68](20-decisions/decision-log.md#d-68)).
+- **The demo:** *Open demo*, `demo.open` and the template `demo` make the control room, laid out by the supervisor's
+  clock, with six people and cabling (37 cables, six trays, one deliberate problem: the HDMI cord `W016`, 8.5 m against
+  5 m). The former demo stays as the template `small`, and the feature tests and the five older browser checks stay on
+  it ([D-66](20-decisions/decision-log.md#d-66)).
+- **A fault found and fixed:** two operator desks asked the lighting view for 17 texture units where a GPU gives 16;
+  now only the first two lamps of a scene cast a shadow of their own ([F-35](60-lessons/failures-and-fixes.md#f-35)).
+
+**By whom.** The coordinator (the room outline, the demo, its tests and its browser check), three builder agents (one
+asset each, from one common brief) and one agent for the wiki.
+
+**Not built.** Nobody sits at a desk: a seated person is tied to Rig B's own seat and controls, and a second binding
+for the task chair is a piece of work of its own, so the supervisor and the desk operator stand
+([D-67](20-decisions/decision-log.md#d-67)). No outline editor in the room panel. No live content on the supervisor
+desk's tilted display. No independent review of the three assets. Not released: the public site still shows the small
+room as its demo until the owner says so.
+
+**Checks.** New: `server/room-shape.test.ts` (12 tests), `server/control-room.test.ts` (10 tests), one generator test,
+and the browser check `tools/room-control-room-check.ts` (C-101 to C-104). The three builders reported 0 failures and 0
+warnings for their assets. The coordinator's final run on the branch, with nothing else
+running: `bun run dist` passed its self-test and `bun run check` ended with 0 failures and 1 warning (13 rig parameters
+read by nothing, as before) in 509 s (*tested*, this Mac, 2026-12-01). On the way to it: two test set-ups that load the
+asset library got a longer time limit (three more assets make the load about 2 s longer); the release self-test now widens
+the demo room instead of narrowing it to 9 m, which the new room refuses because people would be left outside its walls;
+the room-shape tests lie in `server/` so that the full check runs them. A first run with other builds going on at the same
+time failed two steps of the live-content check (one of them the known intermittent "Save picture" step); alone, the
+check passed.
+
+Pages: [the control-room demo](50-implementation/control-room-demo.md),
+[scene editor](50-implementation/room-layout.md#rooms-of-any-outline),
+[checks](40-method/checks.md#the-control-room-demo-and-rooms-of-any-outline-2026-12-01),
+[next steps](90-next/next-steps.md#after-the-control-room-demo-2026-12-01).

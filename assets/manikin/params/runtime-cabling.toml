@@ -43,12 +43,12 @@ voltage = { value = 230, unit = "V", range = 10, class = "assumed", basis = "sta
 continuous = { value = 0.8, unit = "ratio", range = 0.1, class = "assumed", basis = "convention", tier = "critical", evidence = "A circuit is planned to carry at most 80 % of its breaker's rating continuously (planning practice)." }
 merge = { value = 0.05, unit = "m", range = 0.02, class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Two route points closer than this are one point (joining paths, dropping zero-length legs)." }
 
-# The furnished demo's cabling (newRoom "demo"): a raised floor, the distribution equipment and two trays under the floor.
+# The small room's cabling (newRoom "small", the demo until 2026-12-01): a raised floor, the distribution equipment and two trays under the floor.
 # Room: x east, y north from the south-west corner, metres; the door is in the south wall at x 1.0 to 2.2, the window in
 # the north wall at x 0.65 to 2.65. Stations A and B stand at (2.65, 3.6) and (5.35, 3.6) facing north, their platforms
 # reaching south to y 2.71; the operator desk stands with its back to the east wall at (6.9, 1.4); the freestanding display
 # at (7.25, 4.2); the wall display in the middle of the north wall. Equipment positions are a planner's first layout.
-[demo.cabling]
+[small_room.cabling]
 void = { value = 0.3, unit = "m", range = 0.15, class = "assumed", basis = "literature", tier = "layout", evidence = "Raised-floor void of a control room: about 300 to 600 mm in technical rooms and control rooms, 100 to 200 mm in offices (research notes, section 5; EN 12825 panels 600 x 600 mm)." }
 tray_level = { value = -0.15, unit = "m", range = 0.05, class = "assumed", basis = "convention", tier = "layout", evidence = "The trays' centre line, half-way down the 0.3 m void, on the floor's pedestals' level." }
 tray_section = { value = [0.2, 0.054], unit = "m", range = 0.05, class = "assumed", basis = "literature", tier = "layout", evidence = "A wire-mesh cable tray 200 mm wide, 54 mm high, a common size (research notes, section 5: widths 50 to 600 mm, heights about 54 or 105 mm)." }
@@ -57,3 +57,24 @@ power_tray = { value = [[0.3, 4.6], [0.3, 2.2], [7.55, 2.2]], unit = "m", range 
 rack = { value = [0.02, 3.0, 180], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The equipment rack (x, y metres; yaw degrees) with its back to the west wall, clear of the door (south wall, x 1.0 to 2.2) and of Station A (from x 1.88): a quiet local cabinet; in a larger control room it would stand in an equipment room outside (ISO 11064-3)." }
 board = { value = [0.02, 4.6, 180], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The distribution board (x, y metres; yaw degrees) on the west wall north of the rack, its bottom 1.1 m up." }
 boxes = { value = [[1.1, 3.0], [2.65, 2.35], [5.35, 2.35], [7.6, 1.9], [7.1, 3.7], [4.0, 5.55]], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Floor boxes on the raised floor: beside the rack, behind Station A and Station B (south of their platforms, between the trays), under the operator desk's equipment base, beside the freestanding display and at the wall display's foot." }
+
+# The demo's cabling (newRoom "demo", the control room of runtime-scene.toml [demo.*]): the same raised floor and equipment
+# as the small room, laid out for the larger room. The rack and the board stand on the west wall. A data tray and a power
+# tray, 0.3 m apart, run from them north and then east across the room between the supervisor desk and the operator desks
+# (the spine); a branch of each runs north along the centre line to the wall display, and one south between the supervisor
+# desk and the rigs to the rigs' rear. Floor boxes: beside the rack, at each operator desk, at the supervisor desk, behind
+# each rig, beside the briefing display and at the wall display's foot. Equipment positions are a planner's first layout.
+[demo.cabling]
+void = { value = 0.3, unit = "m", range = 0.15, class = "assumed", basis = "literature", tier = "layout", evidence = "Raised-floor void of a control room, as in the small room." }
+tray_level = { value = -0.15, unit = "m", range = 0.05, class = "assumed", basis = "convention", tier = "layout", evidence = "The trays' centre line, half-way down the 0.3 m void." }
+tray_section = { value = [0.2, 0.054], unit = "m", range = 0.05, class = "assumed", basis = "literature", tier = "layout", evidence = "A wire-mesh cable tray 200 mm wide, 54 mm high, as in the small room." }
+data_tray = { value = [[0.6, 4.25], [0.6, 6.0], [12.3, 6.0]], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Data tray T1, the spine: from the rack north along the west wall's foot, then east across the room at y 6.0, between the supervisor desk (to y 5.7) and the operator desks (from y 6.5)." }
+power_tray = { value = [[0.3, 5.05], [0.3, 6.3], [12.3, 6.3]], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Power tray T2, parallel to T1 and 300 mm from it: separate trays keep power and data apart (EN 50174-2)." }
+data_tray_north = { value = [[6.45, 6.0], [6.45, 11.8]], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Data tray T3: from the spine north beside the room's centre line to the wall display's foot." }
+power_tray_north = { value = [[6.75, 6.3], [6.75, 11.8]], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Power tray T4: beside T3, 300 mm from it." }
+data_tray_south = { value = [[8.2, 6.0], [8.2, 1.85], [11.6, 1.85]], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Data tray T5: from the spine south between the supervisor desk and the rigs, then east behind the rigs' platforms." }
+power_tray_south = { value = [[7.9, 6.3], [7.9, 1.55], [11.6, 1.55]], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Power tray T6: beside T5, 300 mm from it." }
+rack = { value = [0.02, 4.25, 180], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The equipment rack (x, y metres; yaw degrees) with its back to the west wall, in the quiet rear left of the room; in a real plant it would stand in an equipment room." }
+board = { value = [0.02, 5.05, 180], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The distribution board (x, y metres; yaw degrees) on the west wall north of the rack, its bottom 1.1 m up." }
+boxes = { value = [[1.1, 4.25], [3.2, 6.15], [10.0, 6.15], [6.6, 5.9], [9.47, 1.75], [11.52, 1.75], [2.0, 3.6], [6.6, 11.7]], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Floor boxes on the raised floor: beside the rack, at the inner end of operator desk A and of operator desk B (by the spine), under the far edge of the supervisor desk, behind rig A and rig B, beside the briefing display and at the wall display's foot." }
+

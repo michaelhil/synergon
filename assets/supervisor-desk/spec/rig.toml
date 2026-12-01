@@ -1,0 +1,257 @@
+# Supervisor desk: the console at the centre of a control room. A CONCEPT asset (no photographs): a wide, low sit-stand desk
+# whose top carries one large touch display lying in a shallow cradle, tilted gently toward the user like a drafting table.
+# The supervisor looks over it at the video wall, so nothing on the top stands higher than about 0.3 m at the neutral tilt.
+#
+# Frame: metres, radians, right-handed, Z up, X forward (from the user toward the video wall), Y to the user's left.
+# Origin: on the floor under the centre of the worktop's footprint.
+#
+# What is fixed and what moves: the two legs (foot and outer sleeve), the base beam between them and the lower part of the
+# cable column stand on the floor. The worktop with everything on and under it (frame, inner columns, cable tray, modesty
+# panel, upper part of the cable column, cradle, display, keyboard, trackpad) rides on the two lifting columns: J_desk_height.
+# The display turns about its lower, user-side edge in the cradle: J_display_tilt.
+
+asset = "supervisor-desk"
+title = "Supervisor desk"
+frame = "Metres, right-handed, Z up, X forward (from the user toward the video wall), Y to the user's left. The origin is on the floor under the centre of the worktop's footprint."
+groups = ["desk", "display", "input"]
+
+# Fixed frame of the orthographic views (the object is 2.7 m wide).
+[stage]
+min = [-1.5, -1.5, -0.15]
+max = [1.5, 1.5, 1.65]
+
+[budget]
+triangles = 40000
+primitives = 40
+
+# Clearance sweep at the joint limits (tools/clearance.ts, part of the check): no motion of a joint, alone or with the other,
+# may bring two parts nearer than this unless they were that near at rest (the columns in their sleeves, the display's hinge
+# barrel on its rail).
+[clearance]
+min = 0.02
+
+# Materials of this asset only. All but the last have the values of the operator desk's materials of the same names, so the
+# room reads as one family; wood.jpg is the operator desk's swatch (256 px, tileable, colour-neutral). `screen` makes a
+# material a lit screen that shows a built-in picture (generator/textures.ts).
+[materials]
+wood_light      = { color = "#c4b69d", roughness = 0.55, texture = "wood.jpg", tile = 0.122, gain = 0.69, note = "light ash-like wood: the worktop's surface" }
+laminate_grey   = { color = "#c4c6c5", roughness = 0.5, note = "cool light grey laminate: leg blades" }
+aluminium       = { color = "#d3d5d8", metallic = 0.3, roughness = 0.35, note = "bright aluminium: inner lifting columns, upper cable column, axle caps of the tilt drives" }
+edge_anthracite = { color = "#3d4046", roughness = 0.55, note = "anthracite: worktop body and edge, leg edges and feet, base beam, cradle" }
+base_grey       = { color = "#4b4e53", roughness = 0.8, note = "dark grey steel: frame under the top, cable tray" }
+housing_black   = { color = "#1f2022", roughness = 0.5, note = "display housing (satin black, lighter and rougher than the glass)" }
+kb_charcoal     = { color = "#3a3c40", roughness = 0.75, note = "keyboard and trackpad bodies (matt charcoal)" }
+key_black       = { color = "#0d0d0e", roughness = 0.45, note = "key rows, trackpad surface" }
+fabric_navy     = { color = "#1d2742", roughness = 0.95, note = "dark blue fabric: modesty panel (the fabric of the operator desk's end screens)" }
+screen_supervisor = { color = "#000000", roughness = 0.5, screen = "screen_wall", note = "display active area: the abstract plant overview composed for a 32:9 screen, as on the video wall (emissive, no text)" }
+
+# ------------------------------------------------------------------------------------------------ root
+[nodes.C_desk]
+label = "Supervisor desk"
+assembly = true
+
+[nodes.D_floor]
+parent = "C_desk"
+label = "Floor anchor: on the floor under the centre of the worktop's footprint; x forward (user to video wall), y to the user's left, z up"
+
+[nodes.D_user]
+parent = "C_desk"
+label = "Where the user's body centre is, seated or standing: on the floor, on the centre line, behind the user-side edge (a design reference, not a person); x forward, z up"
+pos = ["(top.near_radius - sqrt(top.near_radius * top.near_radius - top.half_width * top.half_width) - top.depth) / 2 - user.setback", "0", "0"]
+
+# ------------------------------------------------------------------------------------------------ desk: what stands on the floor
+# Leg frame: on the floor under the centre of the lifting column.
+[nodes.C_leg_L]
+parent = "C_desk"
+group = "desk"
+label = "Left leg (fixed: foot, and the column's outer sleeve as a pale blade between dark edges)"
+pos = ["leg.x", "leg.y", "0"]
+tags = ["structure", "floor"]
+
+[nodes.C_leg_R]
+parent = "C_desk"
+group = "desk"
+label = "Right leg (fixed: foot, and the column's outer sleeve as a pale blade between dark edges)"
+pos = ["leg.x", "-leg.y", "0"]
+tags = ["structure", "floor"]
+
+# Base frame: on the floor under the centre of the cable column.
+[nodes.C_base]
+parent = "C_desk"
+group = "desk"
+label = "Base beam between the feet, with the cable entry and the fixed lower part of the cable column"
+pos = ["base.x", "0", "0"]
+tags = ["structure", "floor"]
+
+# Ports of the desk: on the far face of the cable entry at the foot of the cable column, near the floor; z points out along
+# the cord (away from the user). They stay with the fixed base when the desk height changes.
+[nodes.D_port_power]
+parent = "C_base"
+label = "Power inlet (display, lifting columns, tilt drives, workstation client)"
+pos = ["base.shoe[0] / 2", "ports.power_y", "ports.height"]
+rpy = ["0", "pi / 2", "0"]
+port = { class = "power.c14", dir = "in", wiring = "cord", load = "ports.power_load" }
+
+[nodes.D_port_data]
+parent = "C_base"
+label = "Network port of the workstation client"
+pos = ["base.shoe[0] / 2", "ports.data_y", "ports.height"]
+rpy = ["0", "pi / 2", "0"]
+port = { class = "data.rj45", dir = "both", wiring = "cord" }
+
+[nodes.D_port_video]
+parent = "C_base"
+label = "Video input of the display"
+pos = ["base.shoe[0] / 2", "ports.video_y", "ports.height"]
+rpy = ["0", "pi / 2", "0"]
+port = { class = "video.hdmi", dir = "in", wiring = "cord" }
+
+# ------------------------------------------------------------------------------------------------ desk: what rides on the lifting columns
+# Carriage frame = model frame at the seated height (the joint is at its neutral value 0).
+[nodes.C_desk_carriage]
+parent = "C_desk"
+group = "desk"
+label = "Worktop and everything it carries (moves with the height adjustment)"
+assembly = true
+joints = ["J_desk_height"]
+tags = ["adjustable"]
+
+# Top frame: centre of the user-side edge, on the surface; +x away from the user.
+[nodes.C_desk_top]
+parent = "C_desk_carriage"
+group = "desk"
+label = "Worktop (wood surface, anthracite body and edge, two cable outlets): a gentle arc round the user"
+pos = ["(top.near_radius - sqrt(top.near_radius * top.near_radius - top.half_width * top.half_width) - top.depth) / 2", "0", "top.height"]
+tags = ["structure", "body_contact", "hand"]
+
+[nodes.D_desk_front_edge]
+parent = "C_desk_top"
+label = "User-side edge of the worktop, centre, on the surface (follows the height adjustment); x forward, z up"
+
+[nodes.D_desk_surface]
+parent = "C_desk_top"
+label = "Worktop surface: middle of the free working strip in front of the display, on the centre line, on the surface; z is the surface normal (follows the height adjustment). Strip about 0.30 m deep, top 2.70 m wide and 1.00 m deep overall"
+pos = ["(display.setback - display.nose_radius) / 2", "0", "0"]
+
+[nodes.C_top_frame]
+parent = "C_desk_carriage"
+group = "desk"
+label = "Steel frame under the top (column heads, two rails, drive housings, height control paddle)"
+pos = ["0", "0", "top.height - top.thickness"]
+tags = ["structure"]
+
+[nodes.C_leg_column_L]
+parent = "C_desk_carriage"
+group = "desk"
+label = "Left lifting column (inner stage: slides in the leg's sleeve)"
+pos = ["leg.x", "leg.y", "0"]
+tags = ["structure", "adjustable"]
+
+[nodes.C_leg_column_R]
+parent = "C_desk_carriage"
+group = "desk"
+label = "Right lifting column (inner stage: slides in the leg's sleeve)"
+pos = ["leg.x", "-leg.y", "0"]
+tags = ["structure", "adjustable"]
+
+[nodes.C_cable_spine]
+parent = "C_desk_carriage"
+group = "desk"
+label = "Cable tray under the far side of the top, with the fabric modesty panel"
+pos = ["base.x", "0", "top.height - top.thickness"]
+tags = ["structure"]
+
+[nodes.C_cable_duct]
+parent = "C_desk_carriage"
+group = "desk"
+label = "Upper part of the cable column (slides in the fixed lower part)"
+pos = ["base.x", "0", "0"]
+tags = ["structure", "adjustable"]
+
+# ------------------------------------------------------------------------------------------------ display on the top
+# Cradle frame: on the worktop surface under the display's tilt axis, on the centre line.
+[nodes.C_display_cradle]
+parent = "C_desk_top"
+group = "display"
+label = "Display cradle (low tray with the hinge rail, a tilt drive at each end)"
+pos = ["display.setback", "0", "0"]
+tags = ["structure"]
+
+# Display frame: on the tilt axis (the centre line of the round lower edge). At tilt 0 the display lies level: +x up the
+# slope, away from the user; +z out of the glass.
+[nodes.C_display]
+parent = "C_display_cradle"
+group = "display"
+label = "Touch display (one housing, one cover glass), turning about its round lower edge"
+joints = ["J_display_tilt"]
+tags = ["display", "control", "hand", "adjustable"]
+
+[nodes.S_display]
+parent = "C_display"
+group = "display"
+label = "Touch display: lit area (2.00 m x 0.56 m)"
+pos = ["display.near_offset + display.glass_border[1] + display.active[1] / 2", "0", "display.nose_radius + display.glass[1] + screen.lift"]
+rpy = ["0", "pi / 2", "0"]
+tags = ["display", "control", "hand"]
+
+[nodes.D_display_center]
+parent = "S_display"
+label = "Touch display: centre of the lit area; -x is the outward normal (up and toward the user), z up the screen (away from the user)"
+
+# ------------------------------------------------------------------------------------------------ input devices (loose objects on the working strip)
+[nodes.C_keyboard]
+parent = "C_desk_top"
+group = "input"
+label = "Slim keyboard"
+pos = ["keyboard.front_xy[0]", "keyboard.front_xy[1]", "0"]
+tags = ["control", "hand"]
+
+[nodes.D_keyboard]
+parent = "C_keyboard"
+label = "Keyboard datum: centre of the field of keys, on top of the keys; x forward, y to the user's left, z up (level; the key field slopes a few degrees)"
+pos = ["keyboard.size[0] / 2", "0", "(keyboard.heights[0] + keyboard.heights[1]) / 2 + keyboard.keys[2]"]
+
+[nodes.C_trackpad]
+parent = "C_desk_top"
+group = "input"
+label = "Trackpad"
+pos = ["trackpad.xy[0]", "trackpad.xy[1]", "0"]
+tags = ["control", "hand"]
+
+# ------------------------------------------------------------------------------------------------ joints
+# Height adjustment: two lifting columns in the legs. Neutral = the seated height (worktop surface at top.height); the upper
+# limit is the standing height. A concept: evidence "assumed", range a design intent (lift.travel), not locked.
+[joints.J_desk_height]
+type = "prismatic"
+axis = [0, 0, 1]
+lower = "0"
+upper = "lift.travel"
+neutral = "0"
+kind = "adjustment"
+evidence = "assumed"
+locked = false
+
+# Tilt of the display about its lower, user-side edge. Value = angle of the glass from horizontal (0 = lying level; the far
+# edge rises as the value grows), so the screen faces up and toward the user. A concept: evidence "assumed", not locked.
+[joints.J_display_tilt]
+type = "revolute"
+axis = [0, -1, 0]
+pos = ["0", "0", "display.axis_height"]
+lower = "display.tilt_range[0]"
+upper = "display.tilt_range[1]"
+neutral = "display.tilt"
+kind = "adjustment"
+evidence = "assumed"
+locked = false
+
+# ------------------------------------------------------------------------------------------------ expected motion
+# When the desk height changes: the worktop, the frame, the inner columns, the tray with the modesty panel, the upper cable
+# column, the cradle, the display, the keyboard and the trackpad move, with the frames on them. Legs and base do not.
+[motion]
+J_desk_height = ["C_desk_carriage", "C_desk_top", "D_desk_front_edge", "D_desk_surface", "C_top_frame", "C_leg_column_*", "C_cable_spine", "C_cable_duct", "C_display_cradle", "C_display", "S_display", "D_display_center", "C_keyboard", "D_keyboard", "C_trackpad"]
+J_display_tilt = ["C_display", "S_display", "D_display_center"]
+
+# ------------------------------------------------------------------------------------------------ left / right
+[symmetry]
+single = []
+free = []

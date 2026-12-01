@@ -2,7 +2,7 @@
 title: The owner's requests, verbatim
 tldr: Every request the project owner made, word for word and in order, from the first brief to the last remark during the build. Everything else in this wiki derives from these texts.
 status: stable
-updated: 2026-11-25
+updated: 2026-12-01
 tags: [request, source]
 ---
 
@@ -147,6 +147,23 @@ Context: the owner's answers to the plan's three questions. These are options th
 the team runs on Sonnet now; `synergon.mightwork.ai/` shows a workspaces landing, and the current shared scene
 becomes the workspace "Playground"; workspaces are public like Leitbild's (no accounts, unguessable links, anyone
 with a link can view, change, rename or delete; creation rate-limited; nothing deleted automatically).
+
+## 2026-12-01: the control-room demo
+
+Context: the request that started the control-room demo. The demo scene was then a room of 8 × 6 m with two stations,
+a wall display, a freestanding display and an operator desk.
+
+> the default demo / room needs to be visually and functionally improved. I want this to be a credible demo of a future nuclear control room. Make a room with a more interestting geometry and a large central entrance; add a large wall dispaly at head of the room; a centrak supervisor desk with a flat-tilted display; and two or the curtom workstation at the 2 oclock and 10 oclock position relative to the supervisor desk. Behind the supervisor station to the right at the 4 oclock position, add two rigs, faciong forward .
+>
+> First produce a layout drawing so I can see if we are going in the right direction; then when approved we add it to synergon
+
+Context: the owner's answer to the layout drawing, a floor plan to scale with the proposal beside it
+([the control-room demo](../50-implementation/control-room-demo.md#the-layout-drawing)).
+
+> Approve, build it
+
+What was built, and the one line of the drawing that was not (people seated at desks), is on
+[the control-room demo](../50-implementation/control-room-demo.md).
 
 ## What is not on this page
 

@@ -1,0 +1,122 @@
+# Task chair, everything that turns and rises on the column: seat, mechanism, armrests, backrest, headrest.
+# A CONCEPT asset: there are no photographs and no measurements. "assumed" = a typical dimension of the product type (named in
+# the evidence); "invented" = nominal concept geometry for the control-room demo.
+# Seat frame: on the swivel axis at the height of the cushion top (unloaded). Back frame: on the hinge axis, parallel to it.
+# The reference frames for a seated person (D_seat_ref, D_backrest_ref, D_seat_front, D_armrest_*) rest on these values and
+# are therefore assumed too: they describe this concept chair, not a product.
+
+[seat]
+height = { value = 0.47, unit = "m", range = 0.06, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Cushion top above the floor in the neutral position: the middle of the usual adjustment range of a work chair. Value from the brief." }
+height_range = { value = [0.42, 0.54], unit = "m", class = "assumed", basis = "standard_default", tier = "layout", evidence = "Typical gas-lift range of a work chair's seat height (about 0.40 to 0.53 m, 0.12 m of travel). Values from the brief; not a product's data." }
+swivel_range = { value = 180, unit = "deg", class = "assumed", basis = "convention", tier = "layout", evidence = "The seat turns freely about the column; the range is written as half a turn to either side." }
+width = { value = 0.5, unit = "m", range = 0.03, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Typical seat width of a 24-hour operator chair (0.48 to 0.53 m). Value from the brief." }
+width_rear = { value = 0.46, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry for the control-room demo: the cushion narrows a little towards the backrest." }
+widest_at = { value = 0.45, unit = "ratio", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: share of the depth, from the rear, at which the cushion reaches its full width." }
+depth = { value = 0.48, unit = "m", range = 0.03, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Typical seat depth of a 24-hour operator chair (0.45 to 0.50 m). Value from the brief." }
+front_x = { value = 0.255, unit = "m", range = 0.03, class = "invented", tier = "layout", evidence = "Nominal concept geometry: front edge of the cushion ahead of the swivel axis (the column stands a little behind the middle of the seat)." }
+thickness = { value = 0.065, unit = "m", range = 0.015, class = "assumed", basis = "standard_default", tier = "cosmetic", evidence = "Typical upholstery thickness of a heavy-duty seat (60 to 80 mm of foam and fabric)." }
+edge_radius = { value = 0.024, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: rounding of the cushion's upper edge all round." }
+under_radius = { value = 0.01, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: rounding of the cushion's lower edge." }
+corner_front = { value = 0.085, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: plan radius of the cushion's front corners." }
+corner_rear = { value = 0.06, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: plan radius of the cushion's rear corners." }
+waterfall_drop = { value = 0.03, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: how far the front edge of the cushion falls below the seat surface (the waterfall edge of the brief)." }
+waterfall_length = { value = 0.15, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: length over which the front of the cushion falls away." }
+waterfall_falloff = { value = 0.6, unit = "ratio", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: how much less the underside falls than the top (0 = the same, 1 = the underside stays flat)." }
+bolster = { value = 0.012, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: how far the cushion's side edges stand above its centre line." }
+rear_rise = { value = 0.008, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: how far the cushion's rear edge stands above the seat surface." }
+rear_rise_length = { value = 0.07, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: length over which the rear of the cushion rises." }
+seams = { value = [0.34], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: a sewn seam across the cushion where the waterfall front begins, as a distance from the cushion's rear edge." }
+ref_forward = { value = 0.12, unit = "m", range = 0.02, class = "assumed", basis = "convention", tier = "layout", evidence = "Seat reference for a later seated person: on the cushion top, 0.12 m forward of the backrest surface at lumbar height (value from the brief; roughly where the hip joints of a seated adult lie ahead of the backrest). To be replaced by the person model's own rule." }
+
+[pan]
+thickness = { value = 0.014, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the moulded seat pan seen under the cushion." }
+edge_radius = { value = 0.012, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: rounding of the pan's lower edge." }
+inset = { value = 0.012, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the pan is this much smaller than the cushion all round." }
+
+[mechanism]
+x = { value = -0.02, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: centre of the mechanism block relative to the swivel axis." }
+height = { value = 0.05, unit = "m", range = 0.01, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Typical depth of a synchronous seat mechanism under the seat pan (45 to 60 mm)." }
+plate = { value = [0.27, 0.2, 0.006], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the mounting plate under the pan, length, width, thickness." }
+plate_round = { value = 0.02, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: corner radius of the mounting plate." }
+body = { value = [0.24, 0.15], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: length and width of the mechanism body at its top." }
+taper = { value = 0.72, unit = "ratio", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: size of the body's underside relative to its top." }
+barrel = { value = [0.018, 0.12], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: radius and length of the hinge barrel of the backrest at the rear of the mechanism." }
+lever = { value = [0.03, 0.225, -0.028], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: a lever to each side (height on one, tilt lock on the other): its x from the mechanism centre, the outer end of its paddle from the centre line, its height below the pan." }
+paddle = { value = [0.055, 0.032, 0.008], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the paddle at the end of a lever." }
+rod_radius = { value = 0.005, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the lever's rod." }
+knob = { value = [0.021, 0.018], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: radius of the tension knob at the front of the mechanism and how far it stands out." }
+
+[armrest]
+y = { value = 0.285, unit = "m", range = 0.02, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Centre of an armrest pad from the centre line: 0.48 m clear between the pads, typical of a wide operator chair (0.46 to 0.52 m)." }
+post_x = { value = -0.05, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the armrest post stands a little behind the swivel axis." }
+pad_forward = { value = 0.03, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the pad's centre lies ahead of its post." }
+top = { value = 0.21, unit = "m", range = 0.05, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Pad top above the cushion top: 0.68 m above the floor at the neutral seat height (brief). Height-adjustable in reality (typically 0.20 to 0.30 m above the seat); fixed here, no joint." }
+pad = { value = [0.26, 0.09, 0.03], unit = "m", class = "assumed", basis = "standard_default", tier = "layout", evidence = "Armrest pad, length, width, thickness: typical soft pad of a task chair (brief: about 0.26 by 0.09 m)." }
+pad_corner = { value = 0.04, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: plan radius of the pad's ends." }
+pad_edge = { value = 0.012, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: rounding of the pad's upper edge." }
+pad_under_edge = { value = 0.004, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: rounding of the pad's lower edge." }
+plate = { value = [0.2, 0.066, 0.012], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the carrier plate under the pad." }
+post = { value = [0.048, 0.022], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: section of the inner post that carries the pad (the part that would slide for the height adjustment)." }
+post_round = { value = 0.008, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: corner radius of the inner post." }
+post_inside = { value = 0.03, unit = "m", class = "invented", tier = "cosmetic", evidence = "Modelling device: how far the inner post reaches down into the sleeve." }
+sleeve = { value = [0.065, 0.034], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: section of the bracket and of the sleeve it bends up into (along the chair, across it)." }
+sleeve_bevel = { value = 0.004, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: softened edges of the bracket and sleeve (a moulded part)." }
+sleeve_top = { value = 0.075, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: top of the sleeve above the cushion top." }
+bar_thickness = { value = 0.012, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the flat bar of the bracket under the seat." }
+attach_y = { value = 0.11, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: inner end of the bracket under the seat, from the centre line." }
+bend_radius = { value = 0.042, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: outer radius of the bracket's bend from the bar into the sleeve." }
+fillet = { value = 0.01, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: inner radius of the same bend." }
+
+[back]
+hinge = { value = [-0.15, -0.1], unit = "m", range = 0.03, class = "invented", tier = "layout", evidence = "Nominal concept geometry: the backrest's hinge axis in the seat frame [x, z], at the rear of the mechanism under the seat (where a synchronous mechanism carries the backrest bar)." }
+recline_max = { value = 20, unit = "deg", range = 5, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Typical backrest travel of a synchronous mechanism (about 20 degrees back from upright work position). Value from the brief." }
+rake = { value = 9, unit = "deg", range = 3, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Lean of the backrest from vertical in the neutral position: a work chair's backrest stands at roughly 95 to 105 degrees to the seat." }
+pad_origin = { value = [-0.062, 0.16], unit = "m", range = 0.02, class = "invented", tier = "layout", evidence = "Nominal concept geometry: the lower edge of the backrest's face on the centre line, in the back frame [x, z]: 0.06 m above the cushion top, over the cushion's rear edge." }
+height = { value = 0.53, unit = "m", range = 0.03, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Length of the backrest from its lower to its upper edge: a high backrest that ends about 1.05 m above the floor at the neutral seat height (brief)." }
+thickness = { value = 0.05, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: upholstery thickness of the backrest." }
+shell_thickness = { value = 0.014, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the moulded rear shell of the backrest, as seen behind the upholstery." }
+shell_inset = { value = 0.007, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the rear shells of backrest and headrest are this much smaller than their cushions all round." }
+shell_edge_radius = { value = 0.012, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: rounding of the rear shell's outer edge." }
+edge_radius = { value = 0.022, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: rounding of the backrest cushion's front edge." }
+rear_radius = { value = 0.01, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: rounding of the backrest cushion's rear edge." }
+corner_bottom = { value = 0.07, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: plan radius of the backrest's lower corners." }
+corner_top = { value = 0.085, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: plan radius of the backrest's upper corners." }
+width_stations = { value = [[0.0, 0.41], [0.16, 0.445], [0.36, 0.47], [0.53, 0.44]], unit = "m", class = "assumed", basis = "standard_default", tier = "layout", evidence = "Width of the backrest as [distance up from its lower edge, width]: narrow at the waist, widest at the shoulder blades (typical high backrest, 0.42 to 0.48 m wide); a smooth curve is drawn through the points." }
+lumbar_height = { value = 0.16, unit = "m", range = 0.03, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Apex of the lumbar curve above the backrest's lower edge: about 0.22 m above the cushion top (lumbar supports sit 0.17 to 0.25 m above the seat)." }
+lumbar_depth = { value = 0.022, unit = "m", range = 0.01, class = "assumed", basis = "standard_default", tier = "layout", evidence = "How far the lumbar curve stands forward of the backrest's general line (typical lumbar prominence 15 to 30 mm)." }
+lumbar_spread = { value = 0.11, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: half-length of the lumbar curve along the backrest." }
+wrap = { value = 0.03, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: how far the backrest's sides lie forward of its centre line (it is curved across, as seen from above)." }
+wrap_half_width = { value = 0.235, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: distance from the centre line at which the full wrap is reached (half the widest width)." }
+top_curl = { value = 0.015, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: how far the backrest's upper edge falls back from its general line." }
+top_curl_length = { value = 0.16, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: length below the upper edge over which it falls back." }
+bolster = { value = 0.01, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: how far the upholstery stands up along the backrest's side edges." }
+seams = { value = [0.3, 0.4], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: two sewn seams across the backrest at shoulder-blade height, as distances up from its lower edge." }
+
+[spine]
+thickness = { value = [0.02, 0.012], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the aluminium bar that carries the backrest, at the hinge and where it lies on the backrest." }
+width = { value = [0.09, 0.055], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: width of that bar under the seat (typical backrest bars are 70 to 90 mm wide) and at its rounded upper end." }
+taper_from = { value = 0.4, unit = "ratio", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: share of the bar's length (from the hinge) over which it thins to its upper thickness; from there on it narrows." }
+edge_round = { value = 0.004, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: rounding of the long edges of the aluminium bars." }
+run = { value = 0.065, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: how far the bar runs back from the hinge before it bends up." }
+span = { value = [0.05, 0.3], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: where the bar lies on the rear of the backrest, as distances up from its lower edge." }
+embed = { value = 0.002, unit = "m", class = "invented", tier = "cosmetic", evidence = "Modelling device: how far the bars sink into the shells they lie on, so that no slot shows." }
+
+[bracket]
+thickness = { value = 0.01, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the flat aluminium bar that carries the headrest." }
+width = { value = 0.045, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: width of that bar." }
+on_back = { value = [0.17, 0.11, 0.05], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: points of the bar on the rear of the backrest, as distances below its upper edge." }
+on_headrest = { value = [0.035, 0.1], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: points of the bar on the rear of the headrest, as distances above its lower edge." }
+
+[headrest]
+gap = { value = 0.045, unit = "m", class = "invented", tier = "layout", evidence = "Nominal concept geometry: space between the backrest's upper edge and the headrest (height-adjustable in reality), set so that the headrest's top is about 1.27 m above the floor at the neutral seat height (brief: 1.25 to 1.30 m)." }
+forward = { value = 0.012, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the headrest's face lies this far forward of the backrest's upper edge." }
+forward_tilt = { value = 6, unit = "deg", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the headrest is turned forward by this angle relative to the backrest's lean." }
+width = { value = 0.3, unit = "m", range = 0.03, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Typical headrest of a high-back operator chair: 0.28 to 0.33 m wide." }
+height = { value = 0.17, unit = "m", range = 0.02, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Typical headrest of a high-back operator chair: 0.15 to 0.20 m high." }
+thickness = { value = 0.05, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: upholstery thickness of the headrest." }
+shell_thickness = { value = 0.012, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the moulded rear shell of the headrest." }
+shell_edge_radius = { value = 0.01, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: rounding of that shell's outer edge." }
+corner = { value = 0.055, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: plan radius of the headrest's corners." }
+edge_radius = { value = 0.022, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: rounding of the headrest's front edge." }
+rear_radius = { value = 0.008, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: rounding of the headrest cushion's rear edge." }
+wrap = { value = 0.02, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: how far the headrest's sides lie forward of its centre line." }

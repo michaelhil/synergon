@@ -176,7 +176,7 @@ and once for the lighting view (on `.rm-drawing-dim`). A script reads them from 
 | `--as-dash-preferred`, `--as-dash-centre` | dashes | `6 3.5`; `13 3 2 3` | the same |
 
 ![The figure for Station B's main display: a side view with the zone from the target, five checked eyes, one of them outside the 0° limit by 54 mm, a detail of the eyes, the list of eyes and the title block](../img/viewer/viewing-check-figure.jpg)
-*The viewing check's figure for Station B and its main display, vertical viewing angle (demo scene, 2026-12-01, headless Chromium).*
+*The viewing check's figure for Station B and its main display, vertical viewing angle (the small room, then the demo scene, 2026-12-01, headless Chromium).*
 
 ### In the room
 
@@ -227,11 +227,14 @@ A placed person is named by the reply's handle ("placed person 2"), looked up by
 text or an attribute of the figure or of a mark.
 
 ![The vertical viewing angle of Station B's main display drawn in the 3D view: the wedge from the target with the 0° and −40° limits and the dashed preferred band, the cone's surface, five eye marks at the operator's head, one of them outside in magenta, the value +3.5° on a plate and 54 mm beyond the limit](../img/viewer/viewing-check-in-room.jpg)
-*The same finding as the figure above, drawn in the room (demo scene, 2026-12-01, headless Chromium, enlarged twice).*
+*The same finding as the figure above, drawn in the room (the small room, then the demo scene, 2026-12-01, headless Chromium, enlarged twice).*
 
 ## What the demo room shows
 
-The furnished demo has two stations, a wall display and a freestanding display. `assessment.check` gives 14 findings
+This section describes the **small room** (template `small`), which was the demo when the viewing check was built. The
+demo since 2026-12-01 is a control room; its result is [at the end of this section](#the-control-room-demo).
+
+The small room has two stations, a wall display and a freestanding display. `assessment.check` gives 14 findings
 at 2 seats: 2 outside in the model, none too close to call, 12 with no checked eye outside (7 of them far inside
 their limits). *Tested* on 2026-12-01; the reply text is a golden file (`server/fixtures/viewing-check-demo.txt`).
 
@@ -246,9 +249,21 @@ In words: the main monitor of both stations stands a little high for a small sea
 is level with or above her eye. Whether that matters on site depends on the real monitor height, which the model knows
 to ±40 mm from a photograph.
 
+### The control-room demo
+
+On the control-room demo (live since 2026-12-01) the same command gives 14 findings at 2 seats, the two
+rigs: 4 outside in the model, none too close to call, 10 with no checked eye outside (7 of them far inside their
+limits). *Tested* on 2026-12-01 on the scene as built. The two rigs' monitors read as above. The freestanding briefing
+display is about 41° off its centre line for both seats (limit 30°): outside. The wall display is 27° off its centre
+line for Station B, with no checked eye outside. The four standing people and the three desks are listed as not
+assessed. Detail, and the layout drawing's separate sight-line estimate:
+[the control-room demo](control-room-demo.md#what-the-viewing-check-says).
+
 ## Checks
 
-`bun test server` runs them as part of `bun run check`; the browser part runs in the full check only.
+`bun test server` runs them as part of `bun run check`; the browser part runs in the full check only. Where a line
+below says "the demo", it runs on the small room, the demo when these tests were written; `server/control-room.test.ts`
+holds that the check answers for both seats of the control-room demo.
 
 - `server/assessment-golden.test.ts`: a saved run of the older screening, replayed to an equal report.
 - `server/assess-measures.test.ts`, `assess-checks.test.ts`, `assess-people.test.ts`: known answers, mirrored and moved

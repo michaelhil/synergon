@@ -1,0 +1,221 @@
+# Task chair: declarative structure. Tree, mount frames, joints, reference frames, expected motion.
+#
+# A CONCEPT asset for the control-room demo: a 24-hour operator chair (heavy-duty swivel task chair, high backrest, separate
+# headrest). There are no photographs; every size is assumed (a typical product dimension) or invented, see params/*.toml.
+#
+# Frame: metres, radians, right-handed, Z up, +X the way the sitter faces, +Y the sitter's left.
+# Origin: on the floor, on the swivel axis (the centre of the star base).
+#
+# What moves: the star base with its castors and the lower column stands on the floor. Everything above turns about the
+# column (J_seat_swivel) and rises with the gas lift (J_seat_height; its value IS the height of the cushion top above the
+# floor). The backrest with the headrest leans back about a hinge at the rear of the seat mechanism (J_back_recline).
+# The armrests are height-adjustable in reality; here they are fixed to the seat at one height (no joint).
+
+asset = "task-chair"
+title = "Task chair"
+frame = "Metres, right-handed, Z up, X the way the sitter faces, Y to the sitter's left. The origin is on the floor on the swivel axis (the centre of the star base)."
+groups = ["base", "seat"]
+
+# Fixed frame of the orthographic views.
+[stage]
+min = [-0.85, -0.85, -0.05]
+max = [0.85, 0.85, 1.45]
+
+# Limits for this asset (common brief: a chair at most 30 000 triangles and 30 draw primitives).
+[budget]
+triangles = 30000
+primitives = 30
+
+# Clearance sweep at the joint limits (tools/clearance.ts, part of the check): no motion of a joint, alone or combined with
+# the others, may bring two parts nearer than this unless they were that near at rest.
+[clearance]
+min = 0.008
+watch = [["C_back_*", "C_seat_cushion"], ["C_back_*", "C_armrest_*"], ["C_seat_column", "C_base_star"]]
+
+# Materials of this asset (the same family as the operator desk: navy fabric, anthracite and black plastics, aluminium).
+[materials]
+fabric_navy      = { color = "#1d2742", roughness = 0.95, note = "dark navy upholstery fabric: seat cushion, backrest, headrest (the colour of the operator desk's end screens)" }
+shell_anthracite = { color = "#33363b", roughness = 0.6, note = "anthracite moulded plastic: seat pan, rear shells of backrest and headrest" }
+aluminium        = { color = "#c6c9ce", metallic = 0.9, roughness = 0.34, note = "bright satin aluminium: star base, backrest spine, headrest bracket (as the operator desk's rails)" }
+pad_black        = { color = "#242528", roughness = 0.8, note = "soft black armrest pads" }
+wheel_grey       = { color = "#45474b", roughness = 0.75, note = "castor wheels with a soft grey tread" }
+
+# ------------------------------------------------------------------------------------------------ root
+[nodes.C_chair]
+label = "Task chair"
+assembly = true
+
+[nodes.D_floor]
+parent = "C_chair"
+label = "Floor anchor: on the floor on the swivel axis (the centre of the star base); x the way the sitter faces at swivel 0, y to the sitter's left, z up"
+
+# ------------------------------------------------------------------------------------------------ base (stands on the floor)
+[nodes.C_base_star]
+parent = "C_chair"
+group = "base"
+label = "Five-star base (aluminium) with its hub"
+tags = ["structure", "floor"]
+
+[nodes.C_base_castors]
+parent = "C_chair"
+group = "base"
+label = "Five twin castors"
+tags = ["floor"]
+
+[nodes.C_base_column]
+parent = "C_chair"
+group = "base"
+label = "Gas-lift column, lower part: the cylinder in the hub and the lower shroud"
+tags = ["structure"]
+
+# ------------------------------------------------------------------------------------------------ seat (turns and rises)
+# Seat frame: on the swivel axis at the height of the cushion top (the joint value is that height above the floor).
+[nodes.C_seat]
+parent = "C_chair"
+group = "seat"
+label = "Everything above the base: seat, armrests, backrest, headrest (turns about the column and rises with the gas lift)"
+assembly = true
+joints = ["J_seat_swivel", "J_seat_height"]
+tags = ["adjustable"]
+
+[nodes.C_seat_column]
+parent = "C_seat"
+group = "seat"
+label = "Gas-lift column, upper part: the shroud sleeve that slides over the lower one"
+pos = ["0", "0", "-(seat.thickness + pan.thickness + mechanism.height)"]
+tags = ["structure"]
+
+[nodes.C_seat_mechanism]
+parent = "C_seat"
+group = "seat"
+label = "Seat mechanism block under the seat, with its two levers, the tension knob and the backrest hinge"
+pos = ["mechanism.x", "0", "-(seat.thickness + pan.thickness)"]
+tags = ["structure", "hand"]
+
+[nodes.C_seat_cushion]
+parent = "C_seat"
+group = "seat"
+label = "Seat cushion (upholstered, waterfall front edge) on its moulded pan"
+tags = ["body_contact"]
+
+[nodes.D_seat_ref]
+parent = "C_seat"
+label = "Seat reference: on the cushion top (unloaded), centre line, where the hips would sit, a set distance forward of the backrest surface at lumbar height; x forward, z up"
+pos = ["back.hinge[0] + back.pad_origin[0] - back.lumbar_height * sin(back.rake) + back.lumbar_depth * cos(back.rake) + seat.ref_forward", "0", "0"]
+
+[nodes.D_seat_front]
+parent = "C_seat"
+label = "Front edge of the cushion, centre: the foremost point of the rounded nose; x forward, z up"
+pos = ["seat.front_x", "0", "-(seat.edge_radius + seat.waterfall_drop * (1 - seat.waterfall_falloff * seat.edge_radius / seat.thickness))"]
+
+[nodes.C_armrest_L]
+parent = "C_seat"
+group = "seat"
+label = "Left armrest: bracket under the seat, post, pad"
+pos = ["armrest.post_x", "armrest.y", "0"]
+tags = ["body_contact"]
+
+[nodes.C_armrest_R]
+parent = "C_seat"
+group = "seat"
+label = "Right armrest: bracket under the seat, post, pad"
+pos = ["armrest.post_x", "-armrest.y", "0"]
+tags = ["body_contact"]
+
+[nodes.D_armrest_L]
+parent = "C_seat"
+label = "Left armrest: centre of the pad top; x forward, z up"
+pos = ["armrest.post_x + armrest.pad_forward", "armrest.y", "armrest.top"]
+
+[nodes.D_armrest_R]
+parent = "C_seat"
+label = "Right armrest: centre of the pad top; x forward, z up"
+pos = ["armrest.post_x + armrest.pad_forward", "-armrest.y", "armrest.top"]
+
+# ------------------------------------------------------------------------------------------------ backrest (leans back)
+# Back frame: on the hinge axis at the rear of the mechanism, axes parallel to the seat frame at recline 0.
+[nodes.C_back]
+parent = "C_seat"
+group = "seat"
+label = "Backrest with its spine and the headrest (leans back about the hinge at the rear of the mechanism)"
+assembly = true
+joints = ["J_back_recline"]
+tags = ["adjustable"]
+
+[nodes.C_back_upright]
+parent = "C_back"
+group = "seat"
+label = "Backrest spine: the aluminium bar from the hinge under the seat up the rear of the backrest"
+tags = ["structure"]
+
+[nodes.C_back_cushion]
+parent = "C_back"
+group = "seat"
+label = "Backrest (upholstered, lumbar curve) with its rear shell"
+tags = ["body_contact"]
+
+[nodes.C_back_bracket]
+parent = "C_back"
+group = "seat"
+label = "Headrest bracket: the aluminium bar from the rear of the backrest to the headrest"
+tags = ["structure"]
+
+[nodes.C_back_headrest]
+parent = "C_back"
+group = "seat"
+label = "Headrest (upholstered) with its rear shell"
+tags = ["body_contact"]
+
+[nodes.D_backrest_ref]
+parent = "C_back"
+label = "Backrest reference: on the backrest surface (unloaded) at lumbar height, centre line; x is the surface normal, pointing towards the sitter"
+pos = ["back.pad_origin[0] - back.lumbar_height * sin(back.rake) + back.lumbar_depth * cos(back.rake)", "0", "back.pad_origin[1] + back.lumbar_height * cos(back.rake) + back.lumbar_depth * sin(back.rake)"]
+rpy = ["0", "-back.rake", "0"]
+
+# ------------------------------------------------------------------------------------------------ joints
+# All three are ASSUMED: a concept asset has no evidence of a mechanism. The ranges are typical of the chair type.
+
+# Swivel about the column. Value 0 = the sitter faces +X; positive turns to the sitter's left.
+[joints.J_seat_swivel]
+type = "revolute"
+axis = [0, 0, 1]
+lower = "-seat.swivel_range"
+upper = "seat.swivel_range"
+neutral = "0"
+kind = "adjustment"
+evidence = "assumed"
+locked = false
+
+# Gas lift. The value is the height of the cushion top above the floor.
+[joints.J_seat_height]
+type = "prismatic"
+axis = [0, 0, 1]
+lower = "seat.height_range[0]"
+upper = "seat.height_range[1]"
+neutral = "seat.height"
+kind = "adjustment"
+evidence = "assumed"
+locked = false
+
+# Backrest recline about the hinge at the rear of the mechanism. Value = lean back from the neutral position.
+[joints.J_back_recline]
+type = "revolute"
+axis = [0, -1, 0]
+pos = ["back.hinge[0]", "0", "back.hinge[1]"]
+lower = "0"
+upper = "back.recline_max"
+neutral = "0"
+kind = "adjustment"
+evidence = "assumed"
+locked = false
+
+# ------------------------------------------------------------------------------------------------ expected motion
+[motion]
+J_seat_swivel = ["C_seat", "C_seat_*", "D_seat_*", "C_armrest_*", "D_armrest_*", "C_back", "C_back_*", "D_backrest_ref"]
+J_seat_height = ["C_seat", "C_seat_*", "D_seat_*", "C_armrest_*", "D_armrest_*", "C_back", "C_back_*", "D_backrest_ref"]
+J_back_recline = ["C_back", "C_back_*", "D_backrest_ref"]
+
+# ------------------------------------------------------------------------------------------------ left / right
+[symmetry]
+single = []
+free = []

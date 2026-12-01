@@ -62,6 +62,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     /** the room key's shadow as set up, and what each person's soft-shadow filter was given (checks) */
     keyShadow:()=>{ const k=orbit?.personKey(); return k ? { ...k.shadow, people:[...figures.values()].map(f=>f.avatar?.shadowUniforms()).filter(Boolean) } : null; },
     scene:()=>orbit?.sceneForChecks(),
+    room:()=>orbit?.roomState() ?? null,
     /** the cabling layer as drawn: in 3D (meshes by system, path count) and in the plan (lines by system, bands) */
     cabling:()=>({layers:[...layers],data:!!cabling,version:cabling?.version ?? null,orbit:orbit?.cablingState() ?? null,
       plan:{systems:[...plan.svg.querySelectorAll<SVGElement>(".rv-cable[data-system]")].map(e=>e.dataset.system),paths:plan.svg.querySelectorAll(".rv-path").length},

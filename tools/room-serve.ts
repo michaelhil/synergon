@@ -17,7 +17,7 @@ import { ROOT } from "./timeline.ts";
 export const LOCAL_FRAME_POLICY = "frame-src https: http://127.0.0.1:* http://localhost:*";
 
 /** `apps` replaces the apps of live screen content (tests; otherwise server/live-apps.json or SYNERGON_APPS). */
-export async function serveRoom({ port, dataDir, emptyLibrary = false, apps }: { port: number; dataDir: string; emptyLibrary?: boolean; apps?: LiveApp[] }) {
+export async function serveRoom({ port, dataDir, emptyLibrary = false, apps, example }: { port: number; dataDir: string; emptyLibrary?: boolean; apps?: LiveApp[]; example?: "demo" | "small" }) {
   mkdirSync(dataDir, { recursive: true });
   const viewRoot = join(ROOT, "viewer");
   const [library, bundle] = await Promise.all([
@@ -27,7 +27,7 @@ export async function serveRoom({ port, dataDir, emptyLibrary = false, apps }: {
   ]);
   if (!bundle.success) throw new Error(bundle.logs.map(String).join("\n"));
   let wikiDirectory: string | undefined;
-  const api = createRoomApi({ dataDir, catalog: library.catalog, apps: loadLiveApps({ apps }) });
+  const api = createRoomApi({ dataDir, catalog: library.catalog, apps: loadLiveApps({ apps }), example });
   const scripts = new Map(bundle.outputs.map(o => ["/" + basename(o.path), o]));
   const html = Bun.file(join(viewRoot, "room.html"));
   const staticFiles = new Map([

@@ -2,7 +2,7 @@
 title: The light in the 3D view
 tldr: Every light, shadow and per-material lighting trick of the scene viewer, what each costs and why it is set as it is. Since the review of 2026-11-29 the people draw one look whether the camera moves or not, their soft shadows work in the key light's real frustum, the screens' area lights are exact only near them, and the ceiling lights share one shadow; Firefox's inside-out garments were two weave maps of a size its texture format refuses, and a screen no longer lights its own housing.
 status: draft
-updated: 2026-11-30
+updated: 2026-12-01
 tags: [viewer, rendering, performance, manikin, lighting]
 ---
 
@@ -31,6 +31,10 @@ tags: [viewer, rendering, performance, manikin, lighting]
   copy ([several people: loading on Windows](several-people.md#loading-on-windows)).
 - **Numbers:** `assets/manikin/params/runtime-lighting.toml` (the room's light), `runtime-person.toml` `[shadow]`,
   `[look]`, `[standing.contact]` (the people's).
+
+"The demo" on this page is the small room (8 × 6 m, four people, one operator desk), which was the demo when these
+measurements and reviews were made. The control-room demo of 2026-12-01 ([its page](control-room-demo.md)) has more
+people, screens and lamps; this page holds no measurement of it.
 
 ## Firefox: the inside-out garments
 
@@ -111,10 +115,10 @@ on average (0.4 % of pixels by more than 4).
 
 | Light | Where | Shadow | Notes |
 |---|---|---|---|
-| Room key (directional) | `room-orbit-renderer.ts` | 2048², fitted to the room (≈ 4 mm texels in the demo room; was ±longest side, 7.8 mm), bias 4 mm, normal offset 8 mm, filter radius 2 texels | daylight 2.3, lighting view 0.2 |
+| Room key (directional) | `room-orbit-renderer.ts` | 2048², fitted to the room (≈ 4 mm texels in the small room, the demo then; was ±longest side, 7.8 mm), bias 4 mm, normal offset 8 mm, filter radius 2 texels | daylight 2.3, lighting view 0.2 |
 | Sky (hemisphere) and environment | same | – | daylight 1.12 / 0.62, lighting view 0.07 / 0.05 |
 | Ceiling downlights (spot) | same, `buildCeiling`, lighting view only | one **shared** map straight down over the room (below) | at most 12 lights for any grid |
-| Desk lamps (spot, from the asset's `lamp` nodes) | `room-assets-renderer.ts` | 512², normal offset 6 mm, radius 2.5 texels | the canopy's two downlights over the desk top |
+| Desk lamps (spot, from the asset's `lamp` nodes) | `room-assets-renderer.ts` | 512², normal offset 6 mm, radius 2.5 texels; since 2026-12-01 only the first two lamps of a scene, in its order, cast a shadow of their own (`[lamp_shadow] count`); the others still light | the canopy's two downlights over the desk top |
 | Screens' glow (area light per lit screen) and light strips | same | – | 5 nits per screen; a live page's mean colour |
 | The people's own soft key | `person/shaders.ts` `PERSON_KEY`, per person | – | from the camera's side and above (REVIEW-11); lighting view 0.35 of its daylight strength |
 
@@ -126,6 +130,12 @@ looks into it twice: blockers within 0.3 m above it shade it fully (a platform's
 third (the spread-out shadow of a 0.3 m disc 2.8 m up, which one straight-down map cannot draw). Only surfaces facing up
 take it (a wall below the wall display showed its column), and not the people themselves (grey spots under the eyes); they
 cast it onto the floor.
+
+**Two desks, four lamps, two shadows** (2026-12-01). With two operator desks in one scene the
+lighting view asked for 17 texture units where a GPU gives a material 16, and warned on every frame: each desk's two
+canopy lamps cast a shadow of their own, and each shadow map takes a unit. Now only the first lamps of a scene cast a
+shadow (`runtime-lighting.toml` `[lamp_shadow] count = 2`, `room-orbit-renderer.ts` `lampShadows`); the others still
+light. In the control-room demo that is 2 of 4 lamps ([F-35](../60-lessons/failures-and-fixes.md#f-35)).
 
 ## The material tricks
 

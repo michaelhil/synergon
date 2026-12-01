@@ -1,4 +1,5 @@
 import { doorClearance } from "./room-geometry.ts";
+import { openingSpan } from "./room-shape.ts";
 import { roomPoint, type RoomCatalog, type RoomPoint, type RoomRef, type RoomScene } from "./room.ts";
 
 export const EVALUATOR = "synergon-screening/1";
@@ -86,8 +87,8 @@ function measureDoor(scene:RoomScene,catalog:RoomCatalog) {
     const {opening} = doorClearance(scene,first,catalog.releases);
     return {nominal:opening.metres,points:opening.points.map(([x,y])=>[x,y,0]) as [RoomPoint,RoomPoint],edges:opening.edges};
   }
-  const {offset,width} = scene.room.door;
-  return {nominal:width,points:[[offset,0,0],[offset+width,0,0]] as [RoomPoint,RoomPoint],edges:["door/west-jamb","door/east-jamb"]};
+  const span = openingSpan(scene.room,"door")!, eastward = span.wall.along[0] > 1-1e-9;
+  return {nominal:scene.room.door.width,points:[[...span.a,0],[...span.b,0]] as [RoomPoint,RoomPoint],edges:eastward?["door/west-jamb","door/east-jamb"]:["door/first-jamb","door/second-jamb"]};
 }
 function measureDisplay(scene:RoomScene,catalog:RoomCatalog,roles:Binding["roles"]) {
   const host = scene.instances.find(i=>i.id===roles.eye?.instance), target = scene.instances.find(i=>i.id===roles.displayCentre?.instance);

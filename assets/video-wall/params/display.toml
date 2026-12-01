@@ -1,0 +1,52 @@
+# Video wall: every number of the asset, authored in metres. A concept asset for the control-room demo: there are no
+# photographs and no measured product. "invented" = nominal concept geometry; "assumed" = a typical figure of such products.
+
+# The active area: one seamless surface, 32:9 (two 16:9 fields side by side).
+[screen]
+width = { value = 7.2, unit = "m", class = "invented", tier = "critical", evidence = "Nominal concept geometry for the control-room demo: the wall display of the approved layout drawing (7.2 m wide, across 86 % of the head wall)." }
+height = { value = 2.025, unit = "m", class = "invented", tier = "critical", evidence = "Nominal concept geometry for the control-room demo: 32:9 at 7.2 m width (two 16:9 fields of 3.6 x 2.025 m)." }
+lower_edge = { value = 1.25, unit = "m", range = 0.15, class = "invented", tier = "critical", evidence = "Nominal concept geometry for the control-room demo: lower edge of the active area above the floor at the neutral mounting height, clear of the desks' displays for a seated viewer further back." }
+lift = { value = 0.0015, unit = "m", class = "invented", tier = "cosmetic", evidence = "Drawing allowance: the lit sheet stands this far in front of the cabinets' faces so the two never share a plane." }
+
+# The LED cabinets behind the active area.
+[cabinet]
+depth = { value = 0.08, unit = "m", range = 0.02, class = "assumed", basis = "convention", tier = "layout", evidence = "Typical depth of a front-service fine-pitch LED cabinet with its power supply and receiving card (about 60 to 100 mm)." }
+columns = { value = 12, unit = "count", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Twelve columns of 0.60 m: the common 600 mm module width of 16:9 fine-pitch LED cabinets (600 x 337.5 mm)." }
+rows = { value = 3, unit = "count", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Three rows of 0.675 m: cabinets two 337.5 mm modules high. Seen only as fine seams on the cabinets' edges behind the trim; the active surface is seamless." }
+seam = { value = 0.002, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the joint drawn between two cabinet bodies (the LED faces themselves butt without a visible joint)." }
+bevel = { value = 0.002, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: edge break of a die-cast cabinet body." }
+
+# The slim surround.
+[trim]
+width = { value = 0.03, unit = "m", range = 0.01, class = "invented", tier = "layout", evidence = "Nominal concept geometry for the control-room demo: a slim trim frame round the active area (about 30 mm)." }
+depth = { value = 0.045, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: how far the trim profile wraps back over the cabinets' edges; the rear of the cabinets and the mounting stay visible behind it from the side and from above." }
+proud = { value = 0.003, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the trim's front face stands this far in front of the LED faces and protects their edges." }
+bevel = { value = 0.003, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: edge break of the anodised trim profile; it also draws the mitre joints at the four corners." }
+
+# The mounting: wall rails on the wall, uprights on the rails, the cabinets hooked onto the uprights.
+[mount]
+standoff = { value = 0.06, unit = "m", range = 0.02, class = "assumed", basis = "convention", tier = "layout", evidence = "Wall plane to the cabinets' rear faces: typical of a wall-mounting frame for front-service LED cabinets (about 40 to 80 mm). With the cabinets and the trim the wall stands 0.143 m off the wall." }
+wall_rail = { value = [0.02, 0.06], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: section of a horizontal wall rail [depth off the wall, height]." }
+wall_rail_levels = { value = [-0.38, 0, 0.38], unit = "ratio", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: heights of the three wall rails, from the screen centre, as fractions of the active height." }
+wall_rail_inset = { value = 0.12, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the wall rails end this far inside the active area's ends, out of sight from the front." }
+upright_count = { value = 6, unit = "count", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: one upright behind every second cabinet joint." }
+upright_pitch = { value = 1.2, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: two cabinet widths between uprights." }
+upright_width = { value = 0.05, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: width of an aluminium upright profile; its depth is the standoff less the wall rail." }
+upright_inset = { value = 0.05, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the uprights end this far inside the active area's upper and lower edges, out of sight from the front." }
+bevel = { value = 0.003, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: edge radius of the extruded profiles." }
+min_lift = { value = -0.25, unit = "m", class = "invented", tier = "layout", evidence = "Selectable mounting heights in this layout concept: lower edge down to 1.00 m above the floor." }
+max_lift = { value = 0.35, unit = "m", class = "invented", tier = "layout", evidence = "Selectable mounting heights in this layout concept: lower edge up to 1.60 m above the floor." }
+
+# The entry box on the cabinets' rear, behind the lower edge: where the supply and the video signal reach the wall.
+[service]
+size = { value = [0.045, 0.52, 0.15], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the entry box [depth, width, height], between the two middle uprights and under the lowest wall rail." }
+rise = { value = 0.045, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: underside of the entry box above the active area's lower edge, so the glands end behind the cabinets." }
+gland_radius = { value = 0.012, unit = "m", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "A cable gland of about M25 for a power or signal cord." }
+gland_length = { value = 0.028, unit = "m", class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Length of such a gland below the box." }
+bevel = { value = 0.003, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: edge break of the folded sheet-metal box." }
+
+# Ports.
+[ports]
+power_y = { value = -0.15, unit = "m", class = "invented", tier = "layout", evidence = "Where the power cord leaves the entry box, from the wall's centre line." }
+video_y = { value = 0.15, unit = "m", class = "invented", tier = "layout", evidence = "Where the video cord leaves the entry box, from the wall's centre line." }
+power_load = { value = 2200, unit = "W", range = 800, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Assumption: about 150 W per m2 on 14.6 m2 of fine-pitch direct-view LED at control-room brightness with mostly dark pictures (typical averages 100 to 200 W per m2, so 1.4 to 3.0 kW). The maximum at full white is about three times higher, and a real wall of this size is fed by several fixed circuits; the one inlet stands for all of them." }

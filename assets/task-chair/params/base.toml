@@ -1,0 +1,56 @@
+# Task chair, what stands on the floor: five-star base, castors, lower column; and the modelling detail shared by both groups.
+# A CONCEPT asset: there are no photographs and no measurements. "assumed" = a typical dimension of the product type (named in
+# the evidence); "invented" = nominal concept geometry for the control-room demo. Frame: origin on the floor on the swivel axis.
+
+[base]
+arms = { value = 5, unit = "count", class = "assumed", basis = "convention", tier = "layout", evidence = "Swivel work chairs stand on a five-arm base (the usual stability requirement for office work chairs)." }
+phase = { value = 0, unit = "deg", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry for the control-room demo: one arm points straight ahead and two back to either side, so the base is symmetric left to right and shows from above past the seat." }
+radius = { value = 0.34, unit = "m", range = 0.02, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Typical five-star base of a heavy-duty task chair: about 0.66 to 0.72 m across the castor stems. Value from the brief (radius about 0.34 m)." }
+arm_root_radius = { value = 0.03, unit = "m", class = "invented", tier = "cosmetic", evidence = "Modelling device: where the arm's bar starts inside the hub." }
+arm_width = { value = [0.075, 0.046], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry for the control-room demo: width of an arm at the hub and at its tip (a cast aluminium base tapers outward)." }
+arm_height = { value = [0.05, 0.028], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry for the control-room demo: depth of an arm's section at the hub and at its tip." }
+arm_top_z = { value = [0.128, 0.105], unit = "m", range = 0.015, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Top of an arm above the floor at the hub and at its tip. The tip follows from the castor: a 65 mm twin castor is about 75 to 80 mm high to the underside of the base, plus the arm's depth there." }
+arm_sweep = { value = 0.7, unit = "ratio", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: exponent of the arm's fall from hub to tip (under 1: it falls faster near the hub, as cast bases do)." }
+arm_stations = { value = 8, unit = "count", class = "invented", tier = "cosmetic", evidence = "Number of pieces along an arm." }
+arm_section = { value = [[1.0, 0.0], [1.0, 0.42], [0.9, 0.72], [0.66, 0.92], [0.34, 0.99], [0.0, 1.0]], unit = "ratio", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: half of an arm's cross-section as [half width share, height share], from the lower outer corner up to the crown: flat underside, upright flank, crowned top." }
+boss_radius = { value = 0.027, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the round boss at an arm's tip that takes the castor stem." }
+boss_lip = { value = 0.003, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: how far the boss stands proud of the arm, above and below." }
+hub_z = { value = [0.07, 0.135], unit = "m", range = 0.015, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Underside and top of the hub above the floor: typical of a five-star base on 65 mm castors (hub top 0.13 to 0.18 m), kept at the low end so that the seat can come down to 0.42 m." }
+hub_radius = { value = [0.058, 0.042], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the hub is a cone frustum, wider below; it takes the 50 mm gas cylinder." }
+
+[castor]
+wheel_diameter = { value = 0.065, unit = "m", range = 0.005, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Typical twin castor of a heavy-duty task chair: 60 or 65 mm wheels." }
+wheel_width = { value = 0.02, unit = "m", class = "assumed", basis = "standard_default", tier = "cosmetic", evidence = "Typical width of one wheel of a 65 mm twin castor (about 20 mm)." }
+wheel_gap = { value = 0.016, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: space between the two wheels, where the castor's body is." }
+trail = { value = 0.022, unit = "m", class = "assumed", basis = "standard_default", tier = "cosmetic", evidence = "Offset of the axle from the swivel stem of a chair castor (about 20 to 25 mm)." }
+tread_round = { value = 0.005, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: rounding of the tread's edges." }
+hood_gap = { value = 0.003, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: air between wheel and hood." }
+hood_thickness = { value = 0.003, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: wall of the hood over the wheels." }
+hood_span = { value = [20, 160], unit = "deg", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the hood covers the wheels from 20 to 160 degrees (0 = straight ahead of the axle, 90 = on top)." }
+web_below = { value = 20, unit = "deg", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: how far below the axle line the body between the wheels reaches." }
+web_width = { value = 0.012, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: thickness of the body between the wheels (2 mm of air to each wheel)." }
+neck_radius = { value = 0.013, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the swivel neck round the 11 mm stem." }
+yaw = { value = [200, 15, 150, -30, 95], unit = "deg", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: each castor's turn about its stem, relative to its arm; uneven on purpose, as castors stand after the chair was last moved." }
+
+[column]
+cylinder_radius = { value = 0.025, unit = "m", class = "assumed", basis = "standard_default", tier = "cosmetic", evidence = "Standard gas spring of a swivel chair: outer cylinder 50 mm." }
+cylinder_bottom_z = { value = 0.045, unit = "m", class = "assumed", basis = "standard_default", tier = "cosmetic", evidence = "The gas cylinder shows below the hub and ends a few centimetres above the floor." }
+lower_radius = { value = 0.031, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the lower shroud round the gas cylinder." }
+lower_top_z = { value = 0.28, unit = "m", class = "invented", tier = "layout", evidence = "Nominal concept geometry: top of the lower shroud above the floor. Bound by the build: below the mechanism at the lowest seat height, and still inside the sleeve at the highest." }
+collar_radius = { value = 0.038, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the shroud's foot ring on the hub." }
+collar_height = { value = 0.012, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: the shroud's foot ring on the hub." }
+sleeve_radius = { value = [0.0375, 0.033], unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: outer and inner radius of the upper shroud sleeve, which slides over the lower shroud with 2 mm of air." }
+sleeve_length = { value = 0.137, unit = "m", class = "invented", tier = "layout", evidence = "Nominal concept geometry: length of the upper shroud sleeve. Bound by the build: it must clear the hub's ring at the lowest seat height and still cover the lower shroud at the highest (0.131 to 0.144 m for the 0.12 m travel)." }
+
+[detail]
+bevel = { value = 0.0025, unit = "m", class = "invented", tier = "cosmetic", evidence = "Small chamfer on hard edges of plastic and metal parts, shaded as a rounded edge." }
+round_segments = { value = 12, unit = "count", class = "invented", tier = "cosmetic", evidence = "Pieces per round feature (doubled for the larger rounds)." }
+curve_steps = { value = 6, unit = "count", class = "invented", tier = "cosmetic", evidence = "Straight pieces per interval of a smooth curve and per quarter bend of a bar." }
+soft_crease = { value = 75, unit = "1", class = "invented", tier = "cosmetic", evidence = "Crease angle in degrees for upholstered and cast parts: softer edges are shaded smooth." }
+shell_overlap = { value = 0.006, unit = "m", class = "invented", tier = "cosmetic", evidence = "Modelling device: how far a moulded shell reaches into the cushion it carries (and a bracket into the part it is screwed to), so that no slot opens between them." }
+seam_half_width = { value = 0.006, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: half the width of a sewn seam's groove in the upholstery." }
+seam_depth = { value = 0.004, unit = "m", class = "invented", tier = "cosmetic", evidence = "Nominal concept geometry: depth of a sewn seam's groove in the upholstery." }
+pad_fine = { value = [4, 6, 12, 4, 8], unit = "count", class = "invented", tier = "cosmetic", evidence = "Mesh density of the seat and backrest cushions: steps over an edge radius, steps over a plan corner, stations between the ends, pieces per section corner, pieces across." }
+pad_medium = { value = [4, 5, 6, 4, 6], unit = "count", class = "invented", tier = "cosmetic", evidence = "Mesh density of the headrest cushion (same five counts)." }
+pad_coarse = { value = [3, 5, 10, 3, 6], unit = "count", class = "invented", tier = "cosmetic", evidence = "Mesh density of the seat pan and the backrest's rear shell (same five counts)." }
+pad_small = { value = [3, 7, 4, 3, 2], unit = "count", class = "invented", tier = "cosmetic", evidence = "Mesh density of the armrest pads and the headrest's rear shell (same five counts)." }

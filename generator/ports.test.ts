@@ -1,9 +1,9 @@
-// bun test generator — ports on D_ datums (spec `port`) and the spec's `layer`: validation at load, resolution in the build.
+// bun test generator — ports on D_ datums (spec `port`), the spec's `layer` and a spec material's `screen`: validation at load, resolution in the build.
 import { test, expect, afterAll } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadSpec, assemble, portProblems } from "./assemble.ts";
+import { loadSpec, assemble, portProblems, paletteOf } from "./assemble.ts";
 import { loadParams } from "./params.ts";
 
 const root = mkdtempSync(join(tmpdir(), "synergon-ports-"));
@@ -56,4 +56,12 @@ test("invalid port tables and layers are refused at load", () => {
   const badDir = asset(`[nodes.D_port]\nparent = "C_root"\nport = { class = "power.c14", dir = "sideways" }\n`);
   expect(() => loadSpec(badDir.spec)).toThrow("port dir 'sideways'");
   expect(() => loadSpec(asset("", "", `layer = "Cabling Layer"`).spec)).toThrow("layer");
+});
+
+test("a spec's own material may name a built-in screen picture; a name the generator does not have stops the build", () => {
+  const own = (screen: string) => paletteOf(loadSpec(asset("", "", `[materials]\nscreen_own = { color = "#000000", screen = "${screen}" }\nplain = { color = "#202020" }\n`).spec));
+  const palette = own("screen_overview");
+  expect(palette.screen_own.emissiveTexture).toBe("screen_overview");
+  expect(palette.plain.emissiveTexture).toBeUndefined();
+  expect(() => own("screen_nowhere")).toThrow("screen 'screen_nowhere' is not a built-in picture");
 });

@@ -114,9 +114,11 @@ export async function verifyDisposableRoom(origin: string, room: Awaited<ReturnT
     if (answer.ok && (text.includes(ws) || text.includes(meta.project.id))) throw new Error(what + " lists a visitor's workspace and project on the public server");
   }
   const apply = (command: string, args = {}) => call("scenes/" + id + "/command", { id: command, args });
-  const moved = await apply("room.set", { width: 9 });
+  // a wider room (the demo's people and assets stay inside it; a narrower one could be refused for leaving them outside)
+  const wider = (await call("scenes/" + id + "/state")).room.width + 1;
+  const moved = await apply("room.set", { width: wider });
   const saved = await call("scenes/" + id + "/state");
-  if (!moved.ok || saved.version !== 1 || saved.room.width !== 9) throw new Error("public room edit was not persisted");
+  if (!moved.ok || saved.version !== 1 || saved.room.width !== wider) throw new Error("public room edit was not persisted");
   const profile = await apply("assessment.profiles");
   if (!profile.ok || !profile.result.profiles?.length || profile.result.profiles.some((p: {id:string}) => p.id === "customer-layout"))
     throw new Error("public room assessment profile directory failed or exposed customer profile");

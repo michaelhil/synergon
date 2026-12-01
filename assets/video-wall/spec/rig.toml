@@ -1,0 +1,112 @@
+# Video wall: the overview display at the head of a control room. A CONCEPT asset (no photographs): a seamless direct-view
+# LED wall of 36 cabinets behind one slim trim frame, hung on uprights that stand off the wall on three wall rails.
+#
+# Frame: metres, radians, right-handed, Z up. The screen faces -X (toward the room); the wall plane is x = 0 and every part
+# lies at x <= 0. Origin: on the floor, under the middle of the wall's width, on the wall plane.
+# What moves: everything, together, with the mounting height (a height chosen when the wall is installed, not a mechanism).
+
+asset = "video-wall"
+title = "Video wall"
+frame = "Metres, right-handed, Z up. The screen faces -X. The origin is the floor projection of the mounting centre, on the wall plane (x = 0); every part lies at x <= 0."
+groups = ["display"]
+
+# Fixed frame of the orthographic views (the object is 7.26 m wide and reaches 3.3 m above the floor).
+[stage]
+min = [-3.9, -3.9, -0.2]
+max = [3.9, 3.9, 3.7]
+
+[budget]
+triangles = 8000
+primitives = 16
+
+# Materials of this asset only. The first three have the values of the operator desk's materials of the same names, so the
+# room reads as one family. `screen` makes a material a lit screen that shows a built-in picture (generator/textures.ts).
+[materials]
+housing_black   = { color = "#1f2022", roughness = 0.5, note = "LED cabinets (satin black, as the desk's display housings)" }
+edge_anthracite = { color = "#3d4046", roughness = 0.55, note = "anthracite: the trim frame round the active area" }
+aluminium       = { color = "#d3d5d8", metallic = 0.3, roughness = 0.35, note = "bright aluminium: wall rails and uprights of the mounting" }
+screen_wall     = { color = "#000000", roughness = 0.5, screen = "screen_wall", note = "active area: an abstract plant overview composed for a 32:9 wall (emissive, no text)" }
+
+# ------------------------------------------------------------------------------------------------ root
+[nodes.C_video_wall]
+label = "Video wall"
+assembly = true
+
+[nodes.D_floor]
+parent = "C_video_wall"
+label = "Floor anchor: on the floor under the middle of the wall's width, on the wall plane; the screen faces -x, z up"
+
+# ------------------------------------------------------------------------------------------------ what hangs on the wall
+[nodes.C_carrier]
+parent = "C_video_wall"
+group = "display"
+label = "Wall mounting (everything rides with the mounting height)"
+assembly = true
+joints = ["J_mount_height"]
+tags = ["adjustable"]
+
+# Node: on the wall plane at the height of the screen centre.
+[nodes.C_mount]
+parent = "C_carrier"
+group = "display"
+label = "Mounting structure (three wall rails, six uprights)"
+pos = [0, 0, "screen.lower_edge + screen.height / 2"]
+tags = ["structure"]
+
+# Node: the middle of the cabinet body (half its depth behind the LED face), at the height of the screen centre.
+[nodes.C_cabinet]
+parent = "C_carrier"
+group = "display"
+label = "LED cabinets (twelve columns, three rows)"
+pos = ["-mount.standoff - cabinet.depth / 2", 0, "screen.lower_edge + screen.height / 2"]
+
+[nodes.C_trim]
+parent = "C_cabinet"
+group = "display"
+label = "Trim frame round the active area"
+
+[nodes.S_screen]
+parent = "C_cabinet"
+group = "display"
+label = "Active screen (one seamless surface, 32:9)"
+pos = ["-cabinet.depth / 2 - screen.lift", 0, 0]
+
+[nodes.D_screen_center]
+parent = "S_screen"
+label = "Screen centre"
+
+# Node: on the cabinets' rear face, on the centre line, at the underside of the entry box.
+[nodes.C_service]
+parent = "C_carrier"
+group = "display"
+label = "Power and signal entry box (behind the lower edge)"
+pos = ["-mount.standoff", 0, "screen.lower_edge + service.rise"]
+
+# Ports: at the mouths of the two cable glands under the entry box, behind the lower edge; z points down along the cord.
+[nodes.D_port_power]
+parent = "C_service"
+label = "Power inlet"
+pos = ["service.size[0] / 2", "ports.power_y", "-service.gland_length"]
+rpy = ["pi", "0", "0"]
+port = { class = "power.c14", dir = "in", wiring = "cord", load = "ports.power_load" }
+
+[nodes.D_port_video]
+parent = "C_service"
+label = "Video input"
+pos = ["service.size[0] / 2", "ports.video_y", "-service.gland_length"]
+rpy = ["pi", "0", "0"]
+port = { class = "video.hdmi", dir = "in", wiring = "cord" }
+
+# ------------------------------------------------------------------------------------------------ joints
+[joints.J_mount_height]
+type = "prismatic"
+axis = [0, 0, 1]
+lower = "mount.min_lift"
+upper = "mount.max_lift"
+neutral = 0
+kind = "adjustment"
+evidence = "assumed"
+locked = false
+
+[motion]
+J_mount_height = ["C_carrier", "C_mount", "C_cabinet", "C_trim", "S_screen", "D_screen_center", "C_service", "D_port_power", "D_port_video"]

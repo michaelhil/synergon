@@ -1,0 +1,191 @@
+# Supervisor desk: the touch display in the top, its cradle and tilt drives. A CONCEPT asset: every size is "invented"
+# (nominal concept geometry for the control-room demo) or "assumed" (a typical dimension of the kind of product).
+# The display's own frame lies on its tilt axis: +x up the slope (away from the user), +z out of the glass.
+
+[display.setback]
+value = 0.322
+unit = "m"
+range = 0.03
+class = "invented"
+tier = "layout"
+evidence = "Nominal concept geometry for the control-room demo: the display's tilt axis behind the centre of the user-side edge. It leaves 0.30 m of free worktop in front of the display's round lower edge (the owner's brief)."
+
+[display.axis_height]
+value = 0.036
+unit = "m"
+class = "invented"
+tier = "layout"
+evidence = "Nominal concept geometry: the tilt axis above the worktop surface; the display's lower edge then lies 14 mm above the top, on the cradle's hinge rail."
+
+[display.nose_radius]
+value = 0.022
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: radius of the display's round lower edge, which is its hinge barrel (the housing is 44 mm thick there; large touch displays are 40 to 70 mm thick)."
+
+[display.active]
+value = [2.00, 0.56]
+unit = "m"
+range = 0.02
+class = "assumed"
+basis = "convention"
+tier = "critical"
+evidence = "Lit area, width and depth: the area of two 16:9 panels of about 45 inches side by side (2 x 0.995 m x 0.56 m), as one 32:9 surface. The owner's brief names about 2.00 m x 0.56 m."
+
+[display.glass_border]
+value = [0.020, 0.020, 0.014]
+unit = "m"
+class = "assumed"
+basis = "convention"
+tier = "cosmetic"
+evidence = "Black border of the cover glass round the lit area: at each side, at the user-side edge, at the far edge (borders of touch displays are 10 to 25 mm)."
+
+[display.frame]
+value = 0.008
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: width of the housing's rim round the cover glass, at the sides and at the far edge."
+
+[display.near_offset]
+value = 0.004
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: the cover glass begins this far up the slope from the tilt axis (the round lower edge is the rim there)."
+
+[display.keel]
+value = [0.20, 0.022]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: the housing keeps its full thickness for this length up the slope (hinge, electronics), then tapers to this thickness at the far edge."
+
+[display.edge_radius]
+value = 0.005
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: rounding of the housing's far edge."
+
+[display.glass]
+value = [0.002, 0.0015]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Modelling device: the cover glass is let this far into the housing and stands this far proud of it."
+
+[display.tilt]
+value = 20
+unit = "deg"
+class = "invented"
+tier = "critical"
+evidence = "Nominal concept geometry for the control-room demo: angle of the glass from horizontal at the neutral position (the owner's brief: tilted 20 degrees toward the user, like a drafting table). The far edge then stands 0.26 m above the worktop."
+
+[display.tilt_range]
+value = [10, 40]
+unit = "deg"
+class = "invented"
+tier = "critical"
+evidence = "Nominal concept geometry for the control-room demo: lowest and steepest angle of the glass from horizontal (the owner's brief: about 10 to 40 degrees). A design intent, not a mechanism's data. At 40 degrees the far edge stands 0.44 m above the worktop."
+
+[screen.lift]
+value = 0.0008
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Modelling device: the lit surface stands this far proud of the cover glass so that the two do not share a plane (the operator desk's value)."
+
+# ---------------------------------------------------------------------------------------------- cradle (fixed on the top)
+[cradle.tray]
+value = [0.585, 0.006]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: the cradle's base tray on the worktop: how far it reaches behind the tilt axis, and its thickness."
+
+[cradle.rail]
+value = [0.034, 0.030]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: the raised hinge rail along the tray's user-side edge, under the display's round lower edge: how far it reaches in front of and behind the tilt axis."
+
+[cradle.gap]
+value = 0.002
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: running gap between the hinge rail and the display's round lower edge."
+
+[cradle.side_margin]
+value = 0.012
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: the tray stands out this far beyond the tilt drives at each end."
+
+[drive.size]
+value = [0.10, 0.05]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: housing of the tilt drive at each end of the display's hinge barrel (a geared drive on the barrel's axle): length front to back and width."
+
+[drive.dome_radius]
+value = 0.032
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: the drive housing's top is rounded about the tilt axis with this radius."
+
+[drive.gap]
+value = 0.003
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: running gap between the display's end and the drive housing."
+
+[drive.cap]
+value = [0.016, 0.004]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: aluminium axle cap on the outer face of each drive housing (radius, thickness)."
+
+[cradle.lip]
+value = [0.012, 0.014]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: raised lip along the tray's far edge (depth, height above the worktop), so that the tray reads as a cradle and nothing slides under the display."
+
+# ---------------------------------------------------------------------------------------------- arms under the display
+[arm.y]
+value = [0.30, 0.82]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: the cantilever arms under the display that carry it from the hinge barrel, from the centre line (each mirrored to the other side: four arms)."
+
+[arm.width]
+value = 0.05
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: width of a cantilever arm."
+
+[arm.belly]
+value = [0.28, 0.024]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: where up the slope an arm is deepest, and how far it stands below the housing's underside there (a fish-belly cantilever). Its lower edge stays above the cradle's tray at the lowest tilt."
+
+[arm.reach]
+value = 0.56
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: how far up the slope an arm runs before it has tapered into the housing."

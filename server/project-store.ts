@@ -4,7 +4,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { PROJECT_FORMAT, type ProjectDependency, type ProjectDetail, type ProjectSnapshot, type ProjectSummary, type NamedVersion, type ReleaseFiles, type ReleaseMode, type SceneLocation, type WorkspaceSummary, type WorkspaceTree } from "../shared/project.ts";
 import { migrateScene, sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
-import { keepDemoRuns, newRoom, parseRoom, RoomError, type RoomRecord } from "./room-model.ts";
+import { keepDemoRuns, newRoom, parseRoom, RoomError, type RoomRecord, type RoomTemplate } from "./room-model.ts";
 import type { LiveApps } from "../shared/room-content.ts";
 import { isId as isWorkspaceId } from "./names.ts";
 import { LIMITS } from "./limits.ts";
@@ -76,7 +76,9 @@ export class ProjectStore {
   private root:string;
   private index = new Map<string,Location>();
   private owners = new Map<string,Location>();
-  constructor(private dataDir:string, private catalog:RoomCatalog, private publish:(scene:RoomScene)=>void, private publicMode=false, private apps?:LiveApps) {
+  constructor(private dataDir:string, private catalog:RoomCatalog, private publish:(scene:RoomScene)=>void, private publicMode=false, private apps?:LiveApps,
+    /** what demo.open makes: the demo (a control room), or the small room on a server of a check written for it */
+    private demoTemplate:"demo"|"small"="demo") {
     this.root=join(dataDir,"projects");
     if (!existsSync(this.root)) mkdir(this.root);
     this.refresh();
@@ -307,11 +309,11 @@ export class ProjectStore {
     });
   }
   private template(raw:unknown) {
-    if(raw!==undefined && raw!=="demo" && raw!=="empty") throw invalid("Choose the template empty or demo.");
-    return raw==="demo"?"demo" as const:"empty" as const;
+    if(raw!==undefined && raw!=="demo" && raw!=="small" && raw!=="empty") throw invalid("Choose the template empty, demo or small.");
+    return raw==="demo"||raw==="small"?raw:"empty" as const;
   }
   /** A new project with one scene, inside a workspace. Returns the project and its scene. */
-  private createProject(workspace:string, title:string|undefined, sceneName:string|undefined, template:"empty"|"demo", folder?:unknown, record?:unknown) {
+  private createProject(workspace:string, title:string|undefined, sceneName:string|undefined, template:RoomTemplate, folder?:unknown, record?:unknown) {
     this.roomForCreation();
     const used=[...this.index.values()].filter(p=>p.workspace===workspace).map(p=>p.name);
     const projectName=title===undefined?nextName("My project","Project",used):name(title);
@@ -333,7 +335,7 @@ export class ProjectStore {
       if(a.scene!==undefined) {
         const ws=id(a.scene), p=this.owner(ws);
         if(!p || p.workspace!==DEMO_WORKSPACE) throw new ProjectError("not_demo","That scene is not a demo scene.","Call demo.open without a scene for a new demo.",404);
-        const stored=this.scene(p,ws), next=stored.record.scene.version+1, fresh=newRoom(ws,"Control room",this.catalog,"demo",this.apps);
+        const stored=this.scene(p,ws), next=stored.record.scene.version+1, fresh=newRoom(ws,"Control room",this.catalog,this.demoTemplate,this.apps);
         // the demo's app runs continue (Restart starts a fresh one): opening it again starts no new run in the app
         keepDemoRuns(fresh.scene.content,stored.record.scene.content);
         const record:RoomRecord={scene:{...fresh.scene,id:ws,version:next},history:[],historyStart:next};
@@ -341,7 +343,7 @@ export class ProjectStore {
         this.publish(record.scene);
         return {scene:ws,reset:true};
       }
-      return {scene:this.createProject(DEMO_WORKSPACE,"Demo","Control room","demo").scene,reset:false};
+      return {scene:this.createProject(DEMO_WORKSPACE,"Demo","Control room",this.demoTemplate).scene,reset:false};
     }
     if(command==="workspace.create") {
       this.roomForCreation();

@@ -35,8 +35,8 @@ Send `{"id": "<command>", "args": {…}}` to `POST /api/projects/command` with `
 
 | Command | Arguments | Returns |
 |---|---|---|
-| `demo.open` | `scene?` (a demo scene returned before) | `{scene, reset}`: a furnished demo scene, reset to the default when `scene` is given; never listed |
-| `workspace.create` | `name?`, `template?` (`empty` or `demo`) | `{workspace, project, scene}` |
+| `demo.open` | `scene?` (a demo scene returned before) | `{scene, reset}`: a furnished demo scene, reset to the default when `scene` is given; never listed. Since 2026-12-01 the demo is [a control room](../50-implementation/control-room-demo.md), on the public site too; before that the small room |
+| `workspace.create` | `name?`, `template?` (`empty`, `demo` or, since 2026-12-01, `small`: the furnished 8 × 6 m room that was the demo until 2026-12-01) | `{workspace, project, scene}` |
 | `project.create` | `workspace`, `name?`, `template?` | the project, with `scene` = its first scene |
 | `project.scene` | `project`, `name?`, `template?` | the project, with `scene` = the new scene |
 | `workspace.rename`, `project.rename`, `scene.rename` | the ID and `name` | the renamed item |
@@ -58,7 +58,7 @@ POST /api/scenes/{scene}/command
 | `pose.set`, `pose.apply` | set one or several joints of a placed asset (absolute metres or radians; `allowAssumed` for an assumed range) |
 | `person.add`, `person.set`, `person.remove`, `person.options`, `person.measure` | several people per scene, each by its id: seated at a station or standing on the floor (`stand {x, y, heading}`), body, look and aims; a person's eyes to a target; see [several people](../50-implementation/several-people.md) |
 | `measure.distance`, `measure.clearance` | distance between two named points; clearance at the door |
-| `room.set`, `scene.reset` | room size and openings; empty the scene |
+| `room.set`, `scene.reset` | room size and openings, and since 2026-12-01 an outline of any shape ([below](#rooms-of-any-outline)); empty the scene |
 | `lighting.set` | the scene's lighting: ceiling light grid, screens, the assets' lamps (per asset with `instance`); see [lighting](../50-implementation/room-layout.md#lighting) |
 | `content.list`, `content.show`, `content.move`, `content.clear`, `content.restart`, `content.set` | what the screens show: an app's scenario views or a web page; [below](#live-screen-content) |
 | `layer.list`, `layer.connect`, `layer.set` | the cabling layer: ports, equipment, trays, cables, lengths, fill, problems; [below](#cabling-layer) |
@@ -68,6 +68,21 @@ POST /api/scenes/{scene}/command
 | `undo` | undo a recorded edit by its version, or the latest |
 
 A success returns `ok`, `version`, `result` and, for an edit, `recorded`. A refusal returns `error.code`, `message` and `hint`; a failed edit changes nothing. `expectedVersion` guards against overwriting a change made in between.
+
+### Rooms of any outline
+
+Live since 2026-12-01 ([scene editor](../50-implementation/room-layout.md#rooms-of-any-outline)).
+
+| Command | Arguments | Notes |
+|---|---|---|
+| `room.set` | `width?`, `depth?`, `height?`, `door?` and `window?` (each `{offset, width, wall?}`; `window` may be `null`), `outline?` (corners `[x, y]`, x east and y north, counter-clockwise, 3 to 32 points; `null` returns to the rectangle) | omitted values stay. Without `outline` the room is a rectangle with the door on its south wall and the window on its north wall, offsets measured east from the west corner. An outline spans x from 0 to the width and y from 0 to the depth; given alone it brings its own width and depth; a later change of width or depth scales it. Walls are numbered from 0 in the outline's order (wall *k* runs from corner *k* to corner *k* + 1); an opening with `wall` sits on that wall, its offset measured along it from the wall's first corner |
+
+```json
+{"id":"room.set","args":{"outline":[[0,0],[9,0],[9,5],[7,7],[0,7]],"door":{"wall":3,"offset":2,"width":1.2},"window":null}}
+```
+
+- **Refused** as `invalid_args`, with the reason in the message: an outline listed clockwise, one that does not span its box, one that crosses itself, a wall shorter than 0.2 m, a wall number the outline does not have, an opening that does not fit its wall, a door and a window that overlap on one wall, a standing person left outside the new outline.
+- `measure.clearance` works for a door on any wall. On a wall that runs east the jambs are `door/west-jamb` and `door/east-jamb`; on any other wall `door/first-jamb` and `door/second-jamb`.
 
 ## Live screen content
 
@@ -113,6 +128,11 @@ lengths, routes, fill and problems are worked out, never stored.
 {"id":"layer.set","args":{"links":{"W011":{"from":{"instance":"equipment-rack","port":"D_port_video#1"},"to":{"instance":"display-a","port":"D_port_video"},"cable":"video-hdbaset"}}}}
 {"id":"layer.set","args":{"paths":{"T3":{"kind":"tray","points":[[4,2.5,-0.15],[4,5.5,-0.15]],"section":[0.2,0.054],"carries":["data","video"]}}}}
 ```
+
+The ids in this example are the small room's (template `small`, the demo until 2026-12-01): `W011` is its too-long HDMI
+cord and it has the trays T1 and T2. In the control-room demo the too-long cord is `W016`, from `equipment-rack`
+`D_port_video#1` to `supervisor-desk` `D_port_video`, and the trays T1 to T6 exist already
+([the control-room demo](../50-implementation/control-room-demo.md#the-cabling-and-its-one-deliberate-problem)).
 
 - **Refusals:** `unknown_layer`, `unknown_port`, `unknown_path`, `unknown_cable`, `unknown_cable_type`, `port_in_use`,
   `incompatible` (two systems, directions that do not meet, or a cable of another system), `path_in_use` (a removed path

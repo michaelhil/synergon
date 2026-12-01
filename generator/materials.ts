@@ -6,7 +6,9 @@ export interface Material {
   roughness: number;
   clearcoat?: number;
   clearcoatRoughness?: number;
-  emissiveTexture?: "screen_main" | "screen_touch" | "screen_process" | "screen_process_b" | "screen_trend" | "screen_trend_b" | "screen_overview" | "screen_console";
+  /** A built-in screen picture (a name of generator/textures.ts screenTextures()), lit. The shared screens below name theirs; an asset's
+   *  own material names one with `screen` in its spec's [materials] (generator/assemble.ts paletteOf checks the name). */
+  emissiveTexture?: string;
   /** A surface that gives off light (a light strip, a lit ring): sRGB colour of the glow. Asset materials only. */
   emissive?: [number, number, number];
   /** Optional surface texture (an asset's own swatch, see a spec's [materials]): PNG or JPEG file under assets/<asset>/textures/, the size

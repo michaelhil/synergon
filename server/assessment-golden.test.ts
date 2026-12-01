@@ -43,7 +43,7 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), "synergon-golden-"));
   catalog = (await loadRoomLibrary(join(dir, "build"))).catalog;
   if (process.env.SYNERGON_WRITE_FIXTURE === "1") {
-    const { scene } = newRoom(SCENE, "Control room", catalog, "demo");
+    const { scene } = newRoom(SCENE, "Control room", catalog, "small");
     let attachment: unknown;
     const store = { read: () => attachment, write: (a: AssessmentAttachment) => { attachment = a; } };
     assessmentCommand(scene, catalog, { id: "assessment.configure", args: SETTINGS }, store);

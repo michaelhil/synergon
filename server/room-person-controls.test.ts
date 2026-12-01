@@ -10,7 +10,7 @@ test("room operator uses the pinned body definitions, named postures, scoped aim
   const tmp=mkdtempSync(join(tmpdir(),"room-operator-controls-"));
   try{
     const {catalog}=await loadRoomLibrary(tmp);
-    let current=newRoom("f5822df0-a772-499c-b9a5-1db5cf95788a","Rig operator",catalog,"demo");
+    let current=newRoom("f5822df0-a772-499c-b9a5-1db5cf95788a","Rig operator",catalog,"small");
     const call=(id:string,args:object={})=>{const result=roomCommand(current,catalog,{id,args});current=result.record;return result.result;};
     const set=(args:object)=>call("person.set",{person:"operator-a",...args});
     const options=call("person.options",{person:"operator-a"}) as OperatorOptions;

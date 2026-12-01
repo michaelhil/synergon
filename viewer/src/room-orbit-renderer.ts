@@ -11,6 +11,8 @@ const MAX_CEILING_LIGHTS = 12;
 /** How long models that have arrived wait for the scene's other models before their shaders are built (warmUp). */
 const HOLD_MS = 1200;
 import { doorClearance } from "../../shared/room-geometry.ts";
+import { insideRoom, openingSpan, outlineOutside, roomChords, roomWalls, wallRuns, type RoomWall } from "../../shared/room-shape.ts";
+import { DOUBLE_DOOR } from "./room-plan-renderer.ts";
 import { roomPoint, type RoomDimensions, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
 import type { CameraPreset, OrbitCamera, RoomViewLink } from "./room-camera-state.ts";
 import type { Drawing, RoomViewCallbacks } from "./room-plan-renderer.ts";
@@ -33,15 +35,6 @@ function clearObjects(parent: THREE.Group) {
   });
   parent.clear();
 }
-function box(group: THREE.Group, x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number) {
-  if (Math.min(sx,sy,sz) <= 0) return;
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sz, sy), new THREE.MeshStandardMaterial({ color, roughness:.91 }));
-  mesh.position.set(x+sx/2,z+sz/2,-y-sy/2);
-  mesh.receiveShadow = true;
-  group.add(mesh);
-  return mesh;
-}
-type Wall = "north" | "east" | "south" | "west";
 /** How the camera frames a drawing in the room (frameBox). */
 export interface FrameView {
   /** a horizontal room direction the drawing runs along (from a target toward a seat), and from where it is looked at */
@@ -69,7 +62,8 @@ export class RoomOrbit {
   readonly renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true, preserveDrawingBuffer:true });
   private readonly scene = new THREE.Scene();
   private readonly room = new THREE.Group();
-  private readonly wallGroups = new Map<Wall,THREE.Group>();
+  /** One group per wall of the room's outline, cut away while the camera is on its outer side. */
+  private readonly wallGroups: { wall: RoomWall; group: THREE.Group }[] = [];
   private readonly furniture = new THREE.Group();
   /** The standing people (room-person-renderer.ts stand); seated people ride in their station's model frame. */
   readonly people = new THREE.Group();
@@ -547,6 +541,7 @@ export class RoomOrbit {
       model.select(model.id === d.selected ? d.member : null);
       model.applyLighting(effectiveLighting(d.scene), this.litShown);
     }
+    this.lampShadows(d);
     this.warmUp(arrived);
     const row = d.scene.instances.find(i => i.id === d.selected), rel = d.releases.find(r => r.id === row?.release);
     clearObjects(this.overlay);
@@ -607,6 +602,12 @@ export class RoomOrbit {
   onDraw?: () => void;
   /** Checks and measurements on a local installation only (room-view.ts __synergonView): the three.js scene. */
   sceneForChecks() { return this.scene; }
+  /** Checks on a local installation: the room's walls as built, how many are drawn now (the others are cut away toward the
+   *  camera), and how many lamps cast a shadow of their own. */
+  roomState() {
+    const lamps = [...(this.drawing?.models.values() ?? [])].flatMap(m => m.lamps).filter(l => l instanceof THREE.SpotLight);
+    return { walls: this.wallGroups.length, shown: this.wallGroups.filter(w => w.group.visible).length, lampSpots: lamps.length, lampShadows: lamps.filter(l => l.castShadow).length };
+  }
   personKey() {
     const c = this.shadow.shadow.camera;
     return { colour: this.shadow.color, intensity: RoomOrbit.keyDay, dimmed: this.drawing?.lighting === "lamps", shadow: { half: (c.right - c.left) / 2, range: c.far - c.near } };
@@ -700,7 +701,7 @@ export class RoomOrbit {
     const c = effectiveLighting(d.scene).ceiling, r = d.scene.room, shown = this.litShown && c.on && c.intensity > 0 && !d.focused;
     this.ceilingWanted = shown;
     this.ceiling.visible = shown && !this.ceilingPending;
-    const key = JSON.stringify([c, r.width, r.depth, r.height]);
+    const key = JSON.stringify([c, r.width, r.depth, r.height, r.outline ?? null]);
     if (key === this.ceilingKey) return;
     this.ceilingKey = key;
     for (const old of [...this.ceiling.children]) {
@@ -729,6 +730,7 @@ export class RoomOrbit {
     const share = (c.countX * c.countY) / (lx * ly), wide = Math.min(THREE.MathUtils.degToRad(80), angle * Math.sqrt(share));
     for (let i = 0; i < lx; i++) for (let j = 0; j < ly; j++) {
       const x = (i + .5) * r.width / lx, y = (j + .5) * r.depth / ly;
+      if (!insideRoom(r, x, y)) continue;   // a grid position over a cut-off corner of the room's box
       const light = new THREE.SpotLight(colour, per * share, height * 3, wide, share > 1 ? Math.max(penumbra, .6) : penumbra, 2);
       light.position.set(x, height, -y);
       light.target.position.set(x, 0, -y);
@@ -757,6 +759,16 @@ export class RoomOrbit {
     return this.renderer.compileAsync(objects, this.activeCamera(), target ?? null);
   }
   /** Build the shaders for the lighting view (or daylight) in the background, then switch to it. */
+  /** Only the first lamps of the scene, in its order, cast a shadow of their own (runtime-lighting.toml [lamp_shadow] count):
+   *  each shadow map takes one of the texture units a material may use, and a second desk's lamps went past them. */
+  private lampShadows(d: Drawing) {
+    let left = LIGHTING.lamp_shadow.count;
+    for (const i of d.scene.instances) for (const l of d.models.get(i.id)?.lamps ?? []) if (l instanceof THREE.SpotLight) {
+      const cast = left > 0;
+      if (cast) left--;
+      if (l.castShadow !== cast) { l.castShadow = cast; this.shadowsDirty = true; }
+    }
+  }
   private prepareLighting(want: boolean) {
     const d = this.drawing; if (!d) return;
     this.preparing = true;
@@ -869,43 +881,60 @@ export class RoomOrbit {
     object.visible = was;
   }
   private buildRoom(r: RoomDimensions) {
-    clearObjects(this.room); this.wallGroups.clear();
-    const {width:w, depth:d, height:h, door, window:win} = r;
+    clearObjects(this.room); this.wallGroups.length = 0;
+    const {width:w, depth:d, height:h} = r;
     const longest = Math.max(w,d,h);
     // Openings have plan dimensions only. Heights below are cutaway drawing conventions.
-    const t = Math.min(.10,Math.min(w,d)*.018), sill=h*.34, head=h*.77, doorHead=h*.82;
+    const t = Math.min(.10,Math.min(w,d)*.018), sill=h*.34, head=h*.77, doorHead=Math.min(h*.82, 2.4);
     const base = 0xd5d6ce, plaster=0xb8c1bd, trim=0x899b96;
-    this.floorSlab = box(this.room,-t,-t,-.075,w+2*t,d+2*t,.075,base);
-    if (this.floorSlab) {
-      const glass = this.glassFloor = this.floorSlab.clone();
+    // the floor slab under the room and its walls: the outline grown by the wall thickness
+    const shape = new THREE.Shape(outlineOutside(r, t).map(([x,y]) => new THREE.Vector2(x,y)));
+    const slab = this.floorSlab = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: .075, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: base, roughness: .91 }));
+    slab.rotation.x = -Math.PI / 2; slab.position.y = -.075; slab.receiveShadow = true; this.room.add(slab);
+    {
+      const glass = this.glassFloor = slab.clone();
       glass.material = new THREE.MeshStandardMaterial({ color: base, roughness: .91, transparent: true, opacity: LIGHTING.cabling.floor_opacity });
       glass.visible = false; this.room.add(glass);
     }
-    for (const n of ["north","east","south","west"] as const) { const g = new THREE.Group(); this.wallGroups.set(n,g); this.room.add(g); }
-    const north = this.wallGroups.get("north")!, east=this.wallGroups.get("east")!, south=this.wallGroups.get("south")!, west=this.wallGroups.get("west")!;
-    const horizontal = (g:THREE.Group,a:number,b:number,y:number,z:number,height:number) => box(g,a,y,z,b-a,t,height,plaster);
-    horizontal(north,0,win.offset,d,0,h);
-    horizontal(north,win.offset+win.width,w,d,0,h);
-    horizontal(north,win.offset,win.offset+win.width,d,0,sill);
-    horizontal(north,win.offset,win.offset+win.width,d,head,h-head);
-    horizontal(south,0,door.offset,-t,0,h);
-    horizontal(south,door.offset+door.width,w,-t,0,h);
-    horizontal(south,door.offset,door.offset+door.width,-t,doorHead,h-doorHead);
-    box(east,w,0,0,t,d,h,plaster); box(west,-t,0,0,t,d,h,plaster);
-    const sash=t*.34;
-    for (const z of [sill,head-sash]) box(north,win.offset,d,z,win.width,t,sash,trim);
-    for (const x of [win.offset,win.offset+win.width/2-sash/2,win.offset+win.width-sash]) box(north,x,d,sill,sash,t,head-sill,trim);
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(win.width,head-sill),new THREE.MeshStandardMaterial({color:0x99bcb4,transparent:true,opacity:.27,roughness:.3,side:THREE.DoubleSide,depthWrite:false}));
-    glass.position.set(win.offset+win.width/2,(sill+head)/2,-d-t/2); north.add(glass);
-    for (const [a,b] of [[0,door.offset],[door.offset+door.width,w]]) this.room.add(line([world([a,0,.006]),world([b,0,.006])],0x728176));
-    this.room.add(line([world([0,0,.006]),world([0,d,.006]),world([w,d,.006]),world([w,0,.006])],0x728176));
-    const arc: THREE.Vector3[] = [];
-    for (let i=0;i<=32;i++) { const angle=i*Math.PI/64; arc.push(world([door.offset+door.width*Math.cos(angle),door.width*Math.sin(angle),.007])); }
-    this.room.add(line(arc,0x9aaa99),line([world([door.offset,0,.008]),arc[arc.length-1]],0x627965));
+    // Each wall is built in its own frame: x along the wall from its first corner, y up, z outward through its thickness.
+    const walls = roomWalls(r), n = walls.length, win = openingSpan(r, "window"), door = openingSpan(r, "door")!;
+    const part = (g: THREE.Group, x0: number, x1: number, y0: number, y1: number, color: number, z0 = 0, z1 = t) => {
+      if (x1 - x0 <= 0 || y1 - y0 <= 0 || z1 - z0 <= 0) return;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), new THREE.MeshStandardMaterial({ color, roughness: .91 }));
+      mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); mesh.receiveShadow = true; g.add(mesh);
+    };
+    for (const wall of walls) {
+      const g = new THREE.Group();
+      g.position.copy(world([wall.a[0], wall.a[1], 0])); g.rotation.y = Math.atan2(wall.along[1], wall.along[0]);
+      this.wallGroups.push({ wall, group: g }); this.room.add(g);
+      // the outer corners are closed by running each wall on to where its outer face meets its neighbour's
+      const turn = (a: RoomWall, b: RoomWall) => Math.atan2(a.along[0] * b.along[1] - a.along[1] * b.along[0], a.along[0] * b.along[0] + a.along[1] * b.along[1]);
+      const before = Math.max(0, t * Math.tan(turn(walls[(wall.index + n - 1) % n], wall) / 2)), after = Math.max(0, t * Math.tan(turn(wall, walls[(wall.index + 1) % n]) / 2));
+      for (const [from, to] of wallRuns(r, wall)) part(g, from < 1e-9 ? -before : from, to > wall.length - 1e-9 ? wall.length + after : to, 0, h, plaster);
+      if (win?.wall.index === wall.index) {
+        const a = win.from, b = win.to, sash = t * .34;
+        part(g, a, b, 0, sill, plaster); part(g, a, b, head, h, plaster);
+        for (const y of [sill, head - sash]) part(g, a, b, y, y + sash, trim);
+        for (const x of [a, (a + b) / 2 - sash / 2, b - sash]) part(g, x, x + sash, sill, head, trim);
+        const glass = new THREE.Mesh(new THREE.PlaneGeometry(b - a, head - sill), new THREE.MeshStandardMaterial({color:0x99bcb4,transparent:true,opacity:.27,roughness:.3,side:THREE.DoubleSide,depthWrite:false}));
+        glass.position.set((a + b) / 2, (sill + head) / 2, t / 2); g.add(glass);
+      }
+      if (door.wall.index === wall.index) part(g, door.from, door.to, doorHead, h, plaster);
+    }
+    // the floor's edge, open at the doorway, and the door's swing
+    const edge = (wall: RoomWall, s: number, z: number, inwardBy = 0) => world([wall.a[0] + wall.along[0] * s + wall.inward[0] * inwardBy, wall.a[1] + wall.along[1] * s + wall.inward[1] * inwardBy, z]);
+    for (const wall of walls) for (const [from, to] of wallRuns({ ...r, window: null }, wall)) this.room.add(line([edge(wall, from, .006), edge(wall, to, .006)], 0x728176));
+    const swing = (hinge: number, radius: number, sense: 1 | -1) => {
+      const arc: THREE.Vector3[] = [];
+      for (let i=0;i<=32;i++) { const angle=i*Math.PI/64; arc.push(edge(door.wall, hinge + sense * radius * Math.cos(angle), .007, radius * Math.sin(angle))); }
+      this.room.add(line(arc,0x9aaa99),line([edge(door.wall, hinge, .008),arc[arc.length-1]],0x627965));
+    };
+    const clear = door.to - door.from;
+    if (clear >= DOUBLE_DOOR) { swing(door.from, clear / 2, 1); swing(door.to, clear / 2, -1); } else swing(door.from, clear, 1);
     const step = Math.max(1,Math.ceil(longest/30));
     const grid=new THREE.Group();grid.name="room-grid";grid.visible=this.gridVisible;this.room.add(grid);
-    for (let x=step;x<w;x+=step) grid.add(line([world([x,0,.002]),world([x,d,.002])],0xbec7bc));
-    for (let y=step;y<d;y+=step) grid.add(line([world([0,y,.002]),world([w,y,.002])],0xbec7bc));
+    for (let x=step;x<w;x+=step) for (const [a,b] of roomChords(r, x)) grid.add(line([world([x,a,.002]),world([x,b,.002])],0xbec7bc));
+    for (let y=step;y<d;y+=step) for (const [a,b] of roomChords(r, y, true)) grid.add(line([world([a,y,.002]),world([b,y,.002])],0xbec7bc));
     this.shadow.target.position.set(w/2,0,-d/2);
     this.shadow.position.copy(this.shadow.target.position).add(new THREE.Vector3(-longest,longest*1.8,longest*.6));
     this.fitKeyShadow(w,d,h);
@@ -994,9 +1023,10 @@ export class RoomOrbit {
     {
       if (!this.drawing) return;
       const camera=this.eyeActive?this.eyeCamera:this.camera;
-      const {room:r,instances} = this.drawing.scene, cam=camera.position;
-      for (const [side,g] of this.wallGroups) {
-        const visible = side === "south" ? cam.z < 0 : side === "north" ? cam.z > -r.depth : side === "west" ? cam.x > 0 : cam.x < r.width;
+      const {instances} = this.drawing.scene, cam=camera.position;
+      for (const { wall, group: g } of this.wallGroups) {
+        // a wall shows while the camera is on its inner side
+        const visible = (cam.x - wall.a[0]) * wall.inward[0] + (-cam.z - wall.a[1]) * wall.inward[1] > 0;
         // walls cast no shadow: cutting one away leaves the shadow maps as they are
         if (g.visible !== visible) g.visible = visible;
       }

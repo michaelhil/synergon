@@ -1,0 +1,434 @@
+# Supervisor desk: worktop, legs, lifting columns, base, frame, cable spine, ports. A CONCEPT asset: there are no photographs
+# and no measurements. Every size is either "invented" (nominal concept geometry for the control-room demo) or "assumed"
+# (a typical dimension of the kind of product, named in the evidence text).
+# Frame: X forward (user -> video wall), Y to the user's left, Z up; origin on the floor under the centre of the worktop's footprint.
+
+# ---------------------------------------------------------------------------------------------- worktop
+[top.height]
+value = 0.74
+unit = "m"
+range = 0.02
+class = "assumed"
+basis = "convention"
+tier = "critical"
+evidence = "Seated working height, worktop surface above the floor: the usual height of a fixed office desk (0.72 to 0.76 m). The neutral position of the height adjustment. The owner's brief names 0.74 m."
+
+[top.thickness]
+value = 0.032
+unit = "m"
+class = "assumed"
+basis = "convention"
+tier = "cosmetic"
+evidence = "The thickness of the operator desk's top (0.032 m), so the two desks read as one family."
+
+[top.depth]
+value = 1.00
+unit = "m"
+range = 0.05
+class = "invented"
+tier = "layout"
+evidence = "Nominal concept geometry for the control-room demo: depth of the worktop on the centre line, user-side edge to far edge (0.30 m working strip, the display at its neutral tilt, a margin behind it). The owner's brief names about 1.00 m."
+
+[top.half_width]
+value = 1.35
+unit = "m"
+range = 0.05
+class = "invented"
+tier = "layout"
+evidence = "Nominal concept geometry for the control-room demo: half of the worktop's width of 2.70 m (the approved layout drawing)."
+
+[top.near_radius]
+value = 9.0
+unit = "m"
+range = 2.0
+class = "invented"
+tier = "layout"
+evidence = "Nominal concept geometry for the control-room demo: radius of the user-side edge's arc; its centre lies on the user's side, so the ends of the top come about 0.10 m toward the user (the gentle arc of the approved layout drawing). The far edge is an arc about the same centre."
+
+[top.corner_radius]
+value = 0.06
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: rounding of the worktop's four corners."
+
+[top.arc_segments]
+value = 20
+unit = "count"
+class = "invented"
+tier = "cosmetic"
+evidence = "Number of straight pieces each long edge of the worktop is drawn with (0.3 mm off the true arc)."
+
+[top.surface_layer]
+value = 0.002
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Modelling device, as on the operator desk: the wood surface is a thin layer on the anthracite body, so that the edge reads dark."
+
+[top.edge_inset]
+value = 0.008
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Width of the dark, softened rim round the wood surface (the operator desk's soft edge bevel)."
+
+[top.grommet_xy]
+value = [0.80, 1.20]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: left cable outlet in the top, behind the user-side edge's centre and from the centre line (the right one mirrored), beside the display's far corner."
+
+[top.grommet_diameter]
+value = 0.08
+unit = "m"
+class = "assumed"
+basis = "convention"
+tier = "cosmetic"
+evidence = "A usual desk cable outlet (60 to 80 mm); the operator desk's are 83 mm."
+
+# ---------------------------------------------------------------------------------------------- height adjustment
+[lift.travel]
+value = 0.46
+unit = "m"
+range = 0.04
+class = "assumed"
+basis = "convention"
+tier = "critical"
+evidence = "Travel of the height adjustment, from the seated height 0.74 m to a standing height of 1.20 m (the owner's brief). Two-stage electric lifting columns of sit-stand desks typically travel 0.45 to 0.50 m. A design intent, not a product's data."
+
+# ---------------------------------------------------------------------------------------------- legs (fixed) and columns (moving)
+[leg.x]
+value = 0.06
+unit = "m"
+class = "invented"
+tier = "layout"
+evidence = "Nominal concept geometry: the lifting columns stand a little behind the middle of the top's depth, under the display's weight and clear of the user's knees."
+
+[leg.y]
+value = 0.95
+unit = "m"
+range = 0.05
+class = "invented"
+tier = "layout"
+evidence = "Nominal concept geometry: each leg 0.40 m in from the end of the top, 1.90 m between the two (free knee space across the whole display)."
+
+[leg.size]
+value = [0.32, 0.095]
+unit = "m"
+class = "invented"
+tier = "layout"
+evidence = "Nominal concept geometry: the fixed leg (the column's outer sleeve) at its foot, depth front to back and thickness across. A blade as on the operator desk (0.10 m thick there)."
+
+[leg.edge_curve]
+value = [[0, 1.0], [0.5, 0.86], [1, 0.8]]
+unit = "ratio"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: the leg's front and rear edges as [height fraction, share of the depth at the foot]; the blade narrows gently upward in a slight bow, as the operator desk's legs do."
+
+[leg.band_depth]
+value = 0.04
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: depth of the dark edge band at the front and at the rear of the leg (the pale blade lies between them)."
+
+[leg.sleeve_top]
+value = 0.632
+unit = "m"
+class = "invented"
+tier = "layout"
+evidence = "Nominal concept geometry: top of the fixed sleeve above the floor, 31 mm under the column head at the seated height; a two-stage column for a 0.74 m desk is about 0.60 to 0.65 m long when retracted."
+
+[foot.size]
+value = [0.84, 0.11]
+unit = "m"
+class = "assumed"
+basis = "convention"
+tier = "layout"
+evidence = "Foot of a sit-stand leg under a deep top: length front to back and width (feet of 0.70 to 0.80 m are usual for tops 0.80 m deep; this top is 1.00 m deep and carries a display)."
+
+[foot.heights]
+value = [0.022, 0.045]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: thickness of the foot at its ends and under the leg (a cast foot that rises toward the column)."
+
+[foot.glide]
+value = [0.022, 0.010]
+unit = "m"
+class = "assumed"
+basis = "convention"
+tier = "cosmetic"
+evidence = "Levelling glides under each end of a foot: radius and the height they hold the foot off the floor."
+
+[foot.glide_inset]
+value = 0.07
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: centre of a glide from the end of the foot."
+
+[foot.offset]
+value = -0.06
+unit = "m"
+class = "invented"
+tier = "layout"
+evidence = "Nominal concept geometry: centre of the foot relative to the column (toward the user), so that the foot lies centred under the top."
+
+[foot.plateau_margin]
+value = [0.03, 0.006]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: how far the foot's raised middle stands out round the leg, front to back and across."
+
+[column.size]
+value = [0.16, 0.06]
+unit = "m"
+class = "assumed"
+basis = "convention"
+tier = "layout"
+evidence = "Section of the lifting column's inner stage, front to back and across; heavy-duty rectangular columns measure about 0.06 by 0.15 to 0.18 m (and it has to slide inside the leg's blade)."
+
+[column.radius]
+value = 0.010
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: corner rounding of the column's section."
+
+[column.play]
+value = 0.003
+unit = "m"
+class = "assumed"
+basis = "convention"
+tier = "cosmetic"
+evidence = "Running gap between the inner stage and the sleeve's side plates (the glide pads of a lifting column fill it); the sleeve's plates take the rest of the leg's thickness."
+
+[column.overlap]
+value = 0.10
+unit = "m"
+class = "assumed"
+basis = "convention"
+tier = "layout"
+evidence = "Length of the inner stage that stays inside the sleeve at the standing height (a column keeps about 0.10 to 0.15 m of overlap for stiffness). With lift.travel it gives the inner stage's length; its lower end stays above the foot at the seated height."
+
+# ---------------------------------------------------------------------------------------------- frame under the top
+[frame.bracket]
+value = [0.68, 0.10, 0.045]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: the head of each column, a steel channel under the top: length front to back, width, height."
+
+[frame.bracket_x]
+value = 0.04
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: centre of the column heads, front to back, from the floor anchor."
+
+[frame.rail]
+value = [0.04, 0.04]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: section of the two steel rails that tie the column heads together under the top (depth, height)."
+
+[frame.rail_x]
+value = [-0.14, 0.20]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: the two rails, front to back, from the floor anchor (the front one 0.3 m behind the user-side edge, clear of the thighs)."
+
+[frame.motor]
+value = [0.20, 0.07, 0.055]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: drive housing beside each column head (length, width, height)."
+
+[frame.paddle]
+value = [0.07, 0.12, 0.02]
+unit = "m"
+class = "assumed"
+basis = "convention"
+tier = "cosmetic"
+evidence = "Control paddle of a sit-stand desk under the user-side edge: depth, width, height."
+
+[frame.paddle_xy]
+value = [-0.425, -0.62]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: centre of the control paddle from the floor anchor, under the user-side edge at the right hand."
+
+# ---------------------------------------------------------------------------------------------- cable spine (moves with the top)
+[spine.tray]
+value = [0.12, 1.68, 0.07]
+unit = "m"
+class = "assumed"
+basis = "convention"
+tier = "cosmetic"
+evidence = "Cable tray under the far side of the top: depth, width, height (trays of desks are 0.10 to 0.15 m deep and 0.06 to 0.10 m high); it spans the space between the legs."
+
+[spine.panel]
+value = [0.02, 1.72, 0.34]
+unit = "m"
+class = "invented"
+tier = "layout"
+evidence = "Nominal concept geometry: upholstered modesty panel on the far side under the top: thickness, width, height. It hangs from the top and rises with it."
+
+[spine.panel_x]
+value = 0.06
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: the modesty panel's user-side face, behind the cable column's centre (clear of the fixed lower part of the column)."
+
+[spine.panel_radius]
+value = 0.05
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: rounding of the modesty panel's two lower corners (the operator desk's end screens have rounded lower corners too)."
+
+# ---------------------------------------------------------------------------------------------- base beam and cable column
+[base.x]
+value = 0.33
+unit = "m"
+class = "invented"
+tier = "layout"
+evidence = "Nominal concept geometry: the base beam and the cable column, front to back, from the floor anchor: under the far side of the top, 0.8 m from the user-side edge and clear of the user's feet."
+
+[base.beam]
+value = [0.08, 0.03]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: section of the flat steel beam that ties the two feet together at the floor and covers the cables to the legs (depth, height)."
+
+[base.beam_gap]
+value = 0.004
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: the base beam's underside above the floor."
+
+[base.shoe]
+value = [0.11, 0.22, 0.09]
+unit = "m"
+class = "invented"
+tier = "layout"
+evidence = "Nominal concept geometry: the cable entry at the foot of the cable column (depth, width, height): the box the room's cords enter, with the desk's ports on its far face."
+
+[base.pillar]
+value = [0.07, 0.13]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: section of the fixed lower part of the cable column (depth, width)."
+
+[base.pillar_wall]
+value = [0.006, 0.012]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: the fixed lower part of the cable column is a hollow section open along its far face: wall thickness, and width of the slot (cables can be laid in from behind)."
+
+[base.pillar_top]
+value = 0.615
+unit = "m"
+class = "invented"
+tier = "layout"
+evidence = "Nominal concept geometry: top of the fixed lower part of the cable column above the floor, 23 mm under the cable tray at the seated height."
+
+[duct.size]
+value = [0.05, 0.11]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: section of the upper part of the cable column, which hangs from the tray and slides in the lower part (depth, width)."
+
+[duct.overlap]
+value = 0.05
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: length of the upper cable column that stays inside the lower part at the standing height."
+
+# ---------------------------------------------------------------------------------------------- ports
+[ports.power_y]
+value = -0.06
+unit = "m"
+class = "invented"
+tier = "layout"
+evidence = "Where the power cord leaves the cable entry's far face, from the centre line."
+
+[ports.video_y]
+value = 0.0
+unit = "m"
+class = "invented"
+tier = "layout"
+evidence = "Where the video cord leaves the cable entry's far face: on the centre line."
+
+[ports.data_y]
+value = 0.06
+unit = "m"
+class = "invented"
+tier = "layout"
+evidence = "Where the network cord leaves the cable entry's far face, from the centre line."
+
+[ports.height]
+value = 0.05
+unit = "m"
+class = "assumed"
+basis = "convention"
+tier = "layout"
+evidence = "Cords leave the cable entry just above the room floor (the same height as the operator desk's ports)."
+
+[ports.power_load]
+value = 320
+unit = "W"
+range = 100
+class = "assumed"
+basis = "standard_default"
+tier = "layout"
+evidence = "Sum of typical nameplate values of what the desk powers: the touch display, as two 16:9 panels of about 45 inches (2 x 70 W = 140 W), the two-column lift while it runs (150 W), the display's tilt drives (10 W) and a workstation client (20 W): 320 W."
+
+# ---------------------------------------------------------------------------------------------- user reference
+[user.setback]
+value = 0.45
+unit = "m"
+range = 0.10
+class = "assumed"
+basis = "convention"
+tier = "layout"
+evidence = "Body centre of a user seated or standing at the desk, behind the centre of the user-side edge (the owner's brief: about 0.45 m). A design reference for placing a chair or a person, not a person."
+
+# ---------------------------------------------------------------------------------------------- detail
+[detail.bevel]
+value = 0.003
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Chamfer on visible hard edges so that they catch light (the operator desk's value)."
+
+[detail.bevel_soft]
+value = 0.008
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Larger chamfer for upholstered and rounded edges (the operator desk's value)."
+
+[detail.curve_steps]
+value = 4
+unit = "count"
+class = "invented"
+tier = "cosmetic"
+evidence = "Number of straight pieces drawn between two control points of a smooth curve, and half the pieces of a rounded corner."

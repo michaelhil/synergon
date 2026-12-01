@@ -2,7 +2,7 @@
 title: Cabling layer
 tldr: The first information layer. Assets carry ports, cabling equipment is ordinary assets shown only while the layer is on, a scene stores its floor, trays and cables, and routes, lengths, fill and problems are worked out; agents use layer.list, layer.connect and layer.set.
 status: living
-updated: 2026-11-30
+updated: 2026-12-01
 tags: [implementation, layers, cabling, agents, viewer, assets]
 ---
 
@@ -23,8 +23,11 @@ tags: [implementation, layers, cabling, agents, viewer, assets]
   re-measures every cable without a cabling edit.
 - **Agents first:** `layer.list` gives the whole picture in one call; `layer.connect` plans an asset's cables (or one
   cable); `layer.set` changes paths, cables and the floor. One undo chain.
-- **The demo is cabled** by the same planner: 24 cables, two trays under a 0.3 m raised floor, and one deliberate problem
-  (an HDMI cord too long for the freestanding display) that an agent fixes with HDBaseT.
+- **Both furnished rooms are cabled** by the same planner, each with one deliberate problem that an agent fixes with
+  HDBaseT. The small room (the demo until 2026-12-01): 24 cables, two trays under a 0.3 m raised floor, an HDMI cord too
+  long for the freestanding display (`W011`). The control-room demo (live since 2026-12-01): 37 cables, six
+  trays, an HDMI cord too long for the supervisor desk's display (`W016`)
+  ([the control-room demo](control-room-demo.md#the-cabling-and-its-one-deliberate-problem)).
 
 Decision: [D-63](../20-decisions/decision-log.md#d-63). Commands: [remote commands](../80-reference/remote-commands.md#cabling-layer).
 The plan, its research and its review are in the working notes of the feature, not published.
@@ -54,6 +57,9 @@ wall controller, a 600 W power inlet). Loads and ratings are typical values, cla
 change; adding the port datums gave them new builds, and the earlier builds stay in the library archive (a scene pinned to
 one opens as before, without ports; `instances.swap` takes the new one).
 
+**Since 2026-12-01**: the video wall (power 2200 W, HDMI in) and the supervisor desk (power
+320 W, one network port, HDMI in) carry ports too, their loads *assumed*; the task chair has none.
+
 ## What is worked out
 
 `resolveCabling` in `shared/room-cabling.ts` (pure; the server runs it, viewers draw its result):
@@ -72,7 +78,8 @@ one opens as before, without ports; `instances.swap` takes the new one).
   40 m; video cords get the extender hint), `over_fill`, `overload`, `unrouted`, `wrong_path` (via a path that does not
   carry the system), `dangling` (waits for a removed asset; Undo brings it back), `malformed`.
 
-All numbers (outer diameters, reaches, slack, fill limit, voltage, the demo's layout) are records with class and evidence
+All numbers (outer diameters, reaches, slack, fill limit, voltage, the two furnished rooms' layouts under `[demo.cabling]`
+and `[small_room.cabling]`) are records with class and evidence
 in `assets/manikin/params/runtime-cabling.toml`; the cable types' names and whether they are installed or cords are words
 in the code. Voltage drop was left out: in a room this size it stays far under the 5 % limit.
 
@@ -108,16 +115,21 @@ include the legend. The ceiling lights' fixtures are not drawn (since 2026-11-30
 
 `instances.remove` and `instances.swap` list cables that now wait (`layer.cabling.waiting`). The agent guide (`/llms.txt`),
 the scene MCP server's instructions and the operating Skill (v5) describe the workflow, and a test keeps every scene
-command named in the guide and the Skill. Example, on the demo: `layer.list` → 24 cables, data tray 2 % and power tray 4 %
+command named in the guide and the Skill. Example, on the small room (template `small`, the demo until 2026-12-01):
+`layer.list` → 24 cables, data tray 2 % and power tray 4 %
 full, one problem (W011, an HDMI cord of 9.1 m); `layer.set` with W011 as `video-hdbaset` → routed in the data tray,
-13.6 m, no problems.
+13.6 m, no problems. On the control-room demo: `layer.list` → 37 cables, six trays 0.4 % to 5.8 % full, one problem
+(W016, an HDMI cord of 8.5 m to the supervisor desk); `layer.set` with W016 as `video-hdbaset` → routed in a data tray,
+11.0 m, no problems (*tested* on the branch, 2026-12-01).
 
 ## Checks
 
 - `shared/room-cabling.test.ts`: reading and strict checking, port names, routes and lengths, cords, fill, too long,
   unrouted, wrong path, dangling, overload, planning.
-- `server/room-cabling.test.ts`: the demo's cabling, every command with undo and refusals, waiting cables, moving an asset,
+- `server/room-cabling.test.ts`: the small room's cabling, every command with undo and refusals, waiting cables, moving an asset,
   a malformed stored block, transfer, the MCP tools.
+- `server/control-room.test.ts`: the control-room demo's cabling: a spine and two branches of trays, every device fed, every
+  installed cable told its trays, the wall display's video over HDBaseT along T1 and T3.
 - `generator/ports.test.ts` and `server/room-library.test.ts`: the spec's port table, the releases' ports, kinds and layers.
 - `server/agent-docs-drift.test.ts`: every scene command in the guide and the Skill.
 - The new assets' own checks run in `bun run check` (about 3 s each).

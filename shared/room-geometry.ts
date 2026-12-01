@@ -1,6 +1,6 @@
 import { roomPoint, type RoomInstance, type RoomRelease, type RoomScene } from "./room.ts";
+import { openingSpan, type XY } from "./room-shape.ts";
 
-type XY = [number, number];
 export interface DoorGap { metres: number; edges: [string, string]; points: [XY, XY] }
 export interface DoorClearance extends DoorGap { opening: DoorGap & { blockers: string[] } }
 type Footprint = { id: string; vertices: XY[] };
@@ -62,19 +62,29 @@ function gap(p: Footprint, lo: number, hi: number, hit?: Intersection): DoorGap 
 }
 
 /** Shortest plan distance to the selected footprint; longest continuous clear width at the doorway.
- * The first point of the approach is always on the threshold. Equal-width openings use the western one. */
+ * The first point of the approach is always on the threshold. Equal-width openings use the one nearer the wall's start
+ * (the western one on a rectangle's south wall). Worked in the doorway's own frame (x along its wall from the wall's
+ * first point, y into the room), so the door may be on any wall of the room's outline; points come back in room metres. */
 export function doorClearance(scene: RoomScene, instance: RoomInstance, releases: RoomRelease[]): DoorClearance {
-  const lo = scene.room.door.offset, hi = lo + scene.room.door.width;
+  const span = openingSpan(scene.room, "door")!, { wall } = span, lo = span.from, hi = span.to;
+  // a wall running east from the room's origin (a rectangle's south wall) is already the doorway's frame
+  const plain = wall.along[0] > 1 - 1e-12 && !wall.a[0] && !wall.a[1];
+  const jambs = wall.along[0] > 1 - 1e-9 ? ["door/west-jamb", "door/east-jamb"] : ["door/first-jamb", "door/second-jamb"];
+  const toDoor = ([x, y]: XY): XY => [(x - wall.a[0]) * wall.along[0] + (y - wall.a[1]) * wall.along[1], (x - wall.a[0]) * wall.inward[0] + (y - wall.a[1]) * wall.inward[1]];
+  const clean = (n: number) => Math.round(n * 1e9) / 1e9;
+  const toRoom = ([u, v]: XY): XY => [clean(wall.a[0] + wall.along[0] * u + wall.inward[0] * v), clean(wall.a[1] + wall.along[1] * u + wall.inward[1] * v)];
+  const back = <T extends DoorGap>(g: T): T => plain ? g : { ...g, points: [toRoom(g.points[0]), toRoom(g.points[1])] };
   const footprints = scene.instances.map(item => {
     const release = releases.find(r => r.id === item.release);
     if (!release) throw new Error("Missing pinned release " + item.release);
-    return footprint(item, release);
+    const f = footprint(item, release);
+    return plain ? f : { id: f.id, vertices: f.vertices.map(toDoor) };
   });
   const selected = footprints.find(p => p.id === instance.id);
   if (!selected) throw new Error("Missing instance " + instance.id);
   const blocks = footprints.map(p => across(p, lo, hi)).filter((b): b is Intersection => b !== null)
     .sort((a, b) => a.start - b.start || b.end - a.end || a.id.localeCompare(b.id));
-  let start = lo, left = "door/west-jamb";
+  let start = lo, left = jambs[0];
   let opening: DoorGap = { metres: 0, points: [[lo, 0], [lo, 0]], edges: [left, blocks[0]?.left ?? left] };
   function consider(end: number, right: string) {
     if (end - start > opening.metres + EPS) opening = { metres: end - start, points: [[start, 0], [end, 0]], edges: [left, right] };
@@ -83,6 +93,6 @@ export function doorClearance(scene: RoomScene, instance: RoomInstance, releases
     consider(block.start, block.left);
     if (block.end > start) { start = block.end; left = block.right; }
   }
-  consider(hi, "door/east-jamb");
-  return { ...gap(selected, lo, hi, blocks.find(b => b.id === selected.id)), opening: { ...opening, blockers: blocks.map(b => b.id) } };
+  consider(hi, jambs[1]);
+  return { ...back(gap(selected, lo, hi, blocks.find(b => b.id === selected.id))), opening: back({ ...opening, blockers: blocks.map(b => b.id) }) };
 }

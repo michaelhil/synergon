@@ -1,6 +1,6 @@
 ---
 title: Checks
-tldr: Every automatic check of the asset and the platform (bun run check, 28 checks, 8 of them added by platform step 1 for the commands, the server, the live page and the deploy), of the distribution build (2) and of the viewer page (53), with what each verifies, the real failure it exists to catch, and its current result; plus the host's load test, what is not checked and how to add a check.
+tldr: Every automatic check of the asset and the platform, C-01 to C-104, with what each verifies, the real failure it exists to catch and its result. bun run check had 29 checks on 2026-11-24 and has grown since (person, manikin, room browser checks, viewing check, control-room demo); plus the distribution build (2), the viewer page (53), the host's load test, what is not checked and how to add a check.
 status: living
 updated: 2026-12-01
 tags: [checks, quality, method, viewer]
@@ -15,6 +15,7 @@ tags: [checks, quality, method, viewer]
 - Each check exists because of a real failure or a named risk. The coverage check exists because an early trial silently lacked the whole left armrest pod and joystick.
 - `bun tools/ui-accept.ts` drives the viewer page like a person (real pointer, wheel and key events) through 53 checks in about 2 min. All pass. Since step 1 the load check (T10) counts every script of the default page against 800 kB in all ([D-43](../20-decisions/decision-log.md#d-43)).
 - `bun tools/live-accept.ts` drives the shared scene in two real browsers and the command line (14 steps, about 12 s; also part of the full check as C-82). The host's load test `tools/deploy-tests/stream-load.ts` is run by hand on the production host (host check H14).
+- **Since then** the run has grown with the person, the manikin packages, the room's browser checks, the viewing check and, on 2026-12-01, the control-room demo: ids now run to C-104 (C-101 to C-104 [below](#the-control-room-demo-and-rooms-of-any-outline-2026-12-01)). The counts in the first bullet are those of 2026-11-24.
 - **Not checked by any script:** parts cutting into each other, parts that tear when moved, agreement with the photos, and whether sizes are true. An independent reviewer and a tape cover those.
 
 Ids `C-01 …` are stable; refer to them from other pages. Commands and options are in the
@@ -140,6 +141,9 @@ build, every file is compared with the SHA-256 its package's `PROVENANCE.json` r
 
 The [viewing check](../50-implementation/assessment.md) added tests to two lines of the same run: `server` (C-76, `bun test server`)
 and, in the full run only, `several people` (`tools/room-people-check.ts`, the demo scene in headless Chromium).
+"The demo" in this table is the small room (8 × 6 m, template `small`), the demo when these checks were written; since
+2026-12-01 they name it explicitly (`newRoom(…, "small")`, a server started with `example: "small"`), so their numbers
+are unchanged.
 
 | Id | Where | Verifies, and how | The failure it exists to catch | Result |
 |---|---|---|---|---|
@@ -156,6 +160,25 @@ the four `assessment.*` screening commands, their arguments or their replies dif
 and `version.json` `reads` are as they were. C-94 holds the screening's answers; the agent-docs drift test holds the guide
 and both Skills to the commands; the release self-test (`bun run dist`) makes one viewing-check call and one refusal on
 the built server. A release that keeps this rule can be rolled back without touching data.
+
+### The control-room demo and rooms of any outline (2026-12-01)
+
+The [control-room demo](../50-implementation/control-room-demo.md) and
+[rooms of any outline](../50-implementation/room-layout.md#rooms-of-any-outline) added two test files, one generator
+test and one browser check (released 2026-12-01). C-102 runs in `server` (C-76, `bun test server`), C-103 in
+`kit tests` (C-02, `bun test generator`), C-104 in the full run only. C-101 runs in `server` too: the
+test file lies in `server/` (`server/room-shape.test.ts`) although it tests `shared/room-shape.ts`, because
+`bun run check` runs the tests of `shared/commands`, `server`, `viewer/src` and `generator` and not those directly
+under `shared/` (so `shared/room-cabling.test.ts` is outside the full run: an older gap, left as found). The three new assets
+(`video-wall`, `supervisor-desk`, `task-chair`) are checked like every asset (`bun run check --asset <id>`). Results are
+as the coordinator's final check of the branch reports them; this page does not restate them.
+
+| Id | Where | Verifies, and how | The failure it exists to catch |
+|---|---|---|---|
+| C-101 | `server/room-shape.test.ts`, 12 tests | A rectangle is stored and read as before; an outline's walls, their numbers and names, and openings on a named wall; the test whether a point is inside the room; the floor grid's lines cut to the outline; mitred outer corners; what makes an outline invalid; scaling an outline with its box; door clearance on any wall | a room of another shape changing how a rectangular room is stored; a door measured on the wrong wall; a grid or a wall drawn outside the room |
+| C-102 | `server`: `control-room.test.ts`, 10 tests | The demo's room (eight walls, the double door in the middle of the rear wall, no window; it stores, parses and transfers); every object at its hour of the supervisor's clock; everything inside the walls and no two pieces of furniture sharing floor; the six people, who sits and who stands; the cabling (a spine and two branches, every device fed, every installed cable told its trays); the viewing check answering for both seats; the small room still made by the template `small`; `room.set` with outlines and its refusals | a demo that no longer matches the owner's approved layout; furniture through a wall or through each other; a person standing outside the room; the small room lost; an invalid outline accepted |
+| C-103 | `kit tests`: `generator/ports.test.ts`, one new test | A spec's own material that names a built-in picture with `screen` becomes a lit screen; an unknown name stops the build | an asset silently built with a blank or a wrong screen picture |
+| C-104 | `control-room demo` (`tools/room-control-room-check.ts`, headless Chromium) | The demo opened in the page: six people drawn, the standing ones with their soles on the floor and no skin inside an asset's part; eight walls in the 3D view, those toward the camera cut away; 2 of 4 lamps with a shadow of their own; in the plan nine wall parts, the double door and no window; in the room panel the doorway on its wall and no Window section; a wider room scales the outline; no error or warning on the page | the texture-unit warning of [F-35](../60-lessons/failures-and-fixes.md#f-35) coming back; a wall drawn in front of the camera; a person sunk into the floor or standing in a desk; a panel that offers a window the room does not have |
 
 Two older checks changed with step 1: `bun run render` and `ui-accept` start the server with an **empty
 temporary scene**, so no pose of the shared Playground can reach a published picture, and `ui-accept` empties it
@@ -290,7 +313,7 @@ To `bun run check` (`tools/check.ts`):
    `--fast` skips.
 5. **Prove it can fail.** Break the model on purpose once and see the check go red with a useful
    message (the infrastructure agent did this with a zero-height cylinder and a misspelt key).
-6. Add a row here with the next free id (`C-101`), and say what it exists to catch.
+6. Add a row here with the next free id (`C-105`), and say what it exists to catch.
 
 To the viewer acceptance script (`tools/ui-accept.ts`): add
 `await test("T54", "name", async () => { const s = await open(1440, 900); … record("T54", "name", pass, value, limit); await close(s); })`.

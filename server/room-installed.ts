@@ -104,9 +104,9 @@ function prepareSource(pin:string, payload:Payload) {
   if (manifest.layer !== undefined && (typeof manifest.layer !== "string" || !/^[a-z][a-z0-9-]*$/.test(manifest.layer))) throw new Error("Invalid layer in " + pin);
   const ports = portsOf(manifest,pin);
   const release: RoomRelease = { id:pin,label:manifest.title,
-    kind:people?"station":manifest.datums.some(d=>d.id==="D_desk_surface")?"desk":manifest.layer?"equipment":"display",asset,version,digest,
+    kind:people?"station":manifest.datums.some(d=>d.id==="D_desk_surface")?"desk":manifest.layer?"equipment":manifest.surfaces.length?"display":"furniture",asset,version,digest,
     modelUrl:base+"model.glb",manifestUrl:base+"manifest.json",anchor,frame:manifest.conventions?.frame,seat:!!people,
-    ...(asset === "wall-display" ? {variant:"wall"} : asset === "floor-display" ? {variant:"freestanding"} : {}),
+    ...(asset === "wall-display" || asset === "video-wall" ? {variant:"wall"} : asset === "floor-display" ? {variant:"freestanding"} : {}),
     members:[...manifest.components,...manifest.surfaces,...manifest.datums,...manifest.joints].map(n=>({
       id:n.id,...(adjustments.has(n.id) ? {controls:adjustments.get(n.id)} : {}),label:people || n.id.startsWith("J_") ? labelOf(info,n.id) : "label" in n ? n.label : n.id,
       kind:n.id.startsWith("D_") ? "datum" : n.id.startsWith("J_") ? "joint" : "part" })),

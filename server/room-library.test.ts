@@ -9,7 +9,7 @@ import { newRoom, roomCommand } from "./room-model.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "synergon-installed-room-"));
 let library: Awaited<ReturnType<typeof loadRoomLibrary>>;
-beforeAll(async () => { library = await loadRoomLibrary(dir); });
+beforeAll(async () => { library = await loadRoomLibrary(dir); }, 120_000);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 test("actual release bytes reproduce all pins, with distinct screen heights and explicit floor anchors", () => {
@@ -34,7 +34,7 @@ test("installed station's off-axis grip and seated eye follow one host through 9
   const catalog = library.catalog, release = catalog.releases.find(r=>r.seat)!;
   const manifest: Manifest = JSON.parse(library.files.get(release.manifestUrl)!.toString());
   const grip = manifest.datums.find(d=>d.id === "D_grip_R")!.origin;
-  const record = newRoom("geometry", "Explicit placement", catalog, "demo");
+  const record = newRoom("geometry", "Explicit placement", catalog, "small");
   const execute = (id:string,args:object) => {
     const reply = roomCommand(record,catalog,{id,args});
     Object.assign(record,reply.record); return reply.result as any;
@@ -68,7 +68,7 @@ test("seat and monitor surfaces share the functional controls of their placement
 
 test("scoped discovery reports the posed direction and footprint of just the chosen rig", () => {
   const catalog=library.catalog;
-  let record=newRoom("discovery","Room",catalog,"demo");
+  let record=newRoom("discovery","Room",catalog,"small");
   function call(id:string,args:object) {
     const reply=roomCommand(record,catalog,{id,args});
     record=reply.record;return reply.result as any;
@@ -103,7 +103,7 @@ test("the operator desk is a desk in the library and the demo room: placed clear
   expect(desk.kind).toBe("desk");
   expect(desk.seat).toBe(false);
   expect(desk.joints.find(j=>j.id==="J_desk_height")?.label).toBe("Desk: height");
-  let record=newRoom("desk","Room",catalog,"demo");
+  let record=newRoom("desk","Room",catalog,"small");
   const call=(id:string,args:object)=>{ const reply=roomCommand(record,catalog,{id,args}); record=reply.record; return reply.result as any; };
   const placed=record.scene.instances.find(i=>i.id==="desk-a")!;
   // five assets and, with the cabling layer, its equipment: the rack, the board and six floor boxes

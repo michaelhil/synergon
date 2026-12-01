@@ -12,7 +12,7 @@ import type { RoomCatalog } from "../shared/room.ts";
 
 let catalog: RoomCatalog;
 beforeAll(async () => { catalog = (await loadRoomLibrary(mkdtempSync(join(tmpdir(), "room-cabling-")))).catalog; }, 120_000);
-const demo = () => newRoom("00000000-0000-4000-8000-0000000000c1", "Demo", catalog, "demo");
+const demo = () => newRoom("00000000-0000-4000-8000-0000000000c1", "Demo", catalog, "small");
 function run(record: RoomRecord, id: string, args: object = {}) {
   const r = roomCommand(record, catalog, { id, args });
   return { record: r.record, result: r.result as any, recorded: r.recorded };

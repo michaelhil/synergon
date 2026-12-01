@@ -19,7 +19,7 @@ import { loadRoomLibrary } from "./room-library.ts";
 import { newRoom } from "./room-model.ts";
 
 let catalog: RoomCatalog, reply: CheckReply;
-const demo = (): RoomScene => newRoom("5c1e0a11-0d00-4000-8000-000000000002", "Control room", catalog, "demo").scene;
+const demo = (): RoomScene => newRoom("5c1e0a11-0d00-4000-8000-000000000002", "Control room", catalog, "small").scene;
 beforeAll(async () => {
   const dir = mkdtempSync(join(tmpdir(), "synergon-assess-room-"));
   catalog = (await loadRoomLibrary(join(dir, "build"))).catalog;

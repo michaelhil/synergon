@@ -203,6 +203,147 @@ function siteOverview(w: number, h: number): Uint8Array {
   return encodePng(w, h, c.data);
 }
 
+/** A plant overview for a 32:9 video wall (design size 2048 x 576; everything scales with the height): annunciator tiles and two
+ *  trends on the left, a single-line mimic across the middle (containment with reactor, pressurizer, two steam generators and
+ *  coolant pumps; steam to the turbine set, generator, transformer and grid; condenser, cooling water and feedwater back), a row
+ *  of safety-function tiles under it, key figures, a trend and bar gauges on the right. Shapes only, no text. */
+function wallOverview(w: number, h: number): Uint8Array {
+  const c = new Painter(w, h, [11, 16, 24]), s = h / 576, T = (t: number) => Math.max(1, Math.round(t * s));
+  const B = (x: number, y: number, bw: number, bh: number, col: number[]) => c.box(x * s, y * s, bw * s, bh * s, col);
+  const O = (x: number, y: number, bw: number, bh: number, t: number, col: number[]) => c.outline(x * s, y * s, bw * s, bh * s, T(t), col);
+  const L = (x0: number, y0: number, x1: number, y1: number, t: number, col: number[]) => c.line(x0 * s, y0 * s, x1 * s, y1 * s, T(t), col);
+  const H = (x0: number, x1: number, y: number, t: number, col: number[]) => B(Math.min(x0, x1) - t / 2, y - t / 2, Math.abs(x1 - x0) + t, t, col);
+  const V = (x: number, y0: number, y1: number, t: number, col: number[]) => B(x - t / 2, Math.min(y0, y1) - t / 2, t, Math.abs(y1 - y0) + t, col);
+  const D = (x: number, y: number, r: number, col: number[]) => c.disk(Math.round(x * s), Math.round(y * s), Math.round(r * s), col);
+  const R = (x: number, y: number, r: number, t: number, col: number[]) => c.ring(Math.round(x * s), Math.round(y * s), Math.round(r * s), T(t), col);
+  const PANEL = [17, 24, 35], TILE = [27, 36, 51], INK = [150, 166, 188], DIM = [58, 72, 92], FIELD = [14, 20, 30], BODY = [22, 32, 46], LIGHT = [232, 238, 244];
+  const HOT = [204, 122, 86], STEAM = [178, 192, 208], FEED = [86, 170, 214], COOL = [98, 116, 176], AUX = mix(PANEL, GREEN, 0.8), LOW = mix(PANEL, STEAM, 0.65);
+  const panel = (x: number, y: number, pw: number, ph: number) => { B(x, y, pw, ph, PANEL); O(x, y, pw, ph, 1, FRAME); };
+  /** A figure on the mimic: a small dark field with a bright bar where the number stands. */
+  const readout = (x: number, y: number, col = INK, rw = 46) => { B(x, y, rw, 16, BODY); O(x, y, rw, 16, 1, FRAME); B(x + 5, y + 5, rw * 0.55, 6, col); };
+  const chart = (x: number, y: number, pw: number, ph: number, curves: [number, number[], number][], limit = true) => {
+    panel(x, y, pw, ph);
+    for (let i = 1; i < 4; i++) B(x + 1, y + (i * ph) / 4, pw - 2, 1, GRID);
+    for (let i = 1; i < 8; i++) B(x + (i * pw) / 8, y + 1, 1, ph - 2, GRID);
+    if (limit) for (let dx = 8; dx < pw - 12; dx += 16) B(x + dx, y + ph * 0.2, 8, 2, mix(PANEL, AMBER, 0.7));
+    for (const [seed, col, t] of curves) c.trend((x + 8) * s, (y + ph * 0.18) * s, (pw - 16) * s, ph * 0.7 * s, seed, col, T(t));
+    curves.forEach(([, col], i) => B(x + 10 + i * 30, y + 8, 20, 4, col));
+  };
+  /** An upright vessel with domed ends, optionally filled to a level. */
+  const vessel = (cx: number, y0: number, vw: number, vh: number, fill: number[], level = 0, liquid = FEED) => {
+    const r = vw / 2, top = y0 + r, bottom = y0 + vh - r;
+    const shape = (inset: number, col: number[], from: number) => { if (from <= top) D(cx, top, r - inset, col); D(cx, bottom, r - inset, col); B(cx - r + inset, Math.max(from, top), vw - 2 * inset, bottom - Math.max(from, top), col); };
+    shape(0, PIPE, top); shape(3, fill, top);
+    if (level > 0) shape(3, mix(fill, liquid, 0.4), top + (bottom - top) * (1 - level));
+  };
+  const arrow = (x: number, y: number, dx: number, col: number[]) => { L(x - 6 * dx, y - 6, x, y, 2, col); L(x - 6 * dx, y + 6, x, y, 2, col); };
+  const valve = (x: number, y: number, open = true) => c.valve(x * s, y * s, T(9), open);
+  const pump = (x: number, y: number, r = 14, running = true) => c.pump(Math.round(x * s), Math.round(y * s), Math.round(r * s), running);
+
+  // header: tabs, a load bar, state lamps
+  B(0, 0, 2048, 30, [21, 29, 42]); B(0, 30, 2048, 1, FRAME);
+  for (let i = 0; i < 6; i++) B(16 + i * 84, 9, 68, 12, i === 0 ? [60, 92, 140] : [36, 47, 64]);
+  B(884, 11, 280, 8, [34, 44, 60]); B(884, 11, 246, 8, mix(PANEL, GREEN, 0.75));
+  [GREEN, GREEN, GREEN, AMBER, GREEN, GREEN].forEach((col, i) => D(2020 - i * 22, 15, 5, col));
+
+  // left: annunciator tiles (quiet, a few lit), two trends
+  panel(16, 44, 388, 196);
+  for (let r = 0; r < 5; r++) for (let k = 0; k < 6; k++) {
+    const tw = 56.3, th = 30.4, x = 26 + k * (tw + 6), y = 54 + r * (th + 6), id = r * 6 + k;
+    const lit = id === 10 ? AMBER : id === 19 ? mix(PANEL, AMBER, 0.55) : id === 2 ? mix(PANEL, RED, 0.8) : id === 5 || id === 23 ? mix(PANEL, CYAN, 0.6) : null;
+    B(x, y, tw, th, lit ? mix(PANEL, lit, 0.55) : TILE);
+    if (lit) B(x, y, tw, 3, lit);
+    B(x + 7, y + th / 2 - 1, tw * (0.4 + 0.12 * ((id * 7) % 4)), 4, lit ? mix(lit, LIGHT, 0.5) : [48, 60, 79]);
+  }
+  chart(16, 252, 388, 150, [[0.6, CYAN, 3], [2.9, GREEN, 2]]);
+  chart(16, 414, 388, 146, [[4.4, VIOLET, 2], [1.5, AMBER, 2]], false);
+
+  // right: four key figures with their recent course, a trend, bar gauges with limits
+  for (let i = 0; i < 4; i++) {
+    const x = 1644 + (i % 2) * 198, y = 44 + Math.floor(i / 2) * 102, col = [CYAN, GREEN, TEAL, VIOLET][i];
+    B(x, y, 190, 94, [20, 28, 41]); O(x, y, 190, 94, 1, FRAME); B(x, y, 190, 3, col);
+    B(x + 12, y + 16, 62 + 14 * (i % 3), 16, INK); B(x + 86 + 14 * (i % 3), y + 26, 24, 6, [70, 84, 104]);
+    c.trend((x + 10) * s, (y + 46) * s, 170 * s, 40 * s, i * 2.1 + 0.8, col, T(2));
+  }
+  chart(1644, 252, 388, 150, [[3.3, CYAN, 3], [5.6, TEAL, 2], [0.2, VIOLET, 2]]);
+  panel(1644, 414, 388, 146);
+  for (let i = 0; i < 8; i++) {
+    const x = 1656 + i * 46.4, level = 0.3 + 0.44 * (0.5 + 0.5 * Math.sin(i * 1.9 + 0.7)), bh = 118;
+    B(x, 428, 36, bh, [23, 32, 46]); O(x, 428, 36, bh, 1, FRAME);
+    B(x + 5, 428 + bh * (1 - level), 26, bh * level - 4, level > 0.72 ? AMBER : [TEAL, CYAN, GREEN, TEAL][i % 4]);
+    B(x - 3, 428 + bh * 0.14, 42, 2, RED);
+  }
+
+  // middle: the mimic
+  B(420, 44, 1208, 516, FIELD); O(420, 44, 1208, 516, 1, FRAME);
+  B(440, 62, 508, 426, [16, 23, 34]); O(440, 62, 508, 426, 3, DIM); O(448, 70, 492, 410, 1, [38, 49, 65]);   // containment
+  // steam: from both steam generators over the top to the turbine set
+  V(530, 84, 108, 5, STEAM); V(858, 84, 108, 5, STEAM); H(530, 1092, 84, 5, STEAM); V(1092, 84, 140, 5, STEAM);
+  valve(986, 84); arrow(700, 84, 1, LIGHT); arrow(1064, 84, 1, LIGHT);
+  // the bypass from the steam line to the condenser: no flow, its valve shut
+  V(1030, 84, 286, 3, DIM); H(1030, 1160, 286, 3, DIM); B(1018, 180, 24, 20, FIELD);
+  L(1021, 181, 1039, 199, 2, INK); L(1039, 181, 1021, 199, 2, INK); H(1021, 1039, 181, 2, INK); H(1021, 1039, 199, 2, INK);
+  readout(972, 104, INK, 40); readout(966, 182, INK, 40);
+  // feedwater: from the condenser through pumps and a heater back to both steam generators
+  V(1184, 322, 432, 5, FEED); H(912, 1184, 432, 5, FEED); V(912, 244, 432, 5, FEED); H(896, 912, 244, 5, FEED);
+  V(912, 432, 470, 5, FEED); H(476, 912, 470, 5, FEED); V(476, 244, 470, 5, FEED); H(476, 492, 244, 5, FEED);
+  B(1040, 416, 44, 32, BODY); O(1040, 416, 44, 32, 3, PIPE); pump(1128, 432); pump(1000, 432); valve(968, 432);
+  arrow(1086, 432, -1, LIGHT); arrow(700, 470, -1, LIGHT);
+  // primary loops: hot legs out of the vessel, cold legs back through the coolant pumps; pressurizer on the right hot leg
+  H(546, 656, 336, 6, HOT); V(546, 316, 336, 6, HOT); H(732, 842, 336, 6, HOT); V(842, 316, 336, 6, HOT); V(780, 204, 336, 4, HOT);
+  V(514, 316, 400, 6, TEAL); H(514, 656, 400, 6, TEAL); V(874, 316, 400, 6, TEAL); H(732, 874, 400, 6, TEAL);
+  pump(590, 400); pump(798, 400);
+  for (const cx of [530, 858]) {   // steam generators: water level, the tube bundle from hot to cold
+    vessel(cx, 104, 76, 216, BODY, 0.62);
+    const hot = cx < 694 ? 1 : -1;
+    for (const d of [10, 20]) { V(cx + hot * d, 196 - d, 306, 3, HOT); V(cx - hot * d, 196 - d, 306, 3, TEAL); H(cx - d, cx + d, 196 - d, 3, mix(HOT, TEAL, 0.5)); }
+  }
+  vessel(780, 96, 40, 110, BODY, 0.55);   // pressurizer
+  vessel(694, 250, 84, 200, mix(BG, TEAL, 0.2));   // reactor vessel: head flange, rods, core
+  B(646, 292, 96, 5, PIPE);
+  for (let i = 0; i < 5; i++) { B(670 + i * 11, 262, 2, 76, [120, 136, 158]); B(668 + i * 11, 344, 7, 72, mix(BG, AMBER, 0.55 + 0.1 * (i % 3))); }
+  O(662, 340, 64, 80, 2, mix(BG, AMBER, 0.5));
+  readout(671, 226, AMBER); readout(566, 132); readout(770, 220); readout(826, 226 + 110, FEED, 40); readout(574, 362, INK, 40); readout(770, 362, INK, 40);
+  // turbine set on one shaft, generator, transformer, busbar and lines out
+  H(1066, 1500, 172, 4, INK);
+  const turbine = (x0: number, len: number, a: number, b: number) => {
+    for (let i = 0; i < len; i++) { const hh = a + ((b - a) * i) / len; B(x0 + i, 172 - hh, 2, 2 * hh, mix(PANEL, STEAM, 0.22)); }
+    L(x0, 172 - a, x0 + len, 172 - b, 3, PIPE); L(x0, 172 + a, x0 + len, 172 + b, 3, PIPE); V(x0, 172 - a, 172 + a, 3, PIPE); V(x0 + len, 172 - b, 172 + b, 3, PIPE);
+  };
+  turbine(1078, 58, 16, 34); turbine(1164, 86, 20, 50); turbine(1276, 86, 20, 50);
+  V(1136, 118, 140, 4, LOW); H(1136, 1290, 118, 4, LOW); V(1178, 118, 152, 4, LOW); V(1290, 118, 152, 4, LOW);
+  D(1420, 172, 36, mix(PANEL, GREEN, 0.3)); R(1420, 172, 36, 4, GREEN); c.trend(1398 * s, 158 * s, 44 * s, 28 * s, 1.1, GREEN, T(2));
+  H(1456, 1570, 172, 4, GREEN); D(1500, 172, 17, FIELD); D(1524, 172, 17, FIELD); R(1500, 172, 17, 3, GREEN); R(1524, 172, 17, 3, GREEN);
+  V(1570, 92, 252, 7, GREEN);
+  for (const y of [104, 172, 240]) { H(1570, 1608, y, 4, GREEN); B(1584, y - 7, 14, 14, GREEN); arrow(1612, y, 1, GREEN); }
+  B(1468, 165, 14, 14, GREEN);
+  // station supply: a transformer off the busbar, an auxiliary bar with feeders, a standby set behind an open breaker
+  V(1548, 252, 330, 3, AUX); H(1548, 1570, 252, 3, AUX); D(1548, 290, 12, FIELD); R(1548, 290, 12, 3, AUX);
+  H(1440, 1608, 332, 5, AUX);
+  for (let i = 0; i < 5; i++) {
+    const x = 1456 + i * 34, open = i === 3;
+    V(x, 332, 372, 3, open ? DIM : AUX); B(x - 6, 346, 12, 12, open ? FIELD : AUX); if (open) O(x - 6, 346, 12, 12, 2, AMBER);
+    D(x, 380, 7, open ? DIM : mix(PANEL, GREEN, 0.5));
+  }
+  V(1592, 332, 404, 3, DIM); B(1586, 352, 12, 12, FIELD); O(1586, 352, 12, 12, 2, DIM); D(1592, 420, 16, [20, 28, 40]); R(1592, 420, 16, 3, DIM);
+  readout(1396, 222, GREEN, 50); readout(1396, 244, INK, 50); readout(1092, 222, INK, 40);
+  // condenser under the low-pressure turbines, cooling water in and out
+  V(1207, 220, 252, 9, mix(PANEL, STEAM, 0.5)); V(1319, 220, 252, 9, mix(PANEL, STEAM, 0.5));
+  V(1330, 322, 470, 5, COOL); V(1300, 322, 448, 5, COOL); H(1330, 1608, 470, 5, COOL); H(1300, 1608, 448, 5, COOL); pump(1410, 470); arrow(1560, 448, 1, LIGHT); arrow(1520, 470, -1, LIGHT);
+  B(1160, 252, 204, 70, BODY); O(1160, 252, 204, 70, 3, PIPE);
+  for (let i = 0; i < 9; i++) L(1172 + i * 20, i % 2 ? 304 : 264, 1192 + i * 20, i % 2 ? 264 : 304, 2, COOL);
+  B(1163, 310, 198, 9, mix(BODY, FEED, 0.5));
+  readout(1378, 268, COOL, 40); readout(1378, 290, INK, 40);
+
+  // under the mimic: six safety-function tiles, state bar on the left
+  for (let i = 0; i < 6; i++) {
+    const tw = 187.6, x = 436 + i * (tw + 10), col = i === 4 ? AMBER : GREEN;
+    B(x, 506, tw, 42, [21, 30, 43]); O(x, 506, tw, 42, 1, FRAME); B(x, 506, 6, 42, col);
+    B(x + 18, 517, tw * (0.36 + 0.08 * (i % 3)), 6, [86, 102, 124]); B(x + 18, 531, tw * 0.26, 5, [52, 64, 84]); D(x + tw - 18, 527, 6, col);
+  }
+  return encodePng(w, h, c.data);
+}
+
 /** A touch control panel: tabs, a grid of keys with a few lit, and two sliders. */
 function controlPanel(w: number, h: number): Uint8Array {
   const c = new Painter(w, h, [18, 22, 30]);
@@ -232,5 +373,7 @@ export function screenTextures(): Record<string, Texture> {
     screen_trend_b: { name: "screen_trend_b", width: 768, height: 432, png: trends(768, 432, 2.6) },
     screen_overview: { name: "screen_overview", width: 1024, height: 576, png: siteOverview(1024, 576) },
     screen_console: { name: "screen_console", width: 512, height: 256, png: controlPanel(512, 256) },
+    // the video wall's overview (32:9): painted only when a model uses it (it is twice the size of the largest of the others)
+    screen_wall: { name: "screen_wall", width: 2048, height: 576, get png() { const png = wallOverview(2048, 576); Object.defineProperty(this, "png", { value: png }); return png; } },
   };
 }

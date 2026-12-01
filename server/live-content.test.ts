@@ -397,7 +397,7 @@ const ctxOf = (o: Partial<ContentCtx> & { mode?: "public" | "local" } = {}): Con
 });
 /** A demo scene driven through roomCommand, as the store would: each reply's record replaces the last. */
 function demo(context = ctxOf()) {
-  let record: RoomRecord = newRoom(SCENE, "Live content", lib.catalog, "demo");
+  let record: RoomRecord = newRoom(SCENE, "Live content", lib.catalog, "small");
   const run = (id: string, args: object = {}, expectedVersion?: number, c = context) => {
     const reply = roomCommand(record, lib.catalog, { id, args, expectedVersion }, 0, c);
     record = reply.record;
@@ -883,7 +883,7 @@ describe("the demo's default content", () => {
     { instance: "station-a", screen: "S_mon_screen", url: "https://example.org/camera" }];
   const withDemo: LiveApps = { ...apps, demo: list };
   test("a furnished demo starts with the settings' list applied in order, as content.show places it, the refused entries skipped", () => {
-    const r = newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo);
+    const r = newRoom(SCENE, "Demo", lib.catalog, "small", withDemo);
     const placed = demo(ctxOf({}));
     for (const args of list) placed.run("content.show", args);
     expect(r.scene.content!.shows).toEqual(placed.content!.shows);
@@ -900,30 +900,30 @@ describe("the demo's default content", () => {
     expect(r.history).toEqual([]);
   });
   test("an entry the scene or the installation cannot take is skipped; the rest still apply", () => {
-    const r = newRoom(SCENE, "Demo", lib.catalog, "demo", { ...apps, demo: [{ instance: "no-such-asset", url: PAGE }, { instance: "desk-a", item: "not-offered" },
+    const r = newRoom(SCENE, "Demo", lib.catalog, "small", { ...apps, demo: [{ instance: "no-such-asset", url: PAGE }, { instance: "desk-a", item: "not-offered" },
       { instance: "desk-a", screen: "S_keyboard_touch", url: PAGE }, { instance: "desk-a", screen: "S_big_screen_L", item, view: "no-such-view" },
       { instance: "wall-display", url: "javascript:alert(1)" }, show("desk-a", "S_big_screen_R", "grid")] });
     expect(r.scene.content!.shows).toEqual({ "desk-a": { S_big_screen_R: { source: item, view: "grid" } } });
   });
   test("each new demo gets its own run key; a reset demo keeps its runs, so opening it again starts no new run", () => {
     const key = (r: RoomRecord) => (r.scene.content!.sources[item] as { run: { key: string } }).run.key;
-    const first = newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo), second = newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo);
+    const first = newRoom(SCENE, "Demo", lib.catalog, "small", withDemo), second = newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo);
     expect(key(first)).not.toBe(key(second));
     keepDemoRuns(second.scene.content, first.scene.content);
     expect(key(second)).toBe(key(first));
     // nothing to keep (no earlier content, a malformed block, a bad key): the fresh key stays
     for (const prior of [undefined, { sources: 3 }, { sources: { x: { kind: "app", app: apps.apps[0]!.id, item, run: { key: "NOT-A-KEY" } } }, shows: {} }]) {
-      const fresh = newRoom(SCENE, "Demo", lib.catalog, "demo", withDemo), was = key(fresh);
+      const fresh = newRoom(SCENE, "Demo", lib.catalog, "small", withDemo), was = key(fresh);
       keepDemoRuns(fresh.scene.content, prior);
       expect(key(fresh)).toBe(was);
     }
   });
   test("no content without a demo list, an empty list, nothing the scene can take, or for an empty scene", () => {
-    expect(newRoom(SCENE, "Demo", lib.catalog, "demo", apps).scene.content).toBeUndefined();
-    expect(newRoom(SCENE, "Demo", lib.catalog, "demo", { ...apps, demo: [] }).scene.content).toBeUndefined();
-    expect(newRoom(SCENE, "Demo", lib.catalog, "demo", { ...apps, demo: [{ instance: "desk-a", app: "leitbild", item: "not-offered" }] }).scene.content).toBeUndefined();
+    expect(newRoom(SCENE, "Demo", lib.catalog, "small", apps).scene.content).toBeUndefined();
+    expect(newRoom(SCENE, "Demo", lib.catalog, "small", { ...apps, demo: [] }).scene.content).toBeUndefined();
+    expect(newRoom(SCENE, "Demo", lib.catalog, "small", { ...apps, demo: [{ instance: "desk-a", app: "leitbild", item: "not-offered" }] }).scene.content).toBeUndefined();
     expect(newRoom(SCENE, "Demo", lib.catalog, "empty", withDemo).scene.content).toBeUndefined();
-    expect(newRoom(SCENE, "Demo", lib.catalog, "demo").scene.content).toBeUndefined();
+    expect(newRoom(SCENE, "Demo", lib.catalog, "small").scene.content).toBeUndefined();
   });
   test("the committed list: Leitbild on the desk and the wall in one run, the freestanding display's page, Fieldwork cameras on the rigs' curved monitors; SYNERGON_DEMO_CONTENT=off removes it", () => {
     const before = process.env.SYNERGON_DEMO_CONTENT;
@@ -936,7 +936,7 @@ describe("the demo's default content", () => {
         if (e.item !== undefined) expect(committed.apps.find(a => a.id === e.app)?.items.find(i => i.id === e.item)?.views.some(v => v.id === e.view)).toBe(true);
         if (e.url !== undefined) expect(frameAddress(e.url, { mode: "public", self: SELF, apps: committed.apps, publicSites: committed.publicSites }).ok).toBe(true);
       }
-      const r = newRoom(SCENE, "Demo", lib.catalog, "demo", committed), c = r.scene.content!;
+      const r = newRoom(SCENE, "Demo", lib.catalog, "small", committed), c = r.scene.content!;
       expect(Object.keys(c.shows["desk-a"]!).sort()).toEqual(["S_big_screen_L", "S_big_screen_R", "S_small_screen_1", "S_small_screen_2", "S_small_screen_3"]);
       expect(c.shows["desk-a"]!.S_big_screen_L).toEqual({ source: "offsite-power", view: "map" });
       expect(c.shows["wall-display"]).toEqual({ S_screen: { source: "offsite-power", view: "map" } });

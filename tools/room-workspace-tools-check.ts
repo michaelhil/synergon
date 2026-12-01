@@ -9,7 +9,7 @@ import { serveRoom } from "./room-serve.ts";
 process.env.SYNERGON_DEMO_CONTENT ??= "off"; // demo scenes on this tool's throwaway servers start no real app runs
 
 const temp = mkdtempSync(join(tmpdir(), "synergon-room-tools-"));
-const service = await serveRoom({ port: 0, dataDir: temp }),
+const service = await serveRoom({ port: 0, dataDir: temp, example: "small" }),
   site = service.url.origin;
 const browser = await Browser.launch();
 async function wait(page: Page, test: string) {
@@ -132,7 +132,7 @@ try {
   const original = await command("state", {});
   assert.equal(original.version, 0, "Local focus and sharing must preserve the scene revision");
   await click(page, "Save picture");
-  for (let n = 0; n < 60 && !readdirSync(temp).includes("Freestanding-display.png"); n++) await Bun.sleep(100);
+  for (let n = 0; n < 200 && !readdirSync(temp).includes("Freestanding-display.png"); n++) await Bun.sleep(100);
   assert.equal(readFileSync(join(temp, "Freestanding-display.png")).readUInt32BE(0), 0x89504e47);
   const object = original.result.scene.instances.find((i: { id: string }) => i.id === "display-a");
   const moved = await command("instances.move", { instance: object.id, x: object.x + 2 });

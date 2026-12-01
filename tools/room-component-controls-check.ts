@@ -608,7 +608,7 @@ async function checkOrbitPicks(browser: Browser, base: string, path: string, sce
 const temp = mkdtempSync(join(tmpdir(), "synergon-component-check-"));
 let service: Awaited<ReturnType<typeof serveRoom>> | undefined, browser: Browser | undefined;
 try {
-  service = await serveRoom({ port: 0, dataDir: temp });
+  service = await serveRoom({ port: 0, dataDir: temp, example: "small" });
   const base = service.url.origin,
     port = Number(service.url.port);
   const { workspaces } = (await (await fetch(base + "/api/workspaces")).json()) as { workspaces: { id: string }[] };
@@ -736,7 +736,7 @@ try {
 
   const saved = snapshot;
   service.close();
-  service = await serveRoom({ port, dataDir: temp });
+  service = await serveRoom({ port, dataDir: temp, example: "small" });
   await page.call("Page.reload", { ignoreCache: true });
   await ready();
   assert.deepEqual(await state(), saved, "Room edits changed after service restart");

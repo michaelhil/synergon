@@ -17,9 +17,15 @@ const N = stripRuntime(raw) as { cables: Record<string, Num>; rules: {
   fill_limit: number; bends: number; slack_distributor: number; slack_outlet: number; slack_cord: number; stock: number[];
   voltage: number; continuous: number; merge: number } };
 export const CABLING_RULES = N.rules;
-/** The furnished demo's cabling numbers (server/room-model.ts newRoom). */
-export const CABLING_DEMO = (stripRuntime(raw) as { demo: { cabling: { void: number; tray_level: number; tray_section: [number, number];
-  data_tray: [number, number][]; power_tray: [number, number][]; rack: [number, number, number]; board: [number, number, number]; boxes: [number, number][] } } }).demo.cabling;
+/** A furnished scene's cabling numbers (server/room-model.ts newRoom): the trays' spine (data_tray, power_tray) and, in a
+ *  larger room, branches of each. */
+export interface DemoCabling { void: number; tray_level: number; tray_section: [number, number];
+  data_tray: [number, number][]; power_tray: [number, number][];
+  data_tray_north?: [number, number][]; power_tray_north?: [number, number][]; data_tray_south?: [number, number][]; power_tray_south?: [number, number][];
+  rack: [number, number, number]; board: [number, number, number]; boxes: [number, number][] }
+/** The demo's (a control room) and the small room's. */
+export const CABLING_DEMOS = { demo: (stripRuntime(raw) as { demo: { cabling: DemoCabling } }).demo.cabling,
+  small: (stripRuntime(raw) as { small_room: { cabling: DemoCabling } }).small_room.cabling };
 
 /** The cable types: words here, numbers (outer diameter, longest length) in runtime-cabling.toml under the same id. An
  *  installed (fixed) cable runs along the scene's paths; a cord runs directly between its ends. */

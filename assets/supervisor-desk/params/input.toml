@@ -1,0 +1,102 @@
+# Supervisor desk: the loose input devices on the working strip in front of the display. A CONCEPT asset: positions are
+# invented (loose objects, placed where a user would have them); sizes are typical of the kind of product.
+
+[keyboard.front_xy]
+value = [0.075, 0.0]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: centre of the keyboard's user-side edge, behind the centre of the worktop's user-side edge and from the centre line. A loose object."
+
+[keyboard.size]
+value = [0.125, 0.44]
+unit = "m"
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "A slim full-size keyboard: depth and width (about 0.12 to 0.13 m by 0.43 to 0.45 m)."
+
+[keyboard.heights]
+value = [0.006, 0.016]
+unit = "m"
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "A slim keyboard's body: height at the user-side edge and at the far edge (a wedge of about 5 degrees)."
+
+[keyboard.keys]
+value = [0.100, 0.42, 0.003]
+unit = "m"
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "The field of keys: depth, width, and how far low-profile key tops stand above the body."
+
+[keyboard.key_row_count]
+value = 5
+unit = "count"
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "Rows of keys on a slim keyboard without a separate function row."
+
+[keyboard.key_columns]
+value = 22
+unit = "count"
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "Key positions drawn in each row: 0.42 m of keys at the standard pitch of 19 mm. All keys are drawn the same width except the space bar; the real layout's wider keys and gaps between key blocks are not modelled."
+
+[keyboard.space_keys]
+value = 6
+unit = "count"
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "Key positions the space bar takes in the row nearest the user (a space bar is about six keys wide)."
+
+[keyboard.key_gap]
+value = 0.0035
+unit = "m"
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "Gap between neighbouring key tops in a row (key tops of about 15.5 mm at a pitch of 19 mm)."
+
+[keyboard.key_row_depth]
+value = 0.0155
+unit = "m"
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "Depth of a row's key tops at the standard pitch of 19 mm (the gaps between rows show as grooves)."
+
+[trackpad.xy]
+value = [0.135, -0.34]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: centre of the trackpad, behind the centre of the worktop's user-side edge and from the centre line (at the right hand, beside the keyboard). A loose object."
+
+[trackpad.size]
+value = [0.115, 0.16, 0.009]
+unit = "m"
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "A desktop trackpad: depth, width, height (about 0.115 by 0.16 m, 5 to 11 mm high)."
+
+[trackpad.radius]
+value = 0.012
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Nominal concept geometry: corner rounding of the trackpad."
+
+[trackpad.pad]
+value = [0.005, 0.001]
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Modelling device: the trackpad's dark touch surface lies this far inside the body's edge and stands this far proud of it."

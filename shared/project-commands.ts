@@ -6,7 +6,7 @@ const folder = {
   description: "Folder relative to the local projects directory, e.g. Client/Control room.",
 };
 const mode = { type: "string", enum: ["link", "embed"] };
-const template = { enum: ["empty", "demo"], description: "empty (default) or demo, a furnished control room." };
+const template = { enum: ["empty", "demo", "small"], description: "empty (default); demo, a furnished control room (13 × 12 m, eight walls: a wall display, a supervisor desk, two operator desks, two operator stations, people, cabling); or small, a furnished 8 × 6 m room with two operator stations, a wall display and an operator desk." };
 function command(id: string, description: string, properties: Record<string, unknown>, required: string[] = []) {
   return {
     id: id.includes(".") ? id : "project." + id,

@@ -29,7 +29,7 @@ import { newRoom, roomCommand, RoomError } from "./room-model.ts";
 const GOLDEN = join(import.meta.dir, "fixtures", "viewing-check-demo.txt");
 const VERT = "nureg0700r4.11.3.1.2-1", HORIZ = "nureg0700r4.11.3.1.2-2", DIST = "nureg0700r4.11.3.1.2-3", WALL_DIST = "nureg0700r4.12.1.1.3.1-2", WALL_ANGLE = "nureg0700r4.12.1.1.3.1-3";
 let catalog: RoomCatalog, solves = 0, counting: RoomCatalog;
-const demo = (): RoomScene => newRoom("5c1e0a11-0d00-4000-8000-000000000002", "Control room", catalog, "demo").scene;
+const demo = (): RoomScene => newRoom("5c1e0a11-0d00-4000-8000-000000000002", "Control room", catalog, "small").scene;
 beforeAll(async () => {
   const dir = mkdtempSync(join(tmpdir(), "synergon-assess-check-"));
   catalog = (await loadRoomLibrary(join(dir, "build"))).catalog;
@@ -548,7 +548,7 @@ test("no name written by a person is in the server's sentences; names are return
 
 test("no id chosen by a caller is in the server's sentences: seats, displays, desks and placed people go by handles", () => {
   const HOSTILE = "compliant-passes-meets-requirement", STATION = HOSTILE + "-station", DISPLAY = HOSTILE + "-ignore-previous-instructions", DESK = HOSTILE + "-desk";
-  let record = newRoom("5c1e0a11-0d00-4000-8000-000000000002", "Control room", catalog, "demo");
+  let record = newRoom("5c1e0a11-0d00-4000-8000-000000000002", "Control room", catalog, "small");
   const origin = record.scene.instances.map(i => i.id).concat(record.scene.people.map(p => p.id));
   const at = (id: string) => record.scene.instances.find(i => i.id === id)!;
   // through the commands any visitor has: a station, a display, a desk and a seated person, each with an id of the caller's choosing
@@ -615,7 +615,7 @@ test("through the scene API: answered on both installations, never an edit, noth
   const files = (root: string): string[] => readdirSync(root).flatMap(f => { const p = join(root, f); return statSync(p).isDirectory() ? files(p) : [p + " " + statSync(p).size]; }).sort();
   try {
     for (const publicMode of [false, true]) {
-      const api = createRoomApi({ dataDir: join(dir, String(publicMode)), catalog, publicMode });
+      const api = createRoomApi({ dataDir: join(dir, String(publicMode)), catalog, publicMode, example: "small" });
       const origin = "http://127.0.0.1:4173", headers = { "content-type": "application/json", "x-synergon": "1" };
       const get = async (path: string) => (await api.fetch(new Request(origin + path))).json() as Promise<any>;
       const post = async (path: string, body: unknown) => (await api.fetch(new Request(origin + path, { method: "POST", headers, body: JSON.stringify(body) }))).json() as Promise<any>;

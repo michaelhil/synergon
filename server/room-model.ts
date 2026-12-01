@@ -4,9 +4,10 @@ import { check, Refusal } from "../shared/commands/schema.ts";
 import { AIM_LIMBS, type PersonAims } from "../shared/person-aims.ts";
 import { limitViolation, type JointValue } from "../shared/pose.ts";
 import { doorClearance, footprint } from "../shared/room-geometry.ts";
+import { insideRoom, openingProblem, openingSpan, outlineProblem, scaleOutline } from "../shared/room-shape.ts";
 import { operatorFields,type OperatorPatch } from "../shared/room-person.ts";
 import { roomCommands } from "../shared/room-commands.ts";
-import { ROOM_SCHEMA, ROOM_SCHEMA_V1, ROOM_PEOPLE_MAX, PERSON_ID, STANDING, migrateScene, migratePerson, seatedAt, roomPoint, effectiveLighting, LIGHTING_LIMITS,
+import { ROOM_SCHEMA, ROOM_SCHEMA_V1, ROOM_PEOPLE_MAX, PERSON_ID, STANDING, migrateScene, migratePerson, seatedAt, roomPoint, effectiveLighting, DEFAULT_LIGHTING, LIGHTING_LIMITS,
   type RoomLighting, type RoomCatalog, type RoomDimensions, type RoomInstance, type RoomPerson, type RoomPoint, type RoomPort, type RoomRef, type RoomRelease, type RoomScene,
   type RoomTarget, type StandAims, type StandHand, type StandPoints, type StandSpot } from "../shared/room.ts";
 import rawScene from "../assets/manikin/params/runtime-scene.toml";
@@ -14,8 +15,8 @@ import { stripRuntime } from "../shared/runtime-params.ts";
 import { appRunId, contentShapeOk, LIVE_PATTERNS, type AppSource, distribute, embeddable, frameAddress, LIVE, orderScreens, screenWhy, validateContent,
   type ContentContext, type ContentSource, type LiveApp, type LiveApps, type LiveItem, type SceneContent, type SeenReport, type Show, type SurfaceInfo } from "../shared/room-content.ts";
 import { newKey, runName } from "../shared/run-name.ts";
-import { CABLE_TYPES, CABLING, CABLING_DEMO, CABLING_RULES, cablingErrors, cablingOf, cableNumbers, compatible, freeFor, nextCableId, planConnections, portOf, resolveCabling,
-  socketsOf, systemOf, defaultCable, type CablingEnd, type CablingLayer, type CablingLink, type CablingWorld } from "../shared/room-cabling.ts";
+import { CABLE_TYPES, CABLING, CABLING_DEMOS, CABLING_RULES, cablingErrors, cablingOf, cableNumbers, compatible, freeFor, nextCableId, planConnections, portOf, resolveCabling,
+  socketsOf, systemOf, defaultCable, type CablingEnd, type CablingLayer, type CablingLink, type CablingWorld, type DemoCabling } from "../shared/room-cabling.ts";
 import { loadLiveApps } from "./live-apps.ts";
 import { cleanName } from "./names.ts";
 
@@ -30,67 +31,146 @@ type Prior = RoomPerson | RoomInstance | RoomDimensions | RoomLighting | SceneCo
 interface Change { version: number; command: string; key: string; keys?:string[]; before: Prior; index?: number; undoes?: number }
 export interface RoomRecord { scene: RoomScene; history: Change[]; historyStart?: number }
 export interface RoomWire { id: string; args?: unknown; expectedVersion?: unknown }
-export function newRoom(id: string, name: string, catalog: RoomCatalog, template: "demo" | "empty" = "empty", apps?: LiveApps): RoomRecord {
+/** What a new scene starts with: nothing, the demo (a control room), or the small two-station room. */
+export type RoomTemplate = "demo" | "small" | "empty";
+export function newRoom(id: string, name: string, catalog: RoomCatalog, template: RoomTemplate = "empty", apps?: LiveApps): RoomRecord {
   const scene: RoomScene = { schema: ROOM_SCHEMA, id, name, version: 0,
     room: { width: 8, depth: 6, height: 2.8, door: { offset: 1, width: 1.2 }, window: { offset: 3, width: 2 } },
     instances: [], people: [] };
-  if (template === "demo") {
-    const station = catalog.releases.find(r => r.kind === "station");
-    const display = catalog.releases.find(r => r.variant === "freestanding" && r.version === "1");
-    const adjustableWall = catalog.releases.find(r => r.variant === "wall" && r.joints.some(j => j.id === "J_mount_height"));
-    const wall = adjustableWall ?? catalog.releases.find(r => r.variant === "wall");
-    if (!station || !display || !wall) throw new RoomError("missing_release", "The room demo needs a station, freestanding display and wall display.", "Create an empty room or install the missing releases.");
-    scene.room.window = { offset: 0.65, width: 2 };
-    const center = scene.room.width / 2;
-    // The station monitors sit below the shared wall screen's sightlines from both seats.
-    const stationPose: RoomInstance["pose"] = station.joints.some(j => j.id === "J_mon_height") ? { J_mon_height: -0.075 } : {};
-    const wallPose: RoomInstance["pose"] = adjustableWall ? { J_mount_height: 0.54 } : {};
-    for (const [id, label, release, x, y, yaw, pose] of [
-      ["station-a", "Station A", station.id, center - 1.35, 3.6, 90, stationPose],
-      ["station-b", "Station B", station.id, center + 1.35, 3.6, 90, stationPose],
-      ["display-a", "Freestanding display", display.id, 7.25, 4.2, 23, {}],
-      ["wall-display", "Wall display", wall.id, center, scene.room.depth - wall.footprint.max[0], 90, wallPose],
-    ] as const) scene.instances.push({ id, label, release, x, y, yaw, pose: { ...pose } });
-    // An operator desk, when the library has one: back to the east wall, clear of the door and of both stations.
-    const desk = catalog.releases.find(r => r.kind === "desk");
-    if (desk) scene.instances.push({ id: "desk-a", label: "Operator desk", release: desk.id, x: 6.9, y: 1.4, yaw: 0, pose: {} });
-    if (station.seat && catalog.defaultPerson) scene.people = demoPeople(scene, catalog, station, !!desk);
-    if (apps) { const content = demoContent(scene, catalog, apps); if (content) scene.content = content; }
-    const cabling = demoCabling(scene, catalog);
-    if (cabling) scene.layers = { [CABLING]: cabling };
-  }
+  if (template === "small") smallRoom(scene, catalog, apps);
+  else if (template === "demo") controlRoom(scene, catalog, apps);
   return { scene, history: [] };
 }
+const operatorDesk = (catalog: RoomCatalog) => catalog.releases.find(r => r.asset === "operator-desk" && !r.retained) ?? catalog.releases.find(r => r.kind === "desk");
+const missingRelease = () => new RoomError("missing_release", "The room demo needs a station, freestanding display and wall display.", "Create an empty room or install the missing releases.");
 
-/** The furnished demo's cabling, when the library has the cabling equipment: a raised floor, the rack and the board on the
- *  west wall, floor boxes by the assets, a data tray and a power tray under the floor, and the cables the planner
- *  (layer.connect) makes for each asset and then each floor box. The wall display's video runs over HDBaseT; the
- *  freestanding display's stays an HDMI cord that is too long (the problem an agent is shown fixing). Numbers:
- *  runtime-cabling.toml [demo.cabling]. Adds the equipment to scene.instances. */
-function demoCabling(scene: RoomScene, catalog: RoomCatalog): CablingLayer | undefined {
+/** The small room (the demo until 2026-12-01): 8 × 6 m, two stations facing a wall display, a freestanding display and
+ *  an operator desk. */
+function smallRoom(scene: RoomScene, catalog: RoomCatalog, apps?: LiveApps) {
+  const station = catalog.releases.find(r => r.kind === "station");
+  const display = catalog.releases.find(r => r.variant === "freestanding" && r.version === "1");
+  const adjustableWall = catalog.releases.find(r => r.asset === "wall-display" && r.joints.some(j => j.id === "J_mount_height"));
+  const wall = adjustableWall ?? catalog.releases.find(r => r.asset === "wall-display");
+  if (!station || !display || !wall) throw missingRelease();
+  scene.room.window = { offset: 0.65, width: 2 };
+  const center = scene.room.width / 2;
+  // The station monitors sit below the shared wall screen's sightlines from both seats.
+  const stationPose: RoomInstance["pose"] = station.joints.some(j => j.id === "J_mon_height") ? { J_mon_height: -0.075 } : {};
+  const wallPose: RoomInstance["pose"] = adjustableWall ? { J_mount_height: 0.54 } : {};
+  for (const [id, label, release, x, y, yaw, pose] of [
+    ["station-a", "Station A", station.id, center - 1.35, 3.6, 90, stationPose],
+    ["station-b", "Station B", station.id, center + 1.35, 3.6, 90, stationPose],
+    ["display-a", "Freestanding display", display.id, 7.25, 4.2, 23, {}],
+    ["wall-display", "Wall display", wall.id, center, scene.room.depth - wall.footprint.max[0], 90, wallPose],
+  ] as const) scene.instances.push({ id, label, release, x, y, yaw, pose: { ...pose } });
+  // An operator desk, when the library has one: back to the east wall, clear of the door and of both stations.
+  const desk = operatorDesk(catalog);
+  if (desk) scene.instances.push({ id: "desk-a", label: "Operator desk", release: desk.id, x: 6.9, y: 1.4, yaw: 0, pose: {} });
+  if (station.seat && catalog.defaultPerson) scene.people = smallRoomPeople(scene, catalog, station, !!desk);
+  if (apps) { const content = demoContent(scene, catalog, apps); if (content) scene.content = content; }
+  const cabling = demoCabling(scene, catalog, CABLING_DEMOS.small, ["equipment-rack", "station-a", "station-b", "desk-a", "display-a", "wall-display"]);
+  if (cabling) scene.layers = { [CABLING]: cabling };
+}
+
+type Placed = [number, number, number];
+const SCENE_NUMBERS = stripRuntime(rawScene) as {
+  small_room: Record<string, { at: [number, number]; heading: number }>;
+  demo: { room: { size: [number, number]; height: number; outline: [number, number][]; door: [number, number]; lights: [number, number] };
+    place: Record<"supervisor_desk" | "wall_display" | "desk_a" | "desk_b" | "station_a" | "station_b" | "display_a" | "chair_a" | "chair_b" | "chair_s", Placed>;
+    pose: { supervisor_desk_height: number; station_monitor_height: number } } & Record<"supervisor" | "operator_c" | "standing_1" | "standing_2", { at: [number, number]; heading: number }>;
+};
+
+/** The demo: a control room laid out by the supervisor's clock (runtime-scene.toml [demo.*]). An eight-walled room with a
+ *  central double door in its rear wall and no window; the wall display (the video wall, when the library has it) on the
+ *  head wall; the supervisor desk in the middle; an operator desk at 10 and at 2 o'clock; two rigs at 4 o'clock facing
+ *  forward; a freestanding briefing display; a task chair at each desk. Parts the library lacks are left out. */
+function controlRoom(scene: RoomScene, catalog: RoomCatalog, apps?: LiveApps) {
   const pick = (asset: string) => catalog.releases.find(r => r.asset === asset && !r.retained);
-  const board = pick("distribution-board"), rack = pick("equipment-rack"), box = pick("floor-box"), D = CABLING_DEMO;
+  const station = catalog.releases.find(r => r.kind === "station");
+  const display = catalog.releases.find(r => r.variant === "freestanding" && r.version === "1");
+  const wall = pick("video-wall") ?? catalog.releases.find(r => r.asset === "wall-display" && r.joints.some(j => j.id === "J_mount_height")) ?? catalog.releases.find(r => r.asset === "wall-display");
+  if (!station || !display || !wall) throw missingRelease();
+  const N = SCENE_NUMBERS.demo, P = N.place;
+  scene.room = { width: N.room.size[0], depth: N.room.size[1], height: N.room.height, outline: N.room.outline.map(([x, y]) => [x, y]),
+    door: { wall: 0, offset: N.room.door[0], width: N.room.door[1] }, window: null };
+  scene.lighting = { ...structuredClone(DEFAULT_LIGHTING), ceiling: { ...DEFAULT_LIGHTING.ceiling, countX: N.room.lights[0], countY: N.room.lights[1] } };
+  const put = (id: string, label: string, release: RoomRelease, [x, y, yaw]: Placed, pose: RoomInstance["pose"] = {}) => scene.instances.push({ id, label, release: release.id, x, y, yaw, pose: { ...pose } });
+  // a joint the release has, set within its limits
+  const posed = (release: RoomRelease, joint: string, value: number): RoomInstance["pose"] => {
+    const j = release.joints.find(x => x.id === joint);
+    return j ? { [joint]: Math.max(j.lower, Math.min(j.upper, value)) } : {};
+  };
+  // The rigs' monitors sit below the wall display's sightlines from both seats.
+  const stationPose = posed(station, "J_mon_height", N.pose.station_monitor_height);
+  put("station-a", "Station A", station, P.station_a, stationPose);
+  put("station-b", "Station B", station, P.station_b, stationPose);
+  put("display-a", "Freestanding display", display, P.display_a);
+  // the wall display's back on the head wall
+  put("wall-display", "Wall display", wall, [P.wall_display[0], P.wall_display[1] - wall.footprint.max[0], P.wall_display[2]]);
+  const desk = pick("operator-desk"), supervisor = pick("supervisor-desk"), chair = pick("task-chair");
+  if (desk) { put("desk-a", "Operator desk A", desk, P.desk_a); put("desk-b", "Operator desk B", desk, P.desk_b); }
+  if (supervisor) put("supervisor-desk", "Supervisor desk", supervisor, P.supervisor_desk, posed(supervisor, "J_desk_height", N.pose.supervisor_desk_height));
+  if (chair && desk) { put("chair-a", "Chair, desk A", chair, P.chair_a); put("chair-b", "Chair, desk B", chair, P.chair_b); }
+  if (chair && supervisor) put("chair-s", "Supervisor's chair", chair, P.chair_s);
+  if (station.seat && catalog.defaultPerson) scene.people = controlRoomPeople(catalog, station, !!desk, !!supervisor);
+  if (apps) { const content = demoContent(scene, catalog, apps); if (content) scene.content = content; }
+  const cabling = demoCabling(scene, catalog, CABLING_DEMOS.demo, ["equipment-rack", "station-a", "station-b", "desk-a", "desk-b", "supervisor-desk", "display-a", "wall-display"]);
+  if (cabling) scene.layers = { [CABLING]: cabling };
+}
+
+const TRAYS = [["data_tray", "Data tray", ["data", "video"]], ["power_tray", "Power tray", ["power"]],
+  ["data_tray_north", "Data tray, north branch", ["data", "video"]], ["power_tray_north", "Power tray, north branch", ["power"]],
+  ["data_tray_south", "Data tray, south branch", ["data", "video"]], ["power_tray_south", "Power tray, south branch", ["power"]]] as const;
+/** A furnished scene's cabling, when the library has the cabling equipment: a raised floor, the rack and the board on the
+ *  west wall, floor boxes by the assets, a data tray and a power tray under the floor (in the control room with a branch
+ *  north and south), and the cables the planner (layer.connect) makes for each asset and then each floor box. The wall
+ *  display's video runs over HDBaseT; the other displays' stay HDMI cords, of which the far ones are too long (the
+ *  problem an agent is shown fixing). With branches, an installed cable runs along the spine and the branch nearest its far end.
+ *  Numbers: runtime-cabling.toml [demo.cabling] and [small_room.cabling]. Adds the equipment to scene.instances. */
+function demoCabling(scene: RoomScene, catalog: RoomCatalog, D: DemoCabling, devices: string[]): CablingLayer | undefined {
+  const pick = (asset: string) => catalog.releases.find(r => r.asset === asset && !r.retained);
+  const board = pick("distribution-board"), rack = pick("equipment-rack"), box = pick("floor-box");
   if (!board || !rack || !box) return undefined;
   scene.instances.push(
     { id: "equipment-rack", label: "Equipment rack", release: rack.id, x: D.rack[0], y: D.rack[1], yaw: D.rack[2], pose: {} },
     { id: "distribution-board", label: "Distribution board", release: board.id, x: D.board[0], y: D.board[1], yaw: D.board[2], pose: {} },
     ...D.boxes.map(([x, y], k) => ({ id: "floor-box-" + (k + 1), label: "Floor box " + (k + 1), release: box.id, x, y, yaw: 0, pose: {} })));
-  const tray = (label: string, points: [number, number][], carries: string[]) =>
-    ({ kind: "tray", label, points: points.map(([x, y]) => [x, y, D.tray_level] as RoomPoint), section: D.tray_section, carries });
-  const layer: CablingLayer = { floor: { void: D.void }, links: {},
-    paths: { T1: tray("Data tray", D.data_tray, ["data", "video"]), T2: tray("Power tray", D.power_tray, ["power"]) } };
+  const layer: CablingLayer = { floor: { void: D.void }, links: {}, paths: {} };
+  TRAYS.filter(([key]) => D[key]).forEach(([key, label, carries], k) => {
+    layer.paths!["T" + (k + 1)] = { kind: "tray", label, points: D[key]!.map(([x, y]) => [x, y, D.tray_level] as RoomPoint), section: D.tray_section, carries: [...carries] };
+  });
   const world = cablingWorld(scene, catalog), plan = (id: string) => Object.assign(layer.links!, planConnections(scene, world, layer, id).links);
-  for (const id of ["equipment-rack", "station-a", "station-b", "desk-a", "display-a", "wall-display"]) if (scene.instances.some(i => i.id === id)) plan(id);
+  for (const id of devices) if (scene.instances.some(i => i.id === id)) plan(id);
   for (const l of Object.values(layer.links!)) if (l.to.instance === "wall-display" && l.cable === "video-hdmi") l.cable = "video-hdbaset";
   for (const i of scene.instances) if (i.release === box.id) plan(i.id);
+  const paths = Object.entries(layer.paths!), away = (points: RoomPoint[], x: number, y: number) => {
+    let best = Infinity;
+    for (let k = 0; k + 1 < points.length; k++) {
+      const a = points[k]!, b = points[k + 1]!, dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+      best = Math.min(best, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy));
+    }
+    return best;
+  };
+  // with branches, every installed cable is told its trays: the spine, and the branch nearest its far end if that is nearer
+  // (left to itself a cable takes the one tray that makes it shortest, and leaves it for a long run straight across the void)
+  const source = new Set(["equipment-rack", "distribution-board"]);
+  if (paths.length > 2) for (const l of Object.values(layer.links!)) {
+    const type = CABLE_TYPES[l.cable];
+    if (type?.install !== "fixed") continue;
+    const outward = !source.has(l.to.instance), far = scene.instances.find(i => i.id === (outward ? l.to : l.from).instance);
+    const carriers = paths.filter(([, p]) => p.carries?.includes(type.system));
+    if (!far || !carriers.length) continue;
+    const spine = carriers[0]![0], nearest = carriers.reduce((best, c) => away(c[1].points, far.x, far.y) < away(best[1].points, far.x, far.y) - 1e-9 ? c : best)[0];
+    l.via = nearest === spine ? [spine] : outward ? [spine, nearest] : [nearest, spine];
+  }
   return layer;
 }
 
-const SCENE_NUMBERS = stripRuntime(rawScene) as { demo: Record<string, { at: [number, number]; heading: number }> };
-/** The people of a furnished demo: the operator in Station A (the default person), a second operator in Station B and, when
+type Stander = (key: "supervisor" | "operator_c" | "standing_1" | "standing_2", aims: StandAims) => StandSpot;
+/** The people of the small room: the operator in Station A (the default person), a second operator in Station B and, when
  *  the library has a desk, two people standing at the desk's front, one pointing at its left big screen and looking at it,
- *  the other looking at the screen pointed at (a conversation about what it shows). Positions and headings: runtime-scene.toml [demo.*]. */
-function demoPeople(scene: RoomScene, catalog: RoomCatalog, station: RoomRelease, desk: boolean): RoomPerson[] {
+ *  the other looking at the screen pointed at (a conversation about what it shows). Positions and headings: runtime-scene.toml [small_room.*]. */
+function smallRoomPeople(scene: RoomScene, catalog: RoomCatalog, station: RoomRelease, desk: boolean): RoomPerson[] {
   // every person of the demo in the light skin tone (the owner's choice, 2026-11-29); varied by sex, body and what they wear
   const base = { ...catalog.defaultPerson!({ release: station.id }), tone: "light" };
   const as = (patch: OperatorPatch) => catalog.configureOperator ? catalog.configureOperator({ release: station.id }, base, patch) : structuredClone(base);
@@ -98,11 +178,30 @@ function demoPeople(scene: RoomScene, catalog: RoomCatalog, station: RoomRelease
   if (scene.instances.some(i => i.id === "station-b")) people.push({ id: "operator-b", label: "Operator B", seat: "station-b", state: as({ preset: "P5 woman", tone: "light", glasses: false }) });
   if (desk) {
     const screen: RoomTarget = { instance: "desk-a", member: "S_big_screen_L" };
-    const stand = (key: string, aims: StandAims): StandSpot => { const d = SCENE_NUMBERS.demo[key]; return { x: d.at[0], y: d.at[1], heading: d.heading, release: station.id, aims }; };
+    const stand = (key: string, aims: StandAims): StandSpot => { const d = SCENE_NUMBERS.small_room[key]; return { x: d.at[0], y: d.at[1], heading: d.heading, release: station.id, aims }; };
     people.push(
       { id: "standing-1", label: "Standing person 1", stand: stand("standing_1", { look: screen, right_hand: { mode: "point", target: screen } }), state: { ...as({ preset: "P50 man", tone: "light", glasses: false, headset: false }), posture: STANDING } },
       { id: "standing-2", label: "Standing person 2", stand: stand("standing_2", { look: screen }), state: { ...as({ preset: "Median woman", sex: "female", tone: "light", glasses: false, headset: false }), posture: STANDING } });
   }
+  return people;
+}
+/** The people of the control room: an operator in each rig; the supervisor standing at the raised supervisor desk,
+ *  looking at the wall display; the operator of desk B standing at it, looking at its left big screen; two people in
+ *  front of the wall display, one pointing at it, both looking at it. Positions and headings: runtime-scene.toml [demo.*]. */
+function controlRoomPeople(catalog: RoomCatalog, station: RoomRelease, desk: boolean, supervisor: boolean): RoomPerson[] {
+  const base = { ...catalog.defaultPerson!({ release: station.id }), tone: "light" };
+  const as = (patch: OperatorPatch) => catalog.configureOperator ? catalog.configureOperator({ release: station.id }, base, patch) : structuredClone(base);
+  const stand: Stander = (key, aims) => { const d = SCENE_NUMBERS.demo[key]; return { x: d.at[0], y: d.at[1], heading: d.heading, release: station.id, aims }; };
+  const standing = (patch: OperatorPatch) => ({ ...as({ tone: "light", glasses: false, headset: false, ...patch }), posture: STANDING });
+  const wall: RoomTarget = { instance: "wall-display", member: "S_screen" };
+  const people: RoomPerson[] = [
+    { id: "operator-a", label: "Operator A", seat: "station-a", state: structuredClone(base) },
+    { id: "operator-b", label: "Operator B", seat: "station-b", state: as({ preset: "P5 woman", tone: "light", glasses: false }) }];
+  if (supervisor) people.push({ id: "supervisor", label: "Supervisor", stand: stand("supervisor", { look: wall }), state: standing({ preset: "P95 man", glasses: true }) });
+  if (desk) people.push({ id: "operator-c", label: "Operator C", stand: stand("operator_c", { look: { instance: "desk-b", member: "S_big_screen_L" } }), state: standing({ preset: "Median woman", sex: "female" }) });
+  people.push(
+    { id: "standing-1", label: "Standing person 1", stand: stand("standing_1", { look: wall, right_hand: { mode: "point", target: wall } }), state: standing({ preset: "P50 man" }) },
+    { id: "standing-2", label: "Standing person 2", stand: stand("standing_2", { look: wall }), state: standing({ preset: "P50 man", glasses: true }) });
   return people;
 }
 
@@ -140,7 +239,7 @@ export function parseRoom(text: string): RoomRecord {
   if (r?.scene?.schema !== ROOM_SCHEMA) throw new RoomError("unsupported_format", "Unsupported stored scene format. Expected " + ROOM_SCHEMA + ".", "Open a room created with this installation's room editor.");
   const d = r.scene;
   const malformed = () => new RoomError("invalid_scene", "The stored room or its history is incomplete.", "Recover a complete copy of this scene.");
-  if (typeof d.id !== "string" || typeof d.name !== "string" || !d.room?.door || !d.room.window ||
+  if (typeof d.id !== "string" || typeof d.name !== "string" || !d.room?.door || d.room.window === undefined ||
     !Array.isArray(d.instances) || !Number.isSafeInteger(d.version) || d.version < 0 || !Array.isArray(r.history) ||
     (!Number.isSafeInteger(r.historyStart ?? 0) || (r.historyStart ?? 0) < 0 || (r.historyStart ?? 0) > d.version) ||
     r.history.length !== Math.min(d.version - (r.historyStart ?? 0), ROOM_HISTORY) ||
@@ -245,7 +344,7 @@ export function validatePeople(scene: RoomScene, catalog: RoomCatalog) {
       continue;
     }
     const st = p.stand!;
-    if (!(st.x >= 0 && st.x <= r.width && st.y >= 0 && st.y <= r.depth)) problems.push(p.id + " stands outside the room");
+    if (!insideRoom(r, st.x, st.y)) problems.push(p.id + " stands outside the room");
     if (!catalog.releases.find(x => x.id === st.release)?.seat) problems.push(p.id + " needs the person packages of " + st.release + ", which is not installed");
     // an aim at an asset, member or person the scene no longer has waits (the person looks ahead, the hand rests) and comes
     // back with Undo, as a removed asset's screen content does
@@ -326,10 +425,16 @@ export function validateLighting(l: RoomLighting, roomHeight: number) {
 }
 function validateRoom(r: RoomDimensions) {
   if ([r.width, r.depth, r.height].some(n => !(n > 0) || !Number.isFinite(n))) throw invalid("Room dimensions must be positive and finite.");
+  if (r.outline !== undefined) { const why = outlineProblem(r.outline, r.width, r.depth); if (why) throw invalid(why); }
+  if (!r.door || typeof r.door !== "object") throw invalid("A room needs a door.");
   for (const key of ["door", "window"] as const) {
     const o = r[key];
-    if (!(Number.isFinite(o.width) && Number.isFinite(o.offset) && o.width > 0 && o.offset >= 0 && o.offset + o.width <= r.width)) throw invalid("The " + key + " must fit within the wall width.");
+    if (o === null && key === "window") continue;
+    const why = o && typeof o === "object" ? openingProblem(r, key, o) : "The " + key + " needs an offset and a width.";
+    if (why) throw invalid(why);
   }
+  const door = openingSpan(r, "door")!, win = openingSpan(r, "window");
+  if (win && win.wall.index === door.wall.index && win.from < door.to - 1e-9 && door.from < win.to - 1e-9) throw invalid("The door and the window overlap on their wall.");
 }
 function located(scene: RoomScene, c: RoomCatalog, ref: RoomRef) {
   const i = getInstance(scene, c, ref.instance), r = releaseFor(c, i.release), member = memberOf(r, ref.member);
@@ -979,7 +1084,15 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     if ((wire.args as { live?: boolean }).live) return { record: isDeepStrictEqual(before, after) ? record : { ...record, scene: draft }, result, recorded: null, live: true };
   } else if (wire.id === "room.set") {
     key = "room"; guard(record, wire.expectedVersion, [key]);
-    before = scene.room; after = draft.room = { ...scene.room, ...wire.args as Partial<RoomDimensions> };
+    const patch = { ...wire.args as Partial<RoomDimensions> & { outline?: [number, number][] | null } }, next = { ...scene.room, ...patch } as RoomDimensions;
+    if (patch.outline === null) delete next.outline;
+    else if (patch.outline) {
+      // a new outline brings its own box, unless the same call states one
+      if (patch.width === undefined) next.width = Math.max(...patch.outline.map(p => p[0]));
+      if (patch.depth === undefined) next.depth = Math.max(...patch.outline.map(p => p[1]));
+    } else if (scene.room.outline && (next.width !== scene.room.width || next.depth !== scene.room.depth) && next.width > 0 && next.depth > 0)
+      next.outline = scaleOutline(scene.room.outline, [scene.room.width, scene.room.depth], [next.width, next.depth]);   // the outline follows its box
+    before = scene.room; after = draft.room = next;
     validateRoom(after);
     const hung = scene.lighting?.ceiling.height;
     if (typeof hung === "number" && hung > after.height) throw invalid("The ceiling lights hang at " + hung + " m, above the new room height. Lower them first with lighting.set, or set their height to null (under the ceiling).");

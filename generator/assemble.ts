@@ -12,6 +12,7 @@ import { kit, type Kit, type Lamp, type Part, type Mesh, assertMesh, mergeParts,
 import { evalExpr } from "./expr.ts";
 import { ParamTable } from "./params.ts";
 import { PALETTE, type Material } from "./materials.ts";
+import { screenTextures } from "./textures.ts";
 import type { OutNode } from "./glb.ts";
 
 // The side marker _L / _R may sit before a trailing index or word (C_pod_button_L_1, J_joy_L_roll).
@@ -50,11 +51,11 @@ export interface JointSpec {
   lower: string | number; upper: string | number; neutral: string | number | (string | number)[];
   kind: "adjustment" | "control"; evidence: "seen" | "inferred" | "assumed"; locked: boolean; signal?: string;
 }
-/** `layer`: the information layer the product belongs to ("cabling"), copied to the manifest. `materials`: materials of this asset only, added to the shared palette (colour as "#rrggbb"). `stage`: the fixed frame of the
+/** `layer`: the information layer the product belongs to ("cabling"), copied to the manifest. `materials`: materials of this asset only, added to the shared palette (colour as "#rrggbb"; `screen` names a built-in picture of generator/textures.ts and makes the material a lit screen). `stage`: the fixed frame of the
  *  orthographic views. `budget`: limits for this asset where they differ from the toolkit's defaults. `clearance`: run the clearance sweep at the joint
  *  limits as part of the check, with this smallest gap (tools/clearance.ts). All are optional. */
 export interface Spec { asset: string; title: string; frame?: string; layer?: string; groups: string[]; nodes: Record<string, NodeSpec>; joints: Record<string, JointSpec>; motion: Record<string, string[]>; symmetry?: { single?: string[]; free?: string[] };
-  materials?: Record<string, { color: string; metallic?: number; roughness?: number; note?: string; texture?: string; tile?: number; gain?: number; emissive?: string }>; stage?: Box; budget?: { triangles?: number; primitives?: number; bytes?: number }; clearance?: { min: number; watch?: [string, string][] } }
+  materials?: Record<string, { color: string; metallic?: number; roughness?: number; note?: string; texture?: string; tile?: number; gain?: number; emissive?: string; screen?: string }>; stage?: Box; budget?: { triangles?: number; primitives?: number; bytes?: number }; clearance?: { min: number; watch?: [string, string][] } }
 
 /** The shared palette plus the spec's own materials (a spec may not redefine a shared one). */
 export function paletteOf(spec: Spec): Record<string, Material> {
@@ -63,9 +64,11 @@ export function paletteOf(spec: Spec): Record<string, Material> {
     if (PALETTE[name]) throw new Error(`spec material '${name}' has the name of a shared material`);
     if (!/^#[0-9a-fA-F]{6}$/.test(m.color ?? "")) throw new Error(`spec material '${name}': color must be "#rrggbb"`);
     if (m.emissive !== undefined && !/^#[0-9a-fA-F]{6}$/.test(m.emissive)) throw new Error(`spec material '${name}': emissive must be "#rrggbb"`);
+    // `screen`: the material is a lit screen showing a built-in picture (as the shared screen_* materials do), for this asset only
+    if (m.screen !== undefined && !Object.hasOwn(screenTextures(), m.screen)) throw new Error(`spec material '${name}': screen '${m.screen}' is not a built-in picture (generator/textures.ts has: ${Object.keys(screenTextures()).join(", ")})`);
     out[name] = { color: [1, 3, 5].map((i) => parseInt(m.color.slice(i, i + 2), 16) / 255) as [number, number, number],
       ...(m.emissive ? { emissive: [1, 3, 5].map((i) => parseInt(m.emissive!.slice(i, i + 2), 16) / 255) as [number, number, number] } : {}), metallic: m.metallic ?? 0, roughness: m.roughness ?? 0.6, note: m.note ?? "",
-      ...(m.texture ? { texture: { file: m.texture, tile: m.tile ?? 0.25, gain: m.gain ?? 1 } } : {}) };
+      ...(m.texture ? { texture: { file: m.texture, tile: m.tile ?? 0.25, gain: m.gain ?? 1 } } : {}), ...(m.screen ? { emissiveTexture: m.screen } : {}) };
   }
   return out;
 }

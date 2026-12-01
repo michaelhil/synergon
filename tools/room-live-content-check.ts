@@ -29,7 +29,7 @@ const apps = [{ id: "fake", label: "Fake", origin: provider.url.origin, items: [
   { id: "pictures", label: "Picture item", page: "/pictures?run={run}&item={item}&view={view}", views },
 ] }];
 // serveRoom's `apps` option belongs to the server package; older servers ignore it
-const service = await (serveRoom as (o: object) => ReturnType<typeof serveRoom>)({ port: 0, dataDir: temp, apps });
+const service = await (serveRoom as (o: object) => ReturnType<typeof serveRoom>)({ port: 0, dataDir: temp, apps, example: "small" });
 const site = service.url.origin;
 const browsers = [await Browser.launch(), await Browser.launch()];
 let failures = 0;
