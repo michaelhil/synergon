@@ -1,10 +1,10 @@
 // The viewing check (scene command assessment.check): reads the scene and answers; stores nothing, is never an edit.
 //
-// Without arguments: every occupied seat (a seat is its station's instance id) against every S_ screen of its own
-// station that live screen content offers ("own display"; the same rule, shared/room-content.ts screenWhy, which
-// leaves out screens facing up: those are checked only when named as target, and the reply says they were left out)
-// and every S_ screen of every placed release of kind display ("group-view display"), for every built-in check whose
-// target kind matches. Checks are the pages of wiki/85-standards/checks (drafts, accepted
+// Without arguments: every occupied seat (a seat is its station's instance id) against its main display, the largest
+// by area of its own station's S_ screens that live screen content offers ("own display"; the same rule,
+// shared/room-content.ts screenWhy, which leaves out screens facing up; ties go by member id), and every S_ screen of
+// every placed release of kind display ("group-view display"), for every built-in check whose target kind matches.
+// The station's other screens are checked only when named as target; the reply says which were left out. Checks are the pages of wiki/85-standards/checks (drafts, accepted
 // by nobody); eyes are shared/assess/people.ts; measures and words are shared/assess/measures.ts and checks.ts; every
 // number of the method is a record of assets/manikin/params/runtime-assess.toml.
 //
@@ -88,6 +88,7 @@ const WHY = {
   noPeople: "this installation has no person packages for the station's release",
   noScreen: "the display has no screen surface in its model",
   panels: "not displays read from the seat by default (name one as target to check it as a display)",
+  others: "name one as target to check it as a display",
   solve: "the seated eye could not be solved",
 };
 const digits = (step: number) => Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
@@ -113,8 +114,9 @@ const plural = (n: number, one: string, many: string) => n + " " + (n === 1 ? on
 // ---------------------------------------------------------------------------------------------- the world
 interface Seat { instance: RoomInstance; release: RoomRelease; person: RoomPerson | undefined }
 interface Pair { key: string; kind: TargetKind; instance: RoomInstance; release: RoomRelease; member: string; target: Target;
-  /** false: an own screen the live-content rule does not offer (it faces up); paired only when named as target */
-  offered: boolean }
+  /** main: the seat's main display, or a placed display: paired by default. other: another offered screen of the
+   *  station; panel: an own screen the live-content rule does not offer (it faces up). Both only when named as target. */
+  choice: "main" | "other" | "panel" }
 interface Eye { ref: EyeRef; at: V3; mm: number | null }
 interface SeatSolve { eyes: Eye[]; lines: Partial<Record<Sex, { body: SolvedBody; slope: number }>> }
 type Args = { viewer?: string; target?: string; checks?: string[]; variant?: string | Record<string, string> };
@@ -163,7 +165,10 @@ function pairsOf(scene: RoomScene, catalog: RoomCatalog, seat: Seat, missing: No
     const area = (s: SurfaceInfo) => s.size[0] * s.size[1];
     const list = (catalog.surfaces?.(instance) ?? []).slice().sort((a, b) => area(b) - area(a) || (a.screen < b.screen ? -1 : 1));
     if (!list.length && kind === "group-view display" && !missing.some(m => m.what === instance.id)) missing.push({ what: instance.id, why: WHY.noScreen });
-    return list.map(s => ({ key: instance.id + "/" + s.screen, kind, instance, release, member: s.screen, target: screenTarget(catalog, instance, s), offered: kind !== "own display" || screenWhy(s) === null }));
+    // the list is by area, largest first, then by member id: the first screen the content rule offers is the main display
+    const main = kind === "own display" ? list.find(s => screenWhy(s) === null) : undefined;
+    return list.map(s => ({ key: instance.id + "/" + s.screen, kind, instance, release, member: s.screen, target: screenTarget(catalog, instance, s),
+      choice: kind !== "own display" || s === main ? "main" : screenWhy(s) === null ? "other" : "panel" }));
   };
   const displays = scene.instances.flatMap(i => { const r = releaseOf(catalog, i); return r?.kind === "display" ? screens(i, r, "group-view display") : []; });
   return [...screens(seat.instance, seat.release, "own display"), ...displays];
@@ -185,7 +190,7 @@ function chosenPairs(scene: RoomScene, catalog: RoomCatalog, perSeat: Pair[][], 
     member = loose[0]!.id;
   }
   // a screen named itself is checked whatever it is; an instance named alone keeps the default choice of its screens
-  const kept = perSeat.map(pairs => pairs.filter(p => p.instance.id === instance.id && (member === undefined ? p.offered : p.member === member)));
+  const kept = perSeat.map(pairs => pairs.filter(p => p.instance.id === instance.id && (member === undefined ? p.choice === "main" : p.member === member)));
   if (!kept.some(p => p.length)) throw refuse("not_applicable", "No built-in check applies to that target from the chosen seats.", "Targets are the screens of a seat's own station and the screens of placed displays.");
   return kept;
 }
@@ -277,7 +282,7 @@ function makeFinding(catalog: RoomCatalog, check: Check, chosen: { variant: Chec
     const s = summarise(judged(v.limits), v.limits, range, far);
     return { name: v.name, limit: v.limits.limit, word: s.word, outside: refs(s.outside), worstMarginMm: s.worstMargin === null ? null : mm(s.worstMargin) };
   });
-  const first = measured[0]!;
+  const first = measured[0]!, role = pair.kind !== "own display" ? undefined : pair.choice === "main" ? "main display" as const : "named screen" as const;
   const direction: V3 | null = kind === "elevation" ? [-first.reference[0], -first.reference[1], 0] : kind === "plan-angle" ? axis : kind === "normal-angle" ? first.reference : null;
   const source = check.edition.replace(/\s*\(\d{4}\)$/, "") + " guideline " + check.clause + " (\"" + check.strength + "\"): review guidance, not a requirement";
   const finding: Finding = {
@@ -288,7 +293,7 @@ function makeFinding(catalog: RoomCatalog, check: Check, chosen: { variant: Chec
     measure: kind, unit, limit: limits.limit, ...(limits.preferred ? { preferred: limits.preferred } : {}),
     reference: { from: kind === "normal-angle" ? "target" : "eye", direction: direction ? point(direction) : null },
     target: { kind: pair.kind, point: point(pair.target.point), sizeMm: pair.target.size ? [mm(pair.target.size[0]), mm(pair.target.size[1])] : null, flat: pair.target.flat !== false },
-    use: { target: check.target, ...(check.condition ? { condition: check.condition } : {}), source: "assumed by the assessor" },
+    use: { target: check.target, ...(role ? { role } : {}), ...(check.condition ? { condition: check.condition } : {}), source: "assumed by the assessor" },
     rests: { ...rests, records: rests.records.map(r => ({ ...r, rangeMm: mm(r.rangeMm / 1000) })), rangeMm: rests.rangeMm === null ? null : mm(rests.rangeMm / 1000) },
     limiting, values: checkValues,
     figure: { plane: info.plane, apex: point(first.apex), reference: point(first.reference), zone: zone(kind, limits, first.scale) },
@@ -336,7 +341,7 @@ function makeFinding(catalog: RoomCatalog, check: Check, chosen: { variant: Chec
       : o.word === "too close to call" ? "too close to call in this model" : "no checked eye outside, in the model") + ".");
     block.push("Variant \"" + chosen.variant.name + "\" (" + chosen.variant.when + "), " + how + ". " + other.join(" "));
   }
-  block.push("Use: " + (check.target === "own display" ? "this seat's own display" : "a group-view display for this seat") + (check.condition ? "; condition \"" + check.condition + "\"" : "") + ": assumed by the assessor.");
+  block.push("Use: " + (role === "main display" ? "this seat's main display (the station's largest screen)" : role ? "a screen of this seat's station, named as target and taken as a display read from the seat" : "a group-view display for this seat") + (check.condition ? "; condition \"" + check.condition + "\"" : "") + ": assumed by the assessor.");
   const extras = checkValues.map(c => c.also);
   if (kind === "plan-angle" && extras[0]?.edgesDeg) block.push("Also, without a limit: the screen's side edges are at " + say("deg", extras[0].edgesDeg[0], true) + " and " + say("deg", extras[0].edgesDeg[1], true) + " for " + sayEye(checkValues[0]!) + ".");
   if (kind === "normal-angle" && extras.every(e => e?.elevationDeg !== undefined)) {
@@ -449,10 +454,12 @@ export function createViewingCheck(options: ViewingCheckOptions = {}) {
 
     const all = seatsOf(scene, catalog), seats = chosenSeats(scene, all, args.viewer), missing: NotAssessed[] = [];
     const every = seats.map(seat => pairsOf(scene, catalog, seat, missing));
-    const pairs = args.target !== undefined ? chosenPairs(scene, catalog, every, args.target) : every.map(list => list.filter(p => p.offered));
-    // own screens the default left out, unless this call names one of them
+    const pairs = args.target !== undefined ? chosenPairs(scene, catalog, every, args.target) : every.map(list => list.filter(p => p.choice === "main"));
+    // own screens the default left out, unless this call names one of them: said once per seat, and once for the panels
     const asked = new Set(pairs.flat().map(p => p.instance.id));
-    const panels = [...new Set(every.flatMap((list, n) => list.filter(p => !p.offered && !pairs[n]!.includes(p) && (args.target === undefined || asked.has(p.instance.id))).map(p => p.key)))];
+    const left = (n: number, choice: Pair["choice"]) => every[n]!.filter(p => p.choice === choice && !pairs[n]!.includes(p) && (args.target === undefined || asked.has(p.instance.id))).map(p => p.key);
+    seats.forEach((_, n) => { const others = left(n, "other"); if (others.length) missing.push({ what: "Other screens of this station: " + others.join(", "), why: WHY.others }); });
+    const panels = [...new Set(seats.flatMap((_, n) => left(n, "panel")))];
     if (panels.length) missing.push({ what: "Control panels and screens facing up: " + panels.join(", "), why: WHY.panels });
     // the number of seats a shared display is paired with: every occupied seat of the scene, and the ones asked about
     const seatCount = new Set([...all.filter(s => s.person), ...seats].map(s => s.instance.id)).size;

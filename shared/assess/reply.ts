@@ -109,8 +109,9 @@ export interface Finding {
    *  from above); null for a distance */
   reference: { from: "eye" | "target"; direction: V3 | null };
   target: { kind: TargetKind; point: V3; sizeMm: [number, number] | null; flat: boolean };
-  /** what a person would have to state; in this release always assumed */
-  use: { target: TargetKind; condition?: string; source: "assumed by the assessor" };
+  /** what a person would have to state; in this release always assumed. role, for an own display: the seat's main
+   *  display (the station's largest screen, the default), or another screen of the station named as target */
+  use: { target: TargetKind; role?: "main display" | "named screen"; condition?: string; source: "assumed by the assessor" };
   /** what the words rest on. "records": the parameter records that locate the two ends, with their stated ranges, and
    *  their root sum of squares, the model range. "layout values": the two ends are placed in the room independently and
    *  the display's size and position are layout values: no model range, every word stands. "no stated range": the asset

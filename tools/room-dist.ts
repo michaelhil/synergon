@@ -137,9 +137,11 @@ export async function verifyDisposableRoom(origin: string, room: Awaited<ReturnT
   if (loose) throw new Error("the public viewing check's reply uses the word " + loose[0]);
   if ((await call("scenes/" + id + "/state")).version !== saved.version) throw new Error("the viewing check changed the scene");
   const display = (await call("catalog")).releases.find((r: { kind: string; retained?: boolean }) => r.kind === "display" && !r.retained);
+  // the demo has three targets for a seat (its main display and two displays): two more displays make five
   const third = await apply("instances.add", { release: display.id, instance: "release-check-display", x: 1, y: 1 });
+  const fourth = await apply("instances.add", { release: display.id, instance: "release-check-display-2", x: 1, y: 2 });
   const capped = await apply("assessment.check");
-  if (!third.ok || capped.ok || capped.error?.code !== "public_limit") throw new Error("the public viewing check did not refuse a fifth target for one seat: " + JSON.stringify(capped.error ?? capped.result?.counts));
+  if (!third.ok || !fourth.ok || capped.ok || capped.error?.code !== "public_limit") throw new Error("the public viewing check did not refuse a fifth target for one seat: " + JSON.stringify(capped.error ?? capped.result?.counts));
   for (const [local, args] of Object.entries({
     "project.record": { project: meta.project.id, markdown: "# Check\n", previous: "" }, "project.save": { project: meta.project.id, scene: id, name: "Check" },
     "project.export": { project: meta.project.id }, "project.import": { package: {} },
