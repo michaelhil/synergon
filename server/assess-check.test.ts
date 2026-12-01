@@ -17,9 +17,10 @@ import { join } from "node:path";
 import { inZone } from "../shared/assess/measures.ts";
 import { screenWhy } from "../shared/room-content.ts";
 import { ASSESS } from "../shared/assess/params.ts";
+import { NAMED_EYES } from "../shared/assess/people.ts";
 import type { CheckReply, CheckValue, Finding } from "../shared/assess/reply.ts";
 import { roomPoint, type RoomCatalog, type RoomScene } from "../shared/room.ts";
-import { createViewingCheck, screenTarget } from "./assess.ts";
+import { createViewingCheck, screenTarget, SOLVES_PER_SEAT } from "./assess.ts";
 import { assessmentCommand } from "./assessment.ts";
 import { createRoomApi } from "./room-api.ts";
 import { loadRoomLibrary } from "./room-library.ts";
@@ -402,7 +403,7 @@ test("public caps are enforced before the first solve; a remembered result plans
 });
 
 test("the allowance counts what has to be solved: other checks or another variant of an unchanged scene plan nothing, and one visitor cannot use up everybody's", async () => {
-  const scene = demo(), ALL = [VERT, HORIZ, DIST, WALL_DIST, WALL_ANGLE], SOLVES_PER_SEAT = 5;   // two bodies per sex, and the person
+  const scene = demo(), ALL = [VERT, HORIZ, DIST, WALL_DIST, WALL_ANGLE];
   let now = 2_000_000;
   const call = (check: ReturnType<typeof createViewingCheck>, s: RoomScene, args: object = {}, visitor?: string) => check(s, counting, { id: "assessment.check", args }, visitor);
   const moved = (n: number) => { const s = structuredClone(scene); s.instances.find(i => i.id === "display-a")!.x -= n * 0.001; return s; };
@@ -458,6 +459,18 @@ test("the allowance counts what has to be solved: other checks or another varian
       api.close();
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the cost the public allowance counts in is what a seat really takes: two bodies for each named eye, and the person", () => {
+  expect(SOLVES_PER_SEAT).toBe(2 * NAMED_EYES.length + 1);
+  // counted: a seat with a person, an empty seat, and never more than the plan
+  const scene = demo(), call = (args: object) => createViewingCheck()(scene, counting, { id: "assessment.check", args });
+  solves = 0; call({ viewer: "station-b" }); expect(solves).toBe(SOLVES_PER_SEAT);
+  const empty = structuredClone(scene); empty.people = empty.people.filter(p => p.id !== "operator-a");
+  solves = 0; createViewingCheck()(empty, counting, { id: "assessment.check", args: { viewer: "station-a" } }); expect(solves).toBe(SOLVES_PER_SEAT - 1);
+  // the record of the seats cap states the same cost in words
+  const raw = Bun.TOML.parse(readFileSync(join(import.meta.dir, "../assets/manikin/params/runtime-assess.toml"), "utf8")) as { assess: { caps: { seats: { evidence: string } } } };
+  expect(raw.assess.caps.seats.evidence).toContain("up to " + ["zero", "one", "two", "three", "four", "five", "six", "seven"][SOLVES_PER_SEAT] + " seated solves");
 });
 
 test("the memo: the same scene and arguments are not computed twice; a name or an unrelated edit does not make a new result", () => {

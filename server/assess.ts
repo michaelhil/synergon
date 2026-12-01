@@ -63,8 +63,9 @@ const BODIES: Record<Sex, { median: object; near: object }> = {
   women: { median: { preset: "Median woman", sex: "female" }, near: { preset: "P5 woman" } },
   men: { median: { preset: "P50 man" }, near: { preset: "P95 man" } },
 };
-/** Seated solves one seat can need: two bodies per sex and the person as placed. */
-const SOLVES_PER_SEAT = 5;
+/** Seated solves one seat can need: two bodies for each named eye (the median and the one on its side) and the person
+ *  as placed. The public allowance counts in these; a test holds the number to the named eyes and to what is solved. */
+export const SOLVES_PER_SEAT = 5;
 /** Which parameter records of an asset locate an end of a sight line: its seated eye, and each of its screens. The
  *  names only; class and range are read from the release's own records, never typed here. An asset or screen that is
  *  not listed states no range. */
