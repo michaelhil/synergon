@@ -8,13 +8,13 @@ import { verifyReleaseFiles } from "./room-release-files.ts";
 import type { Manifest } from "../shared/manifest.ts";
 import { componentAdjustments } from "../shared/component-adjustments.ts";
 import { assetFromFiles, labelOf } from "../shared/commands/core.ts";
-import { defaultPerson, seated, standing } from "../shared/commands/person.ts";
+import { defaultPerson, packageOf, seated, standing } from "../shared/commands/person.ts";
 import { roomToPackage, packageToRoom } from "../viewer/src/person/standing.ts";
 import type { AssetInfo } from "../shared/commands/registry.ts";
 import { quatRotate } from "../shared/math.ts";
 import { roomVector } from "../shared/room.ts";
 import { worldFrames } from "../shared/kinematics.ts";
-import { readPackage, type PersonPackage } from "../shared/person-model.ts";
+import { bodyOf, readPackage, type PersonPackage } from "../shared/person-model.ts";
 import type { RoomCatalog, RoomInstance, RoomPoint, RoomPort, RoomRelease } from "../shared/room.ts";
 import { LIVE, type SurfaceInfo } from "../shared/room-content.ts";
 
@@ -167,6 +167,19 @@ function makeCatalog(sources:Map<string,Source>): RoomCatalog {
       return [{ screen:id, label:(labels.get(id) ?? id).replace(/\s*:\s*lit area$/i,""), size:[extent[1],extent[2]],
         flat:extent[0] < LIVE.flatDepth, facing, centre:relative(frame.t.map((v,k)=>v+offset[k]),release.anchor) }];
     });
+  },axes(instance,member) {
+    const frame = worldFrames(resolve(instance).info.nodes,instance.pose)[member];
+    if (!frame) throw new Error("Unknown member " + member + " on " + instance.id);
+    return [[1,0,0],[0,1,0],[0,0,1]].map(v=>roomVector(instance.yaw,quatRotate(frame.q,v as RoomPoint))) as [RoomPoint,RoomPoint,RoomPoint];
+  },bodyMeasure(instance,state,measure) {
+    const people = resolve(instance).info.people;
+    if (!people) return undefined;
+    const pkg = packageOf(people,state), value = bodyOf(pkg,state.body).measures[measure];
+    return Number.isFinite(value) ? value : undefined;
+  },parameter(instance,key) {
+    const record = resolve(instance).info.manifest.parameters?.[key];
+    if (!record || typeof record.class !== "string") return undefined;
+    return { class:record.class, unit:String(record.unit ?? ""), range:typeof record.range === "number" && Number.isFinite(record.range) ? record.range : null };
   }};
 }
 

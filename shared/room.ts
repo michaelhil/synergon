@@ -142,6 +142,13 @@ export interface RoomCatalog {
   standEye?(spot: StandSpot, state: PersonState, targets: StandPoints): RoomPoint;
   /** The release's S_ screens with their posed size, flatness and facing (live screen content). */
   surfaces?(instance: RoomInstance): SurfaceInfo[];
+  /** A member's posed frame axes (its x, y and z) as unit vectors in the room frame. A screen's sheet lies in its y–z
+   *  plane and faces −x. */
+  axes?(instance: RoomInstance, member: string): [RoomPoint, RoomPoint, RoomPoint];
+  /** A survey measure of a person's body from its package's shape model (for example eyeheightsitting, millimetres). */
+  bodyMeasure?(instance: Pick<RoomInstance,"release">, state: PersonState, measure: string): number | undefined;
+  /** A parameter record of the release's description file: its class, unit and stated range (null: none stated). */
+  parameter?(instance: Pick<RoomInstance,"release">, key: string): { class: string; unit: string; range: number | null } | undefined;
 }
 
 export function roomVector(yaw:number, local:RoomPoint): RoomPoint {
