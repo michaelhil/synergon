@@ -96,8 +96,35 @@ try {
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.as-seat h3')].map(h => h.firstChild.textContent)"), ["Station A", "Station B"]);
   assert.equal(await page.evaluate("document.querySelectorAll('.as-far').length"), 2, "one folded line per seat for the far-inside findings");
   assert.equal(await page.evaluate("document.querySelectorAll('.as-not li').length") >= 7, true);
+  // the room with a result and no finding selected: the checked eyes of both seats as marks over the 3D picture (five a
+  // seat), the two that are outside in a finding in the alert style, nothing drawn in the scene, and the stamp
+  const drawn = () => page.evaluate("window.__synergonView.assessment()") as Promise<{ shown: boolean; finding: number | null; orbit: { shown: boolean; finding: number | null; summary: boolean; eyes: number; labels: string[]; objects: string[] } | null; plan: { eyes: number; limits: number } }>;
+  await wait(page, "window.__synergonView.assessment().orbit?.summary === true", 30_000);
+  assert.deepEqual(await drawn(), { shown: true, finding: null, orbit: { shown: true, finding: null, summary: true, eyes: 10, labels: [], objects: [] }, plan: { eyes: 0, limits: 0 } }, "the quiet summary in the 3D view");
+  assert.deepEqual(await page.evaluate("[document.querySelectorAll('svg.as-room .as-eye').length, document.querySelectorAll('svg.as-room .as-eye.as-eye-outside').length, document.querySelector('svg.as-room .as-room-stamp').textContent, !!window.__synergonView.scene().getObjectByName('assessment')]"),
+    [10, 2, "Viewing check, model only · draft checks · scene version " + (await (await fetch(site + "/api/scenes/" + scene + "/state")).json() as any).version, true]);
   await page.evaluate("document.querySelector('.as-finding').click()");
   await wait(page, "document.querySelector('.as-card svg.as-figure')", 10_000);
+  // the selected finding in the 3D view: the scene holds the assessment group with the zone's surfaces and lines, an eye
+  // mark per checked eye over the picture (one of them outside), the labels with the value and the limit
+  await wait(page, "window.__synergonView.assessment().orbit?.finding === 0", 10_000);
+  const inRoom = await drawn();
+  assert.deepEqual([inRoom.orbit!.eyes, inRoom.orbit!.summary, inRoom.orbit!.labels], [5, false, ["0°", "\u221240°", "\u221215°", "\u221225°", "+3.5° · limit \u221240° to 0°", "54 mm beyond the limit"]], "the finding's marks and labels in the 3D view");
+  assert.deepEqual(inRoom.orbit!.objects, ["assessment-zone", "assessment-zone", "assessment-limit", "assessment-edge", "assessment-preferred", "assessment-centre", "assessment-sight", "assessment-thin", "assessment-hidden"], "the finding's geometry in the scene");
+  assert.deepEqual(await page.evaluate(`(() => { const group = window.__synergonView.scene().getObjectByName('assessment-drawn'), marks = [...document.querySelectorAll('svg.as-room .as-eye')];
+    return [group.visible, group.children.length, marks.length, marks.filter(m => m.classList.contains('as-eye-outside')).length, marks.filter(m => m.getAttribute('aria-pressed') === 'true').map(m => m.dataset.eye), document.querySelectorAll('svg.as-room .as-room-target').length]; })()`),
+    [true, 10, 5, 1, ["1"], 1], "the assessment group in the scene and the eye marks over it");
+  // a mark chosen in the 3D view picks that eye: the card's figure follows, and the room's own drawing
+  await page.evaluate("document.querySelector('svg.as-room .as-eye[data-eye=\"4\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+  await wait(page, "document.querySelector('.as-card svg.as-figure').dataset.picked === '4' && document.querySelector('svg.as-room .as-eye[aria-pressed=\"true\"]')?.dataset.eye === '4'", 10_000);
+  assert.equal((await drawn()).orbit!.labels.at(-2), "\u22126.8° · limit \u221240° to 0°");
+  await page.evaluate("document.querySelector('svg.as-room .as-eye[data-eye=\"1\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+  await wait(page, "document.querySelector('.as-card svg.as-figure').dataset.picked === '1'", 10_000);
+  // the card made small and whole again: the finding stays drawn
+  await page.evaluate("document.querySelector('.as-card .as-card-size').click()");
+  assert.deepEqual(await page.evaluate("[document.querySelector('.as-card').classList.contains('as-card-small'), getComputedStyle(document.querySelector('.as-card .as-figure-host')).display, document.querySelector('.as-card .as-card-size').getAttribute('aria-pressed')]"), [true, "none", "true"]);
+  await page.evaluate("document.querySelector('.as-card .as-card-size').click()");
+  assert.equal((await drawn()).orbit!.finding, 0);
   const card = await page.evaluate(`(() => { const c = document.querySelector('.as-card'), f = c.querySelector('svg.as-figure');
     return { title: c.querySelector('h2').textContent, kicker: c.querySelector('.rm-kicker').textContent, text: c.textContent, pressed: document.querySelector('.as-finding').getAttribute('aria-pressed'),
       main: f.querySelectorAll('.as-main .as-eye').length, detail: f.querySelectorAll('.as-detail .as-eye').length, rows: f.querySelectorAll('.as-row').length,
@@ -111,6 +138,8 @@ try {
   await page.evaluate("document.querySelector('.rm-mode-toggle').click()");
   await wait(page, "document.querySelector('.rv-stage').dataset.view === 'plan' && document.querySelector('.rv-measure')", 20_000);
   assert.equal(await page.evaluate("document.querySelector('.rv-measure').getAttribute('aria-label')"), "women-p5 relaxed · +3.5°");
+  // and the checked eyes in the plan (a vertical angle has no wedge seen from above)
+  assert.deepEqual((await drawn()).plan, { eyes: 5, limits: 0 });
   // another eye picked in the list of eyes: the figure and the sight line follow
   await page.evaluate("document.querySelector('.as-card .as-row[data-eye=\"2\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
   await wait(page, "document.querySelector('.as-card svg.as-figure').dataset.picked === '2' && document.querySelector('.rv-measure')?.getAttribute('aria-label') === 'men-p95 upright · \u22129.9°'", 10_000);
@@ -118,12 +147,27 @@ try {
   await page.evaluate("document.querySelector('.as-card h2').focus()");
   await page.call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await wait(page, "!document.querySelector('.as-card') && !document.querySelector('.rv-measure') && document.querySelector('.as-finding').getAttribute('aria-pressed') === 'false'", 10_000);
+  // nothing selected: the plan shows the checked eyes of both seats; a finding measured in plan draws its wedge there
+  assert.deepEqual((await drawn()).plan, { eyes: 10, limits: 0 });
+  await page.evaluate("document.querySelectorAll('.as-finding')[1].click()");
+  await wait(page, "document.querySelector('.as-card svg.as-figure')?.dataset.plane === 'plan' && document.querySelectorAll('.as-plan .as-limit').length === 2", 10_000);
+  assert.deepEqual(await page.evaluate("[document.querySelectorAll('.as-plan .as-eye').length, document.querySelectorAll('.as-plan .as-preferred').length, document.querySelectorAll('.as-plan .as-zone').length, document.querySelectorAll('.as-plan .as-centre').length, [...document.querySelectorAll('.as-plan .as-plan-label')].map(t => t.textContent)]"),
+    [5, 2, 1, 1, ["30°", "30°", "20°", "20°", "263 mm to the limit"]], "the wedge, its eyes and its labels in the plan");
+  await page.evaluate("document.querySelector('.as-card [title=\"Close finding\"]').click()");
+  await wait(page, "!document.querySelector('.as-card') && !document.querySelector('.as-plan .as-limit')", 10_000);
+  // back in the 3D view with nothing selected: the finding's geometry is gone from the scene, the summary's marks are back
+  await page.evaluate("document.querySelector('.rm-mode-toggle').click()");
+  await wait(page, "document.querySelector('.rv-stage').dataset.view === '3d' && window.__synergonView.assessment().orbit?.summary === true", 20_000);
+  assert.deepEqual(await page.evaluate("(() => { const a = window.__synergonView.assessment().orbit, group = window.__synergonView.scene().getObjectByName('assessment-drawn'); return [a.finding, a.eyes, a.objects, group.visible, group.children.length, document.querySelectorAll('svg.as-room .as-room-label').length]; })()"),
+    [null, 10, [], false, 0, 0], "deselecting removes the finding's geometry");
   // the scene changes: the result is of the scene as it was
   await page.evaluate("document.querySelector('.as-finding').click()");
   await wait(page, "document.querySelector('.as-card svg.as-figure')", 10_000);
   const moved = await post("/api/scenes/" + scene + "/command", { id: "person.add", args: { person: "visitor", stand: { x: 1.5, y: 1.5, heading: 90 } } });
   assert(moved.ok, JSON.stringify(moved.error));
   await wait(page, "!document.querySelector('.as-card') && !document.querySelector('.as-stale-note').hidden && [...document.querySelectorAll('.as-finding')].every(b => b.disabled) && !document.querySelector('.rv-measure')", 20_000);
+  // nothing of the old result stays in the room: no mark, no geometry, the overlay hidden
+  assert.deepEqual(await page.evaluate("(() => { const a = window.__synergonView.assessment(); return [a.shown, a.orbit.shown, a.orbit.eyes, a.orbit.objects, document.querySelector('svg.as-room').hasAttribute('hidden')]; })()"), [false, false, 0, [], true], "a changed scene clears the room's marks");
   assert.match(await page.evaluate("document.querySelector('.as-stale-note').textContent"), /^The scene has changed since this check was made/);
   await press("Check again");
   await wait(page, "document.querySelector('.as-stale-note').hidden && document.querySelectorAll('.as-finding').length === 14 && [...document.querySelectorAll('.as-finding')].every(b => !b.disabled)", 30_000);
@@ -144,7 +188,7 @@ try {
   assert.deepEqual(older.errors.filter((e) => !/favicon|ERR_|net::/i.test(e)), [], "page errors without the command");
   const errors = page.errors.filter((e) => !/favicon|ERR_|net::/i.test(e));
   assert.deepEqual(errors, [], "page errors");
-  console.log("several people: four drawn (two seated, two standing on the floor, no skin in a part, eyes and finger on target), moving = still in both lights, the key's shadow fitted and shared with the people's filter, plan markers, a drag, the panel, add and remove reach the view; the viewing check: run, 14 findings by seat, a card with its figure (five eyes in each view), its sight line, another eye picked, closed, a changed scene marked and checked again, no section on a server without the command");
+  console.log("several people: four drawn (two seated, two standing on the floor, no skin in a part, eyes and finger on target), moving = still in both lights, the key's shadow fitted and shared with the people's filter, plan markers, a drag, the panel, add and remove reach the view; the viewing check: run, 14 findings by seat, a card with its figure (five eyes in each view), in the 3D view the summary's ten eye marks, the finding's geometry in the scene with five eye marks, a mark chosen there, the card made small, the wedge in the plan, deselected and a changed scene clear the room, its sight line, another eye picked, closed, a changed scene marked and checked again, no section on a server without the command");
 } finally {
   await browser.close(); service.close(); rmSync(temp, { recursive: true, force: true });
 }
