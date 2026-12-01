@@ -35,6 +35,8 @@ export async function serveRoom({ port, dataDir, emptyLibrary = false, apps }: {
     ["/llms.txt", join(viewRoot, "room-guide.txt")],
     ...readdirSync(join(viewRoot, "home")).filter(f => f.endsWith(".jpg")).map(f => ["/home/" + f, join(viewRoot, "home", f)] as [string, string]),
     ["/standards/workstation-screening.md", join(ROOT, "wiki", "85-standards", "workstation-screening.md")],
+    // the viewing check's pages, where the public release serves them
+    ...readdirSync(join(ROOT, "wiki", "85-standards", "checks")).filter(f => f.endsWith(".md")).map(f => ["/standards/checks/" + f, join(ROOT, "wiki", "85-standards", "checks", f)] as [string, string]),
     ...["basis_transcoder.wasm","basis_transcoder.js"].map(f => ["/libs/basis/" + f, join(ROOT, "node_modules", "three", "examples", "jsm", "libs", "basis", f)] as [string,string]),
   ]);
   const encoded = new Map<string, Uint8Array<ArrayBuffer> | null>();
