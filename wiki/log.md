@@ -913,3 +913,26 @@ A test holds the picture to the number: the zone as a shape in the room places e
 word says, every drawn limit lies on that shape, and the arc's angle is the value (C-99, C-100,
 [checks](40-method/checks.md#the-viewing-check-2026-12-01)). The 3D drawing is a module of its own, loaded when first
 wanted. Page: [viewing check, in the room](50-implementation/assessment.md#in-the-room).
+
+## 2026-12-01 · Viewing check: the review's findings fixed (built, not released)
+
+**13:35** — A review of the server, the shared code and the release found one thing that had to be fixed before a
+release and seven smaller ones. Fixed on branch `assess-step1`, each with a test that failed before:
+
+- **Ids out of the sentences.** An instance or a person can be given any id, and the id stood in `text`: a display named
+  "compliant-…" made the reply say so. The sentences now name things by handles the server makes (`seat 1`,
+  `display 2`, `placed person 1`, `desk 1`); the reply's new `handles` gives the id of each. Ids stay in the data. The
+  figure and the marks in the room name the seated person by the same handle. The release self-test adds a display with
+  such an id.
+- **Busy for everybody.** Every call with other checks on the same scene counted ten solves that never ran, so one
+  visitor could use up the minute. The solved eyes are now kept per scene and seat and only a new seat counts; each
+  visitor also has an allowance of 80 solves a minute beside the 240 for all.
+- **A number that reads as its word.** A value just past a limit was printed as the limit beside "outside". It now
+  carries one or two more decimals, by one function for the sentence, the figure and the room.
+- **Smaller:** limiting eye heights for a vertical angle only; the horizontal-angle page keeps the source's
+  "perpendicular" and says why the forward axis is used; the vertical-angle page says the main display is checked by
+  default; the check pages are read once for a server; a test ties the solves counted per seat to the named eyes.
+- **Left as a known limit:** the model range of a horizontal angle also counts the seat's vertical records.
+
+Pages: [viewing check](50-implementation/assessment.md), [remote commands](80-reference/remote-commands.md#viewing-check),
+[checks](40-method/checks.md#the-viewing-check-2026-12-01).

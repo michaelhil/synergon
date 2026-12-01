@@ -257,11 +257,20 @@ to ±40 mm from a photograph.
 | Reach, legibility | further measures and their check pages |
 | In the room | choosing a zone's edge for its check; the zones of several checks on one target cut into one solid; the person as an outline; a hatch on the preferred band in 3D |
 
+Known limit of what is built: the model range of an angle seen from above (the horizontal angle to an own screen)
+also counts the seat's vertical records (cushion height and compression), though its flip distance is sideways. The
+range is then larger than those records justify, so more values read *too close to call*: it errs on the cautious side.
+
 Standards behind these steps: the [check pages](../85-standards/checks/nureg0700r4.11.3.1.2-1.md) and the
 [screening criteria](../85-standards/workstation-screening.md). The guideline was read in Rev. 3; Rev. 4 has not been
 read for this build, and the pages say so. A batch of further standards to download waits for the owner's word.
 
 ## How it was reviewed
+
+After the build, a review of the server, the shared code and the release found one thing to fix before a release
+(ids chosen by callers in the server's sentences) and seven smaller ones. They are fixed as described above: handles in
+the sentences, solves counted only where eyes are not yet solved and an allowance for each visitor, a number that
+reads as its word, limiting eye heights for a vertical angle only, two check pages reworded, the pages read once.
 
 The framework was proposed and reviewed in three rounds before any code: by human-factors, architecture, visual,
 agent-safety, release and simplicity reviewers, and with a worked example on the demo room whose numbers the build
