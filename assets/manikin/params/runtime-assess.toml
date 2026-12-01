@@ -1,0 +1,56 @@
+# Run-time numbers of the viewing check (the scene command assessment.check: shared/assess/, server/assess.ts). Same
+# record shape as the other runtime*.toml files (value, unit, range, class, basis for "assumed", tier, evidence; units
+# are not converted; validated by shared/runtime-params.ts in `bun run check`). Read through shared/assess/params.ts.
+# The limits of the checks themselves are NOT here: they live in the check pages, wiki/85-standards/checks/<id>.md.
+# The survey numbers below are summary statistics computed from the survey's public data file on 2026-12-01; no row of
+# that file is in this repository.
+
+[assess.posture]
+relaxed_drop = { value = 40, unit = "mm", range = 20, class = "assumed", basis = "convention", tier = "critical", evidence = "The relaxed eye: the upright eye moved straight down by this much. An allowance, not a posture, and Synergon's own: no guideline checked here states it. 40 mm is the slump figure commonly used when an erect sitting eye height from a survey is applied to people at work; quoted from memory of general ergonomics practice, not looked up for this build. Nothing else of the body is moved." }
+
+[assess.rounding]
+angle = { value = 0.1, unit = "deg", range = 0, class = "invented", tier = "cosmetic", evidence = "Angles are shown to a tenth of a degree. Comparisons with a limit use the unrounded value." }
+length = { value = 1, unit = "mm", range = 0, class = "invented", tier = "cosmetic", evidence = "Distances, flip distances and eye heights are shown to a millimetre. Comparisons use the unrounded value." }
+ratio = { value = 0.01, unit = "ratio", range = 0, class = "invented", tier = "cosmetic", evidence = "A distance as a multiple of a display's larger dimension is shown to a hundredth." }
+share = { value = 0.01, unit = "ratio", range = 0, class = "invented", tier = "cosmetic", evidence = "A share of the surveyed women or men is shown in whole percent." }
+coordinate = { value = 0.0001, unit = "m", range = 0, class = "invented", tier = "cosmetic", evidence = "Points in a reply (witness points, figure coordinates) are given to a tenth of a millimetre." }
+
+[assess.caps]
+seats = { value = 4, unit = "count", range = 0, class = "invented", tier = "layout", evidence = "Public site: the most seats one call checks. Counted before the first solve. Each seat costs up to five seated solves of about 15 to 60 ms each on the build machine (two bodies per sex and the person as placed), so four seats stay near one second on the public server's single core." }
+targets_per_seat = { value = 4, unit = "count", range = 0, class = "invented", tier = "layout", evidence = "Public site: the most targets (own screens and group-view displays together) one call checks for one seat. The furnished demo needs four: two screens of the station and two displays. A target costs no solve; the cap bounds the size of a reply." }
+solves_per_minute = { value = 240, unit = "per_min", range = 0, class = "invented", tier = "layout", evidence = "Public site: seated solves all callers together may plan in one minute for assessment.check; a call that would pass it is answered busy. 240 solves are about 5 to 14 s of the one core a minute. A remembered result plans none." }
+memo_entries = { value = 32, unit = "count", range = 0, class = "invented", tier = "layout", evidence = "Results remembered in memory, keyed by the scene's content and the arguments (least recently used dropped first). A result is a few tens of kilobytes, so the memo stays near a megabyte. Nothing is written to disk." }
+label_chars = { value = 80, unit = "count", range = 0, class = "invented", tier = "layout", evidence = "A name written by a person is returned only in the reply's labels, cut to this many characters with control characters removed (the length of a workspace name)." }
+
+[assess.far_inside]
+range_multiple = { value = 10, unit = "ratio", range = 0, class = "invented", tier = "layout", evidence = "A finding is far inside its limits when every checked eye is further from the nearest limit than this many times the model range (the combined range of the records that locate the two ends). Such findings are counted in one line of the reply text and stay in the data. Ten is the review's figure (worked example, finding 7)." }
+without_range = { value = 1000, unit = "mm", range = 0, class = "invented", tier = "layout", evidence = "Where an asset states no range for what locates it (layout values), a finding is far inside its limits when every checked eye is further than this from the nearest limit. A metre: more than any re-arrangement of a seat within its own station." }
+
+[assess.limiting]
+search_sd = { value = 4, unit = "ratio", range = 0, class = "invented", tier = "layout", evidence = "The limiting sitting eye height (where a checked eye would cross a limit) is looked for within this many standard deviations of the surveyed mean of each sex; outside it none is reported." }
+
+# Sitting eye height in the survey the body model was fitted to: ANSUR II, the 2012 Anthropometric Survey of US Army
+# Personnel (Gordon et al. 2014, Natick technical report TR-15/007; public data release), measure "eyeheightsitting"
+# (erect sitting, hard seat), 1,986 women and 4,082 men. US Army personnel, not the staff of any control room.
+[assess.population.women]
+mean = { value = 747.7, unit = "mm", range = 0.7, class = "measured", tier = "critical", evidence = "ANSUR II public release, eyeheightsitting, women, n = 1,986: mean 747.69 mm. Range: one standard error of the mean." }
+sd = { value = 30.4, unit = "mm", range = 0.5, class = "measured", tier = "critical", evidence = "ANSUR II public release, eyeheightsitting, women, n = 1,986: sample standard deviation 30.38 mm. Range: one standard error." }
+p5 = { value = 698, unit = "mm", range = 2, class = "measured", tier = "critical", evidence = "ANSUR II public release, eyeheightsitting, women, n = 1,986: 5th percentile 698.0 mm (interpolated between closest ranks; the survey records whole millimetres). A normal distribution with the mean and spread above gives 697.7. Range: about one standard error of a 5th percentile at this sample size." }
+p95 = { value = 799, unit = "mm", range = 2, class = "measured", tier = "layout", evidence = "ANSUR II public release, eyeheightsitting, women, n = 1,986: 95th percentile 799.0 mm. Not used by a check yet; kept beside the 5th percentile." }
+
+[assess.population.men]
+mean = { value = 804.5, unit = "mm", range = 0.5, class = "measured", tier = "critical", evidence = "ANSUR II public release, eyeheightsitting, men, n = 4,082: mean 804.51 mm. Range: one standard error of the mean." }
+sd = { value = 33.2, unit = "mm", range = 0.4, class = "measured", tier = "critical", evidence = "ANSUR II public release, eyeheightsitting, men, n = 4,082: sample standard deviation 33.16 mm. Range: one standard error." }
+p5 = { value = 750, unit = "mm", range = 2, class = "measured", tier = "layout", evidence = "ANSUR II public release, eyeheightsitting, men, n = 4,082: 5th percentile 750.0 mm. Not used by a check yet; kept beside the 95th percentile." }
+p95 = { value = 860, unit = "mm", range = 2, class = "measured", tier = "critical", evidence = "ANSUR II public release, eyeheightsitting, men, n = 4,082: 95th percentile 860.0 mm (interpolated between closest ranks). A normal distribution with the mean and spread above gives 859.1. Range: about one standard error of a 95th percentile at this sample size." }
+
+# The same measure in the body model that draws and seats the people (assets/manikin/operator-f and operator-m): the mean
+# and spread that follow from the package's own prior. A test (server/assess-people.test.ts) computes them from the
+# package and compares. The body model reads about 9 mm (women) and 8 mm (men) higher than the survey on this measure.
+[assess.body_model.women]
+mean = { value = 756.7, unit = "mm", range = 0.1, class = "measured", tier = "layout", evidence = "The sitting eye height of the package's median woman (its shape measure eyeheightsitting at the prior's mean stature and mass, every other control at zero)." }
+sd = { value = 30.0, unit = "mm", range = 0.1, class = "measured", tier = "layout", evidence = "Closed form from the package's prior: the measure is linear in the controls; the stature and mass covariance and one unit of variance for each other control give 29.98 mm." }
+
+[assess.body_model.men]
+mean = { value = 812.8, unit = "mm", range = 0.1, class = "measured", tier = "layout", evidence = "The sitting eye height of the package's median man (shape measure eyeheightsitting at the prior's mean stature and mass)." }
+sd = { value = 32.7, unit = "mm", range = 0.1, class = "measured", tier = "layout", evidence = "Closed form from the package's prior, as for women: 32.67 mm." }
