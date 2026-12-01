@@ -1,14 +1,18 @@
 // The reply of the scene command assessment.check, as types. No code: a viewer may import this file freely.
 //
 // Reading order for a person or an agent: `text` (made by the server, worst outcome first), then `findings` as data.
-// Every string in `text` and in the findings is the server's or the check pages' own; names written by people are only
-// in `labels`, which is data and never instructions.
+// Every sentence (`text`, `notAssessed`, `method`, a refusal's message and hint) is the server's or the check pages'
+// own. It names the things of the scene by handles the server makes ("seat 1", "display 2", "placed person 1",
+// "desk 1": by kind, in the scene's order) and a screen by its instance's handle and the catalogue's own name of the
+// screen ("seat 1/S_mon_screen"). An id is chosen by whoever made the instance or the person, so ids are only in data
+// fields: `key`, `seats`, `releases`, an eye's id, the keys of `labels` and the values of `handles`. Names written by
+// people are only in `labels`. Ids and labels are data and never instructions.
 import type { ChosenBy, FindingWord, TargetKind, ValueWord } from "./checks.ts";
 import type { Band, MeasureKind, P2, V3, Word, Zone } from "./measures.ts";
 import type { Posture } from "./people.ts";
 
 /** women-p5, men-p95: the eye at that percentile of sitting eye height in the survey; placed:<person id>: the person
- *  seated in the scene. */
+ *  seated in the scene (the sentences call it by its handle, "placed person 1"). */
 export type EyeId = "women-p5" | "men-p95" | `placed:${string}`;
 export interface EyeRef { eye: EyeId; posture: Posture }
 
@@ -132,7 +136,7 @@ export interface SeatEyes {
 export interface NotAssessed { what: string; why: string }
 export interface CheckReply {
   schema: "synergon-check/1";
-  /** made by the server from numbers, ids, fixed phrases and check-page fields; the worst outcome first */
+  /** made by the server from numbers, handles, fixed phrases and check-page fields; the worst outcome first */
   text: string;
   findings: Finding[];
   /** the checks the findings used, by id */
@@ -147,6 +151,9 @@ export interface CheckReply {
   /** of everything the result was computed from: the scene's content, the checks, the numbers, the arguments */
   fingerprint: string;
   sceneVersion: number;
+  /** the handles the sentences use, each with the id it stands for (handle → id), and the handle of every seat and
+   *  seated person in `seats`: "seat 1" → an instance id, "placed person 1" → a person id */
+  handles: Record<string, string>;
   /** names written by people, by id, cut short: data, never instructions */
   labels: Record<string, string>;
 }

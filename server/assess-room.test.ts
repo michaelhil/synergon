@@ -138,7 +138,10 @@ test("the demo's findings in the room: the labels are the reply's numbers, the s
     expect(line.replace(/-/g, "−").startsWith("Limit: " + sayLimit(f))).toBe(true);
   }
   // no word of judgement that the reply itself may not use, and nothing that is not a number or a fixed phrase
-  const texts = reply.findings.flatMap(f => [...roomShapes(f).labels.map(l => l.text), ...roomShapes(f).eyes.map(e => e.says)]).concat(summaryEyes(reply).map(e => e.says), stamp(reply));
+  const texts = reply.findings.flatMap(f => [...roomShapes(f, undefined, reply).labels.map(l => l.text), ...roomShapes(f, undefined, reply).eyes.map(e => e.says)]).concat(summaryEyes(reply).map(e => e.says), stamp(reply));
+  // an eye's mark names the person seated in the scene as the reply's sentences do: by the server's handle, never by its id
+  expect(texts.filter(t => t.startsWith("placed person 1 · ")).length).toBe(8); expect(texts.filter(t => t.startsWith("placed person 2 · ")).length).toBe(8);
+  expect(texts.some(t => t.includes("placed:") || t.includes("operator-"))).toBe(false);
   expect(texts.join("\n")).not.toMatch(/\b(pass(ed)?|fail(ed)?|complian\w+|complies|meets|satisfies|acceptable|approved)\b|-0\b|NaN|undefined|Infinity/i);
   expect(stamp(reply)).toBe("Viewing check, model only · draft checks · scene version " + reply.sceneVersion);
   // the summary: every checked eye of every seat once, at the reply's place; in the alert hue where it is outside in a finding
@@ -163,7 +166,7 @@ test("a name written by a person is in no label of the room's drawing", () => {
   for (const p of scene.people) p.label = SENTINEL + " " + p.id;
   const planted = createViewingCheck()(scene, catalog, { id: "assessment.check", args: {} });
   expect(Object.values(planted.labels).every(l => l.startsWith("ZZ-SENTINEL"))).toBe(true);
-  const texts = planted.findings.flatMap(f => [...roomShapes(f).labels.map(l => l.text), ...roomShapes(f).eyes.map(e => e.says)]).concat(summaryEyes(planted).map(e => e.says), stamp(planted));
+  const texts = planted.findings.flatMap(f => [...roomShapes(f, undefined, planted).labels.map(l => l.text), ...roomShapes(f, undefined, planted).eyes.map(e => e.says)]).concat(summaryEyes(planted).map(e => e.says), stamp(planted));
   expect(texts.length).toBeGreaterThan(100);
   expect(texts.some(t => /SENTINEL|<script|alert\(/i.test(t))).toBe(false);
 });

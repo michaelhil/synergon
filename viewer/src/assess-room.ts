@@ -13,7 +13,7 @@
 // Pure: no DOM, no three.js, no state.
 import type { V3 } from "../../shared/assess/measures.ts";
 import type { CheckReply, CheckValue, Finding } from "../../shared/assess/reply.ts";
-import { DEG, drawable, eyePoints, limitMargin, planeAxes, sayEye, sayValue, toRoom, typeset, worstEye, zoneEdges, type EyePoint } from "./assess-geometry.ts";
+import { DEG, drawable, eyePoints, limitMargin, planeAxes, sayEye, sayValue, toRoom, typeset, worstEye, zoneEdges, type EyePoint, type Names } from "./assess-geometry.ts";
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const along = (a: V3, d: V3, k: number): V3 => [a[0] + d[0] * k, a[1] + d[1] * k, a[2] + d[2] * k];
@@ -179,11 +179,11 @@ function fan(of: RoomSurface["of"], points: V3[]): RoomSurface {
 }
 
 /** The drawing of one finding in the room, for the picked eye (the worst when none is named). */
-export function roomShapes(f: Finding, picked = worstEye(f)): RoomShapes {
+export function roomShapes(f: Finding, picked = worstEye(f), names?: Names): RoomShapes {
   const index = f.values[picked] ? picked : worstEye(f), pv = f.values[index]!, zone = zone3(f, pv), edges = zoneEdges(f);
   const lines: RoomLine[] = [], surfaces: RoomSurface[] = [], labels: RoomLabel[] = [];
   const toSeat = planeAxes({ plane: "side", reference: f.figure.reference }, pv).u, arc = arc3(f, index);
-  const eyes: RoomEye[] = eyePoints(f).map(e => ({ ...e, picked: e.index === index, says: sayEye(e) + " · " + sayValue(f, f.values[e.index]!.value) + " · " + e.word }));
+  const eyes: RoomEye[] = eyePoints(f).map(e => ({ ...e, picked: e.index === index, says: sayEye(e, names) + " · " + sayValue(f, f.values[e.index]!.value) + " · " + e.word }));
 
   if (zone.shape === "cones") {
     // ---- a vertical angle: the horizontal plane through the target and the cone at the limit angle above it, as
@@ -291,7 +291,7 @@ export interface SummaryEye {
   says: string;
 }
 /** The checked eyes of every seat, for the room with no finding selected. */
-export function summaryEyes(reply: Pick<CheckReply, "findings" | "seats">): SummaryEye[] {
+export function summaryEyes(reply: Pick<CheckReply, "findings" | "seats" | "handles">): SummaryEye[] {
   const out: SummaryEye[] = [];
   for (const seat of reply.seats) for (const eye of seat.eyes) {
     const own = reply.findings.map((f, finding) => ({ f, finding, index: f.values.findIndex(v => v.eye === eye.eye && v.posture === eye.posture) })).filter(x => x.f.key.subject.eye === seat.seat && x.index >= 0);
@@ -299,7 +299,7 @@ export function summaryEyes(reply: Pick<CheckReply, "findings" | "seats">): Summ
     const word = (w: CheckValue["word"]) => own.find(x => x.f.values[x.index]!.word === w);
     const outside = word("outside"), chosen = outside ?? word("too close to call") ?? own[0]!;
     out.push({ seat: seat.seat, eye: eye.eye, posture: eye.posture, room: eye.at, outside: !!outside, finding: chosen.finding, index: chosen.index,
-      says: sayEye(eye) + (outside ? " · outside in " + own.filter(x => x.f.values[x.index]!.word === "outside").length + " of " + own.length + " checks" : " · no check outside") });
+      says: sayEye(eye, reply) + (outside ? " · outside in " + own.filter(x => x.f.values[x.index]!.word === "outside").length + " of " + own.length + " checks" : " · no check outside") });
   }
   return out;
 }

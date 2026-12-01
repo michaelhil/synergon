@@ -9,8 +9,11 @@
 // number of the method is a record of assets/manikin/params/runtime-assess.toml.
 //
 // Rules this file keeps (the build spec's section 2):
-//   - the reply's text, its refusals and hints are made only of numbers, ids, fixed phrases and check-page fields.
-//     A name written by a person (an instance's or a person's label) appears only in `labels`;
+//   - the reply's text, its refusals and hints are made only of numbers, fixed phrases, check-page fields, the
+//     catalogue's own screen names and handles made here ("seat 1", "display 2", "placed person 1", "desk 1": by kind,
+//     in the scene's order). An id is chosen by a caller and a label is written by a person: an id appears only in
+//     the data fields (`key`, `seats`, `releases`, an eye's id, the keys of `labels`, the values of `handles`), a
+//     label only in `labels`;
 //   - on the public site the caps are enforced before the first solve, by counting what the request plans;
 //   - nothing is written anywhere: a result is remembered in memory only.
 import { readdirSync, readFileSync } from "node:fs";
@@ -107,7 +110,20 @@ function sayBand(unit: Finding["unit"], b: Band): string {
   if (b.min !== undefined && b.max !== undefined) return end(b.min) + " to " + end(b.max) + tail;
   return b.min !== undefined ? "at least " + end(b.min) + tail : "at most " + end(b.max!) + tail;
 }
-const sayEye = (r: EyeRef) => r.posture === "as placed" ? r.eye : r.eye + " " + r.posture;
+/** The names the sentences use for the things of a scene, made here by kind and the scene's order; `used` is the
+ *  reply's `handles`: every handle a sentence used, with the id it stands for. */
+interface Handles { seat(id: string): string; display(id: string): string; desk(id: string): string; person(id: string): string; used: Record<string, string> }
+function handlesOf(scene: RoomScene, catalog: RoomCatalog): Handles {
+  const used: Record<string, string> = {};
+  const numbered = (word: string, ids: string[]) => (id: string) => { const handle = word + " " + (ids.indexOf(id) + 1); used[handle] = id; return handle; };
+  const instances = (keep: (r: RoomRelease) => unknown) => scene.instances.filter(i => { const r = releaseOf(catalog, i); return !!r && !!keep(r); }).map(i => i.id);
+  return { used, seat: numbered("seat", instances(r => r.seat)), display: numbered("display", instances(r => r.kind === "display")), desk: numbered("desk", instances(r => r.kind === "desk")),
+    person: numbered("placed person", scene.people.filter(p => p.seat !== undefined).map(p => p.id)) };
+}
+const PLACED = "placed:";
+const sayEye = (h: Handles, r: EyeRef) => r.posture === "as placed" ? h.person(r.eye.slice(PLACED.length)) : r.eye + " " + r.posture;
+/** A screen by its instance's handle and the catalogue's own name of the screen: seat 1/S_mon_screen. */
+const sayPair = (h: Handles, p: Pair) => (p.kind === "own display" ? h.seat(p.instance.id) : h.display(p.instance.id)) + "/" + p.member;
 const percent = (share: number) => Math.round(share * 100) + " %";
 const plural = (n: number, one: string, many: string) => n + " " + (n === 1 ? one : many);
 
@@ -160,11 +176,11 @@ export function screenTarget(catalog: RoomCatalog, instance: RoomInstance, surfa
   const bow = surface.flat ? 0 : Math.max(0, 2 * dot(sub(roomPoint(instance, surface.centre), at), normal));
   return { point: at, normal, ...(across ? { across } : {}), ...(up ? { up } : {}), size: surface.size, bow, flat: surface.flat };
 }
-function pairsOf(scene: RoomScene, catalog: RoomCatalog, seat: Seat, missing: NotAssessed[]): Pair[] {
+function pairsOf(scene: RoomScene, catalog: RoomCatalog, h: Handles, seat: Seat, missing: NotAssessed[]): Pair[] {
   const screens = (instance: RoomInstance, release: RoomRelease, kind: TargetKind): Pair[] => {
     const area = (s: SurfaceInfo) => s.size[0] * s.size[1];
     const list = (catalog.surfaces?.(instance) ?? []).slice().sort((a, b) => area(b) - area(a) || (a.screen < b.screen ? -1 : 1));
-    if (!list.length && kind === "group-view display" && !missing.some(m => m.what === instance.id)) missing.push({ what: instance.id, why: WHY.noScreen });
+    if (!list.length && kind === "group-view display" && !missing.some(m => m.what === h.display(instance.id))) missing.push({ what: h.display(instance.id), why: WHY.noScreen });
     // the list is by area, largest first, then by member id: the first screen the content rule offers is the main display
     const main = kind === "own display" ? list.find(s => screenWhy(s) === null) : undefined;
     return list.map(s => ({ key: instance.id + "/" + s.screen, kind, instance, release, member: s.screen, target: screenTarget(catalog, instance, s),
@@ -196,10 +212,10 @@ function chosenPairs(scene: RoomScene, catalog: RoomCatalog, perSeat: Pair[][], 
 }
 
 /** The checked eyes of one seat: the named eyes upright and relaxed, and the person as placed. */
-function solveSeat(catalog: RoomCatalog, seat: Seat, missing: NotAssessed[]): SeatSolve {
+function solveSeat(catalog: RoomCatalog, h: Handles, seat: Seat, missing: NotAssessed[]): SeatSolve {
   const { instance, person } = seat, out: SeatSolve = { eyes: [], lines: {} };
   const eyeOf = (state: PersonState): V3 => roomPoint(instance, catalog.eye!(instance, state));
-  if (!catalog.eye || !catalog.configureOperator || !catalog.defaultPerson || !catalog.bodyMeasure) { missing.push({ what: instance.id, why: WHY.noPeople }); return out; }
+  if (!catalog.eye || !catalog.configureOperator || !catalog.defaultPerson || !catalog.bodyMeasure) { missing.push({ what: h.seat(instance.id), why: WHY.noPeople }); return out; }
   try {
     const base = catalog.defaultPerson(instance);
     for (const which of NAMED_EYES) {
@@ -213,12 +229,12 @@ function solveSeat(catalog: RoomCatalog, seat: Seat, missing: NotAssessed[]): Se
       const upright = eyeAtHeight(near, slope, which.mm);
       for (const posture of POSTURES) out.eyes.push({ ref: { eye: which.id, posture }, at: postured(upright, posture), mm: which.mm });
     }
-  } catch { out.eyes = []; out.lines = {}; missing.push({ what: instance.id, why: WHY.solve }); }
+  } catch { out.eyes = []; out.lines = {}; missing.push({ what: h.seat(instance.id), why: WHY.solve }); }
   if (person) {
-    const id: EyeId = `placed:${person.id}`;
-    if (person.state.posture !== "operating") missing.push({ what: id, why: WHY.posture });
+    const id: EyeId = `${PLACED}${person.id}`, who = h.person(person.id);
+    if (person.state.posture !== "operating") missing.push({ what: who, why: WHY.posture });
     else try { out.eyes.push({ ref: { eye: id, posture: "as placed" }, at: eyeOf(person.state), mm: catalog.bodyMeasure(instance, person.state, EYE_MEASURE) ?? null }); }
-    catch { missing.push({ what: id, why: WHY.solve }); }
+    catch { missing.push({ what: who, why: WHY.solve }); }
   }
   return out;
 }
@@ -237,8 +253,10 @@ function restsOn(catalog: RoomCatalog, seat: Seat, pair: Pair): Finding["rests"]
 }
 
 // ---------------------------------------------------------------------------------------------- one finding
-interface Made { finding: Finding; block: string[]; rank: number; worst: number }
-function makeFinding(catalog: RoomCatalog, check: Check, chosen: { variant: CheckVariant; chosenBy: ChosenBy }, seat: Seat, solve: SeatSolve, pair: Pair): Made | string {
+interface Made { finding: Finding; block: string[]; rank: number; worst: number;
+  /** the target as the sentences name it */
+  target: string }
+function makeFinding(catalog: RoomCatalog, h: Handles, check: Check, chosen: { variant: CheckVariant; chosenBy: ChosenBy }, seat: Seat, solve: SeatSolve, pair: Pair): Made | string {
   const kind = check.measure, info = MEASURE_INFO[kind], unit = unitOf(kind), signed = SIGNED.includes(kind);
   const axis = roomVector(seat.instance.yaw, [1, 0, 0]);
   const measured: Measured[] = [];
@@ -300,12 +318,12 @@ function makeFinding(catalog: RoomCatalog, check: Check, chosen: { variant: Chec
     lines: [0, 0],
   };
 
-  // ---- the finding's lines: ids, the fixed draft phrase, then worst first
-  const v = (n: number) => sayEye(checkValues[n]!) + " (" + say(unit, checkValues[n]!.value, signed) + ")";
+  // ---- the finding's lines: handles, the fixed draft phrase, then worst first
+  const target = sayPair(h, pair), v = (n: number) => sayEye(h, checkValues[n]!) + " (" + say(unit, checkValues[n]!.value, signed) + ")";
   const list = (index: number[]) => index.map(v).join(", ");
   const all = checkValues.map((_, n) => n), rest = all.filter(n => !summary.outside.includes(n) && !summary.tooClose.includes(n));
   const block: string[] = [];
-  block.push(seat.instance.id + " → " + pair.key + " · " + MEASURE_WORDS[kind] + " · draft check, not accepted by a person: " + check.id + " (" + source + "; read in " + check.edition_read + (check.criterion ? "; " + check.criterion : "") + ").");
+  block.push(h.seat(seat.instance.id) + " → " + target + " · " + MEASURE_WORDS[kind] + " · draft check, not accepted by a person: " + check.id + " (" + source + "; read in " + check.edition_read + (check.criterion ? "; " + check.criterion : "") + ").");
   const parts: string[] = [];
   if (summary.outside.length) parts.push("outside in the model for " + list(summary.outside));
   if (summary.tooClose.length) parts.push("too close to call in this model for " + list(summary.tooClose));
@@ -322,7 +340,7 @@ function makeFinding(catalog: RoomCatalog, check: Check, chosen: { variant: Chec
   const restsText = rests.basis === "records" ? rests.records.map(r => r.asset + " " + r.key + " ±" + mm(r.rangeMm / 1000) + " mm (" + r.class + ")").join(", ") + "; together ±" + mm(rests.rangeMm! / 1000) + " mm, the model range"
     : rests.basis === "layout values" ? "where the seat and the display stand in the room, and the display's size and height, which are layout values in this scene: no model range, so each word stands as computed"
     : "positions for which this asset states no range: no model range, so each word stands as computed";
-  block.push((nearest === undefined ? "" : "Nearest change of word: " + sayEye(checkValues[nearest]!) + ", " + checkValues[nearest]!.flipMm + " mm (" + info.flip + "). ") + "Rests on: " + restsText + ".");
+  block.push((nearest === undefined ? "" : "Nearest change of word: " + sayEye(h, checkValues[nearest]!) + ", " + checkValues[nearest]!.flipMm + " mm (" + info.flip + "). ") + "Rests on: " + restsText + ".");
   for (const end of ["max", "min"] as const) {
     const rows = limiting.filter(l => l.end === end);
     if (!rows.length) continue;
@@ -343,7 +361,7 @@ function makeFinding(catalog: RoomCatalog, check: Check, chosen: { variant: Chec
   }
   block.push("Use: " + (role === "main display" ? "this seat's main display (the station's largest screen)" : role ? "a screen of this seat's station, named as target and taken as a display read from the seat" : "a group-view display for this seat") + (check.condition ? "; condition \"" + check.condition + "\"" : "") + ": assumed by the assessor.");
   const extras = checkValues.map(c => c.also);
-  if (kind === "plan-angle" && extras[0]?.edgesDeg) block.push("Also, without a limit: the screen's side edges are at " + say("deg", extras[0].edgesDeg[0], true) + " and " + say("deg", extras[0].edgesDeg[1], true) + " for " + sayEye(checkValues[0]!) + ".");
+  if (kind === "plan-angle" && extras[0]?.edgesDeg) block.push("Also, without a limit: the screen's side edges are at " + say("deg", extras[0].edgesDeg[0], true) + " and " + say("deg", extras[0].edgesDeg[1], true) + " for " + sayEye(h, checkValues[0]!) + ".");
   if (kind === "normal-angle" && extras.every(e => e?.elevationDeg !== undefined)) {
     const up = extras.map(e => e!.elevationDeg!);
     block.push("Also, without a limit: the display centre is " + say("deg", Math.min(...up)) + " to " + say("deg", Math.max(...up)) + " above the eye's horizontal.");
@@ -351,7 +369,7 @@ function makeFinding(catalog: RoomCatalog, check: Check, chosen: { variant: Chec
   if (kind === "distance-ratio" && extras.every(e => e?.distanceMm !== undefined)) block.push("Also: " + Math.min(...extras.map(e => e!.distanceMm!)) + " mm to " + Math.max(...extras.map(e => e!.distanceMm!)) + " mm to the nearest point of the active area; larger dimension " + mm(first.scale) + " mm.");
   const rank = summary.far ? 3 : summary.word === "outside" ? 0 : summary.word === "too close to call" ? 1 : 2;
   // ordered by the margin as shown (whole millimetres), so that two seats alike to the last digit keep the scene's order
-  return { finding, block, rank, worst: summary.worstMargin === null ? Infinity : mm(summary.worstMargin) };
+  return { finding, block, rank, target, worst: summary.worstMargin === null ? Infinity : mm(summary.worstMargin) };
 }
 
 // ---------------------------------------------------------------------------------------------- the reply
@@ -360,7 +378,7 @@ function method(): string {
   const w = ASSESS.population.women, m = ASSESS.population.men, b = ASSESS.body_model;
   return "Method: the model as drawn, with each seat and monitor as set; nothing verified on site. Eyes: women-p5 and men-p95 are eyes at the 5th percentile of women's and the 95th percentile of men's sitting eye height ("
     + w.p5 + " mm and " + m.p95 + " mm) in ANSUR II, a 2012 survey of US Army personnel, not your staff. Each is a solved body of the body model fitted to that survey with its eye moved straight up or down to that height (the body model reads "
-    + Math.round(b.women.mean - w.mean) + " mm and " + Math.round(b.men.mean - m.mean) + " mm higher than the survey on this measure). placed: the person seated in the scene, as placed. Postures: upright is the erect sitting eye height less the seat cushion's allowance, on the reclined backrest (an upper bound on eye height); relaxed is the eye "
+    + Math.round(b.women.mean - w.mean) + " mm and " + Math.round(b.men.mean - m.mean) + " mm higher than the survey on this measure). A placed person is a person seated in the scene, as placed. Seats, displays, desks and placed people are named by number in the scene's order; handles gives the id of each. Postures: upright is the erect sitting eye height less the seat cushion's allowance, on the reclined backrest (an upper bound on eye height); relaxed is the eye "
     + ASSESS.posture.relaxed_drop + " mm lower (an allowance, not a posture; Synergon's, not the guideline's). Positions taken from photographs or assumed are estimates: each finding names the records it rests on and their ranges. Shares are of the surveyed women and men, by formula from the survey's mean and spread.";
 }
 
@@ -372,18 +390,18 @@ function checkInfo(c: Check): CheckInfo {
     variants: c.variants.map(v => ({ name: v.name, when: v.when, limit: v.limits.limit, ...(v.limits.preferred ? { preferred: v.limits.preferred } : {}) })), page: "85-standards/checks/" + c.id + ".md" };
 }
 
-interface Plan { seats: Seat[]; pairs: Pair[][]; checks: Check[]; variant: (c: Check) => string | undefined; seatCount: number; missing: NotAssessed[] }
+interface Plan { handles: Handles; seats: Seat[]; pairs: Pair[][]; checks: Check[]; variant: (c: Check) => string | undefined; seatCount: number; missing: NotAssessed[] }
 function compute(scene: RoomScene, catalog: RoomCatalog, plan: Plan, fingerprint: string): Core {
-  const missing = plan.missing, made: Made[] = [], seats: SeatEyes[] = [];
+  const missing = plan.missing, h = plan.handles, made: Made[] = [], seats: SeatEyes[] = [];
   plan.seats.forEach((seat, n) => {
-    const solve = solveSeat(catalog, seat, missing);
+    const solve = solveSeat(catalog, h, seat, missing);
     seats.push({ seat: seat.instance.id, person: seat.person?.id ?? null, eyes: solve.eyes.map(e => ({ ...e.ref, at: point(e.at), sittingEyeHeightMm: e.mm === null ? null : roundTo(e.mm, R.length) })) });
     if (!solve.eyes.length) return;
     for (const pair of plan.pairs[n]!) for (const check of plan.checks) {
       if (check.target !== pair.kind) continue;
       const chosen = chooseVariant(check, plan.seatCount, plan.variant(check))!;
-      const result = makeFinding(catalog, check, chosen, seat, solve, pair);
-      if (typeof result === "string") missing.push({ what: seat.instance.id + " → " + pair.key + " · " + check.id, why: "could not be measured: " + result });
+      const result = makeFinding(catalog, h, check, chosen, seat, solve, pair);
+      if (typeof result === "string") missing.push({ what: h.seat(seat.instance.id) + " → " + sayPair(h, pair) + " · " + check.id, why: "could not be measured: " + result });
       else made.push(result);
     }
   });
@@ -395,8 +413,8 @@ function compute(scene: RoomScene, catalog: RoomCatalog, plan: Plan, fingerprint
     const far = order.filter(m => m.rank === 3 && m.finding.key.subject.eye === seat.instance.id);
     if (!far.length) continue;
     for (const m of far) m.finding.lines = [lines.length, 1];
-    lines.push(seat.instance.id + ": " + plural(far.length, "draft check, not accepted by a person, far inside its limits", "draft checks, not accepted by a person, far inside their limits") + " (every checked eye further from the nearest limit than " + ASSESS.far_inside.range_multiple + " times the model range, or " + ASSESS.far_inside.without_range + " mm where the model states none): "
-      + far.map(m => m.finding.key.subject.target + " " + m.finding.key.check).join("; ") + "."
+    lines.push(h.seat(seat.instance.id) + ": " + plural(far.length, "draft check, not accepted by a person, far inside its limits", "draft checks, not accepted by a person, far inside their limits") + " (every checked eye further from the nearest limit than " + ASSESS.far_inside.range_multiple + " times the model range, or " + ASSESS.far_inside.without_range + " mm where the model states none): "
+      + far.map(m => m.target + " " + m.finding.key.check).join("; ") + "."
       // a condition only a person can answer is said here too, once
       + [...new Set(far.flatMap(m => m.finding.use.condition ? [m.finding.use.condition] : []))].map(c => " Condition \"" + c + "\": assumed by the assessor.").join(""));
   }
@@ -406,7 +424,7 @@ function compute(scene: RoomScene, catalog: RoomCatalog, plan: Plan, fingerprint
   else lines.push("In all: " + plural(counts.findings, "finding", "findings") + " at " + plural(counts.seats, "seat", "seats") + ": " + counts.outside + " outside in the model, " + counts.tooClose + " too close to call in this model, " + counts.noneOutside + " with no checked eye outside (" + counts.farInside + " of them far inside their limits). "
     + plural(counts.draftChecks, "draft check", "draft checks") + ", none accepted by a person.");
   // what this release does not look at, and what it could not
-  const standing = scene.people.filter(p => p.stand !== undefined).length, desks = scene.instances.filter(i => releaseOf(catalog, i)?.kind === "desk").map(i => i.id);
+  const standing = scene.people.filter(p => p.stand !== undefined).length, desks = scene.instances.filter(i => releaseOf(catalog, i)?.kind === "desk").map(i => h.desk(i.id));
   const notAssessed: NotAssessed[] = [
     { what: "Standing viewers" + (standing ? " (" + standing + " in this scene)" : ""), why: WHY.standing },
     { what: "See-over", why: WHY.seeOver }, { what: "Reach to controls", why: WHY.reach }, { what: "Legibility", why: WHY.legibility },
@@ -418,7 +436,10 @@ function compute(scene: RoomScene, catalog: RoomCatalog, plan: Plan, fingerprint
   const findings = order.map(m => m.finding), used = plan.checks.filter(c => findings.some(f => f.key.check === c.id));
   const releases: Record<string, string> = {};
   for (const i of scene.instances) if (findings.some(f => f.key.subject.eye === i.id || f.key.subject.target.startsWith(i.id + "/"))) releases[i.id] = i.release;
-  return { schema: SCHEMA, findings, checks: Object.fromEntries(used.map(c => [c.id, checkInfo(c)])), releases, counts, notAssessed, method: text, seats, fingerprint, lines };
+  // the handles the sentences used, and those of every seat and seated person in `seats`, in their own order
+  for (const seat of plan.seats) { h.seat(seat.instance.id); if (seat.person) h.person(seat.person.id); }
+  const handles = Object.fromEntries(Object.entries(h.used).sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true })));
+  return { schema: SCHEMA, findings, checks: Object.fromEntries(used.map(c => [c.id, checkInfo(c)])), releases, counts, notAssessed, method: text, seats, fingerprint, handles, lines };
 }
 
 /** The scene as far as a result depends on it: no names, no version, nothing of the other layers. */
@@ -452,12 +473,12 @@ export function createViewingCheck(options: ViewingCheckOptions = {}) {
       if (!selected.find(c => c.id === id)?.variants.some(v => v.name === name)) throw refuse("unknown_variant", "A variant is named for a check that is not chosen, or that has no variant of that name.", "Use the check ids and variant names listed in candidates.", variants(selected));
     const variant = (c: Check) => typeof args.variant === "string" ? (c.variants.some(v => v.name === args.variant) ? args.variant : undefined) : args.variant?.[c.id];
 
-    const all = seatsOf(scene, catalog), seats = chosenSeats(scene, all, args.viewer), missing: NotAssessed[] = [];
-    const every = seats.map(seat => pairsOf(scene, catalog, seat, missing));
+    const all = seatsOf(scene, catalog), seats = chosenSeats(scene, all, args.viewer), missing: NotAssessed[] = [], handles = handlesOf(scene, catalog);
+    const every = seats.map(seat => pairsOf(scene, catalog, handles, seat, missing));
     const pairs = args.target !== undefined ? chosenPairs(scene, catalog, every, args.target) : every.map(list => list.filter(p => p.choice === "main"));
     // own screens the default left out, unless this call names one of them: said once per seat, and once for the panels
     const asked = new Set(pairs.flat().map(p => p.instance.id));
-    const left = (n: number, choice: Pair["choice"]) => every[n]!.filter(p => p.choice === choice && !pairs[n]!.includes(p) && (args.target === undefined || asked.has(p.instance.id))).map(p => p.key);
+    const left = (n: number, choice: Pair["choice"]) => every[n]!.filter(p => p.choice === choice && !pairs[n]!.includes(p) && (args.target === undefined || asked.has(p.instance.id))).map(p => sayPair(handles, p));
     seats.forEach((_, n) => { const others = left(n, "other"); if (others.length) missing.push({ what: "Other screens of this station: " + others.join(", "), why: WHY.others }); });
     const panels = [...new Set(seats.flatMap((_, n) => left(n, "panel")))];
     if (panels.length) missing.push({ what: "Control panels and screens facing up: " + panels.join(", "), why: WHY.panels });
@@ -479,7 +500,7 @@ export function createViewingCheck(options: ViewingCheckOptions = {}) {
           throw refuse("busy", "The viewing check has used its allowance of computing for this minute.", "Ask again in a minute, or name one viewer.");
         planned.push({ at: now, solves });
       }
-      core = compute(scene, catalog, { seats, pairs, checks: selected, variant, seatCount, missing }, fingerprint);
+      core = compute(scene, catalog, { handles, seats, pairs, checks: selected, variant, seatCount, missing }, fingerprint);
       memo.set(fingerprint, core);
       while (memo.size > caps.memo_entries) memo.delete(memo.keys().next().value!);
     }

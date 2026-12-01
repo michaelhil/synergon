@@ -15,7 +15,7 @@
 // assess-geometry.ts; this file lays them out on the sheet.
 import type { MeasureKind, P2 } from "../../shared/assess/measures.ts";
 import type { CheckReply, CheckValue, Finding } from "../../shared/assess/reply.ts";
-import { DEG, dimensionAnchor, limitMargin, sayEye, sayValue, typeset, worstEye, zoneEdges } from "./assess-geometry.ts";
+import { DEG, dimensionAnchor, eyeName, limitMargin, sayEye, sayValue, typeset, worstEye, zoneEdges, type Names } from "./assess-geometry.ts";
 
 export interface Mark { tag: string; attrs: Record<string, string>; text?: string; kids: Mark[] }
 type Kid = Mark | Mark[] | null | false | undefined;
@@ -139,7 +139,7 @@ function angle(c: Pt, d0: Pt, d1: Pt, r: number, label: string): Mark[] {
 /** An eye's mark. Its word: a small ink disc (inside), a ring (too close to call), a larger disc in the alert hue with
  *  a ring about it (outside). Its posture: bare (upright), a thin diamond about it (relaxed), a thin square about it (as
  *  placed). Eyes at one point of a plan lie on each other and still read: one disc, the frames of each. */
-export function eyeMark(p: Pt, v: Pick<CheckValue, "word" | "posture" | "eye">, n: number, size: number, key = false): Mark {
+export function eyeMark(p: Pt, v: Pick<CheckValue, "word" | "posture" | "eye">, n: number, size: number, key = false, names?: Names): Mark {
   const word = v.word === "outside" ? "outside" : v.word === "too close to call" ? "close" : "inside";
   const r = size * (word === "outside" ? 1.3 : word === "close" ? 1.25 : 1), outer = word === "outside" ? r + size * 0.9 : r;
   const ring = word === "outside" && el("circle", { class: "as-eye-ring", r: outer });
@@ -149,7 +149,7 @@ export function eyeMark(p: Pt, v: Pick<CheckValue, "word" | "posture" | "eye">, 
   const shape = el("circle", { class: "as-eye-shape", r }), place = `translate(${n2(p[0])} ${n2(p[1])})`;
   if (n < 0) return el("g", { class: "as-key-eye as-eye-" + word, transform: place }, posture, ring, shape);
   return el("g", { class: (key ? "as-key-eye" : "as-eye") + " as-eye-" + word, "data-eye": String(n), "data-word": v.word, "data-posture": v.posture, transform: place },
-    !key && { tag: "title", attrs: {}, kids: [], text: sayEye(v) + ": " + v.word }, posture, ring, shape);
+    !key && { tag: "title", attrs: {}, kids: [], text: sayEye(v, names) + ": " + v.word }, posture, ring, shape);
 }
 /** Under a view: its name, what it is a view of, and its scale bar. */
 function caption(V: View, name: string, note: string): Mark[] {
@@ -246,7 +246,7 @@ let sheets = 0;
 
 /** The sheet for one finding. `picked`: the index in `finding.values` of the eye whose sight line is drawn (the worst
  *  eye when left out). */
-export function figureMarks(reply: Pick<CheckReply, "checks" | "labels" | "seats" | "sceneVersion" | "fingerprint">, f: Finding, picked = worstEye(f)): Mark {
+export function figureMarks(reply: Pick<CheckReply, "checks" | "handles" | "labels" | "seats" | "sceneVersion" | "fingerprint">, f: Finding, picked = worstEye(f)): Mark {
   const id = "as-sheet-" + (++sheets), plane = f.figure.plane, check = reply.checks[f.key.check];
   const eye = f.values[picked] ?? f.values[0]!, eyes = f.values.map(v => v.inPlane);
   const reach = Math.max(...eyes.map(p => Math.hypot(p[0], p[1])), 0.05), towards = Math.atan2(eye.inPlane[1], eye.inPlane[0]) / DEG;
@@ -332,7 +332,7 @@ export function figureMarks(reply: Pick<CheckReply, "checks" | "labels" | "seats
     frame(main),
     clipped(main, zoneMarks(main, f), targetMarks(main, f),
       el("rect", { class: "as-window", x: window.x, y: window.y, width: window.w, height: window.h }),
-      mainSight, f.values.map((v, n) => eyeMark(at(main, v.inPlane), v, n, 2.5)),
+      mainSight, f.values.map((v, n) => eyeMark(at(main, v.inPlane), v, n, 2.5, false, reply)),
       zoneLabels(main, f, towards, [...textBoxes([...mainSight, ...targetLabel, ...referenceLabel, letter]), boxOfField(window, 3)]), targetLabel, referenceLabel, letter),
     caption(main, viewName, viewNote));
 
@@ -363,7 +363,7 @@ export function figureMarks(reply: Pick<CheckReply, "checks" | "labels" | "seats
   const detailSight = sight(detail), busy = [...textBoxes(detailSight), ...pages.map(p => boxOfField({ x: p[0], y: p[1], w: 0, h: 0 }, 11)), ...balloons.map(b => { const [bx, by] = b.attrs.transform!.slice(10, -1).split(" ").map(Number); return boxOfField({ x: bx!, y: by!, w: 0, h: 0 }, 9); })];
   const detailView = el("g", { class: "as-view as-detail", ...viewData(detail) },
     frame(detail),
-    clipped(detail, zoneMarks(detail, f), detailSight, drops, leaders, f.values.map((v, n) => eyeMark(pages[n]!, v, n, 3.3)), balloons, zoneLabels(detail, f, towards, busy)),
+    clipped(detail, zoneMarks(detail, f), detailSight, drops, leaders, f.values.map((v, n) => eyeMark(pages[n]!, v, n, 3.3, false, reply)), balloons, zoneLabels(detail, f, towards, busy)),
     caption(detail, "Detail A", (times >= 10 ? Math.round(times) : Number(times.toFixed(1))) + " ×"));
 
   // ---- the key to the lines and marks
@@ -388,11 +388,11 @@ export function figureMarks(reply: Pick<CheckReply, "checks" | "labels" | "seats
     text([cols.word, top + 12], "IN THE MODEL", "as-cell-head"), text([cols.margin, top + 12], "TO LIMIT", "as-cell-head", "end")];
   f.values.forEach((v, n) => {
     const y = top + 17 + rowH * n + 11, own = heights.find(h => h.eye === v.eye && h.posture === v.posture)?.sittingEyeHeightMm;
-    table.push(el("g", { class: "as-row" + (n === picked ? " as-picked" : ""), "data-eye": String(n), role: "button", tabindex: "0", "aria-pressed": String(n === picked), "aria-label": `Item ${n + 1}: ${sayEye(v)}, ${sayValue(f, v.value)}, ${v.word}` },
+    table.push(el("g", { class: "as-row" + (n === picked ? " as-picked" : ""), "data-eye": String(n), role: "button", tabindex: "0", "aria-pressed": String(n === picked), "aria-label": `Item ${n + 1}: ${sayEye(v, reply)}, ${sayValue(f, v.value)}, ${v.word}` },
       el("rect", { class: "as-row-hit", x: 1, y: y - 11.5, width: W - 2, height: rowH }),
       eyeMark([cols.mark, y - 3.5], v, n, 3.3, true),
       el("circle", { class: "as-row-no", cx: cols.no, cy: y - 3.5, r: 6.5 }), text([cols.no, y - 0.3], String(n + 1), "as-balloon-text", "middle"),
-      text([cols.eye, y], cut(v.eye, cols.posture - cols.eye - 6), "as-cell"), text([cols.posture, y], v.posture, "as-cell"),
+      text([cols.eye, y], cut(eyeName(v.eye, reply), cols.posture - cols.eye - 6), "as-cell"), text([cols.posture, y], v.posture, "as-cell"),
       text([cols.height, y], own === null || own === undefined ? "" : own + " mm", "as-cell as-num", "end"),
       text([cols.value, y], sayValue(f, v.value), "as-cell as-num", "end"), text([cols.word, y], v.word, "as-cell" + (v.word === "outside" ? " as-cell-outside" : "")),
       text([cols.margin, y], v.marginMm === null ? "" : typeset(String(v.marginMm)) + " mm", "as-cell as-num", "end")));
@@ -409,7 +409,7 @@ export function figureMarks(reply: Pick<CheckReply, "checks" | "labels" | "seats
     block.push(text([x0 + 8, y + 10.5], head.toUpperCase(), "as-cell-head"), text([x0 + 8, y + 23], cut(value, w - 14), cls));
   };
   const named = (ref: string) => { const [instance, member] = ref.split("/"); return (reply.labels[instance!] ?? instance!) + (member ? " · " + member : ""); };
-  const modelEyes = [...new Set(f.values.filter(v => v.posture !== "as placed").map(v => v.eye))], placed = [...new Set(f.values.filter(v => v.posture === "as placed").map(v => v.eye))];
+  const modelEyes = [...new Set(f.values.filter(v => v.posture !== "as placed").map(v => v.eye))], placed = [...new Set(f.values.filter(v => v.posture === "as placed").map(v => eyeName(v.eye, reply)))];
   const who = [modelEyes.length ? modelEyes.join(", ") + " (" + POSTURES.filter(p => f.values.some(v => v.posture === p && p !== "as placed")).join(", ") + ")" : "", placed.join(", ")].filter(Boolean).join("; ");
   cell(0, 0, 330, "Viewing check (model only)", check?.title ?? f.key.check, "as-cell as-strong");
   cell(330, 0, W - 330, "Seat and target", named(f.key.subject.eye) + " → " + named(f.key.subject.target));

@@ -11,7 +11,7 @@
 // Pure: no DOM, no three.js, no state.
 import type { MeasureKind, P2, V3 } from "../../shared/assess/measures.ts";
 import { ASSESS } from "../../shared/assess/params.ts";
-import type { CheckValue, Figure, Finding } from "../../shared/assess/reply.ts";
+import type { CheckReply, CheckValue, Figure, Finding } from "../../shared/assess/reply.ts";
 
 export const DEG = Math.PI / 180;
 const R = ASSESS.rounding, digits = (step: number) => Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
@@ -26,8 +26,17 @@ export function sayValue(f: Pick<Finding, "unit" | "measure">, value: number): s
   if (f.unit === "deg") return typeset((SIGNED.includes(f.measure) && value > 0 ? "+" : "") + value.toFixed(digits(R.angle))) + "°";
   return f.unit === "m" ? millimetres(value) : value.toFixed(digits(R.ratio)) + " ×";
 }
-/** An eye as the reply's text names it: "women-p5 relaxed", "placed:operator-b". */
-export const sayEye = (v: Pick<CheckValue, "eye" | "posture">) => v.posture === "as placed" ? v.eye : v.eye + " " + v.posture;
+/** The reply's own names for what its sentences speak of. */
+export type Names = Pick<CheckReply, "handles">;
+/** An eye's name as the reply's text has it: "women-p5", and for the person seated in the scene the server's handle
+ *  ("placed person 2"), never the id in `placed:<person id>`. */
+export function eyeName(eye: CheckValue["eye"], names?: Names): string {
+  if (!eye.startsWith("placed:")) return eye;
+  const id = eye.slice("placed:".length);
+  return Object.entries(names?.handles ?? {}).find(([handle, of]) => of === id && handle.startsWith("placed person "))?.[0] ?? "placed person";
+}
+/** An eye as the reply's text names it: "women-p5 relaxed", "placed person 2". */
+export const sayEye = (v: Pick<CheckValue, "eye" | "posture">, names?: Names) => v.posture === "as placed" ? eyeName(v.eye, names) : v.eye + " " + v.posture;
 /** The eye a finding is shown for when none is picked: the one nearest to, or furthest beyond, a limit. */
 export function worstEye(f: Finding): number {
   let best = 0;
@@ -104,11 +113,11 @@ export interface SightLine {
   says: string; label: string;
 }
 /** The measured line of one eye (the worst eye when none is named). */
-export function sightLine(f: Finding, index = worstEye(f)): SightLine | null {
+export function sightLine(f: Finding, index = worstEye(f), names?: Names): SightLine | null {
   const v = f.values[index];
   if (!v) return null;
   const says = sayValue(f, v.value);
-  return { index, plane: [v.inPlane, [0, 0]], room: [v.at, v.to], says, label: sayEye(v) + " · " + says };
+  return { index, plane: [v.inPlane, [0, 0]], room: [v.at, v.to], says, label: sayEye(v, names) + " · " + says };
 }
 
 export type DimensionAnchor =

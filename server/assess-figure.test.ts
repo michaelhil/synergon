@@ -106,6 +106,16 @@ test("the demo's figures: the worked example's values are written as the reply's
   const wall = reply.findings.find(x => x.key.check === "nureg0700r4.12.1.1.3.1-3" && x.key.subject.eye === "station-b" && x.key.subject.target === "wall-display/S_screen")!;
   const wallTexts = all(figureMarks(reply, wall), m => m.tag === "text").map(m => m.text);
   for (const want of ["25.8°", "264 mm", "30°", "20°", "PLAN", "the display's normal"]) expect(wallTexts).toContain(want);
+  // the person seated in the scene goes by the name the reply's sentences use, the server's handle; the id in the
+  // eye's `placed:<person id>` is written nowhere
+  expect(reply.text).toContain("placed person 2 (");
+  expect(texts).toContain("placed person 2"); expect(texts).toContain("women-p5, men-p95 (upright, relaxed); placed person 2");
+  expect(all(sheet, m => m.tag === "title").map(m => m.text)).toContain("placed person 2: too close to call");
+  expect(all(sheet, m => m.attrs["aria-label"] !== undefined).map(m => m.attrs["aria-label"]).filter(a => String(a).includes("placed"))).toEqual(["Item 5: placed person 2, −0.5°, too close to call"]);
+  for (const x of reply.findings) for (const m of all(figureMarks(reply, x), () => true)) {
+    expect(m.text ?? "").not.toContain("placed:"); expect(m.text ?? "").not.toContain("operator-");
+    for (const value of Object.values(m.attrs)) { expect(String(value)).not.toContain("placed:"); expect(String(value)).not.toContain("operator-"); }
+  }
   // no word of judgement that the reply itself may not use
   for (const x of reply.findings) expect(all(figureMarks(reply, x), m => m.tag === "text").map(m => m.text).join("\n")).not.toMatch(/\b(pass(ed)?|fail(ed)?|complian\w+|complies|meets|satisfies|acceptable|approved)\b/i);
 });

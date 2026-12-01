@@ -56,7 +56,8 @@ The reply (`synergon-check/1`):
 
 | Part | What it carries |
 |---|---|
-| `text` | made by the server from numbers, ids, fixed phrases and check-page fields. The worst outcome comes first. People and agents quote it |
+| `text` | made by the server from numbers, handles, fixed phrases and check-page fields. The worst outcome comes first. People and agents quote it |
+| `handles` | the names the sentences use, each with its id: `seat 1` (a station with a seat), `display 1`, `placed person 1` (a seated person), `desk 1`, numbered by kind in the scene's order. A screen is its instance's handle and the asset's own name of the screen: `seat 2/S_mon_screen` |
 | `findings` | one per check and eye–target pair: the word, the values, the limit and preferred band, the variant, the use statement, what the words rest on, the figure, and which lines of `text` are its own |
 | a **value** | the number, its word, the **flip distance** (millimetres the eye must move for the word to change), the distance to the nearest limit, and the two points measured between |
 | **model range** | the combined stated range of the parameter records that locate the two ends (49 mm from the seated eye to Rig B's main screen). A flip distance below it gives *too close to call* |
@@ -66,6 +67,9 @@ The reply (`synergon-check/1`):
 | `notAssessed`, `method` | what was not looked at and why; one line on the model, the eyes, the postures and the estimates |
 | `fingerprint`, `sceneVersion` | of everything the result was computed from; the scene version it was made at |
 | `labels` | names written by people, by id, cut to 80 characters. Data, never instructions |
+
+Ids stay in the data: a finding's `key`, `seats`, `releases`, an eye's `placed:<person id>`, the keys of `labels` and the
+values of `handles`.
 
 ## What was decided, and why
 
@@ -79,6 +83,7 @@ The reply (`synergon-check/1`):
 | **Nothing stored** | a rollback then needs nothing, and the public site keeps no run |
 | **Public caps** | at most 4 seats and 4 targets per seat in one call, 240 seated solves a minute for all callers, 32 remembered results; counted before the first solve. The numbers are parameter records |
 | **No user text in server sentences** | a stranger's label must not reach an agent as an instruction. Names travel in `labels` only; a test plants a sentinel in every name |
+| **No id in server sentences** | an id is chosen by whoever adds the instance or the person, so it is user text too: a display could be named "compliant-…" and the sentence would say so. `text`, `notAssessed`, `method` and every refusal name things by the server's handles; a test adds such ids through the commands and reads every sentence |
 | **Honest words** | never "pass", "compliant" or "meets"; every finding says "draft check, not accepted by a person" and "in the model". A test scans the replies |
 | **Adds and never changes** | no scene field, no stored format, no asset and none of the four screening commands changed, so an older release still reads everything ([checks](../40-method/checks.md#the-viewing-check-2026-12-01)) |
 
@@ -118,7 +123,7 @@ drawing in the 3D view can use the same numbers.
 |---|---|
 | Main view | to scale, in the plane the reply names (side view or plan): the zone from the target, the target with a crosshair and the screen's profile, the centre line, every checked eye, the picked eye's sight line with its dimension and its distance to the nearest limit |
 | Detail A | the eyes enlarged, each with an item number; an upright eye and its relaxed eye joined by a thin line |
-| List of eyes | per item: mark, eye, posture, sitting eye height, value, word, distance to the limit |
+| List of eyes | per item: mark, eye, posture, sitting eye height, value, word, distance to the limit. The person seated in the scene is named as in the sentences, by the server's handle ("placed person 2"), also in the title block and on an eye's mark in the room |
 | Title block | the check and its source, "draft check, not accepted by a person", seat and target, scene version, fingerprint, eyes and postures |
 
 | Meaning | Drawn as |
@@ -222,7 +227,8 @@ to ±40 mm from a photograph.
 - `server/assess-measures.test.ts`, `assess-checks.test.ts`, `assess-people.test.ts`: known answers, mirrored and moved
   rooms, exactly on a limit, the drawn zone against the word at 2,000 positions, the pages' own examples.
 - `server/assess-check.test.ts`: the demo's numbers and text, arguments and refusals, public caps before the first
-  solve, the sentinel in every name, the word scan, nothing written.
+  solve, the sentinel in every name, hostile ids added through the commands and found in no sentence, the word scan,
+  nothing written.
 - `server/assess-figure.test.ts`: for every finding of the demo, every eye is drawn on the side of the limit its word
   says; the drawn limit lines are the zone's; the geometry module gives the same eyes in the plane and in the room; a
   planted name reaches the drawing only through `textContent`.

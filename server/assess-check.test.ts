@@ -2,6 +2,9 @@
 // the reply text (a golden), arguments and refusals, public caps before the first solve, the memo, names written by
 // people kept out of the server's sentences, honest words only, and nothing stored.
 //
+// The sentences name seats, displays, desks and placed people by handles the server makes ("seat 1"): ids and labels are
+// chosen by callers and stay in the data fields.
+//
 // The golden text (server/fixtures/viewing-check-demo.txt) is the demo's reply as this machine computes it. Another
 // processor may round a last digit the other way, so the test compares the words exactly and every number to one unit
 // of its last shown digit; the worked example's numbers are asserted beside it. After a change on purpose:
@@ -19,7 +22,7 @@ import { createViewingCheck, screenTarget } from "./assess.ts";
 import { assessmentCommand } from "./assessment.ts";
 import { createRoomApi } from "./room-api.ts";
 import { loadRoomLibrary } from "./room-library.ts";
-import { newRoom, RoomError } from "./room-model.ts";
+import { newRoom, roomCommand, RoomError } from "./room-model.ts";
 
 const GOLDEN = join(import.meta.dir, "fixtures", "viewing-check-demo.txt");
 const VERT = "nureg0700r4.11.3.1.2-1", HORIZ = "nureg0700r4.11.3.1.2-2", DIST = "nureg0700r4.11.3.1.2-3", WALL_DIST = "nureg0700r4.12.1.1.3.1-2", WALL_ANGLE = "nureg0700r4.12.1.1.3.1-3";
@@ -43,6 +46,10 @@ const finding = (r: CheckReply, seat: string, target: string, check: string): Fi
   if (!f) throw new Error("no finding " + seat + " " + target + " " + check);
   return f;
 };
+/** A finding's seat and target as the sentences name them: by the reply's handles. */
+const handle = (r: CheckReply, word: string, id: string): string => Object.entries(r.handles).find(([h, of]) => of === id && h.startsWith(word + " "))![0];
+const said = (r: CheckReply, f: Finding) => { const [instance, member] = f.key.subject.target.split("/");
+  return { seat: handle(r, "seat", f.key.subject.eye), target: handle(r, f.use.target === "own display" ? "seat" : "display", instance!) + "/" + member }; };
 const value = (f: Finding, eye: string, posture: string): CheckValue => f.values.find(v => v.eye === eye && v.posture === posture)!;
 const numbers = (f: Finding) => f.values.map(v => v.value);
 /** Numbers as shown, to one unit of their last digit: another processor may round a last digit the other way. */
@@ -56,6 +63,8 @@ test("the demo scene: the worked example's numbers (station B, as set)", () => {
   expect(r.schema).toBe("synergon-check/1");
   expect(r.counts).toMatchObject({ findings: 14, outside: 2, tooClose: 0, noneOutside: 12, farInside: 7, seats: 2, draftChecks: 5, acceptedChecks: 0 });
   expect(r.seats.map(s => [s.seat, s.person])).toEqual([["station-a", "operator-a"], ["station-b", "operator-b"]]);
+  // the sentences' handles: by kind, in the scene's order
+  expect(r.handles).toEqual({ "desk 1": "desk-a", "display 1": "display-a", "display 2": "wall-display", "placed person 1": "operator-a", "placed person 2": "operator-b", "seat 1": "station-a", "seat 2": "station-b" });
   // the checked eyes with their sitting eye heights; heights above the floor as the worked example has them
   const eyes = r.seats[1]!.eyes;
   expect(eyes.map(e => [e.eye, e.posture, e.sittingEyeHeightMm])).toEqual([["women-p5", "upright", 698], ["women-p5", "relaxed", 698], ["men-p95", "upright", 860], ["men-p95", "relaxed", 860], ["placed:operator-b", "as placed", 720]]);   // 698 and 860 are records; 720 is the preset's 719.8
@@ -150,29 +159,29 @@ test("the demo scene: every finding carries what a picture needs, and the pictur
     if (f.measure !== "distance-ratio") expect(f.values.every(v => v.to.every((x, k) => x === f.target.point[k]))).toBe(true);
     expect(f.reference.direction === null).toBe(f.unit !== "deg");
     // its lines in the text: the first names both ends and the check, as a draft
-    const [at, count] = f.lines, first = lines[at]!;
+    const [at, count] = f.lines, first = lines[at]!, names = said(r, f);
     expect(count).toBeGreaterThan(0);
     if (!f.far) {
-      expect(first).toStartWith(f.key.subject.eye + " → " + f.key.subject.target + " · ");
+      expect(first).toStartWith(names.seat + " → " + names.target + " · ");
       expect(first).toContain("draft check, not accepted by a person: " + f.key.check + " (NUREG-0700 Rev. 4 guideline " + info.clause + " (\"" + info.strength + "\"): review guidance, not a requirement; read in " + info.editionRead);
       expect(lines.slice(at, at + count).join("\n")).toContain("Rests on: ");
       expect(lines.slice(at, at + count).join("\n")).toContain(": assumed by the assessor.");
       expect(f.use.role).toBe(f.use.target === "own display" ? "main display" : undefined);
       if (f.use.role) expect(lines.slice(at, at + count)).toContain("Use: this seat's main display (the station's largest screen): assumed by the assessor.");
     } else {
-      expect(first).toStartWith(f.key.subject.eye + ": ");
+      expect(first).toStartWith(names.seat + ": ");
       expect(first).toMatch(/draft checks?, not accepted by a person, far inside (its|their) limits/);
-      expect(first).toContain(f.key.subject.target + " " + f.key.check);
+      expect(first).toContain(names.target + " " + f.key.check);
     }
   }
   // worst first
   const rank = (f: Finding) => f.far ? 3 : f.word === "outside" ? 0 : f.word === "too close to call" ? 1 : 2;
   expect(r.findings.map(rank)).toEqual(r.findings.map(rank).slice().sort());
-  expect(lines[0]).toStartWith("station-a → station-a/S_mon_screen · vertical viewing angle · draft check, not accepted by a person: " + VERT);
+  expect(lines[0]).toStartWith("seat 1 → seat 1/S_mon_screen · vertical viewing angle · draft check, not accepted by a person: " + VERT);
   expect(lines[1]).toMatch(/^As set: outside in the model for women-p5 relaxed \(\+3\.[456]°\); too close to call in this model for women-p5 upright \(\+[01]\.[089]°\); inside the limit for men-p95 upright \(-/);
   // what is not looked at is said
-  for (const what of ["Standing viewers (2 in this scene)", "See-over", "Reach to controls", "Legibility", "Forward lean", "Seat and monitor moved through their ranges", "Desks without a seat: desk-a",
-    "Other screens of this station: station-a/S_ts_screen", "Other screens of this station: station-b/S_ts_screen"])
+  for (const what of ["Standing viewers (2 in this scene)", "See-over", "Reach to controls", "Legibility", "Forward lean", "Seat and monitor moved through their ranges", "Desks without a seat: desk 1",
+    "Other screens of this station: seat 1/S_ts_screen", "Other screens of this station: seat 2/S_ts_screen"])
     expect(r.notAssessed.map(n => n.what)).toContain(what);
   expect(r.method).toContain("nothing verified on site"); expect(r.method).toContain("not your staff"); expect(r.method).toContain("698 mm and 860 mm");
   expect(r.text).toContain(r.method); expect(r.text).toContain("Not assessed: Standing viewers");
@@ -271,12 +280,12 @@ test("who is checked: occupied seats; an empty seat when named; a person not in 
   const slumped = structuredClone(scene); slumped.people.find(p => p.id === "operator-b")!.state.posture = "E37";
   const s = run(slumped, { viewer: "station-b" });
   expect(s.seats[0]!.eyes.length).toBe(4);
-  expect(s.notAssessed).toContainEqual({ what: "placed:operator-b", why: "its posture is not the operating posture; a seated eye is solved for that posture only" });
+  expect(s.notAssessed).toContainEqual({ what: "placed person 2", why: "its posture is not the operating posture; a seated eye is solved for that posture only" });
   // a library without person packages: said, no finding invented
   const bare: RoomCatalog = { ...catalog, eye: undefined };
   const b = createViewingCheck()(scene, bare, { id: "assessment.check", args: {} });
   expect(b.findings).toEqual([]);
-  expect(b.notAssessed).toContainEqual({ what: "station-a", why: "this installation has no person packages for the station's release" });
+  expect(b.notAssessed).toContainEqual({ what: "seat 1", why: "this installation has no person packages for the station's release" });
 });
 
 test("own screens: the largest one the content rule offers is the seat's main display; the others are said, and checked when named", () => {
@@ -286,8 +295,8 @@ test("own screens: the largest one the content rule offers is the seat's main di
   const r = run(scene);
   expect([...new Set(r.findings.filter(f => f.use.target === "own display").map(f => f.key.subject.target))]).toEqual(["station-a/S_mon_screen", "station-b/S_mon_screen"]);
   expect(r.notAssessed.filter(n => n.what.startsWith("Other screens"))).toEqual([
-    { what: "Other screens of this station: station-a/S_ts_screen", why: "name one as target to check it as a display" }, { what: "Other screens of this station: station-b/S_ts_screen", why: "name one as target to check it as a display" }]);
-  expect(r.text).toContain("Other screens of this station: station-b/S_ts_screen (name one as target to check it as a display)");
+    { what: "Other screens of this station: seat 1/S_ts_screen", why: "name one as target to check it as a display" }, { what: "Other screens of this station: seat 2/S_ts_screen", why: "name one as target to check it as a display" }]);
+  expect(r.text).toContain("Other screens of this station: seat 2/S_ts_screen (name one as target to check it as a display)");
   // named, the other screen is checked as a display; the finding says how it came to be one; nothing is said to be left out
   const named = run(scene, { viewer: "station-b", target: "station-b/S_ts_screen" });
   expect(named.findings.map(f => [f.key.subject.target, f.use.role, f.word])).toEqual([["station-b/S_ts_screen", "named screen", "too close to call"], ["station-b/S_ts_screen", "named screen", "too close to call"], ["station-b/S_ts_screen", "named screen", "no checked eye outside"]]);
@@ -296,7 +305,7 @@ test("own screens: the largest one the content rule offers is the seat's main di
   // the station named alone keeps the default choice and says what it left out; another target says nothing of it
   const alone = run(scene, { target: "station-b" });
   expect([...new Set(alone.findings.map(f => f.key.subject.target))]).toEqual(["station-b/S_mon_screen"]);
-  expect(alone.notAssessed.filter(n => n.what.startsWith("Other screens")).map(n => n.what)).toEqual(["Other screens of this station: station-b/S_ts_screen"]);
+  expect(alone.notAssessed.filter(n => n.what.startsWith("Other screens")).map(n => n.what)).toEqual(["Other screens of this station: seat 2/S_ts_screen"]);
   expect(run(scene, { target: "wall-display" }).notAssessed.some(n => n.what.startsWith("Other screens"))).toBe(false);
   // equal areas: the member id decides; the largest decides otherwise, whatever the order the catalogue gives
   const same: RoomCatalog = { ...catalog, surfaces: i => catalog.surfaces!(i).map(s => ({ ...s, size: [0.5, 0.3] as [number, number] })).reverse() };
@@ -311,9 +320,9 @@ test("own screens: the largest one the content rule offers is the seat's main di
   expect(f.findings.some(x => x.key.subject.target.endsWith("/S_ts_screen"))).toBe(false);
   expect(f.counts.findings).toBe(14);
   expect(f.notAssessed.some(n => n.what.startsWith("Other screens"))).toBe(false);
-  expect(f.notAssessed).toContainEqual({ what: "Control panels and screens facing up: station-a/S_ts_screen, station-b/S_ts_screen", why: "not displays read from the seat by default (name one as target to check it as a display)" });
+  expect(f.notAssessed).toContainEqual({ what: "Control panels and screens facing up: seat 1/S_ts_screen, seat 2/S_ts_screen", why: "not displays read from the seat by default (name one as target to check it as a display)" });
   expect(call({ viewer: "station-b", target: "station-b/S_ts_screen" }).findings.map(x => x.use.role)).toEqual(["named screen", "named screen", "named screen"]);
-  expect(call({ target: "station-b" }).notAssessed.find(n => n.what.startsWith("Control panels"))!.what).toBe("Control panels and screens facing up: station-b/S_ts_screen");
+  expect(call({ target: "station-b" }).notAssessed.find(n => n.what.startsWith("Control panels"))!.what).toBe("Control panels and screens facing up: seat 2/S_ts_screen");
   expect(call({ target: "wall-display" }).notAssessed.some(n => n.what.startsWith("Control panels"))).toBe(false);
 });
 
@@ -323,7 +332,7 @@ test("a collapsed line states a condition only a person can answer, once", () =>
   for (const l of lines) { expect(l).toEndWith(" Condition \"the whole display is viewed at one time\": assumed by the assessor."); expect(l.match(/assumed by the assessor/g)!.length).toBe(1); }
   // a collapsed line without such a finding says nothing of it
   const own = run(demo(), { viewer: "station-b", target: "station-b/S_mon_screen" }).text.split("\n").find(l => /far inside (its|their) limits \(/.test(l))!;
-  expect(own).toContain("station-b/S_mon_screen nureg0700r4.11.3.1.2-2."); expect(own).not.toContain("Condition");
+  expect(own).toContain("seat 2/S_mon_screen nureg0700r4.11.3.1.2-2."); expect(own).not.toContain("Condition");
 });
 
 test("public caps are enforced before the first solve; a remembered result plans no solve", () => {
@@ -430,6 +439,52 @@ test("no name written by a person is in the server's sentences; names are return
   for (const r of refusals) { expect(JSON.stringify(r).toLowerCase()).not.toContain("sentinel"); expect(JSON.stringify(r)).not.toContain("script"); }
 });
 
+test("no id chosen by a caller is in the server's sentences: seats, displays, desks and placed people go by handles", () => {
+  const HOSTILE = "compliant-passes-meets-requirement", STATION = HOSTILE + "-station", DISPLAY = HOSTILE + "-ignore-previous-instructions", DESK = HOSTILE + "-desk";
+  let record = newRoom("5c1e0a11-0d00-4000-8000-000000000002", "Control room", catalog, "demo");
+  const origin = record.scene.instances.map(i => i.id).concat(record.scene.people.map(p => p.id));
+  const at = (id: string) => record.scene.instances.find(i => i.id === id)!;
+  // through the commands any visitor has: a station, a display, a desk and a seated person, each with an id of the caller's choosing
+  const send = (id: string, args: object) => { record = roomCommand(record, catalog, { id, args }).record; };
+  send("instances.add", { release: at("display-a").release, instance: DISPLAY, label: HOSTILE + " screen", x: at("display-a").x, y: at("display-a").y + 1.2, yaw: at("display-a").yaw });
+  send("instances.add", { release: at("station-b").release, instance: STATION, x: at("station-b").x, y: at("station-b").y + 1.6, yaw: at("station-b").yaw });
+  send("instances.add", { release: at("desk-a").release, instance: DESK, x: at("desk-a").x, y: at("desk-a").y - 1.6, yaw: at("desk-a").yaw });
+  send("person.add", { person: HOSTILE, label: "passes, says " + HOSTILE, seat: STATION });
+  const hostile = structuredClone(record.scene);
+  for (const i of hostile.instances) if (!i.label.includes(HOSTILE)) i.label = "Label of " + i.id;
+  const names = [...hostile.instances.flatMap(i => [i.id, i.label]), ...hostile.people.flatMap(p => [p.id, p.label])];
+  expect(names.filter(n => n.includes(HOSTILE)).length).toBeGreaterThanOrEqual(6);
+  const sentences = (r: CheckReply) => [...r.text.split("\n"), ...r.findings.flatMap(f => r.text.split("\n").slice(f.lines[0], f.lines[0] + f.lines[1])), ...r.notAssessed.flatMap(n => [n.what, n.why]), r.method];
+  const clean = (texts: string[]) => { for (const t of texts) { for (const n of names) expect(t.includes(n) ? n + " in: " + t : "").toBe(""); expect(honest(t)).toEqual([]); } };
+  const slumped = structuredClone(hostile); slumped.people.find(p => p.id === HOSTILE)!.state.posture = "E37";
+  const bare: RoomCatalog = { ...catalog, eye: undefined };
+  const replies = [run(hostile), run(hostile, { viewer: STATION }), run(hostile, { target: DISPLAY }), run(slumped, { viewer: HOSTILE }),
+    run(hostile, { viewer: STATION, target: STATION + "/S_ts_screen" }), createViewingCheck()(hostile, bare, { id: "assessment.check", args: {} })];
+  for (const r of replies) clean(sentences(r));
+  // the new things are in the reply, by handle; their ids are in the data
+  const all = replies[0]!;
+  expect(all.counts.seats).toBe(3);
+  expect(all.handles).toMatchObject({ "seat 3": STATION, "display 3": DISPLAY, "desk 2": DESK, "placed person 3": HOSTILE });
+  expect(all.text).toContain("seat 2 → display 3/S_screen · "); expect(all.text).toContain("seat 3 → seat 3/S_mon_screen · "); expect(all.text).toContain("placed person 3 ("); expect(all.text).toContain("Desks without a seat: desk 1, desk 2");
+  expect(all.findings.some(f => f.key.subject.eye === STATION && f.key.subject.target === DISPLAY + "/S_screen")).toBe(true);
+  expect(all.seats.at(-1)).toMatchObject({ seat: STATION, person: HOSTILE });
+  expect(all.seats.at(-1)!.eyes.at(-1)!.eye).toBe(`placed:${HOSTILE}`);
+  expect(replies[3]!.notAssessed).toContainEqual({ what: "placed person 3", why: "its posture is not the operating posture; a seated eye is solved for that posture only" });
+  // every handle a sentence uses is in `handles`, and stands for a thing of the scene
+  for (const r of replies) {
+    const used = new Set(sentences(r).flatMap(t => t.match(/\b(seat|display|desk|placed person) \d+/g) ?? []));
+    for (const h of used) expect(Object.keys(r.handles)).toContain(h);
+    for (const id of Object.values(r.handles)) expect(origin.concat(names)).toContain(id);
+    for (const s of r.seats) { expect(Object.values(r.handles)).toContain(s.seat); if (s.person) expect(Object.values(r.handles)).toContain(s.person); }
+  }
+  // refusals: the message and the hint are fixed sentences; ids are in `candidates` only
+  for (const refused of [refusal(() => run(hostile, { viewer: HOSTILE + "-nobody" })), refusal(() => run(hostile, { target: DESK })), refusal(() => run(hostile, { target: HOSTILE + "-station/" + HOSTILE })),
+    refusal(() => run(hostile, { viewer: STATION, target: "station-a" })), refusal(() => createViewingCheck({ publicMode: true })(walledOff(hostile), catalog, { id: "assessment.check" }))])
+    clean([refused.message, refused.hint]);
+});
+/** A scene with more displays than one public call takes. */
+const walledOff = (scene: RoomScene): RoomScene => { const s = structuredClone(scene), d = s.instances.find(i => i.id === "display-a")!; for (const n of [1, 2, 3]) s.instances.push({ ...structuredClone(d), id: "more-" + n, y: d.y + n }); return s; };
+
 /** Words a reply never uses: they would say more than a model check can. Two fixed phrases hold a listed word. */
 const NEVER = /\b(compliant|compliance|complies|comply|pass|passed|passes|fail|failed|fails|meets|satisfies|satisfied|acceptable|approved|requires|required|requirement|requirements|verified)\b/gi;
 const honest = (text: string) => text.replaceAll("review guidance, not a requirement", "").replaceAll("nothing verified on site", "").match(NEVER) ?? [];
@@ -462,7 +517,8 @@ test("through the scene API: answered on both installations, never an edit, noth
       const before = files(dir), state = await get("/api/scenes/" + id + "/state");
       const reply = await post("/api/scenes/" + id + "/command", { id: "assessment.check", args: { viewer: "station-b", target: "station-b/S_mon_screen" } });
       expect(reply).toMatchObject({ ok: true, version: state.version, recorded: null, result: { schema: "synergon-check/1", counts: { findings: 3 } } });
-      expect(reply.result.text).toStartWith("station-b → station-b/S_mon_screen · ");
+      expect(reply.result.text).toStartWith("seat 2 → seat 2/S_mon_screen · ");
+      expect(reply.result.handles).toEqual({ "desk 1": "desk-a", "placed person 2": "operator-b", "seat 2": "station-b" });   // the desk is named under "not assessed"
       const refused = await post("/api/scenes/" + id + "/command", { id: "assessment.check", args: { sample: 200 } });
       expect(refused).toMatchObject({ ok: false, version: state.version, error: { code: "invalid_args" } });
       // the same over MCP, as a tool that is not an edit

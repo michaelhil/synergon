@@ -180,7 +180,7 @@ export function createViewingCheck(o: ViewingOptions) {
   function shownNow(selection: FindingSelection | null): AssessShown | null {
     if (!active || !reply || !current()) return null;
     const shown: AssessShown = { reply, selection: selection ? { index: selection.index, eye: selection.eye } : null,
-      shapes: selection ? roomShapes(selection.finding, selection.eye) : null, cover: cover(),
+      shapes: selection ? roomShapes(selection.finding, selection.eye, reply) : null, cover: cover(),
       plan: (at, scale, size) => planAssessment(shown, at, scale, size), pick: fromRoom };
     return shown;
   }
@@ -202,7 +202,7 @@ export function createViewingCheck(o: ViewingOptions) {
   /** Tell the room what is selected now: the open finding and its picked eye. */
   function measure() {
     if (!active || !open || !reply || !current()) return;
-    const f = reply.findings[open.index]!, line = sightLine(f, open.picked) ?? sightLine(f, 0);
+    const f = reply.findings[open.index]!, line = sightLine(f, open.picked, reply) ?? sightLine(f, 0, reply);
     if (!line) return;
     const selection: FindingSelection = { reply, finding: f, index: open.index, eye: line.index,
       // the 3D view draws the sight line itself, with the finding's geometry; the plan shows it as its measured line
