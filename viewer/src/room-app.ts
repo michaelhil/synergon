@@ -577,7 +577,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
           () => host ? choose(host.id, '@operator') : choose(PERSON_SELECTION + p.id)));
       }
       const addPerson = action('Add a standing person', () => void write('person.add', { stand: freeSpot() }, scene.version), 'plus', 'rm-wide');
-      const crowd = section('People', people, ...(scene.people.length < ROOM_PEOPLE_MAX && byRelease.size && releases.some(r => r.seat) ? [addPerson] : []));
+      const crowd = section('People', people, ...(scene.people.length < ROOM_PEOPLE_MAX && byRelease.size && releases.some(r => r.people) ? [addPerson] : []));
       const item = current(), release = item && byRelease.get(item.release), standing = selectedPerson();
       scroll.replaceChildren(list, crowd, ...(standing ? [personPanel(standing)] : item && release ? inspect(item, release) : roomProperties()));
     }

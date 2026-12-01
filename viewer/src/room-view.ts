@@ -8,6 +8,8 @@ import { personPackageUrl, prefetchPerson } from "./room-person-prefetch.ts";
 import type { CameraPreset, OrbitCamera, PlanCamera, RoomViewLink } from "./room-camera-state.ts";
 import { PERSON_SELECTION, seatedAt, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRelease, type RoomScene, type RoomTarget, type StandPoints } from "../../shared/room.ts";
 import type { JointValue } from "../../shared/pose.ts";
+import { sitAround } from "../../shared/room-sit.ts";
+import type { ChairAround } from "./person/chair-binding.ts";
 import { CABLING, cablingLegend, type CablingList } from "./room-cabling.ts";
 import type { AssessShown } from "./assess-room.ts";
 import type { AssessLayer } from "./room-assess-3d.ts";
@@ -74,19 +76,63 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       plan:{eyes:plan.svg.querySelectorAll(".as-plan .as-eye").length,limits:plan.svg.querySelectorAll(".as-plan .as-limit").length}}),
     /** frame cost with the people shown or not: orbit.bench at the current camera (shadow maps not redrawn) */
     bench:(n=60,people=true,pixelRatio?:number)=>{ const shown=[...figures.values()].map(f=>f.avatar?.object()).filter((o):o is NonNullable<typeof o>=>!!o && o.visible); if(!people) shown.forEach(o=>o.visible=false); try { return orbit?.bench(n,{shadows:false,pixelRatio}); } finally { shown.forEach(o=>o.visible=true); } },
-    /** per drawn person: the lowest sole point above its floor (mm) and how many skin points lie inside a part of an asset
-     *  (each part's mesh box in its own frame, grown by `margin` metres; seated people are skipped: they sit on their seat) */
-    clearance:async(margin=0)=>{
-      const THREE=await import("three"), boxes:{name:string;inv:import("three").Matrix4;box:import("three").Box3}[]=[];
-      for (const [id,m] of models) m.holder.traverse((o:any)=>{ if(o.isMesh && o.visible && o.geometry){ o.geometry.computeBoundingBox(); o.updateWorldMatrix(true,false); boxes.push({name:id+"/"+(o.userData.roomMember ?? o.name),inv:o.matrixWorld.clone().invert(),box:o.geometry.boundingBox.clone().expandByScalar(margin)}); } });
+    /** per drawn person: the lowest sole point above its floor (mm) and how many skin points lie inside a part of an asset.
+     *  A standing person: inside a part's mesh box in its own frame, grown by `margin` metres. The operators seated in a
+     *  station are skipped: they sit on their seat. A person on a plain chair (`seated`: its chair) touches parts on purpose
+     *  (its hands on a keyboard, its forearms on a worktop, its body on the cushion), so a box is too coarse: a skin point
+     *  counts when it lies inside the part's own closed mesh (rays from it cross the mesh an odd number of times) and deeper
+     *  than `hard` metres; `deepest_mm` has the deepest point per part and `deepest_at` where it is and on which of the
+     *  person's meshes. The skin is the body as posed, before the drawn flattening on the cushion and the backrest, so the
+     *  chair's cushion and backrest report the body's designed sink into them (the seat rule's and the backrest's press). */
+    clearance:async(margin=0,hard=0.004)=>{
+      const THREE=await import("three"), boxes:{name:string;owner:string;mesh:import("three").Mesh;inv:import("three").Matrix4;box:import("three").Box3}[]=[];
+      // every part of every asset; a person seated in an asset is a child of its model and is not one of its parts
+      const collect=(id:string,o:any)=>{ if (o.userData?.roomOperator!==undefined || o.userData?.roomPerson!==undefined) return;
+        if(o.isMesh && o.visible && o.geometry){ o.geometry.computeBoundingBox(); o.updateWorldMatrix(true,false); boxes.push({name:id+"/"+(o.userData.roomMember ?? o.name),owner:id,mesh:o,inv:o.matrixWorld.clone().invert(),box:o.geometry.boundingBox.clone().expandByScalar(margin)}); }
+        for (const c of o.children) collect(id,c); };
+      for (const [id,m] of models) collect(id,m.holder);
       const out:Record<string,unknown>[]=[], v=new THREE.Vector3();
-      for (const [id,f] of figures) {
-        const p=scene?.people.find(q=>q.id===id); if(!f.key || !p?.stand) continue;
-        const probe=f.avatar!.probe()!, inside:Record<string,number>={};
-        for (const skin of probe.skin) for (let k=0;k<skin.length;k+=3*7) for (const b of boxes) {     // every 7th point
-          v.set(skin[k],skin[k+1],skin[k+2]).applyMatrix4(b.inv); if (b.box.containsPoint(v)) inside[b.name]=(inside[b.name]??0)+1;
+      /** how deep a point (in the mesh's own frame) lies inside a closed mesh, metres (0: outside): the crossings of two
+       *  rays must both be odd; then the distance to the nearest triangle. Plain loops over the mesh's triangles. */
+      const tris=new Map<import("three").Mesh,Float32Array>();
+      const trianglesOf=(mesh:import("three").Mesh)=>{
+        let t=tris.get(mesh); if (t) return t;
+        const P=mesh.geometry.attributes.position, I=mesh.geometry.index, n=I ? I.count : P.count; t=new Float32Array(n*3);
+        for (let k=0;k<n;k++) { const i=I ? I.getX(k) : k; t[3*k]=P.getX(i); t[3*k+1]=P.getY(i); t[3*k+2]=P.getZ(i); }
+        tris.set(mesh,t); return t;
+      };
+      const crossings=(t:Float32Array,px:number,py:number,pz:number,dx:number,dy:number,dz:number)=>{
+        let n=0;
+        for (let k=0;k<t.length;k+=9) {
+          const ax=t[k],ay=t[k+1],az=t[k+2], e1x=t[k+3]-ax,e1y=t[k+4]-ay,e1z=t[k+5]-az, e2x=t[k+6]-ax,e2y=t[k+7]-ay,e2z=t[k+8]-az;
+          const hx=dy*e2z-dz*e2y, hy=dz*e2x-dx*e2z, hz=dx*e2y-dy*e2x, det=e1x*hx+e1y*hy+e1z*hz;
+          if (det>-1e-12 && det<1e-12) continue;
+          const inv=1/det, sx=px-ax, sy=py-ay, sz=pz-az, u=inv*(sx*hx+sy*hy+sz*hz); if (u<0 || u>1) continue;
+          const qx=sy*e1z-sz*e1y, qy=sz*e1x-sx*e1z, qz=sx*e1y-sy*e1x, w=inv*(dx*qx+dy*qy+dz*qz); if (w<0 || u+w>1) continue;
+          if (inv*(e2x*qx+e2y*qy+e2z*qz)>1e-9) n++;
         }
-        out.push({id,sole_mm:Math.round(probe.sole*10000)/10,inside,eyes:probe.eyes,report:probe.report});
+        return n;
+      };
+      const nearest=(t:Float32Array,px:number,py:number,pz:number)=>{
+        let best=Infinity; const A=new THREE.Vector3(), B=new THREE.Vector3(), C=new THREE.Vector3(), Pn=new THREE.Vector3(px,py,pz), Q=new THREE.Vector3(), tri=new THREE.Triangle();
+        for (let k=0;k<t.length;k+=9) { tri.set(A.set(t[k],t[k+1],t[k+2]),B.set(t[k+3],t[k+4],t[k+5]),C.set(t[k+6],t[k+7],t[k+8])); tri.closestPointToPoint(Pn,Q); const d=Q.distanceToSquared(Pn); if (d<best) best=d; }
+        return Math.sqrt(best);
+      };
+      const insideMesh=(mesh:import("three").Mesh,local:import("three").Vector3)=>{
+        const t=trianglesOf(mesh);
+        if (crossings(t,local.x,local.y,local.z,.3123,.8711,.3789)%2===0 || crossings(t,local.x,local.y,local.z,-.5231,.2117,-.8256)%2===0) return 0;
+        return nearest(t,local.x,local.y,local.z);
+      };
+      for (const [id,f] of figures) {
+        const p=scene?.people.find(q=>q.id===id); if(!f.key || !(p?.stand || p?.sit)) continue;
+        const probe=f.avatar!.probe()!, inside:Record<string,number>={}, deepest:Record<string,number>={}, where:Record<string,unknown>={}, own=p.sit ? p.seat : undefined;
+        const p0=new THREE.Vector3();
+        for (const [n,skin] of probe.skin.entries()) for (let k=0;k<skin.length;k+=3*7) for (const b of boxes) {     // every 7th point
+          p0.set(skin[k],skin[k+1],skin[k+2]); v.copy(p0).applyMatrix4(b.inv); if (!b.box.containsPoint(v)) continue;
+          if (!own) { inside[b.name]=(inside[b.name]??0)+1; continue; }
+          const d=insideMesh(b.mesh,v); if (d>hard) { inside[b.name]=(inside[b.name]??0)+1; const mmDeep=Math.round(d*10000)/10; if (mmDeep>(deepest[b.name]??0)) { deepest[b.name]=mmDeep; where[b.name]={mesh:probe.names[n],room:[p0.x,-p0.z,p0.y].map(x=>Math.round(x*1000)/1000)}; } }
+        }
+        out.push({id,...(p.sit?{seated:p.seat}:{}),sole_mm:Math.round(probe.sole*10000)/10,inside,...(p.sit?{deepest_mm:deepest,deepest_at:where}:{}),eyes:probe.eyes,report:probe.report});
       }
       return out;
     },
@@ -108,7 +154,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       const posed=applyPose(model,item);
       const seated=seatedAt(scene,item.id), fig=seated && figures.get(seated.id);
       if (seated && fig && (posed!==item || boundPreview)) {
-        if (mode==="3d" && !fig.loading) fig.avatar?.previewPose(model,posed,seated);
+        if (mode==="3d" && !fig.loading) { if (seated.sit) fig.avatar?.previewSit(model,posed,sitAroundOf(seated,posed)); else fig.avatar?.previewPose(model,posed,seated); }
         boundPreview=posed!==item;
       }
     }
@@ -251,8 +297,18 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   function placeOf(p:RoomPerson) {
     if (p.stand) return { release: releases.find(r=>r.id===p.stand!.release), host: undefined, model: undefined };
     const host=scene?.instances.find(i=>i.id===p.seat), model=host && models.get(host.id);
-    return { release: host && releases.find(r=>r.id===host.release), host, model };
+    // a person on a chair is drawn from the release its `sit` names; a station's operator from the station's own
+    return { release: p.sit ? releases.find(r=>r.id===p.sit!.release) : host && releases.find(r=>r.id===host.release), host, model };
   }
+  /** The scene around a person's chair as the chair binding takes it (shared/room-sit.ts), from the models as loaded. */
+  function sitAroundOf(p:RoomPerson,chair:RoomInstance):ChairAround {
+    if (!scene) return {};
+    return sitAround(scene,{
+      asset:i=>{ const m=models.get(i.id); return m && {manifest:m.asset.manifest,nodes:m.asset.nodes,anchor:m.release.anchor}; },
+      eyes:id=>{ const f=figures.get(id); return id!==p.id && f?.key ? f.avatar?.eyes ?? undefined : undefined; },
+    },chair,p.sit?.aims);
+  }
+  const rounded=(v:unknown):unknown=>typeof v==="number" ? Math.round(v*1000) : Array.isArray(v) ? v.map(rounded) : v && typeof v==="object" ? Object.fromEntries(Object.entries(v).map(([k,x])=>[k,rounded(x)])) : v;
   /** A target's room point as drawn: an S_ screen's centre, a member's frame origin, another person's eyes (once posed). */
   function targetPoint(t:RoomTarget|undefined): RoomPoint|undefined {
     if (!t) return undefined;
@@ -272,7 +328,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   const mm=(p?:RoomPoint)=>p?.map(x=>Math.round(x*1000));
   /** The people to show now, each with the key of what it should show (empty in plan, or outside the shown asset). */
   function wantedPeople() {
-    const out:{person:RoomPerson;key:string;release:RoomRelease}[]=[];
+    const out:{person:RoomPerson;key:string;release:RoomRelease;around?:ChairAround}[]=[];
     if (mode!=="3d" || !orbit || !scene) return out;
     const order=[...scene.people.filter(p=>p.seat!==undefined),...scene.people.filter(p=>p.stand)];
     for (const p of order) {
@@ -280,8 +336,10 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       if (!release) continue;
       if (focused && p.seat!==focused) continue;
       if (p.seat!==undefined && (!host || !model)) continue;
-      const pts=p.stand ? standPoints(p) : undefined;
-      out.push({person:p,release,key:JSON.stringify([release.id,p.seat ?? null,host?.pose ?? null,p.stand ?? null,p.state,pts && [mm(pts.look),mm(pts.left),mm(pts.right)]])});
+      // a person on a chair waits for the scene's models: the desk its chair stands at decides where its hands rest
+      if (p.sit && !focused && shownInstances().some(i=>!models.has(i.id) && !failures.has(i.release))) continue;
+      const pts=p.stand ? standPoints(p) : undefined, around=p.sit && host ? sitAroundOf(p,host) : undefined;
+      out.push({person:p,release,around,key:JSON.stringify([release.id,p.seat ?? null,host?.pose ?? null,p.stand ?? null,p.state,pts && [mm(pts.look),mm(pts.left),mm(pts.right)],around && rounded(around)])});
     }
     return out;
   }
@@ -324,6 +382,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
           clearTimeout(slow); slow=window.setTimeout(()=>{ if (current()) report(new Error("A person is taking unusually long to appear. Reloading the page may help.")); },PLACE_WATCHDOG_S*1000);
           f.avatar ??= new RoomAvatar(orbit.renderer);
           if (next.person.stand) await f.avatar.stand(orbit.people,next.release,next.person,standPoints(next.person),current);
+          else if (next.person.sit) { const {host,model}=placeOf(next.person); await f.avatar.sit(model!,host!,next.person,next.release,next.around ?? {},current); }
           else { const {host,model}=placeOf(next.person); await f.avatar.seat(model!,host!,next.person,current); }
           const figure=f.avatar.object();
           if (current() && figure && orbit) await orbit.prepare(figure,s=>f.avatar!.prewarm(s));   // for the lights its first frame will have

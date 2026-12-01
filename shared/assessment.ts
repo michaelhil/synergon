@@ -46,7 +46,8 @@ export interface ProfileInfo {
 const displayMembers:Record<string,string> = {"rig-b":"S_mon_screen","floor-display":"D_screen_center","wall-display":"D_screen_center"};
 export function bindScene(scene:RoomScene,catalog:RoomCatalog):Binding[] {
   // a station's own display is read from its own seated person; any other display from the scene's first seated person
-  const first = scene.people.find(p=>p.seat!==undefined), eye = first ? {instance:first.seat!,member:"eye"} : null;
+  // (a person in a task chair is not such a reader: this measurement solves the operating posture of a station's seat)
+  const first = scene.people.find(p=>p.seat!==undefined && !p.sit), eye = first ? {instance:first.seat!,member:"eye"} : null;
   const bindings:Binding[] = [];
   for (const instance of scene.instances) {
     const release = catalog.releases.find(r=>r.id===instance.release);

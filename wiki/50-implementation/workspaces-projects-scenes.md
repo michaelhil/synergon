@@ -11,7 +11,7 @@ tags: [implementation, server, viewer, workspaces, projects, scenes]
 ## TL;DR
 
 - **Workspace → Project → Scene.** A workspace holds projects; a project holds scenes plus its record, named versions and saved assessments; a scene is what you see and edit.
-- **A scene** is a room (walls, door, window), zero or more placed assets and any number of people (up to 8), each seated at a station or standing on the floor ([several people](several-people.md)), with its own revision and undo. Inside a scene, **Show one asset** views one asset on its own; that changes only the view.
+- **A scene** is a room (walls, door, window), zero or more placed assets and any number of people (up to 8), each seated at a station, seated in a task chair or standing on the floor ([several people](several-people.md)), with its own revision and undo. Inside a scene, **Show one asset** views one asset on its own; that changes only the view.
 - **Links name the scene only**: `/workspaces/{scene}`. The API is `/api/scenes/{scene}/…`. The same paths work locally and on the public site.
 - **New users start in one click**: **Open demo** on the homepage always opens a freshly reset, furnished demo scene. Your own scenes are in the breadcrumb at the top, with a **Play** button that opens the selected one.
 - **Retired**: the single-station workspaces of the public site, the `/api/room` and `/workspaces/room` prefixes and the separate room database.

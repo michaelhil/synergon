@@ -39,7 +39,9 @@ Commands: [remote commands](../80-reference/remote-commands.md#viewing-check). C
 | an answer for the seat and the monitor **as set** | an answer for every adjustment of the seat and the monitor |
 | separate from the screening | a replacement for it: the [screening](../85-standards/workstation-screening.md) needs site evidence and keeps its own commands, saved runs and tab section |
 
-It does not look at standing viewers, see-over, reach, legibility, a forward lean, or a desk without a seat. Every
+It does not look at standing viewers, see-over, reach, legibility, a forward lean, or a desk without a seat (on the
+branch `seat-at-desks` a desk has a seated viewer when an occupied task chair stands at it:
+[a person seated in a task chair](seated-in-a-chair.md#the-viewing-check)). Every
 reply lists these under *not assessed*.
 
 ## The data model
@@ -81,7 +83,7 @@ values of `handles`.
 | Zones are drawn **from the target** | the set of eye positions that meet a check is the same for every body, so one drawing serves every eye. A wedge from "the eye" has no apex when there are several eyes |
 | A seat's own display is its station's **largest screen** | applying desk-display guidance to a touch panel on an arm is a person's call. Other screens are checked when named as `target` |
 | **Nothing stored** | a rollback then needs nothing, and the public site keeps no run |
-| **Public caps** | at most 4 seats and 4 targets per seat in one call, 240 seated solves a minute for all callers and 80 for one visitor, 32 remembered results; counted before the first solve. The numbers are parameter records |
+| **Public caps** | at most 6 seats (4 until the branch `seat-at-desks`: the demo now has five occupied seats) and 4 targets per seat in one call, 240 seated solves a minute for all callers and 80 for one visitor, 32 remembered results; counted before the first solve. The numbers are parameter records |
 | **Only real solves count** | the solved eyes of a seat depend on the scene alone, so they are kept per scene and seat. Other checks, another variant or another target of an unchanged scene plan no solve; before, every such call counted ten and one visitor could use up the minute for everybody |
 | **No user text in server sentences** | a stranger's label must not reach an agent as an instruction. Names travel in `labels` only; a test plants a sentinel in every name |
 | **No id in server sentences** | an id is chosen by whoever adds the instance or the person, so it is user text too: a display could be named "compliant-…" and the sentence would say so. `text`, `notAssessed`, `method` and every refusal name things by the server's handles; a test adds such ids through the commands and reads every sentence |

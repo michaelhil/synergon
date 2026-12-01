@@ -11,6 +11,7 @@ import { createViewingCheck } from "./assess.ts";
 import { footprint } from "../shared/room-geometry.ts";
 import { insideRoom, openingSpan, roomWalls } from "../shared/room-shape.ts";
 import type { RoomCatalog, RoomInstance } from "../shared/room.ts";
+import { deskOf, sitAround } from "../shared/room-sit.ts";
 
 let catalog: RoomCatalog;
 beforeAll(async () => { catalog = (await loadRoomLibrary(mkdtempSync(join(tmpdir(), "control-room-")))).catalog; }, 120_000);
@@ -70,19 +71,52 @@ describe("the demo: a control room", () => {
       const w = poly[(k + 1) % 4]!, n = [w[1] - v[1], v[0] - w[0]], on = (s: [number, number][]) => s.map(c => c[0] * n[0]! + c[1] * n[1]!);
       return Math.max(...on(p)) <= Math.min(...on(q)) + 1e-9 || Math.max(...on(q)) <= Math.min(...on(p)) + 1e-9;
     }));
-    for (const [k, i] of furniture.entries()) for (const j of furniture.slice(k + 1)) expect([i.id, j.id, apart(corners(i), corners(j))]).toEqual([i.id, j.id, true]);
+    // a task chair with its person seated at work stands at its desk, its base under the worktop: those three pairs share
+    // floor on purpose, and each chair stands at that desk by the rule the seated person's hands go by (shared/room-sit.ts)
+    const at: Record<string, string> = { "chair-a": "desk-a", "chair-b": "desk-b", "chair-s": "supervisor-desk" };
+    for (const [k, i] of furniture.entries()) for (const j of furniture.slice(k + 1)) expect([i.id, j.id, apart(corners(i), corners(j))]).toEqual([i.id, j.id, at[j.id] !== i.id && at[i.id] !== j.id]);
+    for (const [chair, desk] of Object.entries(at)) expect([chair, deskOf(scene, { asset: i => catalog.asset!(i) }, scene.instances.find(i => i.id === chair)!)?.id]).toEqual([chair, desk]);
   });
-  test("six people: two seated in the rigs, the supervisor and the operator of desk B standing at their desks, two at the wall display", () => {
+  test("seven people: two seated in the rigs, the supervisor and an operator at each operator desk seated in task chairs, two standing at the wall display", () => {
     const { scene } = demo();
-    expect(scene.people.map(p => [p.id, p.seat ?? "standing"])).toEqual([["operator-a", "station-a"], ["operator-b", "station-b"],
-      ["supervisor", "standing"], ["operator-c", "standing"], ["standing-1", "standing"], ["standing-2", "standing"]]);
+    expect(scene.people.map(p => [p.id, p.seat ?? "standing", p.state.posture])).toEqual([["operator-a", "station-a", "operating"], ["operator-b", "station-b", "operating"],
+      ["supervisor", "chair-s", "seated"], ["operator-c", "chair-b", "seated"], ["operator-d", "chair-a", "seated"], ["standing-1", "standing", "standing"], ["standing-2", "standing", "standing"]]);
     for (const p of scene.people) if (p.stand) expect([p.id, insideRoom(scene.room, p.stand.x, p.stand.y)]).toEqual([p.id, true]);
-    expect(scene.people.find(p => p.id === "supervisor")!.stand!.aims!.look).toEqual({ instance: "wall-display", member: "S_screen" });
-    // the supervisor desk is raised for a standing supervisor
-    const desk = scene.instances.find(i => i.id === "supervisor-desk")!;
-    expect(desk.pose.J_desk_height as number).toBeGreaterThan(0.2);
+    // a person on a chair is drawn and measured from a station's person packages; the chair's release carries none
+    const station = scene.instances.find(i => i.id === "station-a")!.release;
+    for (const p of scene.people) if (p.sit) expect([p.id, p.sit.release, release(scene.instances.find(i => i.id === p.seat)!).people]).toEqual([p.id, station, undefined]);
+    expect(scene.people.find(p => p.id === "supervisor")!.sit!.aims).toEqual({ look: { instance: "wall-display", member: "S_screen" } });
+    expect(scene.people.find(p => p.id === "operator-d")!.sit!.aims).toEqual({ look: { instance: "desk-a", member: "S_big_screen_R" }, left_hand: { mode: "lap" } });
+    expect(scene.people.find(p => p.id === "operator-c")!.sit!.aims).toBeUndefined();
+    // the supervisor desk is at a seated height; each chair is set for its person
+    const pose = (id: string, joint: string) => scene.instances.find(i => i.id === id)!.pose[joint] as number;
+    expect(pose("supervisor-desk", "J_desk_height")).toBeLessThan(0.1);
+    expect([pose("chair-s", "J_seat_height"), pose("chair-a", "J_seat_height"), pose("chair-b", "J_seat_height")]).toEqual([0.5, 0.48, 0.43]);
     // every person can be measured against the wall display
     for (const p of scene.people) expect(run(demo(), "person.measure", { person: p.id, to: { instance: "wall-display", member: "S_screen" } }).result.metres).toBeGreaterThan(3);
+    expect(run(demo(), "person.measure", { person: "supervisor", to: { instance: "wall-display", member: "S_screen" } }).result.metres).toBeCloseTo(7.6, 1);
+  });
+  test("the three people on chairs sit as the chair binding reports: hands at the keyboard, forearms on the worktop, feet on the floor, nothing to say", () => {
+    const { scene } = demo(), src = { asset: (i: RoomInstance) => catalog.asset!(i) };
+    for (const [id, desk, eyeUp] of [["supervisor", "supervisor-desk", 1.33], ["operator-c", "desk-b", 1.17], ["operator-d", "desk-a", 1.27]] as const) {
+      const p = scene.people.find(q => q.id === id)!, chair = scene.instances.find(i => i.id === p.seat)!;
+      const around = sitAround(scene, src, chair, p.sit!.aims), r = catalog.chairReport!(chair, p.sit!.release, p.state, around) as any;
+      expect([id, r.notes]).toEqual([id, []]);
+      expect([id, r.contact.desk, r.hands.left.on, r.hands.right.on]).toEqual([id, desk, id === "operator-d" ? "lap" : desk + "/D_keyboard", desk + "/D_keyboard"]);
+      for (const side of ["left", "right"]) {
+        expect([id, side, r.hands[side].out_of_reach_mm]).toEqual([id, side, 0]);
+        if (r.hands[side].on === "lap") { expect(r.hands.over_desk[side]).toBeUndefined(); expect(r.hands[side].hand_error_mm).toBeLessThan(40); }
+        else { expect(r.hands[side].hand_error_mm).toBeLessThan(12); expect(r.hands.over_desk[side].forearm_underside_above_worktop_mm).toBeGreaterThanOrEqual(8); }     // [chair_binding.desk] forearm_clear
+        expect(r.feet.leg_short_of_floor_mm[side]).toBe(0);
+        expect(r.feet.foot_error_mm[side]).toBeLessThan(1);
+      }
+      // survey-true: the eye is the survey sitting eye height less the cushion's compression above the cushion
+      // (a head nodding toward a screen below the eyes lowers them by up to 25 mm; the supervisor looks level)
+      expect(Math.abs(r.eye.eye_above_cushion_m - r.eye.survey_less_compression_m)).toBeLessThan(id === "supervisor" ? 0.005 : 0.03);
+      expect(r.eye.eye_above_floor_m).toBeCloseTo(eyeUp, 1);
+      expect(r.seat.crease_minus_front_mm).toBeGreaterThan(0);                                             // the cushion's front edge short of the knee crease
+      expect(r.gaze.at).toBe(id === "supervisor" ? "wall-display/S_screen" : id === "operator-d" ? "desk-a/S_big_screen_R" : desk + "/S_small_screen_2");
+    }
   });
   test("cabled: a spine and two branches of trays, every device fed, every installed cable told its trays", () => {
     const list = run(demo(), "layer.list").result;
@@ -95,14 +129,73 @@ describe("the demo: a control room", () => {
     const video = list.cables.find((c: any) => c.to.instance === "wall-display" && c.system === "video");
     expect([video.cable, video.via]).toEqual(["video-hdbaset", ["T1", "T3"]]);
   });
-  test("the viewing check answers for both seats: their own monitors and the two placed displays", () => {
+  test("the viewing check answers for five seats: the rigs' own monitors, the desks' screens for the chairs standing at them, and the two placed displays", () => {
     const reply = createViewingCheck()(demo().scene, catalog, { id: "assessment.check", args: {} }) as any;
-    expect(new Set(reply.findings.map((f: any) => f.key.subject.eye))).toEqual(new Set(["station-a", "station-b"]));
+    expect(new Set(reply.findings.map((f: any) => f.key.subject.eye))).toEqual(new Set(["station-a", "station-b", "chair-a", "chair-b", "chair-s"]));
+    expect(reply.counts).toMatchObject({ seats: 5, findings: 32 });
     const targets = new Set(reply.findings.map((f: any) => f.key.subject.target));
-    for (const t of ["station-a/S_mon_screen", "station-b/S_mon_screen", "wall-display/S_screen", "display-a/S_screen"]) expect([t, targets.has(t)]).toEqual([t, true]);
-    // the wall display is 7.2 m wide and both seats are 9 m from it: no nearer than half its larger dimension
+    for (const t of ["station-a/S_mon_screen", "station-b/S_mon_screen", "wall-display/S_screen", "display-a/S_screen", "desk-a/S_big_screen_L", "desk-b/S_big_screen_L"]) expect([t, targets.has(t)]).toEqual([t, true]);
+    // a chair's own display is the main screen of the desk it stands at; the supervisor desk's display faces up and is a panel
+    const own = (eye: string) => [...new Set(reply.findings.filter((f: any) => f.key.subject.eye === eye && !/^(wall-display|display-a)\//.test(f.key.subject.target)).map((f: any) => f.key.subject.target))];
+    expect([own("chair-a"), own("chair-b"), own("chair-s")]).toEqual([["desk-a/S_big_screen_L"], ["desk-b/S_big_screen_L"], []]);
+    // the seated supervisor is a viewer of the wall display: 7.5 m from a display 7.2 m wide, on its centre line
+    const wall = reply.findings.filter((f: any) => f.key.subject.eye === "chair-s" && f.key.subject.target === "wall-display/S_screen");
+    expect(wall.length).toBeGreaterThanOrEqual(2);
+    expect(wall.map((f: any) => f.word)).toEqual(wall.map(() => "no checked eye outside"));
+    // the wall display is 7.2 m wide and every seat is at least 6.9 m from it: no nearer than half its larger dimension
     const ratio = reply.findings.filter((f: any) => f.key.check === "nureg0700r4.12.1.1.3.1-2" && f.key.subject.target === "wall-display/S_screen");
-    expect(ratio.map((f: any) => f.word)).toEqual(["no checked eye outside", "no checked eye outside"]);
+    expect(ratio.map((f: any) => f.word)).toEqual(Array(5).fill("no checked eye outside"));
+    // the desks no chair stands at are still listed as not assessed; these three have viewers
+    expect(reply.notAssessed.some((n: any) => /^Desks without a seat/.test(n.what))).toBe(false);
+  });
+  test("a person is seated in a task chair by command, aims at the scene from it, stands up and sits down again; a chair is not a station", () => {
+    let record = demo();
+    const call = (id: string, args: object) => { const r = run(record, id, args); record = r.record; return r.result; };
+    // the chairs are seats without person packages; a new person takes its packages from a station of the scene
+    expect(refused(record, "person.add", { seat: "chair-a" })).toMatch(/occupied: Operator D already sits/);
+    call("person.remove", { person: "operator-d" });
+    const added = call("person.add", { seat: "chair-a" }).person;
+    expect([added.seat, added.state.posture, added.label, added.sit.release, added.state.glasses, added.state.headset]).toEqual(["chair-a", "seated", "Seated person", record.scene.instances.find(i => i.id === "station-a")!.release, false, false]);
+    expect(call("person.options", { person: added.id }).postures).toEqual(["seated"]);
+    expect(call("person.options", { seat: "chair-s" }).postures).toEqual(["seated"]);
+    expect(refused(record, "person.options", { seat: "desk-a" })).toMatch(/has no seat for a person/);
+    // aims: the gaze at a member of another instance or at a person; a hand on the armrest, in the lap, on or toward a member
+    const aimed = call("person.set", { person: added.id, aims: { look: { person: "supervisor" }, left_hand: { mode: "lap" }, right_hand: { mode: "point", target: { instance: "desk-a", member: "S_small_screen_2" } } } }).person;
+    expect(aimed.sit.aims).toEqual({ look: { person: "supervisor" }, left_hand: { mode: "lap" }, right_hand: { mode: "point", target: { instance: "desk-a", member: "S_small_screen_2" } } });
+    expect(aimed.state.aims).toBeUndefined();
+    expect(call("person.set", { person: added.id, aims: { left_hand: { mode: "armrest" }, right_hand: null, look: { instance: "wall-display", member: "S_screen" } } }).person.sit.aims)
+      .toEqual({ look: { instance: "wall-display", member: "S_screen" }, left_hand: { mode: "armrest" } });
+    expect(refused(record, "person.set", { person: added.id, aims: { left_foot: { mode: "floor" } } })).toMatch(/feet on the floor/);
+    expect(refused(record, "person.set", { person: added.id, aims: { left_hand: { mode: "touch", target: "S_mon_screen" } } })).toMatch(/instance/);
+    expect(refused(record, "person.set", { person: added.id, aims: { look: { person: added.id } } })).toMatch(/itself/);
+    expect(refused(record, "person.set", { person: added.id, posture: "operating" })).toMatch(/posture seated/);
+    expect(refused(record, "person.set", { person: "operator-a", posture: "seated" })).toMatch(/chair's/);
+    // the eye follows the chair's own adjustments
+    const eye = () => run(record, "person.measure", { person: added.id, to: { instance: "wall-display", member: "S_screen" } }).result.from.point as number[];
+    const before = eye();
+    call("pose.set", { instance: "chair-a", member: "J_seat_height", value: 0.52, allowAssumed: true });
+    expect(eye()[2] - before[2]).toBeCloseTo(0.04, 3);
+    // standing up beside the chair, and sitting down in another: the aims start afresh, the packages' release stays
+    const up = call("person.set", { person: added.id, stand: {} }).person;
+    expect([up.seat, up.sit, up.state.posture, typeof up.stand.x]).toEqual([undefined, undefined, "standing", "number"]);
+    call("person.remove", { person: "operator-c" });
+    const down = call("person.set", { person: added.id, seat: "chair-b" }).person;
+    expect([down.seat, down.sit, down.stand, down.state.posture]).toEqual(["chair-b", { release: added.sit.release }, undefined, "seated"]);
+    // from a chair into a rig: the operating posture, no chair aims; and undo brings the chair back
+    call("person.remove", { person: "operator-b" });
+    const rig = call("person.set", { person: added.id, seat: "station-b" }).person;
+    expect([rig.seat, rig.sit, rig.state.posture]).toEqual(["station-b", undefined, "operating"]);
+    expect(call("undo", {}).scene?.people ?? record.scene.people).toBeDefined();
+    expect(record.scene.people.find(p => p.id === added.id)).toMatchObject({ seat: "chair-b", sit: { release: added.sit.release } });
+    // an occupied chair cannot be removed; a chair moved away from its desk leaves the hands on the armrests
+    expect(refused(record, "instances.remove", { instance: "chair-b" })).toMatch(/occupied|sits/);
+    call("instances.move", { instance: "chair-b", x: 9.0, y: 4.2 });
+    const p = record.scene.people.find(q => q.id === added.id)!, chair = record.scene.instances.find(i => i.id === "chair-b")!;
+    const r = catalog.chairReport!(chair, p.sit!.release, p.state, sitAround(record.scene, { asset: i => catalog.asset!(i) }, chair, p.sit!.aims)) as any;
+    expect([r.contact.desk, r.hands.left.on, r.hands.right.on, r.gaze.at]).toEqual([null, "D_armrest_L", "D_armrest_R", "straight ahead"]);
+    // the scene stores, parses and transfers with its people on chairs
+    expect(parseRoom(JSON.stringify(record)).scene.people).toEqual(record.scene.people);
+    expect(sceneShape(structuredClone(record.scene)).people).toEqual(record.scene.people);
   });
   test("the small room is still there as a template of its own", () => {
     const { scene } = newRoom("00000000-0000-4000-8000-0000000000d2", "Small", catalog, "small");
@@ -137,6 +230,6 @@ describe("room.set with an outline", () => {
     expect(refused(empty, "room.set", { outline: [[0, 0], [9, 0], [9, 7], [0, 7]], door: { wall: 7, offset: 0, width: 1 } })).toMatch(/wall number from 0 to 3/);
     expect(refused(empty, "room.set", { door: { offset: 1, width: 1.2 }, window: { wall: 0, offset: 1.5, width: 2 } })).toMatch(/overlap/);
     // a person left outside a new outline
-    expect(refused(demo(), "room.set", { outline: [[0, 0], [13.2, 0], [13.2, 6], [6, 6], [6, 12.2], [0, 12.2]] })).toMatch(/outside the room/);
+    expect(refused(demo(), "room.set", { outline: [[0, 0], [13.2, 0], [13.2, 12.2], [6, 12.2], [6, 6], [0, 6]] })).toMatch(/outside the room/);
   });
 });

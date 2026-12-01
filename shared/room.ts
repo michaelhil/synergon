@@ -5,6 +5,9 @@ import type { ProjectTransfer } from "./project.ts";
 import type { PersonState } from "./commands/doc.ts";
 import type { JointValue, JointType } from "./pose.ts";
 import type { SceneContent, SurfaceInfo } from "./room-content.ts";
+import type { ChairAround, ChairReport } from "../viewer/src/person/chair-binding.ts";
+import type { Manifest } from "./manifest.ts";
+import type { KNode } from "./kinematics.ts";
 
 export const ROOM_SCHEMA = "synergon-room/2" as const;
 /** The format before several people (one `person`, seated at a host); read and migrated (migrateScene), never written. */
@@ -40,18 +43,31 @@ export interface StandPoints { look?: RoomPoint; left?: RoomPoint; right?: RoomP
  *  release: the installed station release whose person package draws and measures this person (a dependency like an
  *  instance's release). */
 export interface StandSpot { x: number; y: number; heading: number; release: string; aims?: StandAims }
-/** One person of a scene: seated at a station (seat: its instance id; state.aims are that station's member ids) or standing
- *  (stand; state.posture "standing"). Exactly one of seat and stand. */
-export interface RoomPerson { id: string; label: string; seat?: string; stand?: StandSpot; state: PersonState }
+/** A hand of a person seated in a plain chair: on its armrest pad, in the lap, resting palm down on a member of a placed
+ *  asset (a desk's keyboard or worktop), or pointing at or touching one. Without an aim it rests on the desk the chair stands
+ *  at when that is within reach, else on its armrest. */
+export type SitHand = { mode: "armrest" } | { mode: "lap" } | { mode: "rest" | "point" | "touch"; target: RoomRef };
+export interface SitAims { look?: RoomTarget; left_hand?: SitHand; right_hand?: SitHand }
+/** A person seated in a plain chair (a seat that carries no person packages; state.posture "seated"). release: the installed
+ *  release whose person package draws and measures this person, as a standing person's. Its aims name members of other
+ *  placed assets (and, for the gaze, people); the chair binding gets them resolved to points (shared/room-sit.ts). */
+export interface SitSpot { release: string; aims?: SitAims }
+/** One person of a scene: seated at a station (seat: its instance id; state.aims are that station's member ids), seated in
+ *  a plain chair (seat: the chair's instance id, and sit), or standing (stand; state.posture "standing"). Exactly one of
+ *  seat and stand; sit exactly when the seat is a chair. */
+export interface RoomPerson { id: string; label: string; seat?: string; sit?: SitSpot; stand?: StandSpot; state: PersonState }
 export const STANDING = "standing";
+/** The posture of a person seated in a plain chair. */
+export const SEATED = "seated";
 /** The viewer's selection of a standing person (as an instance id in its selection callbacks): this prefix and the id. */
 export const PERSON_SELECTION = "@person/";
 export const PERSON_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 /** The person seated at a station, if any. */
 export const seatedAt = (scene: Pick<RoomScene, "people">, instance: string) => scene.people.find(p => p.seat === instance);
-/** The exact releases a scene depends on: its instances' and its standing people's. */
+/** The exact releases a scene depends on: its instances', and those whose person packages draw its standing people and its
+ *  people on chairs. */
 export function sceneReleases(scene: Pick<RoomScene, "instances" | "people">): string[] {
-  return [...new Set([...scene.instances.map(i => i.release), ...(scene.people ?? []).flatMap(p => p.stand ? [p.stand.release] : [])])];
+  return [...new Set([...scene.instances.map(i => i.release), ...(scene.people ?? []).flatMap(p => p.stand ? [p.stand.release] : p.sit ? [p.sit.release] : [])])];
 }
 /** A scene of format /1 (one `person` at a host) in format /2 (`people`); a /2 scene unchanged. The one person becomes
  *  { id: "operator", label: "Operator", seat: host }. Throws on anything else. */
@@ -126,7 +142,9 @@ export interface RoomRelease {
   asset: string; version: string; digest: string; modelUrl: string; manifestUrl: string;
   anchor: RoomPoint; variant?: string; frame?: string;
   members: RoomMember[]; joints: RoomJoint[];
-  footprint: { min: [number, number]; max: [number, number] }; seat?: boolean;
+  /** seat: a person can be seated here (a station, or a plain chair). people: the release carries the person packages (a
+   *  station's); a chair's person names such a release (SitSpot.release). */
+  footprint: { min: [number, number]; max: [number, number] }; seat?: boolean; people?: boolean;
   /** An earlier build kept so that scenes pinned to it still open; not offered for new placements. */
   retained?: boolean;
   /** Its ports (connection points), when it has any. */
@@ -146,6 +164,14 @@ export interface RoomCatalog {
   defaultPerson?(instance: Pick<RoomInstance,"release">): PersonState;
   /** The seated person's eyes' midpoint in the posed asset frame (from its floor anchor). */
   eye?(instance: RoomInstance, state: PersonState): RoomPoint;
+  /** The eyes' midpoint of a person seated in a plain chair, in the posed asset frame of the chair (from its floor anchor).
+   *  release: the release whose person packages measure the person; around: the scene around the chair, resolved
+   *  (shared/room-sit.ts sitAround). */
+  chairEye?(chair: RoomInstance, release: string, state: PersonState, around: ChairAround): RoomPoint;
+  /** What the chair binding reports for that person (seat, feet, hands, clearances, notes). */
+  chairReport?(chair: RoomInstance, release: string, state: PersonState, around: ChairAround): ChairReport;
+  /** A release's description file and node tree, and its floor anchor (shared/room-sit.ts reads posed frames from them). */
+  asset?(instance: Pick<RoomInstance, "release">): { manifest: Manifest; nodes: KNode[]; anchor: RoomPoint } | undefined;
   /** A standing person's eyes' midpoint in the room, its look and pointing targets given as room points. */
   standEye?(spot: StandSpot, state: PersonState, targets: StandPoints): RoomPoint;
   /** The release's S_ screens with their posed size, flatness and facing (live screen content). */

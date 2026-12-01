@@ -23,7 +23,8 @@ import type { PersonAims } from "../person-aims.ts";
 import { Refusal, type Schema } from "./schema.ts";
 import { PERSON_KEY, samePerson, type PersonState, type SceneDoc } from "./doc.ts";
 import { PRESETS, POSTURE_WORDS, OPERATING, RELAXED_STAND, STYLES, SEXES, TONES, sayPerson } from "./person-words.ts";
-import { bodyOf, controlValues, seat, ergonomics, QUERIES, type People, type PersonPackage, type Seated } from "../person-model.ts";
+import { bodyOf, controlValues, seat, seatOnChair, ergonomics, QUERIES, type People, type PersonPackage, type Seated, type SeatedOnChair } from "../person-model.ts";
+import type { ChairAround } from "../../viewer/src/person/chair-binding.ts";
 import type { JointValue } from "../pose.ts";
 import { Stander, type StandResult, type StandTargets } from "../../viewer/src/person/standing.ts";
 
@@ -73,6 +74,20 @@ export function seated(asset: AssetInfo, p: PersonState, pose: Record<string, Jo
   s = seat(pkg, bodyOf(pkg, values), { manifest: asset.manifest, nodes: asset.nodes }, pose, aims);
   solves.set(key, s);
   while (solves.size > QUERIES.solve.cache_entries) solves.delete(solves.keys().next().value!);
+  return s;
+}
+const sits = new Map<string, SeatedOnChair>();
+/** A person seated in a plain chair (`chair`: the chair's release; `asset`: the release whose person packages measure the
+ *  person) at the chair's pose, with the scene around it resolved (shared/room-sit.ts): the server's solve, the same the page
+ *  draws. Cached like `seated`. */
+export function seatedOnChair(asset: AssetInfo, chair: AssetInfo, p: PersonState, pose: Record<string, JointValue>, around: ChairAround = {}): SeatedOnChair {
+  const people = needPeople(asset), pkg = packageOf(people, p), values = controlValues(pkg, p.body);
+  const key = JSON.stringify([asset.releaseDigest ?? asset.sha256, chair.releaseDigest ?? chair.sha256, pkg.id, values, around, Object.keys(pose).sort().map((k) => [k, pose[k]])]);
+  let s = sits.get(key);
+  if (s) { sits.delete(key); sits.set(key, s); return s; }
+  s = seatOnChair(pkg, bodyOf(pkg, values), { manifest: chair.manifest, nodes: chair.nodes }, pose, around);
+  sits.set(key, s);
+  while (sits.size > QUERIES.solve.cache_entries) sits.delete(sits.keys().next().value!);
   return s;
 }
 const stands = new Map<string, StandResult>();

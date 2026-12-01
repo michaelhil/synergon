@@ -286,17 +286,19 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
       throw new Error("Seat an operator in a compatible station first.");
     }
     const release = view.releases().find((r) => r.id === host.release);
-    const target =
-      person.state.aims?.look ??
-      ["S_mon_screen", "D_screen_center"].find((id) => release?.members.some((m) => m.id === id));
-    if (!target) {
+    // a person in a task chair looks at a member of another asset (its gaze aim); a station's operator at its own screen
+    const look = person.sit?.aims?.look;
+    const to = person.sit
+      ? look && "instance" in look ? look : undefined
+      : (() => { const member = person.state.aims?.look ?? ["S_mon_screen", "D_screen_center"].find((id) => release?.members.some((m) => m.id === id)); return member ? { instance: host.id, member } : undefined; })();
+    if (!to) {
       eyeMode = false;
-      throw new Error("Choose a look target for the seated operator.");
+      throw new Error(person.sit ? "Give this person something to look at first (Looks at, in its panel)." : "Choose a look target for the seated operator.");
     }
     try {
       const r = await o.command<{ from: { point: RoomPoint }; to: { point: RoomPoint } }>("person.measure", {
         person: person.id,
-        to: { instance: host.id, member: target },
+        to,
       });
       if (epoch !== eyeEpoch || !eyeMode || r.version !== o.getScene().version) return;
       await o.setMode("3d");

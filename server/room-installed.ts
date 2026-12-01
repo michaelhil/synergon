@@ -8,7 +8,8 @@ import { verifyReleaseFiles } from "./room-release-files.ts";
 import type { Manifest } from "../shared/manifest.ts";
 import { componentAdjustments } from "../shared/component-adjustments.ts";
 import { assetFromFiles, labelOf } from "../shared/commands/core.ts";
-import { defaultPerson, packageOf, seated, standing } from "../shared/commands/person.ts";
+import { defaultPerson, packageOf, seated, seatedOnChair, standing } from "../shared/commands/person.ts";
+import { isChair } from "../viewer/src/person/chair-binding.ts";
 import { roomToPackage, packageToRoom } from "../viewer/src/person/standing.ts";
 import type { AssetInfo } from "../shared/commands/registry.ts";
 import { quatRotate } from "../shared/math.ts";
@@ -105,7 +106,7 @@ function prepareSource(pin:string, payload:Payload) {
   const ports = portsOf(manifest,pin);
   const release: RoomRelease = { id:pin,label:manifest.title,
     kind:people?"station":manifest.datums.some(d=>d.id==="D_desk_surface")?"desk":manifest.layer?"equipment":manifest.surfaces.length?"display":"furniture",asset,version,digest,
-    modelUrl:base+"model.glb",manifestUrl:base+"manifest.json",anchor,frame:manifest.conventions?.frame,seat:!!people,
+    modelUrl:base+"model.glb",manifestUrl:base+"manifest.json",anchor,frame:manifest.conventions?.frame,seat:!!people || isChair(manifest),...(people ? {people:true} : {}),
     ...(asset === "wall-display" || asset === "video-wall" ? {variant:"wall"} : asset === "floor-display" ? {variant:"freestanding"} : {}),
     members:[...manifest.components,...manifest.surfaces,...manifest.datums,...manifest.joints].map(n=>({
       id:n.id,...(adjustments.has(n.id) ? {controls:adjustments.get(n.id)} : {}),label:people || n.id.startsWith("J_") ? labelOf(info,n.id) : "label" in n ? n.label : n.id,
@@ -149,6 +150,14 @@ function makeCatalog(sources:Map<string,Source>): RoomCatalog {
   },eye(instance,state) {
     const {info,release} = resolve(instance);
     return relative(seated(info,state,instance.pose).eyes.mid,release.anchor);
+  },chairEye(chair,releaseId,state,around) {
+    const {info,release} = resolve(chair);
+    return relative(seatedOnChair(resolve({release:releaseId}).info,info,state,chair.pose,around).eyes.mid,release.anchor);
+  },chairReport(chair,releaseId,state,around) {
+    return seatedOnChair(resolve({release:releaseId}).info,resolve(chair).info,state,chair.pose,around).binding.report;
+  },asset(instance) {
+    const s = sources.get(instance.release);
+    return s && {manifest:s.info.manifest,nodes:s.info.nodes,anchor:s.release.anchor};
   },standEye(spot,state,targets) {
     const {info} = resolve({release:spot.release});
     const local = (p?:RoomPoint) => p ? roomToPackage(p,spot) : null;

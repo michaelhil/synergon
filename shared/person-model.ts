@@ -19,6 +19,7 @@
 // operating posture only and says so.
 import { Operator, defaultTargets, adoptHandPoses, SCRIPTS, solveStill, FIT_KEY_TOLERANCE, type Rest, type Controls, type Targets, type V3 } from "../viewer/src/person/operator.ts";
 import { rigBinding, rigViewFromNodes, pkgToModel, modelAimReport, type FullRigBinding } from "../viewer/src/person/rig-binding.ts";
+import { chairBinding, type ChairBinding, type ChairAround } from "../viewer/src/person/chair-binding.ts";
 import { section } from "../viewer/src/person/params.ts";
 import rawQueries from "../assets/manikin/params/runtime-queries.toml";
 import { stripRuntime } from "./runtime-params.ts";
@@ -139,6 +140,25 @@ export function seat(pkg: PersonPackage, body: Body, rig: RigInfo, pose: Record<
   // avatar.ts anchor("head_centre"): from the eye midpoint, in the head's frame (its turn from rest is the solver's D)
   const hc = ANCH.head_centre as number[], hq = op.D[op.j("head")] as Quat, off = quatRotate(hq, [hc[0], hc[1], hc[2]]);
   return { binding, op, body, eyes: { left: M(l), right: M(r), mid: M(mid) }, headCentre: M([mid[0] + off[0], mid[1] + off[1], mid[2] + off[2]]), pose: aims ? `operating with named targets (still at t = ${t} s)` : `operating: hands on the grips, feet on pedals 1 and 3, back on the backrest (still at t = ${t} s)` };
+}
+
+/** A person seated in a plain chair (viewer/src/person/chair-binding.ts) at the chair's pose, with what its callers resolved
+ *  of the scene around it (the desk it stands at, gaze and hand targets, in the chair's model frame): the binding, then the
+ *  still the page shows with the seated script `sit`. */
+export interface SeatedOnChair { binding: ChairBinding; op: Operator; body: Body; eyes: { left: Vec3; right: Vec3; mid: Vec3 }; headCentre: Vec3; pose: string }
+export function seatOnChair(pkg: PersonPackage, body: Body, chair: RigInfo, pose: Record<string, JointValue>, around: ChairAround = {}): SeatedOnChair {
+  adoptHandPoses(pkg.manifest);
+  const op = new Operator(body.rest); if (body.fit) op.fit = body.fit;
+  const binding = chairBinding({ op, measures: body.measures, manifest: pkg.manifest, weights: body.weights }, rigViewFromNodes(chair.manifest, chair.nodes, pose), around);
+  op.targets = { ...defaultTargets(op), ...binding.targets } as Targets;
+  op.contactPlanes = binding.contactPlanes as any;
+  const t = RT.still_time as number;
+  solveStill(op, SCRIPTS[binding.script], t);
+  const P = (n: string) => op.P[op.j(n)], M = (p: number[]) => pkgToModel(binding.place, p) as Vec3;
+  const l = P("eye_l"), r = P("eye_r"), mid = [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2, (l[2] + r[2]) / 2];
+  const hc = ANCH.head_centre as number[], hq = op.D[op.j("head")] as Quat, off = quatRotate(hq, [hc[0], hc[1], hc[2]]);
+  return { binding, op, body, eyes: { left: M(l), right: M(r), mid: M(mid) }, headCentre: M([mid[0] + off[0], mid[1] + off[1], mid[2] + off[2]]),
+    pose: `seated: back on the backrest, feet on the floor, hands resting (still at t = ${t} s)` };
 }
 
 // ---------------------------------------------------------------------------------------------- the numbers

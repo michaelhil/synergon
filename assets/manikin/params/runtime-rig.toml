@@ -48,3 +48,47 @@ lowerarm_span = { value = [0.1, 0.92], unit = "ratio", range = 0.05, class = "as
 hand_scale = { value = [1.2, 0.02], unit = "1", range = 0.1, class = "assumed", basis = "convention", tier = "cosmetic", evidence = "The fit's hand radius: the palm's half thickness times the first, at least the second in metres (lab motion.py cmd_fit: max(hand * 1.2, 0.02))." }
 sample_sd = { value = 1.5, unit = "1", range = 0.5, class = "invented", tier = "cosmetic", evidence = "The fitting shapes take the build-and-proportion controls within this many standard deviations (tools/person-capsules.ts); a device of the method." }
 sample_bmi = { value = [17, 40], unit = "1", range = 2, class = "invented", tier = "cosmetic", evidence = "The fitting shapes take stature over its whole range and weight from a body-mass index (kg/m2) between these bounds, within the weight control's range (tools/person-capsules.ts); a device of the method, so that the fit is spent on bodies people set." }
+
+# ---- the chair binding (viewer/src/person/chair-binding.ts; owner: the seat-at-desks work, 2026-12-01) ---------------------
+# How a person is seated in a plain chair (assets/task-chair/): the chair's own sizes come from its parameter records and
+# its D_ points, the seat rule and the body's allowances are the rig binding's ([rig_binding.seat], runtime-person.toml
+# [operator.targets]). Here: where the feet and the resting hands go, and which desk a chair stands at.
+
+[chair_binding.cushion]
+seam_dip = { value = 0.0015, unit = "m", range = 0.001, class = "invented", tier = "cosmetic", evidence = "A sample of the cushion's measured centre line (D_seat_ref surface) that lies more than this below the line between its neighbours is a sewn seam, not the cushion's top, and is lifted onto that line; the chair's seam is 3.9 mm deep and one sample wide. A device of the method." }
+crest_drop = { value = 0.004, unit = "m", range = 0.002, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The cushion's front crest (the end of its bearing top, where the waterfall front begins to fall away) is the foremost sample no more than this below the top under the seat reference; ahead of it the contact layer sees the falling front." }
+
+[chair_binding.armrest]
+elbow_from_rear = { value = 0.035, unit = "m", range = 0.03, class = "assumed", basis = "by_eye", tier = "layout", evidence = "A forearm lying on a chair's short armrest pad: the elbow joint over the pad this far ahead of its rear end, the forearm along the pad, so the wrist lies on the pad and the hand at or beyond its front end (a 0.26 m pad is shorter than a forearm and hand)." }
+
+[chair_binding.feet]
+shank_forward = { value = 8, unit = "deg", range = 6, class = "assumed", basis = "by_eye", tier = "layout", evidence = "A person seated at rest with the feet flat on the floor: the shank leans this far forward of vertical (the ankle ahead of the knee, a knee angle of about 100 degrees with a level thigh)." }
+out = { value = 0.045, unit = "m", range = 0.03, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Each foot stands this much wider than its hip joint, so the knees fall a little apart as in relaxed sitting." }
+toe_out = { value = 0.0, unit = "deg", range = 10, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "Kept at 0: the solver places a foot flat with its toes straight ahead (operator.ts aim mode floor); a record so that the choice is written down." }
+
+[chair_binding.lap]
+along = { value = 0.52, unit = "ratio", range = 0.15, class = "assumed", basis = "by_eye", tier = "layout", evidence = "A hand resting in the lap: its palm centre at this share of the way from the hip joint to the knee joint, on top of the thigh." }
+inward = { value = 0.015, unit = "m", range = 0.02, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "The lap hand's palm centre lies this far toward the body's centre line from the thigh's own line." }
+above_thigh_default = { value = 0.075, unit = "m", range = 0.015, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Top of the thigh above the hip-knee line where the palm rests when the body has no collision capsules: a median thigh's radius at mid-length. The body's own capsule radius is used whenever there is one." }
+clear = { value = 0.004, unit = "m", range = 0.004, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "The palm's pad lies this far above the thigh capsule's surface (cloth)." }
+
+[chair_binding.desk]
+edge_ahead = { value = [0.0, 0.75], unit = "m", range = 0.1, class = "assumed", basis = "by_eye", tier = "layout", evidence = "A chair stands at a desk when the desk's user-side edge (D_desk_front_edge) lies between these distances ahead of the chair's seat reference, along the way the seat faces: from the hip touching the edge to an arm's length away." }
+edge_aside = { value = 0.6, unit = "m", range = 0.2, class = "assumed", basis = "by_eye", tier = "layout", evidence = "… and when the seat reference is no further than this to either side of the desk's centre line, measured along the desk's edge (the desks are 2.4 and 2.7 m wide; one chair's place is the middle)." }
+facing = { value = 50, unit = "deg", range = 15, class = "assumed", basis = "by_eye", tier = "layout", evidence = "… and when the seat faces the desk within this angle (a swivelled chair still counts until it is turned well away)." }
+keyboard_hands_apart = { value = 0.21, unit = "m", range = 0.05, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Hands resting at a keyboard: the palm centres this far apart, either side of the middle of the key field (D_keyboard)." }
+keyboard_palm_back = { value = 0.085, unit = "m", range = 0.03, class = "assumed", basis = "by_eye", tier = "layout", evidence = "… and this far toward the user from the middle of the key field, so the fingers lie on the keys (palm centre to the fingertips' base about 0.07 m on the median hand)." }
+keyboard_palm_above = { value = 0.05, unit = "m", range = 0.01, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "… with the palm's pad this far above the tops of the keys: the hand is held over the keyboard with its part-relaxed fingers curling down onto the keys (at 0.012 m the fingertips were up to 18 mm inside the keys)." }
+worktop_palm_ahead = { value = 0.13, unit = "m", range = 0.05, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Hands resting on a worktop without a keyboard: the palm centres this far onto the worktop from its user-side edge." }
+worktop_palm_above = { value = 0.015, unit = "m", range = 0.01, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "… with the palm's pad this far above the worktop: the heel of a part-relaxed hand lies lower than its palm (with the pad on the surface the wrist was up to 16 mm inside the worktop). Not reviewed in pictures: both desks of the library have a keyboard." }
+worktop_hands_share = { value = 0.85, unit = "ratio", range = 0.2, class = "assumed", basis = "by_eye", tier = "layout", evidence = "… and apart by this share of the distance between the shoulder joints." }
+reach_share = { value = 0.93, unit = "ratio", range = 0.05, class = "assumed", basis = "by_eye", tier = "layout", evidence = "A hand rests on the desk only when its place is within this share of the arm's length (shoulder to palm) from the shoulder; otherwise it stays on the armrest and the report says so." }
+elbow_pole = { value = [0.16, -0.30, -0.10], unit = "m", range = 0.05, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The elbow pole of a hand resting on a desk or in the lap, from the shoulder (x times the side's sign): the elbow hangs below and a little outside the shoulder, behind the hand." }
+
+forearm_clear = { value = 0.008, unit = "m", range = 0.006, class = "assumed", basis = "by_eye", tier = "layout", evidence = "A forearm reaching over a desk's user-side edge to a hand that rests on the desk lies on the worktop or above it: its underside (the forearm's own radius below its axis) at least this far above the worktop wherever it is over the desk. A seated elbow hangs below most worktops, so the elbow is swung outward and up about the shoulder-wrist line until this holds: the forearm then rests on the desk, as people sit at a desk that is high for them." }
+elbow_swing = { value = [12, 115, 4], unit = "deg", range = 5, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The elbow's swing about the shoulder-wrist line for a hand resting on a desk, from straight below that line: the least angle tried (elbows a little out, as at rest), the most (above it the upper arm would be raised past level), and the step of the search." }
+forearm_radius_default = { value = [0.05, 0.035], unit = "m", range = 0.01, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The forearm's radius at the elbow and at the wrist when the body has no collision capsules (median man 0.050 and 0.034 m in the baked fits); the body's own values are used whenever there are any." }
+
+[chair_binding.gaze]
+ahead = { value = 3.0, unit = "m", range = 2.0, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "With no gaze target and no desk screen, the person looks at a point this far straight ahead at eye height, so the head is level." }
+below_eye = { value = 0.0, unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "… lowered by this (0: a level gaze)." }

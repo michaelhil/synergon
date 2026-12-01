@@ -865,7 +865,7 @@ function operatorPlugin(av: Avatar): Plugin {
         op.resetRun(); st._bound = b; st._t = 0; st._refit = fitted && !!(op.targets.grip?.l?.section || op.targets.grip?.r?.section);
       }
       av.seated = true;
-      const op: Operator = st._op, lean = av.binding?.stickLean, script = SCRIPTS[st.script] ?? SCRIPTS.hold;
+      const op: Operator = st._op, lean = av.binding?.stickLean, script = SCRIPTS[av.binding?.script ?? st.script] ?? SCRIPTS.hold;
       const controls = (t: number): Controls => { const c = script(t); if (lean) { c.stick.l = [c.stick.l[0] + lean.l[0], c.stick.l[1] + lean.l[1]]; c.stick.r = [c.stick.r[0] + lean.r[0], c.stick.r[1] + lean.r[1]]; } return c; };
       const t = st.time ?? (st._t += ctx.dt), c = controls(t);
       const run = () => st.time !== undefined ? solveStill(op, controls, t) : op.solve(c, ctx.dt);

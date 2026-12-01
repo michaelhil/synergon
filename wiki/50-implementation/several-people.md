@@ -1,6 +1,6 @@
 ---
 title: Several people in a scene
-tldr: A scene holds several people, each seated at a station or standing on the floor with aims (look at, point at), addressed by id in the person.* commands, undone one by one and carried in saved and exported scenes (format synergon-room/2; older scenes migrate). The small room (the demo until 2026-12-01) starts with four; the control-room demo has six.
+tldr: A scene holds several people, each seated at a station, seated in a task chair or standing on the floor with aims (look at, point at), addressed by id in the person.* commands, undone one by one and carried in saved and exported scenes (format synergon-room/2; older scenes migrate). The small room (the demo until 2026-12-01) starts with four; the control-room demo has six, and seven on the branch seat-at-desks.
 status: draft
 updated: 2026-12-01
 tags: [manikin, viewer, commands, scene-format, performance]
@@ -11,7 +11,9 @@ tags: [manikin, viewer, commands, scene-format, performance]
 ## TL;DR
 
 - **What:** a scene's `people` is a list. Each person has an `id`, a `label`, its body and look (`state`, as before) and is
-  either **seated** at a station (`seat`: the station's instance id; one person per seat) or **standing** on the floor
+  either **seated** at a station (`seat`: the station's instance id; one person per seat), **seated in a task chair**
+  (`seat`: the chair's instance id, and `sit`; [a person seated in a task chair](seated-in-a-chair.md); branch
+  `seat-at-desks`, not released) or **standing** on the floor
   (`stand`: `x`, `y` in metres east and north, `heading` in degrees, 0 facing east and 90 north, the `release` whose person
   package draws it, and its `aims`).
 - **The small room** (template `small`; it was the demo, behind Open demo, `demo.open` and the first-run example, until
@@ -45,6 +47,8 @@ tags: [manikin, viewer, commands, scene-format, performance]
 ```
 
 - A seated person's aims stay in `state.aims` with its station's member ids, exactly as before.
+- A person in a task chair has `sit: {release, aims?}` beside `seat`: the release whose person package draws it, and
+  aims at members of other assets ([the format](seated-in-a-chair.md#the-scene-format)).
 - A standing person's aims are `look` and `left_hand` / `right_hand` (`{mode: "rest"}` or `{mode: "point", target}`); a
   target is `{instance, member}` (an `S_` screen means its centre) or `{person}` (that person's eyes in its pose without
   aims). An aim at an asset or person the scene no longer has waits (the person looks ahead, the hand rests) and comes back
@@ -66,12 +70,14 @@ tags: [manikin, viewer, commands, scene-format, performance]
 | `person.add {person?, label?, seat \| stand {x, y, heading}, …body and look, aims?}` | adds a person; without `person` an id `person-<n>` is chosen |
 | `person.set {person, seat? \| stand?, label?, …body and look, aims?}` | configures or moves one person: `seat` sits it down at a free station, `stand` stands it up or moves it (omitted `x`, `y`, `heading` stay; `stand {}` stands a seated person up beside its station) |
 | `person.remove {person}` | removes one person |
-| `person.options {person? \| seat?, sex?, style?}` | presets, controls, tones and postures (a standing person: `standing`) |
+| `person.options {person? \| seat?, sex?, style?}` | presets, controls, tones and postures (a standing person: `standing`; a person in a task chair: `seated`) |
 | `person.measure {person?, to}` | the person's eyes (seated: the operating solve; standing: the standing solve) to a qualified point; `person` may be left out when the scene has one person |
 
 - `person` takes an id, a unique label, or a station's id or label (the person seated there).
 - Each person has its own undo key (`person/<id>`): undoing one person's change never touches another's.
-- A station someone sits at cannot be removed (`occupied`, with the person named). At most 8 people per scene.
+- A station or chair someone sits in cannot be removed (`occupied`, with the person named). At most 8 people per scene.
+- `seat` in `person.add` and `person.set` is a station or a task chair; `person.measure` solves a person in a chair
+  with the chair's own seated solve ([commands for a person in a chair](seated-in-a-chair.md#commands)).
 - The old `person.set {"host": …}` is gone; the agent guide (`/llms.txt`), the operating Skill and the MCP tool list
   (generated from `shared/room-commands.ts`) describe the new form.
 

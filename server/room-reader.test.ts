@@ -13,7 +13,7 @@ import { sceneShape } from "./project-package.ts";
 
 function release(asset: string, member: string, station: boolean): RoomRelease {
   const digest = (station ? "a" : "b").repeat(64);
-  return { asset, id: asset + "@1#" + digest, label: asset, digest, version: "1", kind: station ? "station" : "display", seat: station,
+  return { asset, id: asset + "@1#" + digest, label: asset, digest, version: "1", kind: station ? "station" : "display", seat: station, people: station,
     anchor: [0, 0, 0], footprint: { min: [-.1, -.1], max: [.1, .1] }, members: [{ id: member, label: "Screen" }], joints: [],
     modelUrl: "/model", manifestUrl: "/manifest" };
 }

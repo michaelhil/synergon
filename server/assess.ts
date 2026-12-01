@@ -32,6 +32,7 @@ import { screenWhy, type SurfaceInfo } from "../shared/room-content.ts";
 import { roomPoint, roomVector, seatedAt, type RoomCatalog, type RoomInstance, type RoomPerson, type RoomRelease, type RoomScene } from "../shared/room.ts";
 import { assessmentPin } from "./assessment.ts";
 import { RoomError, type RoomWire } from "./room-model.ts";
+import { deskOf, sitAround, type SitSource } from "../shared/room-sit.ts";
 
 export const CHECKS_DIR = resolve(import.meta.dir, "../wiki/85-standards/checks");
 /** One check page as a Check; throws an Error that says what is wrong with the page. */
@@ -102,9 +103,10 @@ const WHY = {
   legibility: "not built in this release: character size, contrast and what the screens show",
   lean: "not modelled: a forward lean brings the eye nearer than the upright and relaxed eyes checked",
   adjust: "not built in this release: every finding is for the seat and the monitor as set",
-  desk: "a desk has no seated viewer of its own in this release",
+  desk: "a desk has a seated viewer only when an occupied chair stands at it",
   posture: "its posture is not the operating posture; a seated eye is solved for that posture only",
   noPeople: "this installation has no person packages for the station's release",
+  deskOthers: "name one as target to check it as a display",
   noScreen: "the display has no screen surface in its model",
   panels: "not displays read from the seat by default (name one as target to check it as a display)",
   others: "name one as target to check it as a display",
@@ -132,12 +134,17 @@ function handlesOf(scene: RoomScene, catalog: RoomCatalog): Handles {
 const PLACED = "placed:";
 const sayEye = (h: Handles, r: EyeRef) => r.posture === "as placed" ? h.person(r.eye.slice(PLACED.length)) : r.eye + " " + r.posture;
 /** A screen by its instance's handle and the catalogue's own name of the screen: seat 1/S_mon_screen. */
-const sayPair = (h: Handles, p: Pair) => (p.kind === "own display" ? h.seat(p.instance.id) : h.display(p.instance.id)) + "/" + p.member;
+const sayPair = (h: Handles, p: Pair) => (p.kind !== "own display" ? h.display(p.instance.id) : p.release.seat ? h.seat(p.instance.id) : h.desk(p.instance.id)) + "/" + p.member;
 const percent = (share: number) => Math.round(share * 100) + " %";
 const plural = (n: number, one: string, many: string) => n + " " + (n === 1 ? one : many);
 
 // ---------------------------------------------------------------------------------------------- the world
-interface Seat { instance: RoomInstance; release: RoomRelease; person: RoomPerson | undefined }
+/** A seat: a station (its own screens are its own displays), or a plain chair a person can be seated in. A chair's
+ *  own displays are the screens of the desk it stands at (`desk`, shared/room-sit.ts deskOf), since they are the own
+ *  screens of whoever sits there; `people` is the release whose person packages solve the eyes (the station's own; for a
+ *  chair its person's, else the scene's or the library's first). */
+interface Seat { instance: RoomInstance; release: RoomRelease; person: RoomPerson | undefined; people: string | undefined; desk?: RoomInstance }
+const sitSource = (catalog: RoomCatalog): SitSource => ({ asset: i => catalog.asset?.(i) });
 interface Pair { key: string; kind: TargetKind; instance: RoomInstance; release: RoomRelease; member: string; target: Target;
   /** main: the seat's main display, or a placed display: paired by default. other: another offered screen of the
    *  station; panel: an own screen the live-content rule does not offer (it faces up). Both only when named as target. */
@@ -160,7 +167,14 @@ const releaseOf = (catalog: RoomCatalog, i: RoomInstance) => catalog.releases.fi
 const refuse = (code: string, message: string, hint: string, candidates?: unknown[]) => new RoomError(code, message, hint, candidates);
 
 function seatsOf(scene: RoomScene, catalog: RoomCatalog): Seat[] {
-  return scene.instances.flatMap(instance => { const release = releaseOf(catalog, instance); return release?.seat ? [{ instance, release, person: seatedAt(scene, instance.id) }] : []; });
+  const first = scene.instances.map(i => releaseOf(catalog, i)).find(r => r?.people)?.id ?? catalog.releases.find(r => r.people && !r.retained)?.id;
+  return scene.instances.flatMap((instance): Seat[] => {
+    const release = releaseOf(catalog, instance), person = seatedAt(scene, instance.id);
+    if (!release?.seat) return [];
+    if (release.people) return [{ instance, release, person, people: release.id }];
+    const desk = catalog.asset ? deskOf(scene, sitSource(catalog), instance) : undefined;
+    return [{ instance, release, person, people: person?.sit?.release ?? first, ...(desk ? { desk } : {}) }];
+  });
 }
 function chosenSeats(scene: RoomScene, all: Seat[], viewer: string | undefined): Seat[] {
   if (viewer === undefined) return all.filter(s => s.person);
@@ -196,7 +210,10 @@ function pairsOf(scene: RoomScene, catalog: RoomCatalog, h: Handles, seat: Seat,
       choice: kind !== "own display" || s === main ? "main" : screenWhy(s) === null ? "other" : "panel" }));
   };
   const displays = scene.instances.flatMap(i => { const r = releaseOf(catalog, i); return r?.kind === "display" ? screens(i, r, "group-view display") : []; });
-  return [...screens(seat.instance, seat.release, "own display"), ...displays];
+  // a station's own screens; a chair's: the screens of the desk it stands at
+  const deskRelease = seat.desk && releaseOf(catalog, seat.desk);
+  const own = seat.release.people ? screens(seat.instance, seat.release, "own display") : seat.desk && deskRelease ? screens(seat.desk, deskRelease, "own display") : [];
+  return [...own, ...displays];
 }
 /** The pairs a target argument keeps: an instance, or instance/screen. */
 function chosenPairs(scene: RoomScene, catalog: RoomCatalog, perSeat: Pair[][], target: string): Pair[][] {
@@ -221,15 +238,21 @@ function chosenPairs(scene: RoomScene, catalog: RoomCatalog, perSeat: Pair[][], 
 }
 
 /** The checked eyes of one seat: the named eyes upright and relaxed, and the person as placed. */
-function solveSeat(catalog: RoomCatalog, h: Handles, seat: Seat): SeatSolve {
+function solveSeat(scene: RoomScene, catalog: RoomCatalog, h: Handles, seat: Seat): SeatSolve {
   const { instance, person } = seat, missing: NotAssessed[] = [], out: SeatSolve = { eyes: [], lines: {}, missing };
-  const eyeOf = (state: PersonState): V3 => roomPoint(instance, catalog.eye!(instance, state));
-  if (!catalog.eye || !catalog.configureOperator || !catalog.defaultPerson || !catalog.bodyMeasure) { missing.push({ what: h.seat(instance.id), why: WHY.noPeople }); return out; }
+  const chair = !seat.release.people, packages = { release: seat.people ?? "" };
+  // a station: the operating solve on its own seat; a chair: the chair binding with the scene around it resolved
+  // (the person as placed looks where it is told to; the named eyes look level, straight ahead, so that a nod toward a
+  // screen below is not counted into the upright and relaxed eyes)
+  const around = chair && catalog.asset ? sitAround(scene, sitSource(catalog), instance, person?.sit?.aims) : {};
+  const level = chair && catalog.asset ? (() => { const a = sitAround(scene, sitSource(catalog), instance); return a.desk ? { ...a, desk: { ...a.desk, screens: [] } } : a; })() : {};
+  const eyeOf = (state: PersonState, placed = false): V3 => roomPoint(instance, chair ? catalog.chairEye!(instance, packages.release, state, placed ? around : level) : catalog.eye!(instance, state));
+  if (!seat.people || (chair ? !catalog.chairEye : !catalog.eye) || !catalog.configureOperator || !catalog.defaultPerson || !catalog.bodyMeasure) { missing.push({ what: h.seat(instance.id), why: WHY.noPeople }); return out; }
   try {
-    const base = catalog.defaultPerson(instance);
+    const base = catalog.defaultPerson(packages);
     for (const which of NAMED_EYES) {
       const solved = (patch: object): SolvedBody => {
-        const state = catalog.configureOperator!(instance, base, patch), height = catalog.bodyMeasure!(instance, state, EYE_MEASURE);
+        const state = catalog.configureOperator!(packages, base, patch), height = catalog.bodyMeasure!(packages, state, EYE_MEASURE);
         if (height === undefined) throw new Error("no sitting eye height");
         return { mm: height, eye: eyeOf(state) };
       };
@@ -241,8 +264,8 @@ function solveSeat(catalog: RoomCatalog, h: Handles, seat: Seat): SeatSolve {
   } catch { out.eyes = []; out.lines = {}; missing.push({ what: h.seat(instance.id), why: WHY.solve }); }
   if (person) {
     const id: EyeId = `${PLACED}${person.id}`, who = h.person(person.id);
-    if (person.state.posture !== "operating") missing.push({ what: who, why: WHY.posture });
-    else try { out.eyes.push({ ref: { eye: id, posture: "as placed" }, at: eyeOf(person.state), mm: catalog.bodyMeasure(instance, person.state, EYE_MEASURE) ?? null }); }
+    if (!chair && person.state.posture !== "operating") missing.push({ what: who, why: WHY.posture });
+    else try { out.eyes.push({ ref: { eye: id, posture: "as placed" }, at: eyeOf(person.state, true), mm: catalog.bodyMeasure(seat.people ? { release: seat.people } : instance, person.state, EYE_MEASURE) ?? null }); }
     catch { missing.push({ what: who, why: WHY.solve }); }
   }
   return out;
@@ -312,6 +335,7 @@ function makeFinding(catalog: RoomCatalog, h: Handles, check: Check, chosen: { v
     return { name: v.name, limit: v.limits.limit, word: s.word, outside: refs(s.outside), worstMarginMm: s.worstMargin === null ? null : mm(s.worstMargin) };
   });
   const first = measured[0]!, role = pair.kind !== "own display" ? undefined : pair.choice === "main" ? "main display" as const : "named screen" as const;
+  const atDesk = pair.kind === "own display" && pair.instance.id !== seat.instance.id;      // a chair's own display: a screen of the desk it stands at
   const direction: V3 | null = kind === "elevation" ? [-first.reference[0], -first.reference[1], 0] : kind === "plan-angle" ? axis : kind === "normal-angle" ? first.reference : null;
   const source = check.edition.replace(/\s*\(\d{4}\)$/, "") + " guideline " + check.clause + " (\"" + check.strength + "\"): review guidance, not a requirement";
   const finding: Finding = {
@@ -370,7 +394,7 @@ function makeFinding(catalog: RoomCatalog, h: Handles, check: Check, chosen: { v
       : o.word === "too close to call" ? "too close to call in this model" : "no checked eye outside, in the model") + ".");
     block.push("Variant \"" + chosen.variant.name + "\" (" + chosen.variant.when + "), " + how + ". " + other.join(" "));
   }
-  block.push("Use: " + (role === "main display" ? "this seat's main display (the station's largest screen)" : role ? "a screen of this seat's station, named as target and taken as a display read from the seat" : "a group-view display for this seat") + (check.condition ? "; condition \"" + check.condition + "\"" : "") + ": assumed by the assessor.");
+  block.push("Use: " + (role === "main display" ? (atDesk ? "this seat's main display (the largest screen of the desk the chair stands at)" : "this seat's main display (the station's largest screen)") : role ? (atDesk ? "a screen of the desk this seat's chair stands at, named as target and taken as a display read from the seat" : "a screen of this seat's station, named as target and taken as a display read from the seat") : "a group-view display for this seat") + (check.condition ? "; condition \"" + check.condition + "\"" : "") + ": assumed by the assessor.");
   const extras = checkValues.map(c => c.also);
   if (kind === "plan-angle" && extras[0]?.edgesDeg) block.push("Also, without a limit: the screen's side edges are at " + say("deg", extras[0].edgesDeg[0], true) + " and " + say("deg", extras[0].edgesDeg[1], true) + " for " + sayEye(h, checkValues[0]!) + ".");
   if (kind === "normal-angle" && extras.every(e => e?.elevationDeg !== undefined)) {
@@ -436,7 +460,9 @@ function compute(scene: RoomScene, catalog: RoomCatalog, plan: Plan, fingerprint
   else lines.push("In all: " + plural(counts.findings, "finding", "findings") + " at " + plural(counts.seats, "seat", "seats") + ": " + counts.outside + " outside in the model, " + counts.tooClose + " too close to call in this model, " + counts.noneOutside + " with no checked eye outside (" + counts.farInside + " of them far inside their limits). "
     + plural(counts.draftChecks, "draft check", "draft checks") + ", none accepted by a person.");
   // what this release does not look at, and what it could not
-  const standing = scene.people.filter(p => p.stand !== undefined).length, desks = scene.instances.filter(i => releaseOf(catalog, i)?.kind === "desk").map(i => h.desk(i.id));
+  // a desk has a seated viewer when an occupied chair stands at it
+  const viewed = new Set(seatsOf(scene, catalog).flatMap(s => s.person && s.desk ? [s.desk.id] : []));
+  const standing = scene.people.filter(p => p.stand !== undefined).length, desks = scene.instances.filter(i => releaseOf(catalog, i)?.kind === "desk" && !viewed.has(i.id)).map(i => h.desk(i.id));
   const notAssessed: NotAssessed[] = [
     { what: "Standing viewers" + (standing ? " (" + standing + " in this scene)" : ""), why: WHY.standing },
     { what: "See-over", why: WHY.seeOver }, { what: "Reach to controls", why: WHY.reach }, { what: "Legibility", why: WHY.legibility },
@@ -457,7 +483,7 @@ function compute(scene: RoomScene, catalog: RoomCatalog, plan: Plan, fingerprint
 /** The scene as far as a result depends on it: no names, no version, nothing of the other layers. */
 const content = (scene: RoomScene) => ({
   room: scene.room, instances: scene.instances.map(({ id, release, x, y, yaw, pose }) => ({ id, release, x, y, yaw, pose })),
-  people: scene.people.map(({ id, seat, stand, state }) => ({ id, seat, stand, state })),
+  people: scene.people.map(({ id, seat, sit, stand, state }) => ({ id, seat, ...(sit ? { sit } : {}), stand, state })),
 });
 /** A name written by a person, as data: control characters, line separators and invisible direction marks removed
  *  (the same set server/names.ts strips from a stored name), cut short. */
@@ -494,7 +520,7 @@ export function createViewingCheck(options: ViewingCheckOptions = {}) {
     // own screens the default left out, unless this call names one of them: said once per seat, and once for the panels
     const asked = new Set(pairs.flat().map(p => p.instance.id));
     const left = (n: number, choice: Pair["choice"]) => every[n]!.filter(p => p.choice === choice && !pairs[n]!.includes(p) && (args.target === undefined || asked.has(p.instance.id))).map(p => sayPair(handles, p));
-    seats.forEach((_, n) => { const others = left(n, "other"); if (others.length) missing.push({ what: "Other screens of this station: " + others.join(", "), why: WHY.others }); });
+    seats.forEach((seat, n) => { const others = left(n, "other"); if (others.length) missing.push(seat.release.people ? { what: "Other screens of this station: " + others.join(", "), why: WHY.others } : { what: "Other screens of the desk this chair stands at: " + others.join(", "), why: WHY.deskOthers }); });
     const panels = [...new Set(seats.flatMap((_, n) => left(n, "panel")))];
     if (panels.length) missing.push({ what: "Control panels and screens facing up: " + panels.join(", "), why: WHY.panels });
     // the number of seats a shared display is paired with: every occupied seat of the scene, and the ones asked about
@@ -522,7 +548,7 @@ export function createViewingCheck(options: ViewingCheckOptions = {}) {
         planned.push({ at: now, solves, visitor });
       }
       if (!eyes) { solved.set(sceneKey, eyes = new Map()); while (solved.size > caps.memo_entries) solved.delete(solved.keys().next().value!); }
-      const held = eyes, solve = (seat: Seat) => held.get(seat.instance.id) ?? held.set(seat.instance.id, solveSeat(catalog, handles, seat)).get(seat.instance.id)!;
+      const held = eyes, solve = (seat: Seat) => held.get(seat.instance.id) ?? held.set(seat.instance.id, solveSeat(scene, catalog, handles, seat)).get(seat.instance.id)!;
       core = compute(scene, catalog, { handles, solve, seats, pairs, checks: selected, variant, seatCount, missing }, fingerprint);
       memo.set(fingerprint, core);
       while (memo.size > caps.memo_entries) memo.delete(memo.keys().next().value!);

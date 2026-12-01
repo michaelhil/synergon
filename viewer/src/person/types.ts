@@ -28,5 +28,6 @@ export interface RigBinding {
   contactPlanes: ContactPlane[];                 // seat (with the real cushion as `pan`) and backrest, package frame
   stickLean?: { l: [number, number]; r: [number, number] };   // the real grips' lean, degrees, in the sense of Controls.stick: added to the scripted deflection before each solve
   report?: Record<string, unknown>;              // findings (seat depth against the knee crease, mount clearance, pedals)
+  script?: string;                               // the scripted sequence this seat is shown with instead of the person's own (operator.ts SCRIPTS): a plain chair's "sit"
 }
 export type RigBindingFn = (person: PersonView, rig: RigView) => RigBinding;

@@ -1,6 +1,6 @@
 // The demo in the browser (2026-12-01): a control room whose outline is not a rectangle. The page opens it without an
 // error or a warning (two operator desks' lamps once asked for more texture units than a GPU gives a material); every
-// person is drawn; the plan draws the eight walls with the doorway open in the rear wall, two door leaves and no window;
+// person is drawn, the supervisor and the two desk operators seated in task chairs (the chair binding; probed); the plan draws the eight walls with the doorway open in the rear wall, two door leaves and no window;
 // the 3D view builds one wall per side of the outline and cuts away those toward the camera; the room panel offers the
 // doorway on its wall and no window; a width typed in the panel scales the outline and the walls are rebuilt.
 import { strict as assert } from "node:assert";
@@ -22,7 +22,7 @@ const post = async (path: string, body: object) => (await fetch(site + path, { m
 try {
   const { scene } = await post("/api/projects/command", { id: "demo.open", args: {} });
   const read = async () => { const raw = await (await fetch(site + "/api/scenes/" + scene + "/state")).json() as any; return { scene: raw.scene ?? raw }; };
-  const state = await read(), room = state.scene.room, people: { id: string; stand?: object }[] = state.scene.people;
+  const state = await read(), room = state.scene.room, people: { id: string; seat?: string; sit?: object; stand?: object }[] = state.scene.people;
   assert.equal(room.outline.length, 8, "the demo's room has eight walls");
   assert.equal(room.window, null);
   assert.deepEqual(state.scene.instances.filter((i: any) => /^(wall-display|supervisor-desk|desk-[ab]|station-[ab]|chair-[abs])$/.test(i.id)).map((i: any) => i.id).sort(),
@@ -32,12 +32,32 @@ try {
   await wait(page, `(document.querySelector('.rv-stage')?.dataset.people ?? '').split(' ').filter(Boolean).length === ${people.length}`);
   assert.deepEqual((await page.evaluate("document.querySelector('.rv-stage').dataset.people")).split(" ").sort(), people.map(p => p.id).sort());
   await Bun.sleep(1500);
-  // the standing people: soles on the floor, no skin inside a part of the desk they stand at
-  const probe = await page.evaluate("window.__synergonView.clearance(0)") as { id: string; sole_mm: number; inside: Record<string, number> }[];
-  assert.equal(probe.length, people.filter(p => p.stand).length, "every standing person probed");
+  // the standing people: soles on the floor, no skin inside a part of an asset. The people seated in task chairs (the
+  // supervisor and an operator at each operator desk): no skin deeper than 4 mm inside the mesh of any part of a desk or of
+  // their chair, except the chair's cushion and backrest, which take the body's designed sink (the seat rule's compression
+  // and the backrest's press: under 45 and 35 mm before the drawn flattening); hands at the keyboard, the forearms laid
+  // clear of the worktop, feet on the floor, and nothing the chair binding had to say.
+  type Probe = { id: string; seated?: string; sole_mm: number; inside: Record<string, number>; deepest_mm?: Record<string, number>; report: any };
+  const probe = await page.evaluate("window.__synergonView.clearance(0)") as Probe[];
+  assert.deepEqual(probe.filter(p => !p.seated).map(p => p.id).sort(), people.filter(p => p.stand).map(p => p.id).sort(), "every standing person probed");
+  assert.deepEqual(probe.filter(p => p.seated).map(p => [p.id, p.seated]).sort(), people.filter(p => p.sit).map(p => [p.id, p.seat]).sort(), "every person on a chair probed");
+  assert.deepEqual(people.filter(p => p.sit).map(p => p.id).sort(), ["operator-c", "operator-d", "supervisor"]);
+  const SINK: Record<string, number> = { C_seat_cushion: 45, C_back_cushion: 35 };
   for (const p of probe) {
-    assert(Math.abs(p.sole_mm) <= 1, `${p.id}: lowest sole ${p.sole_mm} mm from the floor`);
-    assert.deepEqual(p.inside, {}, `${p.id}: skin inside an asset's part: ${JSON.stringify(p.inside)}`);
+    if (!p.seated) {
+      assert(Math.abs(p.sole_mm) <= 1, `${p.id}: lowest sole ${p.sole_mm} mm from the floor`);
+      assert.deepEqual(p.inside, {}, `${p.id}: skin inside an asset's part: ${JSON.stringify(p.inside)}`);
+      continue;
+    }
+    const designed = Object.keys(SINK).map(part => p.seated + "/" + part);
+    assert.deepEqual(Object.keys(p.inside).filter(part => !designed.includes(part)), [], `${p.id}: skin inside a part of a desk or of its chair: ${JSON.stringify(p.deepest_mm)}`);
+    for (const [part, limit] of Object.entries(SINK)) assert((p.deepest_mm?.[p.seated + "/" + part] ?? 0) <= limit, `${p.id}: ${p.deepest_mm?.[p.seated + "/" + part]} mm into ${part}, more than the designed sink`);
+    assert(p.sole_mm > -1 && p.sole_mm < 3, `${p.id}: lowest sole ${p.sole_mm} mm from the floor`);
+    const r = p.report;
+    assert.deepEqual(r.notes, [], `${p.id}: the chair binding's notes`);
+    assert.deepEqual([r.feet.leg_short_of_floor_mm.left, r.feet.leg_short_of_floor_mm.right], [0, 0], `${p.id}: feet reach the floor`);
+    for (const side of ["left", "right"]) if (/D_keyboard$/.test(r.hands[side].on)) assert(r.hands.over_desk[side].forearm_underside_above_worktop_mm >= 8, `${p.id}: the ${side} forearm lies clear of the worktop`);
+    assert(r.hands.right.on.endsWith("/D_keyboard"), `${p.id}: the right hand at the desk's keyboard, not ${r.hands.right.on}`);
   }
   // the 3D view (the demo opens in it, in the lighting view): one wall per side, some cut away toward the camera
   const built = await page.evaluate("window.__synergonView.room()") as { walls: number; shown: number; lampSpots: number; lampShadows: number };
@@ -62,9 +82,14 @@ try {
   await wait(page, "document.querySelector('.rv-plan .rv-dim-label')?.textContent === '14.20 m'", 20_000);
   const after = await read();
   assert.equal(Math.max(...after.scene.room.outline.map((p: number[]) => p[0])), 14.2);
+  // a seated person's panel: its chair's card offers the gaze and the hands, and no grips or pedals
+  await page.evaluate("[...document.querySelectorAll('.rm-object-row, .rm-row, button')].find(b => b.textContent.trim().startsWith('Supervisor') && !b.textContent.includes('desk') && !b.textContent.includes('chair'))?.click()");
+  await wait(page, "[...document.querySelectorAll('.rm-help')].some(p => p.textContent.includes(\"Seated in Supervisor's chair\"))", 20_000);
+  const card = await page.evaluate("document.querySelector('.rm-panel, aside, #panel, body').innerText") as string;
+  assert(/Looks at/.test(card) && /Right hand/.test(card) && /Stand up beside the chair/.test(card) && !/joystick|pedal/i.test(card), "the panel of a person on a chair: gaze, hands, stand up; no joystick or pedal");
   const noise = page.errors.filter(e => !/favicon|ERR_|net::/i.test(e));
   assert.deepEqual(noise.slice(0, 3), [], "the page logged errors or warnings");
-  console.log(`the control-room demo: ${people.length} people drawn, eight walls in 3D (${built.shown} drawn, the others cut away), ${built.lampShadows} of ${built.lampSpots} lamps with a shadow of their own, the plan's nine wall parts and double door, the panel's doorway and no window, a wider room scales the outline, no error or warning on the page`);
+  console.log(`the control-room demo: ${people.length} people drawn (three seated in task chairs at desks: no skin inside a part of a desk or chair beyond the cushion's and backrest's designed sink, feet on the floor, hands at the keyboard), eight walls in 3D (${built.shown} drawn, the others cut away), ${built.lampShadows} of ${built.lampSpots} lamps with a shadow of their own, the plan's nine wall parts and double door, the panel's doorway and no window, a wider room scales the outline, no error or warning on the page`);
 } finally {
   await browser.close(); service.close(); rmSync(temp, { recursive: true, force: true });
 }

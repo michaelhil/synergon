@@ -1070,3 +1070,39 @@ Still open: a person seated in the task chair (a session was started for it the 
 room panel, an independent review of the three assets.
 
 Pages: [the control-room demo](50-implementation/control-room-demo.md), [deployment](50-implementation/deployment.md).
+
+## 2026-12-01 · A person seated in the task chair: built on the branch `seat-at-desks`, not released
+
+The step the control-room demo left open ([D-67](20-decisions/decision-log.md#d-67)). A side session of the
+coordinator built it in a worktree of its own, cut from the released commit 76bbd6b.
+
+**Built.** A second binding for a plain chair (`viewer/src/person/chair-binding.ts`) beside the rig's, which is
+unchanged: back on the backrest by the rig's seat rule, feet on the floor, hands at the keyboard of the desk the chair
+stands at, on the armrests, in the lap, or resting on, pointing at or touching a part of another asset. The scene
+around a chair is resolved in one place for the server and the page (`shared/room-sit.ts`). A person in a chair has
+`sit: {release, aims}` beside `seat`; the chair's release carries no person package. `person.add`, `person.set`,
+`person.options` and `person.measure` take a chair; the panel has controls for a person in a chair; the viewing check
+takes an occupied chair as a seat with the desk's screens as its own displays. The task chair's seat is 0.437 m deep
+instead of 0.49 m and it carries a cushion compression record and its cushion line measured on the mesh
+([D-69](20-decisions/decision-log.md#d-69)).
+
+**The demo.** Seven people: the supervisor seated at the supervisor desk (now 0.04 m above its lowest), Operator C at
+operator desk B, a new Operator D at operator desk A; the two rig operators and the two standing people as before.
+
+**Checked.** `bun run check` and `bun run dist` passed on the branch. New: 8 unit tests of the binding, 3 new and 4
+changed tests of the demo, the demo's browser check extended to the seated people
+([C-105 to C-107](40-method/checks.md#a-person-seated-in-a-task-chair-2026-12-01)). The viewing check on the demo:
+32 findings at 5 seats, 9 outside.
+
+**Reviewed.** Two rounds by an independent reviewer shown pictures only, the rig's seated operator as the benchmark:
+pass for all three seated people in both lights, both rounds. Left open by the second round: the keyboard hands are
+one stiff pose used five times, and small dark notches show at the shirt tail on the seat.
+
+**A dead end.** Resting the operators' hands on the worktop in front of the keyboard, to shorten their reach: with the
+palm on the surface the wrists sank up to 16 mm into the worktop. Dropped; the operators reach the keyboard with their
+forearms laid over the desk.
+
+**Not done.** No release, no push: the owner decides. A forward lean for a far reach; the frame cost of seven people.
+
+Pages: [a person seated in a task chair](50-implementation/seated-in-a-chair.md),
+[the control-room demo](50-implementation/control-room-demo.md), [several people](50-implementation/several-people.md).

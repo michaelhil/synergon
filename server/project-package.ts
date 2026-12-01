@@ -92,11 +92,12 @@ export function sceneShape(given: unknown): RoomScene {
     pin(i.release);
   }
   for (const p of array(x.people, ROOM_PEOPLE_MAX, "people")) {
-    fields(p, ["id", "label", "seat", "stand", "state"], ["id", "label", "state"]);
+    fields(p, ["id", "label", "seat", "sit", "stand", "state"], ["id", "label", "state"]);
     if (typeof p.id !== "string" || !PERSON_ID.test(p.id)) throw invalid("Invalid scene-local person ID.");
     name(p.label);
     if ((p.seat === undefined) === (p.stand === undefined)) throw invalid("A person is seated (seat) or standing (stand).");
     if (p.seat !== undefined && typeof p.seat !== "string") throw invalid("Invalid seat of a person.");
+    if (p.sit !== undefined && p.seat === undefined) throw invalid("A person on a chair (sit) names its chair (seat).");
     const s = p.state;
     fields(
       s,
@@ -130,6 +131,29 @@ export function sceneShape(given: unknown): RoomScene {
           fields(aim, ["mode", "target"]);
           if (!(hand ? ["point", "touch"] : ["on"]).includes(String(aim.mode)) || typeof aim.target !== "string")
             throw invalid("Invalid operator limb target.");
+        }
+      }
+    }
+    if (p.sit !== undefined) {
+      // a person seated in a plain chair: the release whose person packages draw it, and its aims at the scene
+      const sit = p.sit;
+      fields(sit, ["release", "aims"], ["release"]);
+      pin(sit.release);
+      if (s.aims !== undefined) throw invalid("The aims of a person on a chair belong to its sit.");
+      if (sit.aims !== undefined) {
+        fields(sit.aims, ["look", "left_hand", "right_hand"], []);
+        const member = (t: unknown) => {
+          fields(t, ["instance", "member"]);
+          if (typeof (t as Record<string, unknown>).instance !== "string" || typeof (t as Record<string, unknown>).member !== "string") throw invalid("Invalid target of a person on a chair.");
+        };
+        const look = (sit.aims as Record<string, unknown>).look;
+        if (look !== undefined) { if (object(look) && "person" in look) { fields(look, ["person"]); if (typeof look.person !== "string") throw invalid("Invalid person target."); } else member(look); }
+        for (const k of ["left_hand", "right_hand"]) {
+          const h = (sit.aims as Record<string, unknown>)[k];
+          if (h === undefined) continue;
+          if (!object(h)) throw invalid("Invalid hand of a person on a chair.");
+          if (h.mode === "armrest" || h.mode === "lap") fields(h, ["mode"]);
+          else { fields(h, ["mode", "target"]); if (!["rest", "point", "touch"].includes(String(h.mode))) throw invalid("Invalid hand of a person on a chair."); member(h.target); }
         }
       }
     }
@@ -310,7 +334,7 @@ export function resolvePackage(
       validatePeople(scene, prepared.catalog);
       for (const p of scene.people) {
         const host = p.seat !== undefined ? scene.instances.find((i) => i.id === p.seat)! : null;
-        const eye = host ? prepared.catalog.eye?.(host, p.state) : prepared.catalog.standEye?.(p.stand!, p.state, {});
+        const eye = host && p.sit ? prepared.catalog.chairEye?.(host, p.sit.release, p.state, {}) : host ? prepared.catalog.eye?.(host, p.state) : prepared.catalog.standEye?.(p.stand!, p.state, {});
         if (!eye || !eye.every(Number.isFinite)) throw invalid("The saved person " + p.id + " must resolve to a finite eye.");
       }
     }

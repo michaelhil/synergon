@@ -246,6 +246,9 @@ bracket_back = { value = 0.02, unit = "m", range = 0.01, class = "assumed", basi
 housing = { value = [0.05, 0.05, 0.06], unit = "m", range = 0.01, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "Lab standInProps: drawn mount housing size." }
 bracket = { value = [0.02, 0.025], unit = "m", range = 0.005, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "Lab standInProps: bracket thickness and width." }
 
+[operator.scripts.sit]
+open = { value = 0.45, unit = "ratio", range = 0.2, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "The seated script `sit` (a person on a plain chair: operator.ts sit, chosen by the chair binding): how far a resting hand is opened from the flat hand toward the relaxed hand (Controls.open). A flat hand reads stiff on a keyboard or a thigh; a fully relaxed one curls its fingertips into the surface." }
+
 [operator.scripts.reach_touch]
 out = { value = 0.75, unit = "s", range = 0.2, class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Lab operator.ts reachTouch: the left hand leaves the grip for the touchscreen over this." }
 back = { value = [1.25, 2.0], unit = "s", range = 0.2, class = "assumed", basis = "convention", tier = "cosmetic", evidence = "Lab operator.ts reachTouch: and comes back between these times after the start (one tap)." }

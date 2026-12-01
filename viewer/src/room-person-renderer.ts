@@ -2,6 +2,7 @@
 import type { WebGLRenderer } from "three";
 import { Avatar, warmLoaders } from "./person/avatar.ts";
 import { rigBinding, rigViewFromNodes } from "./person/rig-binding.ts";
+import { chairBinding, type ChairAround } from "./person/chair-binding.ts";
 import { section } from "./person/params.ts";
 import type { RoomInstance, RoomPerson, RoomPoint, RoomRelease, StandPoints } from "../../shared/room.ts";
 import { Stander, roomToPackage, packageToRoom } from "./person/standing.ts";
@@ -165,6 +166,42 @@ export class RoomAvatar {
     const e=av.anchor("eye_midpoint");
     this.eyes=e ? [e.x,-e.z,e.y] as RoomPoint : null;
   }
+  /** A person seated in a plain chair (person.sit): the chair binding (person/chair-binding.ts, the same the server
+   *  measures) with the scene around the chair resolved by the room view (shared/room-sit.ts). `release`: the release whose
+   *  person package draws the person. */
+  async sit(chair: PlacedAsset, instance: RoomInstance, person: RoomPerson, release: RoomRelease, around: ChairAround, current: () => boolean) {
+    const av = await this.dress(release, person, current);
+    if (!av) return;
+    av.gaze = null; delete av.holder.userData.roomPerson; if (this.blob) this.blob.visible = false;
+    const op = av.state("operator");
+    av.state("eyes").time = timing.eye_still_time; av.state("eyes").seed = timing.eye_seed;
+    if (av.mode === "clip") await av.setClip(null);
+    if (!current()) return;
+    op.time = timing.still_time; op.on = true;
+    if (av.holder.parent !== chair.modelFrame) chair.modelFrame.add(av.holder);
+    av.holder.visible = true;
+    this.bindChair(av, chair, instance, around);
+    const e = av.anchor("eye_midpoint");
+    this.eyes = e ? [e.x, -e.z, e.y] as RoomPoint : null;
+  }
+  /** The same while a joint of the chair is being dragged (its swivel, height or recline). */
+  previewSit(chair: PlacedAsset, instance: RoomInstance, around: ChairAround) {
+    const av = this.avatar;
+    if (av?.binding && av.holder.parent === chair.modelFrame) this.bindChair(av, chair, instance, around);
+  }
+  private bindChair(av: Avatar, chair: PlacedAsset, instance: RoomInstance, around: ChairAround) {
+    const op = av.state("operator");
+    if (!op._op || op._key !== av.restKey()) av.update(0);
+    const binding = chairBinding({ op: op._op, manifest: av.manifest, measures: av.measures, controls: av.shape, weights: av.weights }, rigViewFromNodes(chair.asset.manifest, chair.asset.nodes, instance.pose), around);
+    av.binding = binding; this.report = binding.report;
+    const [x, y, z] = binding.place.origin;
+    av.holder.position.set(x, z, -y);
+    av.holder.rotation.set(0, Math.PI / 2 + binding.place.yawDeg * Math.PI / 180, 0);
+    av.holder.userData.roomOperator = instance.id;
+    chair.holder.updateWorldMatrix(true, true);
+    av.update(0);
+    if (av.state("operator")._bound !== av.binding) av.update(0);
+  }
   previewPose(station:PlacedAsset,instance:RoomInstance,person:RoomPerson) {
     const av=this.avatar;
     if (av?.binding && av.holder.parent===station.modelFrame && person.state.posture==="operating")
@@ -189,7 +226,7 @@ export class RoomAvatar {
   probe() {
     const av=this.avatar; if (!av) return null;
     const meshes=av.meshes.filter(m=>m.visible);
-    return { skin: meshes.map(m=>av.skinnedPositions(m)), sole: av.soleLow(), eyes: av.anchor("eye_midpoint")?.toArray() ?? null, report: this.report };
+    return { skin: meshes.map(m=>av.skinnedPositions(m)), names: meshes.map(m=>m.name), sole: av.soleLow(), eyes: av.anchor("eye_midpoint")?.toArray() ?? null, report: this.report };
   }
   show(visible:boolean) { if(this.avatar)this.avatar.holder.visible=visible; }
   /** Whether every texture is whole (a package in two parts is drawn first from its smaller levels: asset contract 14.6). */

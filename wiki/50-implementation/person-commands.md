@@ -2,7 +2,7 @@
 title: The person's commands
 tldr: The shared scene stores the seated person and its optional target IDs. One person command sets gaze, hands and feet, and the server and viewer solve them against the current rig. The server reports gaze alignment, contact gaps, reach and clearances.
 status: draft
-updated: 2026-11-25
+updated: 2026-12-01
 tags: [commands, agents, manikin, server, ergonomics, implementation]
 ---
 
@@ -26,6 +26,11 @@ tags: [commands, agents, manikin, server, ergonomics, implementation]
 - **No browser needed.** The server reads the person's packages: the manifests, and the skeleton from each GLB's JSON chunk. It then runs the person's own solver and the rig binding, the code the page runs. Its eye matches the eye the page draws in a still view. Only the drawn person (meshes, skin, idle motion, mesh-level contact) is the browser's.
 - **Format.** `synergon-scene/1` holds `person` in the document. Scene data from before the rename is converted once, at the server cutover, by a one-off script that keeps pose, version and history and adds the default person; the server itself reads only the current format.
 - **Not shown:** that any of it is right. The numbers rest on the rig's photo-estimated sizes and the survey's body. The gaze cone is a reporting convention quoted from memory, not an assessment.
+
+> **Since 2026-12-01 (branch `seat-at-desks`, not released):** this page describes a person seated in a rig. A person can
+> also be seated in a task chair, by a second binding with its own rules for hands, feet and gaze and its own aims
+> at parts of other assets: [a person seated in a task chair](seated-in-a-chair.md). The room's commands for several
+> people are on [several people](several-people.md).
 
 ## The commands
 

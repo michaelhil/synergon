@@ -357,16 +357,16 @@ test("a collapsed line states a condition only a person can answer, once", () =>
 test("public caps are enforced before the first solve; a remembered result plans no solve", () => {
   const scene = demo(), station = scene.instances.find(i => i.id === "station-a")!, display = scene.instances.find(i => i.id === "display-a")!;
   const call = (check: ReturnType<typeof createViewingCheck>, s: RoomScene, args: object = {}) => check(s, counting, { id: "assessment.check", args });
-  // five occupied seats
+  // seven occupied seats: one more than the cap
   const crowded = structuredClone(scene);
-  for (const n of [3, 4, 5]) {
+  for (const n of [3, 4, 5, 6, 7]) {
     crowded.instances.push({ ...structuredClone(station), id: "station-" + n, label: "Station " + n, x: n });
     crowded.people.push({ ...structuredClone(scene.people[0]!), id: "operator-" + n, seat: "station-" + n });
   }
   let now = 1_000_000;
   const open = createViewingCheck({ publicMode: true, now: () => now });
   solves = 0;
-  expect(refusal(() => call(open, crowded))).toMatchObject({ code: "public_limit", message: "This call would check more than 4 seats, or more than 4 targets for one seat." });
+  expect(refusal(() => call(open, crowded))).toMatchObject({ code: "public_limit", message: "This call would check more than 6 seats, or more than 4 targets for one seat." });
   // five targets for one seat: its main display and four displays
   const walled = structuredClone(scene);
   walled.instances.push({ ...structuredClone(display), id: "display-b", label: "Second display", y: 2 }, { ...structuredClone(display), id: "display-c", label: "Third display", y: 1 });
@@ -375,7 +375,7 @@ test("public caps are enforced before the first solve; a remembered result plans
   // named down to what fits, both are answered; a local installation has no cap
   expect(call(open, crowded, { viewer: "station-3" }).counts.seats).toBe(1);
   expect(call(open, walled, { target: "display-b" }).counts.findings).toBe(4);
-  expect(call(createViewingCheck(), crowded).counts.seats).toBe(5);
+  expect(call(createViewingCheck(), crowded).counts.seats).toBe(7);
 
   // the allowance: 240 planned solves a minute for everyone together, five a seat
   const busy = createViewingCheck({ publicMode: true, now: () => now });
@@ -444,7 +444,7 @@ test("the allowance counts what has to be solved: other checks or another varian
   const dir = mkdtempSync(join(tmpdir(), "synergon-assess-visitor-"));
   try {
     for (const known of [true, false]) {
-      const api = createRoomApi({ dataDir: join(dir, String(known)), catalog, publicMode: true, ...(known ? { visitorOf: (req: Request) => req.headers.get("x-test-visitor") ?? undefined } : {}) });
+      const api = createRoomApi({ dataDir: join(dir, String(known)), catalog, publicMode: true, example: "small", ...(known ? { visitorOf: (req: Request) => req.headers.get("x-test-visitor") ?? undefined } : {}) });
       const origin = "http://127.0.0.1:4173", post = async (path: string, body: unknown, who = "a") =>
         (await api.fetch(new Request(origin + path, { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1", "x-test-visitor": who }, body: JSON.stringify(body) }))).json() as Promise<any>;
       const list = await (await api.fetch(new Request(origin + "/api/workspaces"))).json() as any, tree = await (await api.fetch(new Request(origin + "/api/workspaces/" + list.workspaces[0].id))).json() as any;
@@ -534,7 +534,7 @@ test("no name written by a person is in the server's sentences; names are return
   // every refusal, whichever name it was looking for
   const twin = structuredClone(scene); for (const id of ["station-a", "station-b"]) twin.instances.find(i => i.id === id)!.label = SENTINEL + " twin";
   const crowded = structuredClone(scene);
-  for (const n of [3, 4, 5]) { crowded.instances.push({ ...structuredClone(scene.instances[0]!), id: "station-" + n, x: n }); crowded.people.push({ ...structuredClone(scene.people[0]!), id: "operator-" + n, seat: "station-" + n }); }
+  for (const n of [3, 4, 5, 6, 7]) { crowded.instances.push({ ...structuredClone(scene.instances[0]!), id: "station-" + n, x: n }); crowded.people.push({ ...structuredClone(scene.people[0]!), id: "operator-" + n, seat: "station-" + n }); }
   const refusals = [
     refusal(() => run(scene, { viewer: SENTINEL })), refusal(() => run(scene, { target: SENTINEL })), refusal(() => run(scene, { target: "station-a/" + SENTINEL })),
     refusal(() => run(twin, { viewer: twin.instances[0]!.label })), refusal(() => run(twin, { target: twin.instances[0]!.label })),

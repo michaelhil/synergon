@@ -70,7 +70,7 @@ export function buildServer(out: string, entry = "server/room-public.ts"): { fil
     const inputs: Record<string, { imports: { path: string; original?: string; external?: boolean }[] }> = JSON.parse(readFileSync(meta, "utf8")).inputs;
     // besides server/ and shared/: the person's seated and standing solvers, rig binding and body fit with their numbers (plain TypeScript, TOML and
     // JSON, no three.js at run time), which the person's commands run on the server (shared/person-model.ts)
-    const allowed = [/^(server|shared)\//, /^viewer\/src\/person\/((operator|standing|rig-binding|params|body-fit)\.ts|body-capsules\.json)$/, /^assets\/manikin\/params\/runtime[a-z-]*\.toml$/];
+    const allowed = [/^(server|shared)\//, /^viewer\/src\/person\/((operator|standing|rig-binding|chair-binding|params|body-fit)\.ts|body-capsules\.json)$/, /^assets\/manikin\/params\/runtime[a-z-]*\.toml$/];
     const foreign = Object.keys(inputs).filter((p) => !allowed.some((r) => r.test(p)));
     const builtin = new Set(builtinModules);
     const externals = [...new Set(Object.values(inputs).flatMap((i) => i.imports.filter((x) => x.external).map((x) => x.original ?? x.path)))];

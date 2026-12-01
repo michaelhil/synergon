@@ -102,6 +102,7 @@ tags = ["body_contact"]
 parent = "C_seat"
 label = "Seat reference: on the cushion top (unloaded), centre line, where the hips would sit, a set distance forward of the backrest surface at lumbar height; x forward, z up"
 pos = ["back.hinge[0] + back.pad_origin[0] - back.lumbar_height * sin(back.rake) + back.lumbar_depth * cos(back.rake) + seat.ref_forward", "0", "0"]
+surface = { of = "C_seat_cushion", step = "seat.contact_step", band = "seat.contact_band", edge = "seat.contact_edge" }
 
 [nodes.D_seat_front]
 parent = "C_seat"

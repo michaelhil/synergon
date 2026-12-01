@@ -959,6 +959,9 @@ export function standInProps(op: Operator, c?: Controls) {
 // ---- scripted sequences ---------------------------------------------------------------------------------------------------------
 /** Both hands on the grips, feet on their home pedals, looking at the screen's centre: the product's seated default. */
 export const hold = (): Controls => ({ hand: { l: { grip: 1 }, r: { grip: 1 } }, open: { l: 0, r: 0 }, stick: { l: [0, 0], r: [0, 0] }, pedal: { foot: "r", index: 1, on: 0, press: 0 }, gaze: [0, 0], lean: 0, headOverride: null });
+/** A person on a plain chair (chair-binding.ts): both hands resting where the binding puts them (an armrest, a desk, the lap),
+ *  a little opened toward the relaxed hand; no grips, no pedals; the head follows the gaze. */
+export const sit = (): Controls => ({ hand: { l: { armrest: 1 }, r: { armrest: 1 } }, open: { l: SCR.sit.open, r: SCR.sit.open }, stick: { l: [0, 0], r: [0, 0] }, pedal: { foot: "r", index: 1, on: 0, press: 0 }, gaze: [0, 0], lean: 0, headOverride: null });
 const pulse = (t: number, p: number[]) => ramp(t, p[0], p[1]) * (1 - ramp(t, p[2], p[3]));
 const RT = SCR.reach_touch;
 function reachTouch(c: Controls, t: number, t0: number, taps = 1) {     // left hand: off the grip, to the screen, tap, back
@@ -994,7 +997,7 @@ export function demo30(t: number): Controls {
   c.lean = D30.lean * pulse(tt, D30.lean_pulse);
   return c;
 }
-export const SCRIPTS: Record<string, (t: number) => Controls> = { hold: () => hold(), operate8, demo30 };
+export const SCRIPTS: Record<string, (t: number) => Controls> = { hold: () => hold(), operate8, demo30, sit: () => sit() };
 
 /** One finger-pose library, not two: when the package's manifest carries RR's hand poses (written to `poses` as dof values
  *  relative to the rest pose), they replace the numbers above. `flat` and the per-body wrap stay here. */

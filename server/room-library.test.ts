@@ -21,7 +21,9 @@ test("actual release bytes reproduce all pins, with distinct screen heights and 
       const bytes = library.files.get(release.modelUrl.replace(/model.glb$/, file.path))!;
       expect(createHash("sha256").update(bytes).digest("hex")).toBe(file.sha256);
     }
-    if (release.seat) expect(files.some(f => f.path.endsWith("operator-m.avatar.json"))).toBe(true);
+    // a station carries the person packages; a chair a person can be seated in carries none (its person names a station's)
+    expect([release.id, files.some(f => f.path.endsWith("operator-m.avatar.json"))]).toEqual([release.id, !!release.people]);
+    if (release.asset === "task-chair" && !release.retained) expect([release.seat, release.people, release.kind]).toEqual([true, undefined, "furniture"]);
   }
   const [a,b] = library.catalog.releases.filter(r => r.asset === "floor-display");
   const at = (id:string) => library.catalog.point({id:"device",label:"Screen",release:id,x:0,y:0,yaw:0,pose:{}}, "D_screen_center");
@@ -135,7 +137,7 @@ test("the operator desk is a desk in the library and the demo room: placed clear
   }
   expect(call("discover",{instance:"desk-a",query:"seated eye"}).instances[0].members.map((m:any)=>m.id)).toContain("D_eye_seated");
   // no operator of its own: nobody sits at it, its assumed height needs the caller's word, and the assessment says so
-  expect(()=>call("person.set",{person:"operator-a",seat:"desk-a"})).toThrow("no compatible seated operator");
+  expect(()=>call("person.set",{person:"operator-a",seat:"desk-a"})).toThrow("has no seat for a person");
   expect(()=>call("pose.set",{instance:"desk-a",member:"J_desk_height",value:.01})).toThrow("allowAssumed");
   const {assessmentCommand}=await import("./assessment.ts");
   const run=assessmentCommand(record.scene,catalog,{id:"assessment.run"},{read:()=>null,write(){}}) as any;

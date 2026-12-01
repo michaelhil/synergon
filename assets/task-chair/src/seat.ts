@@ -95,6 +95,8 @@ export const components: GroupModule["components"] = {
 
   C_seat_cushion: (c) => {
     const L = c.p("seat.depth"), wr = c.p("seat.width_rear"), wf = c.p("seat.width");
+    // what a seated person sinks into the cushion (read by the person's chair binding) cannot be more than the upholstery
+    if (!(c.p("seat.eye_cushion_compression") < c.p("seat.thickness"))) throw new Error("seat.eye_cushion_compression must be less than the cushion's thickness (seat.thickness)");
     return padAndShell(c, { length: L, width: (s) => lerp(wr, wf, clamp01(s / (L * c.p("seat.widest_at")))), corner: [c.p("seat.corner_rear"), c.p("seat.corner_front")], thickness: c.p("seat.thickness"),
       edge: [c.p("seat.edge_radius"), c.p("seat.under_radius")], shell: c.p("pan.thickness"), shellEdge: c.p("pan.edge_radius"), inset: c.p("pan.inset"), at: seatWarp(c), fine: detail(c, "pad_fine"), coarse: detail(c, "pad_coarse"), seams: c.arr("seat.seams") as number[] });
   },

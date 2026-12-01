@@ -30,11 +30,12 @@ const asChoices=(values:string[])=>values.map(value=>({value,label:value}));
 export function roomOperatorControls(c:Context&{item:RoomInstance;release:RoomRelease}) {
   const {item,scene,write,details}=c,person=seatedAt(scene,item.id);
   if(!person) {
-    const btn=action("Seat an operator",()=>void write("person.add",{seat:item.id},scene.version),"person");
-    return details(item.id+"/operator","Seated operator",[btn]);
+    // a station seats its operator; a plain chair seats a person drawn from an installed station's person package
+    const btn=action(c.release.people?"Seat an operator":"Seat a person",()=>void write("person.add",{seat:item.id},scene.version),"person");
+    return details(item.id+"/operator",c.release.people?"Seated operator":"Seated person",[btn]);
   }
   const content=personControls({...c,person});
-  return c.embedded?h("div","rm-disclosure-body",...content):details(item.id+"/operator","Seated operator",content,person.label);
+  return c.embedded?h("div","rm-disclosure-body",...content):details(item.id+"/operator",c.release.people?"Seated operator":"Seated person",content,person.label);
 }
 /** Target choices of a standing person: the scene's screens and the other people. */
 function targetChoices(scene:RoomScene,releases:RoomRelease[],self:string) {
@@ -58,7 +59,7 @@ export function personControls(c:Context&{person:RoomPerson}):Node[] {
   };
   const change=(key:string)=>(v:string)=>void submit({[key]:v});
   const host=person.seat!==undefined ? scene.instances.find(i=>i.id===person.seat) : undefined;
-  const release=c.releases.find(r=>r.id===(host?.release ?? person.stand?.release));
+  const release=c.releases.find(r=>r.id===(person.sit ? undefined : host?.release ?? person.stand?.release));
   const setup=async()=>{
     const config=await choices(c,{person:person.id},state.sex,state.style);
     if(person.stand && c.spotSlider) {
@@ -102,6 +103,21 @@ export function personControls(c:Context&{person:RoomPerson}):Node[] {
       if(free.length) body.append(choice("Sit down at",[{value:"",label:"Stays standing"},...free.map(i=>({value:i.id,label:i.label}))],"",v=>{if(v)void submit({seat:v});}));
       return;
     }
+    if(person.sit) {
+      // a person on a plain chair: one posture (seated); the gaze and the hands aim at the scene, the feet stay on the floor
+      const targets=targetChoices(scene,c.releases,person.id), screens=targets.filter(t=>t.value.startsWith("i:")), aims=person.sit.aims??{};
+      const aim=(key:string,v:unknown)=>void submit({aims:{[key]:v}});
+      body.append(h("p","rm-help","Seated in "+(host?.label ?? "a chair")+". Seat height, swivel and backrest are the chair's own adjustments."),
+        choice("Looks at",[{value:"",label:"The desk's screen, or straight ahead"},...targets],encode(aims.look),v=>aim("look",decode(v))));
+      for(const [key,label] of [["right_hand","Right hand"],["left_hand","Left hand"]] as const) {
+        const hand=aims[key], value=!hand?"":hand.mode==="armrest"||hand.mode==="lap"?"m:"+hand.mode:hand.mode==="point"?encode(hand.target):"";
+        body.append(choice(label,[{value:"",label:"Rests on the desk, else the armrest"},{value:"m:armrest",label:"On the armrest"},{value:"m:lap",label:"In the lap"},
+          ...screens.map(t=>({...t,label:"Points at "+t.label}))],value,
+          v=>aim(key,!v?null:v.startsWith("m:")?{mode:v.slice(2)}:{mode:"point",target:decode(v)})));
+      }
+      body.append(action("Stand up beside the chair",()=>void submit({stand:{}}),undefined,"rm-quiet"));
+      return;
+    }
     body.append(choice("Posture",config.postures.map(value=>({value,label:value==="operating"?"Operating":value==="RELAXED_STAND"?"Relaxed stand":value})),state.posture,change("posture")));
     if(state.posture!=="operating") { body.append(h("p","rm-help","This library posture is shown beside its host. Select Operating to bind the seat, measure the eye and set targets."));return; }
     const targets=(release?.members??[]).filter(m=>/^[CDS]_/.test(m.id)).map(m=>({value:m.id,label:m.label}));
@@ -127,6 +143,6 @@ export function personControls(c:Context&{person:RoomPerson}):Node[] {
     body.append(action("Stand up beside the station",()=>void submit({stand:{}}),undefined,"rm-quiet"));
   };
   void setup().catch(e=>body.append(h("p","rm-error",e instanceof Error?e.message:String(e))));
-  content.push(action(person.stand?"Remove this person":"Unseat operator",()=>void write("person.remove",{person:person.id},base),undefined,"rm-quiet"));
+  content.push(action(person.stand||person.sit?"Remove this person":"Unseat operator",()=>void write("person.remove",{person:person.id},base),undefined,"rm-quiet"));
   return content;
 }
