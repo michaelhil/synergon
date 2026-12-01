@@ -218,8 +218,9 @@ export class AssessLayer implements OrbitLayer {
       const mark = renderMarks(eyeMark([0, 0], eye, eye.index, LOOK.eye)) as SVGGElement, reach = LOOK.eye * (eye.word === "outside" ? 2.2 : 1.25) + LOOK.eye * 1.25;
       mark.prepend(svg("circle", { class: "as-room-hit", r: Math.max(11, reach + 3) }));
       mark.querySelector("title")!.textContent = eye.says;
+      // (its name for a screen reader is its title element: text, set as text; no id goes into an attribute)
       mark.setAttribute("data-finding", String(finding)); mark.setAttribute("role", "button"); mark.setAttribute("tabindex", "0");
-      mark.setAttribute("aria-label", eye.says); mark.setAttribute("aria-pressed", String(eye.picked));
+      mark.setAttribute("aria-pressed", String(eye.picked));
       if (eye.picked) mark.classList.add("as-room-picked");
       this.eyes.push({ node: mark, back: this.backs.appendChild(svg("circle", { class: "as-room-back", r: reach + 2 })), at: world(eye.room), reach });
     }
@@ -238,7 +239,7 @@ export class AssessLayer implements OrbitLayer {
   // ---- no finding selected: the checked eyes of every seat
   private quiet(reply: AssessShown["reply"]) {
     for (const eye of summaryEyes(reply)) {
-      const mark = svg("g", { class: "as-eye as-room-quiet" + (eye.outside ? " as-eye-outside" : ""), "data-finding": eye.finding, "data-eye": eye.index, "data-seat": eye.seat, role: "button", tabindex: 0, "aria-label": eye.says });
+      const mark = svg("g", { class: "as-eye as-room-quiet" + (eye.outside ? " as-eye-outside" : ""), "data-finding": eye.finding, "data-eye": eye.index, role: "button", tabindex: 0 });
       const r = eye.outside ? LOOK.quiet * 1.45 : LOOK.quiet;
       mark.append(svg("title", {}, eye.says), svg("circle", { class: "as-room-hit", r: 9 }), svg("circle", { class: "as-eye-shape", r }));
       this.eyes.push({ node: mark, back: this.backs.appendChild(svg("circle", { class: "as-room-back", r: r + 2 })), at: world(eye.room), reach: r });

@@ -53,7 +53,7 @@ export function planAssessment(shown: Pick<AssessShown, "reply" | "selection" | 
       g.append(mark);
     }
   } else for (const eye of [...summaryEyes(shown.reply)].sort((a, b) => Number(a.outside) - Number(b.outside))) {
-    const p = P(eye.room), mark = el("g", { class: "as-eye as-room-quiet" + (eye.outside ? " as-eye-outside" : ""), "data-seat": eye.seat, transform: `translate(${n1(p[0])} ${n1(p[1])})` });
+    const p = P(eye.room), mark = el("g", { class: "as-eye as-room-quiet" + (eye.outside ? " as-eye-outside" : ""), transform: `translate(${n1(p[0])} ${n1(p[1])})` });
     mark.append(el("title", {}, eye.says), el("circle", { class: "as-eye-shape", r: eye.outside ? 3.6 : 2.5 }));
     g.append(mark);
   }
