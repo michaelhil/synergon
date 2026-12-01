@@ -1106,3 +1106,28 @@ forearms laid over the desk.
 
 Pages: [a person seated in a task chair](50-implementation/seated-in-a-chair.md),
 [the control-room demo](50-implementation/control-room-demo.md), [several people](50-implementation/several-people.md).
+
+## 2026-12-01 · Released: a person seated in the task chair
+
+The owner approved the release after reading the result, in the coordinating session and again in the session that
+built it. Release **20261201T191232Z-4e99843**, the second of the day (the first was 20261201T164505Z-cf973ce, to which
+`bun run deploy --rollback` switches back).
+
+How: the two commits of the branch `seat-at-desks` (6b40276, 4e99843) on top of 76bbd6b; `bun run deploy --dry-run` in
+that worktree (all checks passed, 0 failures, 1 warning: the rig's 13 parameter records read by nothing; 518 s); pushed
+to `origin/main`; `bun run deploy --prepared` (15 s; every live check passed, nothing rolled back).
+
+Then, as a visitor does (*tested*, headless Chromium, once): the site answers revision 4e99843. `demo.open` on the public
+site gives the control room with seven people: the two operators in the rigs, the supervisor seated in `chair-s`,
+Operator C in `chair-b` and Operator D in `chair-a` (posture `seated`), and the two standing people; the supervisor
+desk 0.04 m above its lowest, the chairs at 0.50, 0.43 and 0.48 m. All seven were drawn 5.4 s after the page opened.
+The viewing check without arguments answered for 5 seats: 32 findings, 9 outside. `person.measure` gave 7.61 m from
+the seated supervisor's eyes to the wall display. No message on the page.
+
+Not changed by the release: the scene stored on the public site as "Examples / Control room" is still the small room.
+Still open from the review: the stiff keyboard hands and the dark notches at the shirt tail on the seat
+([a person seated in a task chair](50-implementation/seated-in-a-chair.md#the-visual-review)).
+
+Pages: [a person seated in a task chair](50-implementation/seated-in-a-chair.md),
+[the control-room demo](50-implementation/control-room-demo.md), [deployment](50-implementation/deployment.md).
+
