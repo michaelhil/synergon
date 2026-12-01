@@ -1,13 +1,16 @@
 // The room loads this module only when the Assessment tab is opened.
 import type { AssessmentReport,Evidence,Finding,ProfileInfo,Settings } from "../../shared/assessment.ts";
 import type { RoomScene } from "../../shared/room.ts";
+import { createViewingCheck } from "./assess-view.ts";
 import { h,link } from "./dom.ts";
 import { action,field,section,select } from "./room-controls.ts";
 import type { RoomMeasurement } from "./room-view.ts";
-import { PUBLIC_ROOM } from "./room-paths.ts";
+import { API,PUBLIC_ROOM } from "./room-paths.ts";
 
 interface PanelOptions {
   workspaceId:string;apiRoot:string;getScene:()=>RoomScene;showMeasurement:(value:RoomMeasurement|null)=>void;
+  /** the drawing: where a viewing-check finding's card floats */
+  stage?:HTMLElement;
 }
 interface RunReply {report:AssessmentReport;saved:{id:string;name:string}|null;replayed:boolean}
 const metres=(n:number)=>Number(n.toFixed(4))+" m";
@@ -29,7 +32,7 @@ function criterionLimits(f:Finding) {
   if (maximum!==undefined) return "At most "+metres(maximum);
   return "";
 }
-export function createAssessmentPanel({apiRoot,getScene,showMeasurement}:PanelOptions) {
+export function createAssessmentPanel({apiRoot,getScene,showMeasurement,stage}:PanelOptions) {
   const root=h("div","rm-assessment"),settingsPane=h("div"),results=h("div"),savedPane=h("div");
   const status=h("p","rm-help"),stale=note(""),work=h("div","rm-disclosure-body");
   status.setAttribute("role","status");status.setAttribute("aria-live","polite");
@@ -41,7 +44,12 @@ export function createAssessmentPanel({apiRoot,getScene,showMeasurement}:PanelOp
   const onSite=detail("Manual observation",h("div","rm-disclosure-body",field("Reflected glare",observation)));
   const run=action("Run assessment",()=>void perform(runAssessment),"check","rm-primary rm-wide");
   work.append(field("Save run as",name),onSite,evidence,run,status);
-  root.append(settingsPane,section("Run assessment",work),stale,results,savedPane);
+  // The viewing check (model only) stands above the screening, which keeps its content under a heading of its own.
+  // Both appear only on a server that knows assessment.check; on an older one the tab is as it was.
+  const screening=h("h2","rm-heading as-group","Screening (needs site evidence)");screening.hidden=true;
+  const viewing=createViewingCheck({apiRoot,commandsUrl:API+"/commands",getScene,showMeasurement,stage,
+    available:yes=>{screening.hidden=!yes;},released:()=>selection()});
+  root.append(viewing.node,screening,settingsPane,section("Run assessment",work),stale,results,savedPane);
   let info:ProfileInfo|null=null,reply:RunReply|null=null,picked=0,busy=false,active=false,started=false,displayedRevision=-1;
   let collectSettings:()=>Partial<Settings>=()=>({});
   let boundRevision=-1;
@@ -101,7 +109,7 @@ export function createAssessmentPanel({apiRoot,getScene,showMeasurement}:PanelOp
   function selection() {
     const f=reply?.report.findings[picked];
     const current=!!reply && !reply.replayed && reply.report.revision===getScene().version;
-    if(active)showMeasurement(f?.points && current ? {points:f.points,...(f.roles.eye && f.roles.displayCentre ? {instances:[f.roles.eye.instance,f.roles.displayCentre.instance] as [string,string]} : {}),label:f.title+(f.nominal===null?"":" · "+metres(f.nominal))} : null);
+    if(active && !viewing.holds())showMeasurement(f?.points && current ? {points:f.points,...(f.roles.eye && f.roles.displayCentre ? {instances:[f.roles.eye.instance,f.roles.displayCentre.instance] as [string,string]} : {}),label:f.title+(f.nominal===null?"":" · "+metres(f.nominal))} : null);
   }
   function showFindings() {
     results.replaceChildren();if(!reply)return;
@@ -181,8 +189,8 @@ export function createAssessmentPanel({apiRoot,getScene,showMeasurement}:PanelOp
       active=true;
       if(!started){started=true;settingsPane.replaceChildren(section("Assessment profiles",retry));void perform(load);}
       if(displayedRevision!==getScene().version){displayedRevision=getScene().version;refreshScene();}
-      selection();return root;
+      selection();viewing.render();return root;
     },
-    deactivate(){active=false;showMeasurement(null);},
+    deactivate(){active=false;viewing.deactivate();showMeasurement(null);},
   };
 }

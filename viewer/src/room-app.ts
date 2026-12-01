@@ -226,7 +226,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     assessmentLoading = true;
     try {
       const { createAssessmentPanel } = await import('./assessment-panel.ts');
-      assessment = createAssessmentPanel({workspaceId: first.id, apiRoot: api, getScene: () => scene, showMeasurement: value => view.setMeasurement(value)});
+      assessment = createAssessmentPanel({workspaceId: first.id, apiRoot: api, getScene: () => scene, showMeasurement: value => view.setMeasurement(value), stage: drawing});
       if (tab === 'assessment') renderPanel();
     } catch (error) {
       if (tab === 'assessment') scroll.replaceChildren(h('p', 'rm-error', 'Assessment could not open. ' + errorText(error)),

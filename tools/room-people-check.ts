@@ -81,9 +81,56 @@ try {
   await wait(page, "document.querySelector('.rv-stage').dataset.people?.split(' ').includes('visitor')");
   await post("/api/scenes/" + scene + "/command", { id: "person.remove", args: { person: "visitor" } });
   await wait(page, "!document.querySelector('.rv-stage').dataset.people?.split(' ').includes('visitor')");
+  // the viewing check (2026-12-01): the Assessment tab on the demo, the check run, the first finding's card with its figure
+  // (an eye mark per checked eye in both views), its sight line in the room, another eye picked, the card closed, and a
+  // changed scene: the result is marked as of the scene as it was, nothing of it opens, and checking again clears that
+  const press = (text: string) => page.evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent === ${JSON.stringify(text)}).click()`);
+  await press("Assessment");
+  await wait(page, "[...document.querySelectorAll('button')].some(b => b.textContent === 'Run viewing check')", 30_000);
+  assert.equal(await page.evaluate("document.querySelector('.as-section h2').textContent"), "Viewing check (model only)");
+  assert.equal(await page.evaluate("document.querySelector('.as-group').textContent"), "Screening (needs site evidence)");
+  assert(await page.evaluate("document.querySelector('.as-root').compareDocumentPosition(document.querySelector('.as-group')) & Node.DOCUMENT_POSITION_FOLLOWING"), "the viewing check stands above the screening");
+  await press("Run viewing check");
+  await wait(page, "document.querySelectorAll('.as-finding').length === 14", 30_000);
+  assert.match(await page.evaluate("document.querySelector('.as-counts').textContent"), /^In all: 14 findings at 2 seats: 2 outside in the model, /);
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.as-seat h3')].map(h => h.firstChild.textContent)"), ["Station A", "Station B"]);
+  assert.equal(await page.evaluate("document.querySelectorAll('.as-far').length"), 2, "one folded line per seat for the far-inside findings");
+  assert.equal(await page.evaluate("document.querySelectorAll('.as-not li').length") >= 7, true);
+  await page.evaluate("document.querySelector('.as-finding').click()");
+  await wait(page, "document.querySelector('.as-card svg.as-figure')", 10_000);
+  const card = await page.evaluate(`(() => { const c = document.querySelector('.as-card'), f = c.querySelector('svg.as-figure');
+    return { title: c.querySelector('h2').textContent, kicker: c.querySelector('.rm-kicker').textContent, text: c.textContent, pressed: document.querySelector('.as-finding').getAttribute('aria-pressed'),
+      main: f.querySelectorAll('.as-main .as-eye').length, detail: f.querySelectorAll('.as-detail .as-eye').length, rows: f.querySelectorAll('.as-row').length,
+      outside: f.querySelectorAll('.as-main .as-eye-outside').length, picked: f.dataset.picked, plane: f.dataset.plane, page: c.querySelector('.as-links a')?.getAttribute('href') }; })()`);
+  assert.equal(card.title, "Vertical viewing angle to a workstation display");
+  assert.equal(card.kicker, "Station A → Station A · S_mon_screen");
+  assert.deepEqual([card.main, card.detail, card.rows, card.outside, card.picked, card.plane, card.pressed], [5, 5, 5, 1, "1", "side", "true"], "five checked eyes in each view, one outside, the worst picked");
+  assert(card.text.includes("draft check, not accepted by a person") && card.text.includes("As set outside in the model for women-p5 relaxed") && card.text.includes("nothing verified on site"), "the server's lines, the draft phrase and the method");
+  assert.equal(card.page, "/wiki/85-standards/checks/nureg0700r4.11.3.1.2-1.html");
+  // its sight line in the room: the measurement overlay, seen in the plan (the 3D view draws it as a line without a label)
+  await page.evaluate("document.querySelector('.rm-mode-toggle').click()");
+  await wait(page, "document.querySelector('.rv-stage').dataset.view === 'plan' && document.querySelector('.rv-measure')", 20_000);
+  assert.equal(await page.evaluate("document.querySelector('.rv-measure').getAttribute('aria-label')"), "women-p5 relaxed · +3.5°");
+  // another eye picked in the list of eyes: the figure and the sight line follow
+  await page.evaluate("document.querySelector('.as-card .as-row[data-eye=\"2\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+  await wait(page, "document.querySelector('.as-card svg.as-figure').dataset.picked === '2' && document.querySelector('.rv-measure')?.getAttribute('aria-label') === 'men-p95 upright · \u22129.9°'", 10_000);
+  // closed with Escape: the card and the sight line go, the finding is no longer pressed
+  await page.evaluate("document.querySelector('.as-card h2').focus()");
+  await page.call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await wait(page, "!document.querySelector('.as-card') && !document.querySelector('.rv-measure') && document.querySelector('.as-finding').getAttribute('aria-pressed') === 'false'", 10_000);
+  // the scene changes: the result is of the scene as it was
+  await page.evaluate("document.querySelector('.as-finding').click()");
+  await wait(page, "document.querySelector('.as-card svg.as-figure')", 10_000);
+  const moved = await post("/api/scenes/" + scene + "/command", { id: "person.add", args: { person: "visitor", stand: { x: 1.5, y: 1.5, heading: 90 } } });
+  assert(moved.ok, JSON.stringify(moved.error));
+  await wait(page, "!document.querySelector('.as-card') && !document.querySelector('.as-stale-note').hidden && [...document.querySelectorAll('.as-finding')].every(b => b.disabled) && !document.querySelector('.rv-measure')", 20_000);
+  assert.match(await page.evaluate("document.querySelector('.as-stale-note').textContent"), /^The scene has changed since this check was made/);
+  await press("Check again");
+  await wait(page, "document.querySelector('.as-stale-note').hidden && document.querySelectorAll('.as-finding').length === 14 && [...document.querySelectorAll('.as-finding')].every(b => !b.disabled)", 30_000);
+  assert.match(await page.evaluate("document.querySelector('.as-print').textContent"), /^Scene version \d+; fingerprint of the inputs [0-9a-f]{12}\.$/);
   const errors = page.errors.filter((e) => !/favicon|ERR_|net::/i.test(e));
   assert.deepEqual(errors, [], "page errors");
-  console.log("several people: four drawn (two seated, two standing on the floor, no skin in a part, eyes and finger on target), moving = still in both lights, the key's shadow fitted and shared with the people's filter, plan markers, a drag, the panel, add and remove reach the view");
+  console.log("several people: four drawn (two seated, two standing on the floor, no skin in a part, eyes and finger on target), moving = still in both lights, the key's shadow fitted and shared with the people's filter, plan markers, a drag, the panel, add and remove reach the view; the viewing check: run, 14 findings by seat, a card with its figure (five eyes in each view), its sight line, another eye picked, closed, a changed scene marked and checked again");
 } finally {
   await browser.close(); service.close(); rmSync(temp, { recursive: true, force: true });
 }
