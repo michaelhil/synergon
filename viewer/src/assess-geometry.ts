@@ -12,6 +12,7 @@
 import type { MeasureKind, P2, V3 } from "../../shared/assess/measures.ts";
 import { ASSESS } from "../../shared/assess/params.ts";
 import type { CheckReply, CheckValue, Figure, Finding } from "../../shared/assess/reply.ts";
+import { sayShown } from "../../shared/assess/say.ts";
 
 export const DEG = Math.PI / 180;
 const R = ASSESS.rounding, digits = (step: number) => Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
@@ -21,11 +22,8 @@ const R = ASSESS.rounding, digits = (step: number) => Math.max(0, Math.ceil(-Mat
 export const typeset = (s: string) => s.replace(/-/g, "−");
 const SIGNED: MeasureKind[] = ["elevation", "plan-angle"];
 export const millimetres = (metres: number) => Math.round(metres * 1000 / R.length) * R.length + " mm";
-/** A measured value: +3.5°, 868 mm, 1.76 ×. */
-export function sayValue(f: Pick<Finding, "unit" | "measure">, value: number): string {
-  if (f.unit === "deg") return typeset((SIGNED.includes(f.measure) && value > 0 ? "+" : "") + value.toFixed(digits(R.angle))) + "°";
-  return f.unit === "m" ? millimetres(value) : value.toFixed(digits(R.ratio)) + " ×";
-}
+/** A measured value as the reply's text writes it (the same function): +3.5°, 868 mm, 1.76 ×. */
+export const sayValue = (f: Pick<Finding, "unit" | "measure">, value: number): string => typeset(sayShown(f.unit, value, SIGNED.includes(f.measure)));
 /** The reply's own names for what its sentences speak of. */
 export type Names = Pick<CheckReply, "handles">;
 /** An eye's name as the reply's text has it: "women-p5", and for the person seated in the scene the server's handle

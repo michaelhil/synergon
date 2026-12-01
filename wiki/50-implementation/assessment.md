@@ -59,7 +59,7 @@ The reply (`synergon-check/1`):
 | `text` | made by the server from numbers, handles, fixed phrases and check-page fields. The worst outcome comes first. People and agents quote it |
 | `handles` | the names the sentences use, each with its id: `seat 1` (a station with a seat), `display 1`, `placed person 1` (a seated person), `desk 1`, numbered by kind in the scene's order. A screen is its instance's handle and the asset's own name of the screen: `seat 2/S_mon_screen` |
 | `findings` | one per check and eye–target pair: the word, the values, the limit and preferred band, the variant, the use statement, what the words rest on, the figure, and which lines of `text` are its own |
-| a **value** | the number, its word, the **flip distance** (millimetres the eye must move for the word to change), the distance to the nearest limit, and the two points measured between |
+| a **value** | the number (rounded for display so that it reads as its word), its word, the **flip distance** (millimetres the eye must move for the word to change), the distance to the nearest limit, and the two points measured between |
 | **model range** | the combined stated range of the parameter records that locate the two ends (49 mm from the seated eye to Rig B's main screen). A flip distance below it gives *too close to call* |
 | **limiting eye height** | the sitting eye height at which a limit is crossed, with the share of the surveyed women and men beyond it, by formula |
 | **variant** | which variant of a check was used, who chose it (a default rule, not a person), and what the other variant would have given |
@@ -85,6 +85,7 @@ values of `handles`.
 | **Only real solves count** | the solved eyes of a seat depend on the scene alone, so they are kept per scene and seat. Other checks, another variant or another target of an unchanged scene plan no solve; before, every such call counted ten and one visitor could use up the minute for everybody |
 | **No user text in server sentences** | a stranger's label must not reach an agent as an instruction. Names travel in `labels` only; a test plants a sentinel in every name |
 | **No id in server sentences** | an id is chosen by whoever adds the instance or the person, so it is user text too: a display could be named "compliant-…" and the sentence would say so. `text`, `notAssessed`, `method` and every refusal name things by the server's handles; a test adds such ids through the commands and reads every sentence |
+| **A number reads as its word** | the word is decided unrounded, and a value just past an inclusive limit used to be printed as the limit itself: "outside (0.50 ×)" under "at least 0.5 ×". Such a value now carries one or two more decimals (0.4996 ×, 10.04°, 499.6 mm). One function, `shared/assess/say.ts`, makes the number for the sentence, the figure and the room's label; no word changes |
 | **Honest words** | never "pass", "compliant" or "meets"; every finding says "draft check, not accepted by a person" and "in the model". A test scans the replies |
 | **Adds and never changes** | no scene field, no stored format, no asset and none of the four screening commands changed, so an older release still reads everything ([checks](../40-method/checks.md#the-viewing-check-2026-12-01)) |
 
@@ -230,6 +231,9 @@ to ±40 mm from a photograph.
 - `server/assess-check.test.ts`: the demo's numbers and text, arguments and refusals, public caps before the first
   solve, 31 calls with other checks on one scene answered from two seats' solves, a visitor's own allowance, the sentinel in every name, hostile ids added through the commands and found in no sentence, the word scan,
   nothing written.
+- `server/assess-say.test.ts`: a value just past an end of a band is shown with the decimals that say so (the three
+  cases of the review, and a sweep about every end); a display moved to just nearer than its limit reads the same in the
+  sentence, the figure and the room's label.
 - `server/assess-figure.test.ts`: for every finding of the demo, every eye is drawn on the side of the limit its word
   says; the drawn limit lines are the zone's; the geometry module gives the same eyes in the plane and in the room; a
   planted name reaches the drawing only through `textContent`.

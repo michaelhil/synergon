@@ -28,7 +28,9 @@ export interface Also {
   eyeAboveTargetMm?: number;
 }
 export interface CheckValue extends EyeRef {
-  /** in the finding's unit (deg, m or ratio), rounded for display; the word was decided on the unrounded value */
+  /** in the finding's unit (deg, m or ratio), rounded for display; the word was decided on the unrounded value. A
+   *  value that would round onto an end of a band it is just past carries one or two more decimals, so that the number
+   *  reads as its word (shared/assess/say.ts) */
   value: number;
   /** preferred, inside, outside, or too close to call: the flip distance is smaller than the model range */
   word: ValueWord;

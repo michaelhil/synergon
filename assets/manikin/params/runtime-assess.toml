@@ -14,6 +14,7 @@ length = { value = 1, unit = "mm", range = 0, class = "invented", tier = "cosmet
 ratio = { value = 0.01, unit = "ratio", range = 0, class = "invented", tier = "cosmetic", evidence = "A distance as a multiple of a display's larger dimension is shown to a hundredth." }
 share = { value = 0.01, unit = "ratio", range = 0, class = "invented", tier = "cosmetic", evidence = "A share of the surveyed women or men is shown in whole percent." }
 coordinate = { value = 0.0001, unit = "m", range = 0, class = "invented", tier = "cosmetic", evidence = "Points in a reply (witness points, figure coordinates) are given to a tenth of a millimetre." }
+extra_digits = { value = 2, unit = "count", range = 0, class = "invented", tier = "cosmetic", evidence = "A value just past an inclusive end of a band rounds onto that end and would read as the other word (0.4996 times printed 0.50 beside 'outside', under 'at least 0.5'). Such a value is shown with one more decimal, and one more again, at most this many, until the number as shown reads as its word (shared/assess/say.ts). Two more decimals are a hundredth of the usual step; nearer than that the number stays on the end." }
 
 [assess.caps]
 seats = { value = 4, unit = "count", range = 0, class = "invented", tier = "layout", evidence = "Public site: the most seats one call checks. Counted before the first solve. Each seat costs up to five seated solves of about 15 to 60 ms each on the build machine (two bodies per sex and the person as placed), so four seats stay near one second on the public server's single core." }

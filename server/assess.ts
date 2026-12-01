@@ -23,6 +23,7 @@ import { viewingCommands } from "../shared/assessment-commands.ts";
 import { checkBlock, chooseVariant, judge, summarise, validateCheck, type Check, type CheckVariant, type ChosenBy, type Judged, type TargetKind } from "../shared/assess/checks.ts";
 import { edgeAngles, measure, MEASURE_INFO, wordOf, zone, type Band, type Limits, type Measured, type MeasureKind, type Target, type V3 } from "../shared/assess/measures.ts";
 import { ASSESS, roundTo, type Sex } from "../shared/assess/params.ts";
+import { sayShown as say, shownValue } from "../shared/assess/say.ts";
 import { eyeAtHeight, eyeSlope, limitingHeight, NAMED_EYES, postured, POSTURES, shareBelow, type SolvedBody } from "../shared/assess/people.ts";
 import type { Also, CheckInfo, CheckReply, CheckValue, EyeId, EyeRef, Finding, Limiting, LimitingSex, NotAssessed, SeatEyes } from "../shared/assess/reply.ts";
 import { check as fits } from "../shared/commands/schema.ts";
@@ -95,16 +96,9 @@ const WHY = {
   others: "name one as target to check it as a display",
   solve: "the seated eye could not be solved",
 };
-const digits = (step: number) => Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
 const R = ASSESS.rounding;
 const mm = (metres: number) => roundTo(metres * 1000, R.length);
 const point = (p: V3): V3 => [roundTo(p[0], R.coordinate), roundTo(p[1], R.coordinate), roundTo(p[2], R.coordinate)];
-const shown = (unit: Finding["unit"], value: number) => roundTo(value, unit === "deg" ? R.angle : unit === "m" ? R.length / 1000 : R.ratio);
-/** A value as text: 12.3°, 868 mm, 1.78 ×; a signed angle carries its plus. */
-function say(unit: Finding["unit"], value: number, signed = false): string {
-  if (unit === "deg") return (signed && value > 0 ? "+" : "") + value.toFixed(digits(R.angle)) + "°";
-  return unit === "m" ? mm(value) + " mm" : value.toFixed(digits(R.ratio)) + " ×";
-}
 /** A band's ends as the check page writes them: -40° to 0°, at least 500 mm, at most 30°. */
 function sayBand(unit: Finding["unit"], b: Band): string {
   const end = (x: number) => unit === "deg" ? String(x + 0) + "°" : unit === "m" ? mm(x) + " mm" : String(x) + " ×", tail = unit === "ratio" ? " the display's larger dimension" : "";
@@ -279,7 +273,7 @@ function makeFinding(catalog: RoomCatalog, h: Handles, check: Check, chosen: { v
   };
   const checkValues: CheckValue[] = values.map((j: Judged, n): CheckValue => {
     const eye = solve.eyes[n]!, m = j.measured, extra = also(eye, m);
-    return { ...eye.ref, value: shown(unit, m.value), word: j.word, nominal: j.nominal, flipMm: j.flip === null ? null : mm(j.flip), flipTo: j.flipTo,
+    return { ...eye.ref, value: shownValue(unit, m.value, limits, j.nominal), word: j.word, nominal: j.nominal, flipMm: j.flip === null ? null : mm(j.flip), flipTo: j.flipTo,
       marginMm: j.margin === null ? null : mm(j.margin), at: point(m.witness[0]), to: point(m.witness[1]), inPlane: [roundTo(m.at[0], R.coordinate), roundTo(m.at[1], R.coordinate)], ...(extra ? { also: extra } : {}) };
   });
 
