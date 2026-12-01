@@ -1206,3 +1206,31 @@ the photos each side board looks like one piece from the floor up, so the real w
 Pages: [the desk's overview](75-operator-desk/overview.md#raised-to-a-standing-height),
 [questions for the site](75-operator-desk/questions-for-the-site.md).
 
+## 2026-12-01 · Released: the operator desk at a standing height, and the example's desk raised
+
+Released on the owner's choice of "give the desk a standing range ... release it to prod" (previous entry). Release
+**20261201T225239Z-c26036a**, the fourth of the day (the one before is 20261201T205536Z-a0af5d4, to which
+`bun run deploy --rollback` switches back).
+
+How: the commit c26036a on top of 527b22a; `bun run deploy --dry-run` (all checks passed, 0 failures, 2 warnings: the
+rig's 13 and the desk's 4 parameter records read by nothing; 504 s); pushed to `origin/main`;
+`bun run deploy --prepared` (19 s; every live check passed, nothing rolled back). The public catalog lists the new
+build `operator-desk@1#5d518426…` beside the earlier ones.
+
+Then in the shared example "Control room" (`/workspaces/7cf0d04a-03fa-4600-8df3-47fd2b364b40`), three edits through
+the scene's commands:
+
+| Revision | Edit |
+|---|---|
+| 34 | the operator desk swapped to the new build (same place) |
+| 35 | its lift set to 0.33 m: top at 1.10 m (an assumed adjustment; sent with `allowAssumed`) |
+| 36 | a person added, standing 28 cm in front of the desk's front edge, facing it, looking at the middle small screen ("Standing operator", the median man) |
+
+Seen on the public site (*tested*, once, in a browser): the desk stands raised with its wall, large screens and
+canopy, the person stands at it with the top at about elbow height; the desk's card offers "Desk: height" among its
+adjustments. A command that sets the lift without `allowAssumed` is refused with "Set allowAssumed to use
+J_desk_height." In the model the standing person's eye is 0.99 m from the centre of the middle small screen.
+
+Not checked: the viewing check does not assess standing viewers, so no viewing angles were judged for the standing
+person. Undo: revisions 36, 35 and 34, newest first.
+
