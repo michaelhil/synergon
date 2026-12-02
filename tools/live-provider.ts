@@ -6,7 +6,8 @@
 //                          lost capture and blur). Every input event is recorded.
 //   /pictures?run=&item=&view=  the same page, which also sends pictures (ready {pixels: true}): after a hello with
 //                          pixels, a moving pattern (its hue turns, white bars slide) of exactly the asked size,
-//                          at most the told rate, with its mean colour; nothing at rate 0; live after its first picture
+//                          at most the told rate, with its mean colour; nothing at rate 0; live after its first picture.
+//                          view=card sends one plain colour instead, for a check that reads single pixels
 //   /page                  a plain page that never greets
 //   /silent                an app page that loads and never greets (must become "Not answering")
 //   /refused               an app page that greets and refuses with a raw technical line
@@ -70,11 +71,11 @@ const PAGE = String.raw`<!doctype html><html lang="en"><head><meta charset="utf-
     if (!pixels || !pw || !ph || fps <= 0 || t - lastPicture < 1000 / fps - 2) return;
     lastPicture = t;
     if (pic.width !== pw || pic.height !== ph) { pic.width = pw; pic.height = ph; }
-    const hue = (t / 20) % 360, bars = 6;
+    const hue = view === "card" ? 30 : (t / 20) % 360, bars = view === "card" ? 0 : 6;
     pctx.fillStyle = "hsl(" + hue + ",70%,45%)"; pctx.fillRect(0, 0, pw, ph);
     pctx.fillStyle = "rgba(255,255,255,0.85)";
     for (let i = 0; i < bars; i++) pctx.fillRect(((t * 0.15 + i * pw / bars) % (pw + pw / 24)) - pw / 24, 0, pw / 48, ph);
-    pctx.fillStyle = "#fff"; pctx.font = "700 " + Math.round(ph * 0.3) + "px system-ui"; pctx.fillText(String(sent), pw * 0.04, ph * 0.6);
+    pctx.fillStyle = "#fff"; pctx.font = "700 " + Math.round(ph * 0.3) + "px system-ui"; if (bars) pctx.fillText(String(sent), pw * 0.04, ph * 0.6);
     const c = hsl(hue, 0.7, 0.45), avg = c.map((v, i) => v * 0.86 + 255 * 0.14);
     createImageBitmap(pic).then(bitmap => {
       if (fps <= 0) { bitmap.close(); return; }
