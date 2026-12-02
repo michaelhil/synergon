@@ -384,7 +384,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     }
     if (!release.members.some(m=>m.id===part)) return null;
     return addScopeLink(componentCard({item,release,part,close,pop,dock,beginGesture:poseGestureFor(item,part,popup),
-      screen:screenControls(item,part),
+      screen:screenControls(item,part,popup ? ()=>clearPopup(popup) : undefined),
       edit:(joint,value)=>write('pose.set',{instance,member:joint.id,value,...(joint.locked && joint.assumed ? {allowAssumed:true} : {})},base),
       apply:values=>write('pose.apply',{instance,values,...(release.joints.some(j=>j.assumed && j.locked && Object.hasOwn(values,j.id))?{allowAssumed:true}:{})},base),
       placement:()=>{if (popup) clearPopup(popup); if (shell.classList.contains('rm-panel-closed')) open.click(); choose(instance);},
@@ -925,8 +925,9 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
         false, r.recorded ?? undefined, view.focusedAsset() === item.id ? undefined : { label: 'Look', run: () => void focusAsset(item.id) });
     });
   }
-  /** The Shows, View, status and Use controls of one offered screen (its component card). */
-  function screenControls(item: RoomInstance, part: string): HTMLElement | undefined {
+  /** The Shows, View, status and Use controls of one offered screen (its component card). `leave` closes a floating
+   *  card once Use has begun, so the screen is not covered by it. */
+  function screenControls(item: RoomInstance, part: string, leave?: () => void): HTMLElement | undefined {
     const l = content.list(), place = l?.screens.find(x => x.instance === item.id && x.screen === part);
     if (!l || !place?.offered) return undefined;
     const c = sceneContent(), show = c.shows[item.id]?.[part], key = screenKey(item.id, part);
@@ -968,7 +969,11 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     if (show) {
       box.append(statusLine(() => sceneContent().shows[item.id]?.[part] ? [key] : [], true));
       if (content.interactive()) {
-        const use = action('Use', () => { if (content.using() === key) content.done(); else content.use(key); }, 'cursor', 'rm-live-use');
+        const use = action('Use', () => {
+          if (content.using() === key) { content.done(); return; }
+          content.use(key);
+          if (content.using() === key) leave?.();
+        }, 'cursor', 'rm-live-use');
         const sync = () => { if (!use.isConnected && use.dataset.mounted) { liveLines.delete(sync); return; }
           const s = content.state(key), active = content.using() === key;
           use.disabled = !active && !(s?.operable && s.state === 'showing');

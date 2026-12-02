@@ -10,7 +10,6 @@ const CEILING_CANDELA = 9;
 const MAX_CEILING_LIGHTS = 12;
 /** How long models that have arrived wait for the scene's other models before their shaders are built (warmUp). */
 const HOLD_MS = 1200;
-import { doorClearance } from "../../shared/room-geometry.ts";
 import { insideRoom, openingSpan, outlineOutside, roomChords, roomWalls, wallRuns, type RoomWall } from "../../shared/room-shape.ts";
 import { DOUBLE_DOOR } from "./room-plan-renderer.ts";
 import { roomPoint, type RoomDimensions, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
@@ -598,12 +597,8 @@ export class RoomOrbit {
       const footprint = [[min[0],min[1]],[max[0],min[1]],[max[0],max[1]],[min[0],max[1]],[min[0],min[1]]];
       this.overlay.add(line(footprint.map(([x,y]) => world(roomPoint(row,[x,y,.016]))),0x13705f));
     }
-    if (d.measurement) { if (!d.measurement.planOnly) this.overlay.add(line(d.measurement.points.map(world),0x13705f)); }
-    else if (!d.focused && row && rel && d.scene.instances.every(i=>d.releases.some(r=>r.id===i.release))) {
-      const gap = doorClearance(d.scene,row,d.releases);
-      const shown = gap.metres > .0005 ? gap : gap.opening;
-      this.overlay.add(line(shown.points.map(([x,y]) => world([x,y,.022])),0x13705f));
-    }
+    // only a measurement asked for draws a line; selecting an object draws none (its doorway clearance is in the panel)
+    if (d.measurement && !d.measurement.planOnly) this.overlay.add(line(d.measurement.points.map(world),0x13705f));
     const modelReady=!!(d.focused && d.models.has(d.focused));
     if (first || scopeChanged || releaseChanged || (this.awaitingFocusedModel && modelReady)) this.fit();
     else if(instance && priorInstance && (instance.x!==priorInstance.x || instance.y!==priorInstance.y)) {

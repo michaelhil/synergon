@@ -1302,3 +1302,13 @@ button opening the controls, no page error. No physical controller has been trie
 
 Pages: [scene editor](50-implementation/room-layout.md#game-controller).
 
+## 2026-12-02 · No door line on selection; Use closes the floating card
+
+The owner found the line from a selected object to the door confusing. Selecting an object no longer draws it, in the
+floor plan or in 3D; the doorway clearance stays in the object's panel and the Measure tab, and a measurement chosen
+there still draws its line. Pressing *Use* on a screen's floating card now closes the card once the screen is in use;
+a card docked in the side panel stays and its button becomes *Done*. Tried in the demo scene: Station A selected in
+both views shows only its outline; *Use* on the wall display's floating card opened the screen and the card went away,
+and *Done* turned the view back.
+
+Pages: [scene editor](50-implementation/room-layout.md), [live screen content](50-implementation/live-screen-content.md).

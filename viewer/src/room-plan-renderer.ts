@@ -1,5 +1,4 @@
 // A dimensioned, north-up floor drawing in CSS pixels. Its geometry is in room metres.
-import { doorClearance, type DoorGap } from "../../shared/room-geometry.ts";
 import { openingSpan, roomArea, roomOutline, roomWalls, wallRuns, type OpeningSpan } from "../../shared/room-shape.ts";
 /** From this clear width a doorway is drawn with two leaves (metres; a drawing convention, as the door's swing is). */
 export const DOUBLE_DOOR = 1.8;
@@ -350,15 +349,9 @@ export class RoomPlan {
       const name = label([cx, cy + .3 * s + 12], q.label, sel ? "rv-object-label rv-active-label" : "rv-object-label");
       name.dataset.above = String(cy - .3 * s - 6); labels.append(name);
     }
-    const active = instances.find(i => i.id === selected);
+    // only a measurement asked for draws a line; selecting an object draws none (its doorway clearance is in the panel)
     const measurement = this.drawing.measurement;
     if (measurement && !this.preview) content.append(this.measured(measurement.points.map(p => P(p[0],p[1])) as [Point,Point], measurement.label));
-    else if (active && instances.every(i => releases.some(r => r.id === i.release))) {
-      const gap = doorClearance({ ...scene, instances }, active, releases);
-      const draw = (gap: DoorGap, caption: string) => this.measured(gap.points.map(([x,y]) => P(x,y)) as [Point,Point], caption, gap.edges);
-      if (gap.metres > .0005) content.append(draw(gap, format(gap.metres) + " to door"));
-      else content.append(draw(gap.opening, format(gap.opening.metres) + " clear opening"));
-    }
     // a module's own drawing (the viewing check: zone, eyes), over the measured line and under the names
     const over = this.drawing.overlay?.(P, [this.width, this.height]);
     if (over) content.append(over);
@@ -414,9 +407,9 @@ export class RoomPlan {
     return g;
   }
 
-  private measured([a,b]: [Point,Point], text: string, edges: string[] = []) {
-    const g = element("g", { class: "rv-measure", "data-edges": edges.join(" "), "aria-label": text });
-    g.append(element("title", {}, [text, ...edges].join(" · ")), line(a,b,"rv-measure-line"));
+  private measured([a,b]: [Point,Point], text: string) {
+    const g = element("g", { class: "rv-measure", "aria-label": text });
+    g.append(element("title", {}, text), line(a,b,"rv-measure-line"));
     for (const p of [a,b]) g.append(element("circle", {cx:p[0],cy:p[1],r:3,class:"rv-endpoint"}));
     const mid: Point = [(a[0]+b[0])/2,(a[1]+b[1])/2-10];
     g.append(label(mid,text,"rv-measure-label"));
