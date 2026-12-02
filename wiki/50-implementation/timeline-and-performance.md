@@ -232,7 +232,8 @@ next step. After its files have arrived the operator still takes about 0.7 s to 
 While the homepage is read, it fetches what **Open demo** will load (`viewer/src/home-prefetch.ts`): the library files, which
 never change under their address, so that the browser's cache answers the scene page. The list is worked out when the release
 is built (`tools/demo-files.ts`, `/home/demo-files.json`): the demo as the server makes it and the packages of its people, 109
-files, smallest first, the top parts of the people's textures last. It starts two seconds after the page has loaded, two files at
+files, smallest first, the top parts of the people's textures last (the scene page itself asks for those when it is idle,
+[textures on need](several-people.md#textures-on-need)). It starts two seconds after the page has loaded, two files at
 a time at low priority, six once the visitor points at the button or reaches it with the keyboard. It does not start on a touch
 screen, when the browser asks to save data or on a slow line, it stops when the first files show the line to be under 2 Mbit/s,
 it pauses while the page is not in front, and it runs once per browser and release.

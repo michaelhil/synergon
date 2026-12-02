@@ -1,7 +1,8 @@
 // The homepage (campaign release A, 2026-12-02), in headless Chrome: it loads the shown slide's picture and the next one, as AVIF;
 // it credits the people's clothes; and it fetches what "Open demo" will load, once the page is idle: exactly the files of one load
-// of the demo, each once and not again on the next visit; the demo then takes them from the browser's cache. Not on a touch
-// screen and not when the browser asks to save data.
+// of the demo, each once and not again on the next visit; the demo then takes them from the browser's cache: the models and the
+// people's first parts for its first full picture, the top parts of their textures once that stands. Not on a touch screen and not
+// when the browser asks to save data.
 import { strict as assert } from "node:assert";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -49,6 +50,10 @@ try {
   // the demo: what it asks for is what was fetched
   await page.evaluate("document.getElementById('home-demo').click()");
   await page.waitFor("document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 7 && document.querySelector('.rv-stage').dataset.operatorDetail === 'full'", "the demo", 120_000);
+  // the whole-room view needs no whole texture; their files follow when the page is idle
+  const tops = list.filter(p => p.endsWith(".top.bin")).length;
+  await page.waitFor(`performance.getEntriesByType('resource').filter(e => /\\.top\\.bin$/.test(e.name)).length >= ${tops}`, `the ${tops} top parts, fetched when idle`, 60_000);
+  assert.deepEqual(await page.evaluate("window.__synergonView.families().held.filter(f => f.whole)"), [], "the whole-room view made a person's textures whole");
   await page.waitFor("(async()=>{const n=performance.getEntriesByType('resource').length;await new Promise(r=>setTimeout(r,1500));return performance.getEntriesByType('resource').length===n;})()", "every file of the demo", 60_000);
   const demo = (await loaded(page)).filter(e => e.path.includes("/library/") || e.path.startsWith("/libs/")), asked = new Set(demo.map(e => e.path));
   assert.deepEqual([...asked].filter(p => !list.includes(p)), [], "the demo loads files the list does not have");

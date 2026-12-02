@@ -2,7 +2,7 @@
 // keys and took 50 ms on the operator at every load: same groups, same numbering, the same arithmetic in the same order.
 import { expect, test } from "bun:test";
 import * as THREE from "three";
-import { cavityOf } from "./avatar.ts";
+import { cavityOf } from "./family.ts";
 import { section } from "./params.ts";
 const LOOK = section("look");
 function cavityOfReference(g: THREE.BufferGeometry): Float32Array {

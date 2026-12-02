@@ -1,6 +1,7 @@
 // This chunk is requested only for an occupied station in 3D. The solver receives host-local frames and targets.
 import type { WebGLRenderer } from "three";
-import { Avatar, warmLoaders } from "./person/avatar.ts";
+import { Avatar } from "./person/avatar.ts";
+import { Family, warmLoaders } from "./person/family.ts";
 import { rigBinding, rigViewFromNodes } from "./person/rig-binding.ts";
 import { chairBinding, type ChairAround } from "./person/chair-binding.ts";
 import { section } from "./person/params.ts";
@@ -35,11 +36,16 @@ function contactShadow(): Mesh {
 }
 /** The person's decoders made and their workers started ahead of the first person (room-person-prefetch.ts). */
 export function warmPersonLoaders(renderer: WebGLRenderer) { warmLoaders(renderer, TRANSCODER); }
+/** The packages the people are drawn from, each held once (checks), and what nobody is drawn from given back at once (the view closes). */
+export const peopleFamilies = (renderer: WebGLRenderer) => Family.list(renderer);
+export const closeFamilies = (renderer: WebGLRenderer) => Family.close(renderer);
 
 export class RoomAvatar {
   private avatar?: Avatar;
   private url = "";
   private appearance = "";
+  /** The person was posed once since its figure was made (settle). */
+  private settled = false;
   private retired = false;
   constructor(private renderer: WebGLRenderer) {}
 
@@ -50,9 +56,9 @@ export class RoomAvatar {
       const next = new Avatar(this.renderer, TRANSCODER);
       next.clothLite = CLOTH_LITE;
       try { await next.loadPackage(url); }
-      catch (err) { if (next.root) next.dispose(); throw err; }
+      catch (err) { next.dispose(); throw err; }
       if (this.retired || !current()) { next.dispose(); return null; }
-      this.avatar?.dispose(); this.avatar=next; this.url=url; this.appearance=""; this.stander=undefined;
+      this.avatar?.dispose(); this.avatar=next; this.url=url; this.appearance=""; this.stander=undefined; this.settled=false;
     }
     if (!current()) return null;
     const av = this.avatar;
@@ -72,6 +78,11 @@ export class RoomAvatar {
     }
     return current() ? av : null;
   }
+  /** A dressed person's first seated pose is solved twice. The solver's finger clamp (operator.ts clampFingers) goes on from where the last
+   *  solve left it, so every further solve opens a resting hand's little finger a little more. Until 2026-12-02 the exchange of the
+   *  textures posed everybody a second time, and that is the hand the designer passed and the reference pictures show (the supervisor's:
+   *  7 degrees at the last two joints). Not for the clay figure, whose package has no whole textures to wait for. */
+  private settle(av: Avatar) { if (!this.settled && av.family.tops.size) av.update(0); this.settled = true; }
   private stander?: { key: string; solver: Stander };
   private solver(av: Avatar) {
     const key = av.restKey();
@@ -165,7 +176,7 @@ export class RoomAvatar {
     op.time=timing.still_time; op.on=true;
     if (av.holder.parent!==station.modelFrame) station.modelFrame.add(av.holder);
     av.holder.visible=true;
-    this.bindPose(av,station,instance,person);
+    this.bindPose(av,station,instance,person); this.settle(av);
     const e=av.anchor("eye_midpoint");
     this.eyes=e ? [e.x,-e.z,e.y] as RoomPoint : null;
   }
@@ -184,7 +195,7 @@ export class RoomAvatar {
     op.time = timing.still_time; op.on = true;
     if (av.holder.parent !== chair.modelFrame) chair.modelFrame.add(av.holder);
     av.holder.visible = true;
-    this.bindChair(av, chair, instance, around);
+    this.bindChair(av, chair, instance, around); this.settle(av);
     const e = av.anchor("eye_midpoint");
     this.eyes = e ? [e.x, -e.z, e.y] as RoomPoint : null;
   }
@@ -311,6 +322,18 @@ export class RoomAvatar {
     const meshes=av.meshes.filter(m=>m.visible);
     return { skin: meshes.map(m=>av.skinnedPositions(m)), names: meshes.map(m=>m.name), sole: av.soleLow(), eyes: av.anchor("eye_midpoint")?.toArray() ?? null, report: this.report };
   }
+  /** The drawn skin in a few numbers, per mesh: how many points, their sum and a check sum of every coordinate (to 0.01 mm), in the
+   *  package's frame. Two people drawn alike have the same ones (checks). */
+  skin(): Record<string, [number, number]> {
+    const av = this.avatar, out: Record<string, [number, number]> = {}; if (!av) return out;
+    const inv = av.root.matrixWorld.clone().invert(), v = new Vector3();
+    for (const m of av.meshes) if (m.visible) {
+      const P = av.skinnedPositions(m); let h = 2166136261;
+      for (let i = 0; i < P.length; i += 3) { v.set(P[i]!, P[i + 1]!, P[i + 2]!).applyMatrix4(inv); for (const c of [v.x, v.y, v.z]) h = Math.imul(h ^ Math.round(c * 1e5), 16777619) >>> 0; }
+      out[m.name] = [P.length / 3, h];
+    }
+    return out;
+  }
   /** The eyes and lids now and as last drawn (degrees), and the chest, head and left hand joints in three's world frame, as posed now (checks). */
   pose() {
     const av=this.avatar, at=(n:string)=>{ const b=av?.bones.get(n); return b ? [12,13,14].map(i=>b.matrixWorld.elements[i]!) : null; };
@@ -318,9 +341,11 @@ export class RoomAvatar {
   }
   show(visible:boolean) { if(this.avatar)this.avatar.holder.visible=visible; }
   /** Whether every texture is whole (a package in two parts is drawn first from its smaller levels: asset contract 14.6). */
-  get complete() { return !!this.avatar?.complete; }
-  /** The whole textures in place of the first parts; resolves when they are drawn from (at once for a whole package). */
+  get complete() { return !this.avatar || this.avatar.complete; }
+  /** The whole textures in place of the first parts, for everybody of the package; resolves when they are drawn from. */
   completeTextures() { return this.avatar ? this.avatar.completeTextures() : Promise.resolve(); }
+  /** The package the person is drawn from, shared with others (person/family.ts). */
+  family() { return this.avatar?.family ?? null; }
   /** The figure's root in the scene (null before it has loaded). */
   object() { return this.avatar?.holder ?? null; }
   /** The person's shadow-map and sink-pass shaders, built in the background for `scene`'s lights (RoomOrbit.prepare). */

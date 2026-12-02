@@ -173,6 +173,9 @@ const CHAINS: string[][] = [["thumb_01", "thumb_02", "thumb_03"], ...FINGERS.map
 const ADOPTED: Partial<Record<GripName, { l: PoseQ; r: PoseQ }>> = {};
 
 export class Operator {
+  /** This body's own hand poses: those adopted when its solver was made. Read from the module's table at every later fit of the hands
+   *  (a joystick moved), a man in a scene with women got their thumb, up to 6 degrees off his (hand-poses.test.ts, 2026-12-02). */
+  private readonly adopted = { ...ADOPTED };
   names: string[]; parent: number[]; P0: V3[]; Q0: Q[]; ix: Record<string, number> = {};
   D: Q[]; P: V3[]; pelvis: V3 = [0, 0, 0];
   targets!: Targets; hands: { l: Hand; r: Hand };
@@ -247,11 +250,11 @@ export class Operator {
     hand.segR = Object.fromEntries(Object.entries(SEG_R).map(([fn, r]) => [fn, r.map((x) => x * hs)]));
     // the library as joint rotations: RR's poses where the manifest has them (opposed thumb, rest-curl offsets), the built-in angles otherwise
     const fromAngles = (p: HandPose): PoseQ => { const o: PoseQ = {}; for (const fn of [...FINGERS, "thumb"] as const) for (let k = 1; k <= 3; k++) { let e = qaxis(axes[`${fn}_0${k}`], p[fn][k - 1]); if (k === 1 && fn !== "thumb") e = qmul(qaxis(n, ((FINGERS.indexOf(fn as any) - 1.5) * p.spread + (p.dev?.[fn as "index"] ?? 0)) * (s === "l" ? -1 : 1)), e); o[`${fn}_0${k}`] = e; } return o; };
-    for (const k of Object.keys(GRIPS) as GripName[]) hand.lib[k] = ADOPTED[k]?.[s] ?? fromAngles(k === "power" ? hand.power : GRIPS[k]);
-    if (ADOPTED.power) { const wrapped = fromAngles(hand.power), rr = ADOPTED.power[s]; hand.lib.power = { ...rr, ...Object.fromEntries(Object.entries(wrapped).filter(([j]) => !j.startsWith("thumb"))) }; for (const fn of FINGERS) if (hand.power[fn] === GRIPS.power[fn]) for (let k = 1; k <= 3; k++) if (rr[`${fn}_0${k}`]) hand.lib.power[`${fn}_0${k}`] = rr[`${fn}_0${k}`]; }
+    for (const k of Object.keys(GRIPS) as GripName[]) hand.lib[k] = this.adopted[k]?.[s] ?? fromAngles(k === "power" ? hand.power : GRIPS[k]);
+    if (this.adopted.power) { const wrapped = fromAngles(hand.power), rr = this.adopted.power[s]; hand.lib.power = { ...rr, ...Object.fromEntries(Object.entries(wrapped).filter(([j]) => !j.startsWith("thumb"))) }; for (const fn of FINGERS) if (hand.power[fn] === GRIPS.power[fn]) for (let k = 1; k <= 3; k++) if (rr[`${fn}_0${k}`]) hand.lib.power[`${fn}_0${k}`] = rr[`${fn}_0${k}`]; }
     // the thumb of the power grip: RR's opposed pose, opened about the stick's own direction until it clears the cylinder by the
     // thumb pad's measured depth inside it (a pad the joints do not show)
-    if (ADOPTED.power) {
+    if (this.adopted.power) {
       const c = add(h, hand.gripPoint), dAx = (p: V3) => { const d = sub(p, c); return len(sub(d, mul(across, dot(d, across)))); }, ch = ["thumb_01", "thumb_02", "thumb_03"];
       const pts = (pre: Q): V3[] => { let Dacc: Q = QI, p = g("thumb_01"); const out: V3[] = []; ch.forEach((jn, i) => { Dacc = qmul(Dacc, i === 0 ? qmul(pre, hand.lib.power[jn] ?? QI) : hand.lib.power[jn] ?? QI); p = add(p, qrot(Dacc, sub(i < 2 ? g(ch[i + 1]) : tipOf("thumb"), g(jn)))); out.push(p); }); return out; };
       const probe = HAND.thumb_open[0], most = HAND.thumb_open[1];

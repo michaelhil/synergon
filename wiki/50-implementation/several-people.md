@@ -107,7 +107,7 @@ holds for every body. Numbers: `runtime-person.toml` `[standing.*]`.
 
 - One figure per person (`room-view.ts`), posed one at a time, the first seated person first (cold startup), the others
   after it; a person whose target is another person is posed again once that one is drawn.
-- People of the same package share their textures on the GPU (`Avatar` texture cache per renderer).
+- People of one package share everything they have in common ([what the people share](#what-the-people-share)).
 - **Each person's eye uniforms are its own** (`materials.ts` `eyeShell`, `opts.eyeUniforms`): one table for the page made
   every eye take the last-built tone's iris and the last-posed person's lids (the designer's REVIEW-P1 "iris regression";
   `eye-uniforms.test.ts`).
@@ -120,6 +120,95 @@ holds for every body. Numbers: `runtime-person.toml` `[standing.*]`.
 - **Operator's eye view:** the person seated at the focused or selected station, else the first seated person.
 - Local installations expose `window.__synergonView` for checks and review pictures (`people()`, `eye(from, to, fov)`,
   `clearance()`, `bench()`).
+
+## What the people share
+
+Until 2026-12-02 every person loaded, decoded and kept a whole person package for itself (only the textures of other skin
+tones and the weaves were shared). In the demo with its seven people that was 455 requests for 89 files, and seven copies of the
+same geometry. Since then each package (`operator-m`, `operator-f`, `clay-m`, `clay-f`) is a **family** (`viewer/src/person/family.ts`):
+loaded, decoded and prepared once per page, whoever comes first.
+
+| The family's | A person's own |
+|---|---|
+| the parsed model (never drawn itself); index, texture coordinates, skin weights, morph targets, crease weights of every mesh; the whole geometry of the meshes no one writes (eyeballs, lashes, tear line) | joints and skeleton with **its own inverse bind matrices** (the body's shape rewrites them; `Skeleton.clone()` shares them, and the person placed last then decided how everyone sat) |
+| the shape files and the scratch arrays they are worked out in | positions and normals of the meshes the shape is baked into, and of the body for its eyelids |
+| the textures, the body masks of the worn garments | materials, uniforms, pose, tone, clothes, aims, contact map |
+
+- A package nobody is drawn from any more is kept for a minute (`runtime-person.toml` `[runtime] family_keep`), so that taking a person
+  away and putting it back, or changing somebody's sex and back, loads nothing. Then its buffers and textures are given back. Closing the view
+  gives them back at once. The weaves both operators use stay until neither needs them.
+- Changing one person's tone, body, sex or style touches nobody else: `tools/room-people-families-check.ts` compares the skin points and
+  a close picture of the others, and the page in which it all happened with a fresh page of the same scene.
+- A garment in a GLB of its own (`source` in the wardrobe) is no longer read: no package has one.
+
+### Textures on need
+
+A package's textures come in two parts ([asset contract 14.6](../40-method/asset-contract.md)). Everybody is drawn from the first parts (half the
+width and height); the whole ones take their place when a person is drawn large (`viewer/src/room-people-detail.ts`, `[runtime]
+room_whole_px`), measured in **device pixels a metre covers at the sharp pixel ratio**, so that a drag, which draws fewer pixels, changes nothing:
+
+- **Over 500 px/m** the person's package is made whole, for all its people. The look review compared both at 499 px/m: at most 0.003 % of
+  the pixels differ by more than 8 of 255 levels. The check compares at 489: 0.0001 % of the values.
+- **The exchange is not seen.** The whole textures are fetched, transcoded in workers and sent to the graphics chip over several frames; then
+  they take the old ones' places in the materials in one step. No material is made anew, so no shader is. With a mouse wheel from the
+  whole room to a face in one and a half seconds the exchange came at 537 to 571 px/m, 70 to 130 ms after the 500, and no frame took longer
+  than the others (*tested*, 2026-12-02, headless Chrome, M2).
+- **A person placed into a view closer than 660 px/m** (a link to a close-up) is shown only with its whole textures; on a line too slow for them it
+  comes from the half-size ones after 8 s rather than not at all (`room_whole_wait`).
+- **When idle** after the first full picture, the top parts' files are fetched into the browser's cache, two at a time at low priority, by the
+  homepage's rules (not on a touch screen, when the browser asks to save data, or on a slow line). They cost no memory until somebody is drawn large.
+- A package that became whole stays whole while it is used.
+
+`data-operator-detail` on the stage says `full` when everybody shown has the textures its size in the view needs, and `first` while whole ones are on
+their way; in the whole-room view it is `full` at once. (Until 2026-12-02: the first seated person's whole textures had arrived.)
+
+### What it saves
+
+Measured (*tested*, 2026-12-02, on an M2 on mains power, headless Chrome, 1,600 × 1,000 at pixel ratio 2, the demo with its seven people,
+live screens off, people still, a local server; the build before and after served side by side, three pairs in turn, a fresh browser for each
+run; another session's checks ran between the pairs, load 3.6 to 4.9; every run is in `work/b/ab3.json`, not committed):
+
+| | Before | After |
+|---|---|---|
+| Memory of the whole browser (footprint of all its processes) | 1,824–1,833 MB | 1,019–1,026 MB |
+| of which the page's process, the graphics process | 805–809, 988–994 MB | 372–375, 616–620 MB |
+| Array buffers in the page | 353 MB | 100 MB |
+| Textures on the graphics chip (the empty room has about 93) | 317 MB | 146 MB |
+| Vertex and index buffers on the graphics chip | 40 MB | 18 MB |
+| Requests for people's files in one load (89 files either way) | 455 | 145 |
+| People's bytes over the line at 20 Mbit/s until all seven are shown; in all | 14.6–15.1; 15.6 MB | 9.6; 15.6 MB (the rest when idle) |
+| First person shown, files not in the cache | 1,013, 842, 846 ms | 1,006, 822, 764 ms |
+| All seven shown, files not in the cache | 2,609, 2,375, 2,623 ms | 2,038, 1,882, 1,812 ms |
+| First person shown, files in the cache | 737, 717, 756 ms | 776, 721, 704 ms |
+| All seven shown, files in the cache | 2,313, 2,215, 2,334 ms | 1,712, 1,777, 1,735 ms |
+| All seven at 20 Mbit/s and 40 ms, nothing in the cache (two pairs) | 8,034, 8,096 ms | 6,612, 6,656 ms |
+| An eighth person added, shown after | 150–205 ms | 80–111 ms |
+| A frame of the whole room (`bench`, pixel ratio 1) | 22.8–25.6 ms | 23.2–25.5 ms |
+| Orbiting for 3 s: frames a second, 95th percentile | 52–56, 33 ms | 57–59, 17–33 ms |
+
+A frame costs what it did: the same triangles are skinned and drawn (475 draw calls, 653,000 triangles), and the frame rates differ by no more
+than from run to run. Shaders were already compiled on this Mac in every run: a first visit ever is not in these numbers. With the men's package whole after a close look the
+graphics chip held 160 MB of textures and the browser 1,072 MB (one run, on battery).
+
+**Pictures:** the campaign's 15 fixed views and 12 more (three tones, a woman's face, the clay figure, two operators' eyes, a selection, part
+colours, pixel ratio 1, a moving frame) differ from the build before by at most one level in any pixel. (In the last run the floor plan's slanting lines were smoothed differently, in 0.003 % of the
+pixels, in both builds alike: the browser's own drawing of the plan varies between runs.) **Values:** 42 `person.measure` answers and two viewing
+checks of the demo, as it is and with every person's sex and tone changed: 4,642 numbers, none different.
+
+### The little finger that kept opening
+
+The first build of this drew the supervisor's little fingers 7° straighter than before, and two earlier prototypes had a finger "8 mm off, cause not
+found". The cause is older than all of them: the solver's finger clamp (`operator.ts` `clampFingers`) opens a resting hand's fingers at a limited rate and
+**goes on from where the last solve left them**; nothing resets it between two stills. Each time a person at a desk is posed again, its little fingers open a little more
+(in the demo, after four rounds of turning the chairs a little and back: up to 0.18 in the joint's quaternion, about 21°, *measured* in both builds). Every picture so far was
+taken after exactly two solves, because the arrival of the whole textures posed everybody once more. So a dressed person's first seated pose is
+now solved twice on purpose (`room-person-renderer.ts` `settle`), which keeps the reference pictures to the level; **the drift after edits is as it was, and
+open**. One line (`fingerOpen` emptied in `Operator.resetRun`) ends the drift and the second solve: tried on the same day, four rounds of turning the chairs
+leave every joint as it was, the 4,642 values above stay, and only the supervisor's little fingers differ from the reference pictures (7° less open; at most 0.012 % of a
+view's pixels over 8 levels). It is not in, because it changes a look the designer passed. The measured values are not touched by the drift: the server solves a fresh body each time.
+
+Found beside it and fixed: the packages' hand poses lay in one table of the module, filled whenever any person's solver was made. A man whose hands were fitted again later (a
+joystick moved) got the thumb of whoever came last. Each solver now keeps its own (`hand-poses.test.ts`).
 
 ## The people move
 
@@ -173,6 +262,10 @@ half a second old) differs from a whole render of the same pose in under 0.01 % 
   near a rig operator, the supervisor and a standing person the chest, head and eyes move within a person's small range, the
   feet stay, a blink comes, and the parts redrawn make the picture a whole render makes; less motion and `?person_idle=0`
   hold people still; back in the whole-room view every pose is the still one.
+- `tools/room-people-families-check.ts` (in `bun run check`, *people's packages*): the small room with all three tones, both sexes, a heavy body and the
+  clay figure: each package asked for and held once; a change of one person moves no point and no pixel of another; a fresh page draws the
+  same; the exchange of the textures is not visible at its limit; nothing fetched ahead before everybody's first parts are in; a package given back with its last person.
+- `viewer/src/person/hand-poses.test.ts`: a man's hands stay his own after a woman's solver was made.
 - `server/room-people.test.ts`: the small room's four (seats, standing eyes on the floor at standing height, the screen in
   front), the commands, undo per person, aims that wait, migration of a stored /1 record with its history, a /1 scene of a
   project file, and what an older installation would refuse.
@@ -222,7 +315,7 @@ none of which changes the picture:
    in the lighting view, each copy with the full area-light integral. Room programs 2.9 → 0.5 s on Direct3D.
 2. **The contact's flattening has one call site** (`person/shaders.ts` `CONTACT_APPLY`): the base point and its two
    normal probes go through one loop instead of three inlined copies. A person program 5.7–6.3 → about 1.2 s with 1.
-3. **The joint indices are floats on the GPU** (`person/avatar.ts` `secondInfluences`): the package stores them as plain
+3. **The joint indices are floats on the GPU** (`person/family.ts` `eightInfluences`): the package stores them as plain
    bytes, which Direct3D cannot feed to a float input, so the browser built a second copy of every person program at its
    first draw (1–5 s each, 18 programs).
 4. **A person's shaders are built for the lights its first frame has** (`RoomOrbit.prepare`, which now also runs the
