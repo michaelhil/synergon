@@ -439,6 +439,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
           motion??=new PeopleMotion(orbit,shownPeople,()=>!!posePreview);
           detail??=new PeopleDetail(orbit,shownPeople,()=>{ if (disposed) return; markDetail(); orbit?.invalidate(); });
           clearTimeout(slow); slow=window.setTimeout(()=>{ if (current()) report(new Error("A person is taking unusually long to appear. Reloading the page may help.")); },PLACE_WATCHDOG_S*1000);
+          const arrives=!f.avatar;
           f.avatar ??= new RoomAvatar(orbit.renderer);
           if (next.person.stand) await f.avatar.stand(orbit.people,next.release,next.person,standPoints(next.person),current);
           else if (next.person.sit) { const {host,model}=placeOf(next.person); await f.avatar.sit(model!,host!,next.person,next.release,next.around ?? {},current); }
@@ -454,6 +455,9 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
             orbit?.invalidate();
             // the others' packages and tones: only now, so that they did not share the line with the first person's
             for (const w of wantedPeople()) prefetchPerson(personPackageUrl(w.release,w.person),w.person.state.tone);
+            // Somebody who has just arrived is drawn before the next is posed. Their package is there already, so that nothing else
+            // lets the page draw in between: the first two came up together, 0.2 s after the first was ready (2026-12-02).
+            if (arrives) await new Promise<void>(done=>{ const t=setTimeout(done,50); requestAnimationFrame(()=>{ clearTimeout(t); done(); }); });
           }
         } catch (e) { if (current()) { f.key=next.key; error=e; } }
         finally { f.loading=false; clearTimeout(slow); }
