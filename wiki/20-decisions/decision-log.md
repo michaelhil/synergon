@@ -622,5 +622,5 @@ project's working files.
 ### D-73 — From release B of the campaign on: no old releases on the server, no backward compatibility (2026-12-02)
 
 - **Decided by / status.** The owner: "for releases b-d: we dont need any old releases on the server. always clean hous, keep it lean and efficient. no backward comp, breaking changes ok". In force from release B.
-- **What.** Only the live site release stays on the server. Old asset builds go too (the coordinator's reading of "old releases"): a stored scene moves to the current build of the same edition, and a scene that cannot move keeps its build. Old formats are converted once, then the code that reads them is deleted.
+- **What.** Only the live site release stays on the server. Old asset builds go too. Asked by name, because it changes other people's scenes and cannot be undone, the owner answered "Yes, move and delete" (2026-12-02): a stored scene moves to the current build of the same edition, unused builds are deleted for good, and a scene that cannot move, or a saved assessment, keeps its build. Old formats are converted once, then the code that reads them is deleted.
 - **Consequences.** Going back means deploying an older commit again. The automatic switch-back while a deploy is being checked stays. People's stored scenes must still open: the owner's words do not give those up.
