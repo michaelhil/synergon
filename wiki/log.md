@@ -1355,3 +1355,23 @@ swapped to the new builds; the light changes everywhere.
 Pages: [the light in the 3D view](50-implementation/lighting.md), [asset contract](40-method/asset-contract.md#7-materials-palette),
 [decision log](20-decisions/decision-log.md#d-71).
 
+
+## 2026-12-02 · Released: the brighter demo
+
+The owner: "when finished, deploy ... timeouts can be expected and should be ignored. deploy asap". Release
+**20261202T102155Z-aed5dd0** (the one before is 20261202T101634Z-8b0c19f, to which `bun run deploy --rollback` switches
+back).
+
+How: the full check ran twice on this commit's change (once alone, once as the deploy's dry run with `CI=1`'s longer
+browser timeouts, the machine heavily loaded). Everything passed both times except three server tests that ran out of
+time under the load (`room-person-controls` 20 s, `assess-check`, the public report budget); run alone they pass, 19 of
+19. The dry run therefore refused, and its build steps were run by hand from the clean commit (build, documentation
+images, wiki, `bun run dist`, whose own check passed), with `SYNERGON_DEMO_CONTENT=off`: with the demo's live screens on,
+a third-party web page on one of them probes CDN hosts that do not exist in DNS, and the console error fails the check.
+Then rebased on 8b0c19f (released meanwhile by another session; type check and 175 unit tests passed), pushed to
+`origin/main`, `bun run deploy --prepared` (17 s, every live check passed).
+
+Seen on the public site (*tested*, headless Chromium, once): "Open demo" gives a scene whose rigs, desks and chairs are
+the new builds, in the lighting view, with the lighter fabrics, edges and platforms. The shared example "Control room"
+(`/workspaces/7cf0d04a-03fa-4600-8df3-47fd2b364b40`, revision 36) still has its stations and desk on the earlier builds:
+it shows the brighter light but the old colours until those objects are swapped.
