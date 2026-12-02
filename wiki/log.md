@@ -1312,3 +1312,19 @@ both views shows only its outline; *Use* on the wall display's floating card ope
 and *Done* turned the view back.
 
 Pages: [scene editor](50-implementation/room-layout.md), [live screen content](50-implementation/live-screen-content.md).
+
+## 2026-12-02 · Released: no door line on selection; Use closes the floating card
+
+Release 8b0c19f put both changes on the public site, on top of the game controller. The owner asked to deploy at once
+and to ignore tests that time out while the machine is busy. The dry run's full check failed on one server test only:
+it ran past its 20 s limit with the load average above 20, and it does not touch the viewer. Its other 48 parts
+passed, including every browser check. The release was then built by hand from a clean checkout of the commit (the
+model, the wiki images, the wiki and `dist`, whose self-test passed) and sent with `bun run deploy --prepared`. All
+the deploy's live checks passed. The public site's bundle has no "to door" label left and has the new *Use* code.
+
+One slip on the way: a first `--prepared` (release 2253150) went out after a push to `main` had been refused, because
+another session had pushed a log entry in between. The same change was rebased onto that entry, pushed and deployed
+again as 8b0c19f, so the public site serves a commit that is on `main`. Gate each release step on its exit code (see
+the memory on releases).
+
+Pages: [scene editor](50-implementation/room-layout.md), [live screen content](50-implementation/live-screen-content.md).
