@@ -2,7 +2,7 @@
 title: Timeline and performance
 tldr: How long everything took on 2026-11-23, phase by phase - about 3.5 hours of planning with 16 agents, then 2 hours 46 minutes from the first implementation step to the round-2 verdict with 14 agent runs - with every agent run's duration, tokens and tool calls, the measured run times of every tool, and the model's size at each stage. All figures come from one Apple M2 machine and one run.
 status: living
-updated: 2026-11-29
+updated: 2026-12-02
 tags: [performance, timeline, agents, implementation]
 ---
 
@@ -226,6 +226,59 @@ What is left, largest first: the operator's package is 9 MB, most of it textures
 with 4.2 MB of KTX2 textures, 2.3 MB of shape files), so a cold open waits about 1.6 s for it at 48 Mbit/s however it
 is asked for; a smaller first operator (smaller textures first, the headset's 0.9 MB of maps only when worn) is the
 next step. After its files have arrived the operator still takes about 0.7 s to be built, bound and drawn.
+
+### The homepage fetches the demo ahead (2026-12-02)
+
+While the homepage is read, it fetches what **Open demo** will load (`viewer/src/home-prefetch.ts`): the library files, which
+never change under their address, so that the browser's cache answers the scene page. The list is worked out when the release
+is built (`tools/demo-files.ts`, `/home/demo-files.json`): the demo as the server makes it and the packages of its people, 109
+files, smallest first, the top parts of the people's textures last. It starts two seconds after the page has loaded, two files at
+a time at low priority, six once the visitor points at the button or reaches it with the keyboard. It does not start on a touch
+screen, when the browser asks to save data or on a slow line, it stops when the first files show the line to be under 2 Mbit/s,
+it pauses while the page is not in front, and it runs once per browser and release.
+
+Measured at 20 Mbit/s and 40 ms (headless Chrome on the M2, mains, the local server, live content off, a fresh browser for each
+run, shaders already compiled, the click 10 s after the homepage opened; two runs each way, alternating; the two agreed within 0.1 s):
+
+| From the click on Open demo | Without | With |
+|---|---|---|
+| First person seated | 3.7 s | 1.5 s |
+| All seven people, whole textures | 8.1 s | 3.0 s |
+| The homepage itself: load event, largest picture, long tasks | 147 ms, 356 ms, none | 147 ms, 350 ms, none |
+| The homepage's next pictures | 49 to 81 ms each | 58 to 78 ms each |
+
+The price: a visitor who reads for about ten seconds and never opens the demo has moved 15 to 17 MB for nothing.
+
+The homepage's seven pictures were 970 KB and loaded all at once, because the slides lie on each other and the browser takes each
+for visible. Now the shown one and the next are loaded, as AVIF at the same size in pixels: 154 KB at first, 309 KB for all seven
+(made with `sips -s format avif -s formatOptions 60`; at 50 thin light edges vanished). The JPEGs stay for a browser without AVIF.
+
+### Editing and dragging (2026-12-02)
+
+What an edit and a drag cost the open page before and after release A's viewer work ([what they do
+now](room-layout.md#what-an-edit-and-a-drag-do)). The control-room demo, headless Chrome on the M2, mains, device pixel ratio 2,
+1,600 × 1,000, live content off; the old and the new tree served side by side, four pairs, alternating, one page each; every run is
+listed, because the main thread's times jump with the processor's clock.
+
+| | Before | After |
+|---|---|---|
+| Dragging a joint of an occupied station, frames in 2.5 s | 55, 51, 53, 45 | 108, 109, 100, 105 |
+| … slowest twentieth of the frames | 100, 100, 100, 117 ms | 33, 33, 33, 33 ms |
+| … tasks over 50 ms | 22, 21, 23, 19 | 1, 2, 2, 2 |
+| … main thread per frame | 49, 49, 49, 57 ms | 11, 11, 12, 11 ms |
+| Dragging a placement with the station selected, frames in 2.5 s | 77, 73, 79, 82 | 101, 102, 95, 98 |
+| … slowest twentieth | 50 ms in all four | 33 ms in all four |
+| Another object moved by another client, a station selected: main thread | 48, 44, 47, 36 ms | 23, 22, 24, 23 ms |
+| … elements built in the panel | 1,100 | 20 |
+| The same with nothing selected: elements built | 235 | 4 |
+| Requests after an own edit | the edit, the clearance, the whole scene (13 KB) | the edit and the clearance, when the events say `undoable` |
+| A lighting edit by another client, main thread (60 edits at 8 a second, three rounds) | 28.9, 28.9, 29.7 ms | 19.1, 22.7, 22.7 ms |
+| Another object moved by another client, nothing selected (the same) | 25.3, 25.3, 26.0 ms | 15.5, 18.3, 20.1 ms |
+
+Where it came from (Chrome's profiler): each step of a joint drag waited for the seat's sink map to be read back from the graphics
+chip; each drawing with something selected built a line material and its shader (about 17 ms); each lighting edit removed all
+ceiling lights, compiled the scene's programs again and drew without them meanwhile (5.5 of 7.9 ms of the edit's own work); and the
+people's surroundings were worked out three times a change (1.6 ms each).
 
 ## Model statistics per stage
 
