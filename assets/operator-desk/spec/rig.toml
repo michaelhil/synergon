@@ -46,13 +46,13 @@ watch = [["C_small_*,S_small_*", "C_big_display_*,S_big_*"]]
 wood_light    = { color = "#c4b69d", roughness = 0.55, texture = "wood.jpg", tile = 0.122, gain = 0.69, note = "light ash-like wood: centre of the desktop, side boards of the rear wall, canopy edge, display posts" }
 laminate_grey = { color = "#c4c6c5", roughness = 0.5, note = "cool light grey laminate: desktop wings, leg blades" }
 aluminium     = { color = "#d3d5d8", metallic = 0.3, roughness = 0.35, note = "bright aluminium: rails of the rear wall, canopy cap, base post" }
-edge_anthracite = { color = "#3d4046", roughness = 0.55, note = "anthracite: desktop edge and body of the wings, leg edges" }
+edge_anthracite = { color = "#5c6067", roughness = 0.55, note = "anthracite: desktop edge and body of the wings, leg edges (lightened on 2026-12-02 from #3d4046: the owner found it too dark to identify in a demo)" }
 shelf_slate   = { color = "#2c323b", roughness = 0.7, note = "blue-grey shelf behind the desktop" }
 base_grey     = { color = "#4b4e53", roughness = 0.8, note = "dark grey steel of the wall's base (perforated in reality)" }
 housing_black = { color = "#1f2022", roughness = 0.5, note = "display housings (satin black, lighter and rougher than the glass)" }
 kb_charcoal   = { color = "#3a3c40", roughness = 0.75, note = "keyboard unit body (matt charcoal)" }
 key_black     = { color = "#0d0d0e", roughness = 0.45, note = "key rows and loudspeaker grilles of the keyboard unit" }
-fabric_navy   = { color = "#1d2742", roughness = 0.95, note = "dark blue fabric: end screens of the desk" }
+fabric_navy   = { color = "#4a5c80", roughness = 0.95, note = "navy-blue fabric: end screens of the desk (darker in the photos; lightened on 2026-12-02 from #1d2742: the owner found it too dark to identify in a demo)" }
 fabric_blue   = { color = "#28447a", roughness = 0.95, texture = "fabric_blue.jpg", tile = 0.27, gain = 0.69, note = "blue fabric: upper field of the rear wall (colour as photographed in IMG_1813)" }
 felt_grey     = { color = "#b0b8be", roughness = 0.95, texture = "felt_grey.jpg", tile = 0.12, gain = 0.69, note = "light grey felt: lower field of the rear wall (close to the colour photographed in IMG_1816)" }
 felt_slate    = { color = "#5d636a", roughness = 0.95, texture = "felt_grey.jpg", tile = 0.12, gain = 0.69, note = "mid grey felt: inner face of the end screens (darker than the wall's felt in IMG_1793 and IMG_1795)" }

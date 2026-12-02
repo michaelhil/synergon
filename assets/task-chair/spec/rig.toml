@@ -34,10 +34,10 @@ watch = [["C_back_*", "C_seat_cushion"], ["C_back_*", "C_armrest_*"], ["C_seat_c
 
 # Materials of this asset (the same family as the operator desk: navy fabric, anthracite and black plastics, aluminium).
 [materials]
-fabric_navy      = { color = "#1d2742", roughness = 0.95, note = "dark navy upholstery fabric: seat cushion, backrest, headrest (the colour of the operator desk's end screens)" }
-shell_anthracite = { color = "#33363b", roughness = 0.6, note = "anthracite moulded plastic: seat pan, rear shells of backrest and headrest" }
+fabric_navy      = { color = "#4a5c80", roughness = 0.95, note = "navy-blue upholstery fabric: seat cushion, backrest, headrest (the colour of the operator desk's end screens; lightened on 2026-12-02 from #1d2742: the owner found it too dark to identify in a demo)" }
+shell_anthracite = { color = "#5a5e66", roughness = 0.6, note = "mid anthracite moulded plastic: seat pan, rear shells of backrest and headrest (lightened on 2026-12-02 from #33363b: the owner found it too dark to identify in a demo)" }
 aluminium        = { color = "#c6c9ce", metallic = 0.9, roughness = 0.34, note = "bright satin aluminium: star base, backrest spine, headrest bracket (as the operator desk's rails)" }
-pad_black        = { color = "#242528", roughness = 0.8, note = "soft black armrest pads" }
+pad_black        = { color = "#4a4c50", roughness = 0.8, note = "soft dark grey armrest pads (lightened on 2026-12-02 from #242528: the owner found it too dark to identify in a demo)" }
 wheel_grey       = { color = "#45474b", roughness = 0.75, note = "castor wheels with a soft grey tread" }
 
 # ------------------------------------------------------------------------------------------------ root

@@ -37,12 +37,12 @@ min = 0.02
 wood_light      = { color = "#c4b69d", roughness = 0.55, texture = "wood.jpg", tile = 0.122, gain = 0.69, note = "light ash-like wood: the worktop's surface" }
 laminate_grey   = { color = "#c4c6c5", roughness = 0.5, note = "cool light grey laminate: leg blades" }
 aluminium       = { color = "#d3d5d8", metallic = 0.3, roughness = 0.35, note = "bright aluminium: inner lifting columns, upper cable column, axle caps of the tilt drives" }
-edge_anthracite = { color = "#3d4046", roughness = 0.55, note = "anthracite: worktop body and edge, leg edges and feet, base beam, cradle" }
+edge_anthracite = { color = "#5c6067", roughness = 0.55, note = "anthracite: worktop body and edge, leg edges and feet, base beam, cradle (as the operator desk's; lightened on 2026-12-02 from #3d4046: the owner found it too dark to identify in a demo)" }
 base_grey       = { color = "#4b4e53", roughness = 0.8, note = "dark grey steel: frame under the top, cable tray" }
 housing_black   = { color = "#1f2022", roughness = 0.5, note = "display housing (satin black, lighter and rougher than the glass)" }
 kb_charcoal     = { color = "#3a3c40", roughness = 0.75, note = "keyboard and trackpad bodies (matt charcoal)" }
 key_black       = { color = "#0d0d0e", roughness = 0.45, note = "key rows, trackpad surface" }
-fabric_navy     = { color = "#1d2742", roughness = 0.95, note = "dark blue fabric: modesty panel (the fabric of the operator desk's end screens)" }
+fabric_navy     = { color = "#4a5c80", roughness = 0.95, note = "navy-blue fabric: modesty panel (the fabric of the operator desk's end screens, lightened with it on 2026-12-02)" }
 screen_supervisor = { color = "#000000", roughness = 0.5, screen = "screen_wall", note = "display active area: the abstract plant overview composed for a 32:9 screen, as on the video wall (emissive, no text)" }
 
 # ------------------------------------------------------------------------------------------------ root

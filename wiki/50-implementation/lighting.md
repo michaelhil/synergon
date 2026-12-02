@@ -1,8 +1,8 @@
 ---
 title: The light in the 3D view
-tldr: Every light, shadow and per-material lighting trick of the scene viewer, what each costs and why it is set as it is. Since the review of 2026-11-29 the people draw one look whether the camera moves or not, their soft shadows work in the key light's real frustum, the screens' area lights are exact only near them, and the ceiling lights share one shadow; Firefox's inside-out garments were two weave maps of a size its texture format refuses, and a screen no longer lights its own housing.
+tldr: Every light, shadow and per-material lighting trick of the scene viewer, what each costs and why it is set as it is: one look for the people whether the camera moves or not, soft shadows in the key light's real frustum, exact area lights only near the screens, one shared ceiling shadow, the Firefox and monitor-back fixes, and since 2026-12-02 more fill and ceiling light in the lighting view for demos.
 status: draft
-updated: 2026-12-01
+updated: 2026-12-02
 tags: [viewer, rendering, performance, manikin, lighting]
 ---
 
@@ -10,6 +10,10 @@ tags: [viewer, rendering, performance, manikin, lighting]
 
 ## TL;DR
 
+- **Brighter for demos** (2026-12-02): the owner found the control-room demo too dark to identify things. In
+  the lighting view (where a demo opens) the room's fill is 2.5 times what it was and the ceiling lights a third
+  brighter; the chairs' and desks' fabric, the desks' dark edges and the rigs' upholstery and platforms are lighter
+  ([below](#brighter-for-demos-2026-12-02), [D-71](../20-decisions/decision-log.md#d-71)).
 - **One look, still or moving.** The people's quicker look while the camera moved (no screen light, four-tap shadows) is
   gone: the owner saw the people's light change on every zoom or pan and come back when the camera stopped. A moving camera
   still draws at pixel ratio 1 (sharp again 160 ms after it stops); the light is the same. A check holds it
@@ -116,8 +120,8 @@ on average (0.4 % of pixels by more than 4).
 | Light | Where | Shadow | Notes |
 |---|---|---|---|
 | Room key (directional) | `room-orbit-renderer.ts` | 2048², fitted to the room (≈ 4 mm texels in the small room, the demo then; was ±longest side, 7.8 mm), bias 4 mm, normal offset 8 mm, filter radius 2 texels | daylight 2.3, lighting view 0.2 |
-| Sky (hemisphere) and environment | same | – | daylight 1.12 / 0.62, lighting view 0.07 / 0.05 |
-| Ceiling downlights (spot) | same, `buildCeiling`, lighting view only | one **shared** map straight down over the room (below) | at most 12 lights for any grid |
+| Sky (hemisphere) and environment | same | – | daylight 1.12 / 0.62, lighting view 0.175 / 0.125 (0.07 / 0.05 until 2026-12-02) |
+| Ceiling downlights (spot) | same, `buildCeiling`, lighting view only | one **shared** map straight down over the room (below) | at most 12 lights for any grid; 12 per light at intensity 1 for a 3 × 2 grid (9 until 2026-12-02) |
 | Desk lamps (spot, from the asset's `lamp` nodes) | `room-assets-renderer.ts` | 512², normal offset 6 mm, radius 2.5 texels; since 2026-12-01 only the first two lamps of a scene, in its order, cast a shadow of their own (`[lamp_shadow] count`); the others still light | the canopy's two downlights over the desk top |
 | Screens' glow (area light per lit screen) and light strips | same | – | 5 nits per screen; a live page's mean colour |
 | The people's own soft key | `person/shaders.ts` `PERSON_KEY`, per person | – | from the camera's side and above (REVIEW-11); lighting view 0.35 of its daylight strength |
@@ -136,6 +140,35 @@ lighting view asked for 17 texture units where a GPU gives a material 16, and wa
 canopy lamps cast a shadow of their own, and each shadow map takes a unit. Now only the first lamps of a scene cast a
 shadow (`runtime-lighting.toml` `[lamp_shadow] count = 2`, `room-orbit-renderer.ts` `lampShadows`); the others still
 light. In the control-room demo that is 2 of 4 lamps ([F-35](../60-lessons/failures-and-fixes.md#f-35)).
+
+## Brighter for demos (2026-12-02)
+
+The owner, looking at the control-room demo: "a lot of the things in synergon are now too dark", and asked for slightly
+brighter fabric on the chairs and the sides of the control station, a lighter pedestal for the rig, and a little more
+light where needed, "to make it look clearer to identify things in a demo". The demo opens in the lighting view, so
+that is where it was too dark: its fill (sky and environment, 0.07 / 0.05) had been set in the small 8 × 6 m room under
+a 2.8 m ceiling, and the control room (13.2 × 12.2 m, 4 m ceiling, 4 × 3 lights) gets less ceiling light per square
+metre, from higher up.
+
+- **Light** (`runtime-lighting.toml`, where these numbers now live instead of in the code): the lighting view's sky and
+  environment 2.5 times as strong (0.175 / 0.125), its key unchanged at 0.2 (more would draw daylight shadows across the
+  lamps' pools); the ceiling lights a third brighter (12 instead of 9). Daylight is unchanged.
+- **Colours** ([D-71](../20-decisions/decision-log.md#d-71)): the task chair's fabric `#1d2742` → `#4a5c80`, its
+  shells `#33363b` → `#5a5e66` and armrest pads `#242528` → `#4a4c50`; the operator desk's end screens and the
+  supervisor desk's modesty panel the same fabric; both desks' anthracite edges and frames `#3d4046` → `#5c6067`; the
+  rig's upholstery `#2a2b2f` → `#4a4c52`, its deck `#1f2228` → `#4a4f57` and its plinth (until then the black plastic)
+  a material of its own, `#3c4047`. The video wall, the displays and the people are as before.
+- **Chosen by eye** from pictures of the demo (overview, two close views, eye height at desk B), first with the lights
+  and colours changed live, then from the real build; daylight checked as well. Not reviewed by the independent designer.
+
+![Before: the demo in the lighting view, close over desk A, the supervisor desk and a rig: the chairs, the desk's end screen and the rig's platform almost black](../img/lighting/demo-before-brighter.jpg)
+*Before (2026-12-02, headless Chromium, lighting view, built-in screen pictures).*
+
+![After: the same view: the chairs and the desk's end screen read as blue fabric, the rig's platform as grey under its white rim, the floor and walls a little lighter](../img/lighting/demo-after-brighter.jpg)
+*After, the same camera.*
+
+Scenes saved with the earlier builds of the rig, the desks and the chair keep their colours until those objects are
+swapped to the new builds; the light changes for every scene at once.
 
 ## The material tricks
 

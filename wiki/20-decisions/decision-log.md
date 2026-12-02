@@ -1,8 +1,8 @@
 ---
 title: Decision log
-tldr: 70 decisions, D-01 to D-70, each with context, alternatives, reason, who decided, status and consequences. D-01 to D-20 come from the approved plan, D-21 to D-37 from the first build, D-38 to D-46 from platform step 1, D-47 to D-55 from agent interface v2 (all 2026-11-23 and 24) and D-56 to D-68 from the work since, up to the control-room demo of 2026-12-01.
+tldr: 71 decisions, D-01 to D-71, each with context, alternatives, reason, who decided, status and consequences. D-01 to D-20 come from the approved plan, D-21 to D-37 from the first build, D-38 to D-46 from platform step 1, D-47 to D-55 from agent interface v2 (all 2026-11-23 and 24) and D-56 to D-68 from the work since, up to the brighter demo of 2026-12-02.
 status: living
-updated: 2026-12-01
+updated: 2026-12-02
 tags: [decisions, log, platform]
 ---
 
@@ -21,6 +21,7 @@ tags: [decisions, log, platform]
 - The control-room demo (live since 2026-12-01) added D-65 to D-68: rooms get an optional outline instead of a new format ([D-65](#d-65)); the demo becomes the control room and the former demo stays as the template `small` ([D-66](#d-66)); the task chair is furniture and nobody is seated at a desk in this step ([D-67](#d-67)); a spec's own material may name a built-in screen picture ([D-68](#d-68)).
 - Seating a person in the task chair (released 2026-12-01, the second release of that day) added [D-69](#d-69), which replaces D-67: a second binding for a plain chair, the person packages taken from a station's release, aims at other assets resolved by the callers, the desk a chair stands at worked out from where it stands, and an occupied chair as a seat of the viewing check.
 - [D-70](#d-70) (2026-12-01) lets the operator desk reach a standing height: the whole upper console rises with the top, an assumed mechanism the owner chose.
+- [D-71](#d-71) (2026-12-02) lightens the chairs', desks' and rig's dark colours and the lighting view, for demos, over the photos' colours.
 - New decisions get the next free number. To retire one, mark it "superseded by D-xx"; never delete or renumber.
 
 ## How to read an entry
@@ -596,3 +597,13 @@ project's working files.
 - **Reason.** It is the only way the five-screen desk reaches a standing height in this model without one part passing through another. The owner preferred it to the alternative offered.
 - **Alternatives.** Swapping in the sit-stand supervisor desk (one display): offered, not chosen. Raising only the top and the small screens: stops at 5 cm. Letting the large screens rise under a fixed canopy: 11 cm at most. Lifting the wall's side boards whole, off the floor, with no seam invented in a photographed part: built first and rejected by the independent reviewer (boards and columns hanging in the air). A second reviewer accepted the divided boards with minor fixes.
 - **Consequences.** A new build of `operator-desk@1` (same edition, new digest); scenes keep the build they were saved with until swapped. Nothing about the real desk is learned: whether it rises, how far and what rises with it stays the [first question to the site](../75-operator-desk/questions-for-the-site.md), and its answer replaces this. The joint in the side boards is invented: in the photos each board looks like one piece from the floor up, so the real wall may not rise this way. Raised by 0.45 m the canopy's upper edge stands at 2.43 m. The depth of the wall's base went from 12.5 cm to 10 cm, inside its range, so that a screen post clears the base when the top rises (listed as set by a review finding). [The desk's overview](../75-operator-desk/overview.md#raised-to-a-standing-height).
+
+<a id="d-71"></a>
+### D-71 — Dark colours lighter than photographed, and more fill in the lighting view, so a demo reads (2026-12-02)
+
+- **Decided by / status.** The owner asked for it on 2026-12-02 ("choose slightly brighter fabric for the chairs and the sides of the control station, and for the pedestal of the rig ... raise lighting levels slightly if needed, to make it look clearer to identify things in a demo"); the coordinator chose the values by eye. In force.
+- **Context.** The control-room demo opens in the lighting view, whose fill was set for the small demo room. There the task chairs, the operator desk's end screens, the rigs' upholstery and platforms read almost black, and the walls gloomy.
+- **What.** Lighter colours for the task chair's fabric, shells and pads, the operator desk's end screens and the supervisor desk's modesty panel (one fabric), both desks' anthracite edges and frames, the rig's upholstery and deck, and a plinth material of its own for the rig's platform; in the lighting view 2.5 times the fill and ceiling lights a third brighter. Values on [the light in the 3D view](../50-implementation/lighting.md#brighter-for-demos-2026-12-02).
+- **Reason.** Things must be recognisable at a glance in a demo; a colour is not a measurement, and the rig's and the desk's colours carry no parameter records.
+- **Alternatives.** Raising only the light: lifts the floor and walls, which are already light, before the dark fabrics read. Brightening the demo scene's own ceiling intensity: only new demos would change, not the shared example scenes.
+- **Consequences.** The rig's upholstery and platform and the desk's end screens are now lighter than in the photos (the photos show black and a darker blue); the asset contract's palette says so. New builds of `rig-b@1`, `operator-desk@1`, `supervisor-desk@1` and `task-chair@1` (same editions, new digests); scenes keep the build they were saved with until swapped. The people's dark clothes are unchanged.

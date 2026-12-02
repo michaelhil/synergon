@@ -203,15 +203,17 @@ viewer turns them into real lights; they show the character of the light, not lu
 ## 7. Materials palette
 
 Defined in `generator/materials.ts`; colours are written in sRGB and converted to linear values in
-the GLB. **As of round 2** (values were retuned once after the first review):
+the GLB. **As of round 2** (values were retuned once after the first review), with the upholstery and the platform
+lightened on 2026-12-02 so the rig reads in a demo (the owner: "too dark"; the photos show both black):
 
 | Key | Colour (sRGB) | Metallic | Roughness | Use |
 |---|---|---|---|---|
 | `shell_white` | `#f1f1ee` | 0 | 0.42, clearcoat 0.25 (roughness 0.3) | moulded shells, rim, columns, shelf, monitor arm |
-| `leather_black` | `#2a2b2f` | 0 | 0.60 | upholstery: cushions, armrest pads, headrest |
+| `leather_black` | `#4a4c52` (`#2a2b2f` until 2026-12-02) | 0 | 0.60 | upholstery: cushions, armrest pads, headrest |
 | `plastic_black` | `#141516` | 0 | 0.82 | plates, housings, grips, pedal frame |
 | `panel_dark` | `#2a2d33` | 0 | 0.75 | dark inset panels |
-| `deck_dark` | `#1f2228` | 0 | 0.85 | deck panels |
+| `deck_dark` | `#4a4f57` (`#1f2228` until 2026-12-02) | 0 | 0.85 | deck panels |
+| `plinth_dark` | `#3c4047` | 0 | 0.70 | the platform's plinth and base (`plastic_black` until 2026-12-02) |
 | `rubber_black` | `#0c0c0d` | 0 | 0.97 | bellows, pedal pads |
 | `metal_dark` | `#3a3c40` | 1 | 0.58 | dark metal: mechanisms, pedal arms |
 | `metal_bright` | `#c9cbd0` | 1 | 0.28 | bezels, key switch |

@@ -5,7 +5,9 @@ import { PERSON_SELECTION, effectiveLighting } from "../../shared/room.ts";
 import { cctColour } from "../../shared/light-colour.ts";
 import { LIGHTING } from "./room-lighting-params.ts";
 /** Brightness of one ceiling light (visual; scaled so that the room reads alike for any grid and spread). */
-const CEILING_CANDELA = 9;
+const CEILING_CANDELA = LIGHTING.ceiling.candela;
+/** The room's own light in daylight and in the lighting view (where it is dimmed so that the scene's lights show). */
+const DAY = LIGHTING.daylight, LIT = LIGHTING.lighting_view;
 /** The most real light sources a ceiling grid uses; a denser grid is approximated (see buildCeiling). */
 const MAX_CEILING_LIGHTS = 12;
 /** How long models that have arrived wait for the scene's other models before their shaders are built (warmUp). */
@@ -77,9 +79,9 @@ export class RoomOrbit {
   private gridVisible = true;
   private readonly controls: OrbitControls;
   /** The room's key light in daylight (it is dimmed in the lighting view). */
-  private static readonly keyDay = 2.3;
+  private static readonly keyDay = DAY.key;
   private readonly shadow = new THREE.DirectionalLight(0xffffff, RoomOrbit.keyDay);
-  private readonly sky = new THREE.HemisphereLight(0xebf1f3,0x9da697,1.12);
+  private readonly sky = new THREE.HemisphereLight(0xebf1f3,0x9da697,DAY.sky);
   private lighting = "day";
   private environment: THREE.WebGLRenderTarget;
   private readonly tags = document.createElement("div");
@@ -127,7 +129,7 @@ export class RoomOrbit {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = .87;
+    this.renderer.toneMappingExposure = LIGHTING.daylight.exposure;
     this.renderer.domElement.setAttribute("aria-label","Orbiting 3D room layout");
     // focus returns here after a live screen was used (room-frames.ts)
     this.renderer.domElement.tabIndex = -1;
@@ -145,7 +147,7 @@ export class RoomOrbit {
     this.cabling.group.visible = false;
     this.scene.add(this.cabling.group);
     this.environment = this.buildEnvironment();
-    this.scene.environmentIntensity = .62;
+    this.scene.environmentIntensity = DAY.environment;
     // A lost graphics context (a GPU reset, or pages with maps running their own WebGL) comes back with the
     // environment, shadows and textures rebuilt instead of a blank view.
     this.renderer.domElement.addEventListener("webglcontextlost", e => {
@@ -564,7 +566,7 @@ export class RoomOrbit {
       // Lamps: the room's own light is dimmed and the background darkened, so the assets' lamps show where light falls.
       this.lighting = this.litShown ? "lamps" : "day";
       const dim = this.lighting === "lamps";
-      this.sky.intensity = dim ? .07 : 1.12; this.shadow.intensity = dim ? .2 : RoomOrbit.keyDay; this.scene.environmentIntensity = dim ? .05 : .62;
+      this.sky.intensity = dim ? LIT.sky : DAY.sky; this.shadow.intensity = dim ? LIT.key : DAY.key; this.scene.environmentIntensity = dim ? LIT.environment : DAY.environment;
       this.clearColour = dim ? 0x262b28 : 0xeeeee8; this.renderer.setClearColor(this.clearColour);
       this.host.closest(".rv-stage")?.classList.toggle("rv-dim", dim);
       this.host.closest(".rm-drawing")?.classList.toggle("rm-drawing-dim", dim);

@@ -1328,3 +1328,30 @@ again as 8b0c19f, so the public site serves a commit that is on `main`. Gate eac
 the memory on releases).
 
 Pages: [scene editor](50-implementation/room-layout.md), [live screen content](50-implementation/live-screen-content.md).
+
+## 2026-12-02 · A brighter demo: lighter fabrics, edges, upholstery and platforms; more fill in the lighting view
+
+The owner, with a picture of the demo: "a lot of the things in synergon are now too dark", asking for slightly brighter
+fabric on the chairs and the sides of the control station, a lighter pedestal for the rig, and more light if needed,
+"to make it look clearer to identify things in a demo".
+
+The demo opens in the lighting view, whose fill was set for the small room; the control room is larger, higher and
+gets less ceiling light per square metre. Changed ([D-71](20-decisions/decision-log.md#d-71)):
+
+- The task chair's fabric, shells and armrest pads, the operator desk's end screens and the supervisor desk's modesty
+  panel (one navy-blue fabric, `#1d2742` → `#4a5c80`), both desks' anthracite edges and frames, the rig's upholstery and
+  deck lighter; the rig's plinth a dark grey material of its own instead of the black plastic. New builds of the four
+  assets, same editions.
+- In the lighting view the sky and environment fill 2.5 times as strong and the ceiling lights a third brighter. These
+  numbers, and daylight's, now live in `assets/manikin/params/runtime-lighting.toml` instead of the code; daylight is
+  unchanged.
+
+Chosen by eye from headless pictures of the demo (overview, two close views, eye height at desk B, daylight too), first
+changed live in the page, then from the real build; before and after are on
+[the light in the 3D view](50-implementation/lighting.md#brighter-for-demos-2026-12-02). Not reviewed by the independent
+designer. The people's dark clothes are unchanged. Scenes saved before keep the old colours until their objects are
+swapped to the new builds; the light changes everywhere.
+
+Pages: [the light in the 3D view](50-implementation/lighting.md), [asset contract](40-method/asset-contract.md#7-materials-palette),
+[decision log](20-decisions/decision-log.md#d-71).
+

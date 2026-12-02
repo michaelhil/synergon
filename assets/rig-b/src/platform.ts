@@ -50,7 +50,7 @@ export const components: GroupModule["components"] = {
     const panels: Mesh[] = [];
     for (const poly of c.arr("platform.deck_panels_centre") as number[][][]) panels.push(panel(poly.map(clamp)));
     for (const poly of c.arr("platform.deck_panels_side") as number[][][]) for (const m of [1, -1]) panels.push(panel(poly.map((p) => clamp([p[0], p[1] * m]))));
-    return [k.part("shell_white", rim), k.part("deck_dark", panels), k.part("plastic_black", plinth, base)];
+    return [k.part("shell_white", rim), k.part("deck_dark", panels), k.part("plinth_dark", plinth, base)];
   },
 };
 

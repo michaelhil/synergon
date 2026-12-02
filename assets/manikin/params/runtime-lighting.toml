@@ -31,3 +31,20 @@ up = { value = [0.2, 0.6], unit = "1", range = 0.2, class = "assumed", basis = "
 
 [cabling]
 floor_opacity = { value = 0.55, unit = "ratio", range = 0.1, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "While the cabling layer is on, the room's floor is drawn translucent at this opacity, so the cables, trays and floor boxes under the raised floor show dimmed through it and read as lying under it (owner's review of 2026-11-30: cables drawn on top of the rigs and people read as lying on them)." }
+
+# The room's own light (room-orbit-renderer.ts): a key (directional, casting the room's shadow), a sky (hemisphere) and the
+# studio environment's reflections, in daylight and in the lighting view, where they are dimmed so that the scene's own
+# lights (ceiling, screens, lamps) show. A demo opens in the lighting view. Before 2026-12-02 these were numbers in the code.
+[daylight]
+key = { value = 2.3, unit = "1", range = 0.5, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "Strength of the room's key light in daylight (three's directional intensity); the people's own soft key takes the same strength (person/shaders.ts PERSON_KEY). Unchanged since the lighting review of 2026-11-29." }
+sky = { value = 1.12, unit = "1", range = 0.3, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "Strength of the sky (hemisphere) light in daylight. Unchanged since the lighting review of 2026-11-29." }
+environment = { value = 0.62, unit = "ratio", range = 0.2, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "Strength of the studio environment (reflections and diffuse fill from three's RoomEnvironment) in daylight. Unchanged since the lighting review of 2026-11-29." }
+exposure = { value = 0.87, unit = "ratio", range = 0.1, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "Exposure of the neutral tone mapping, in both lights. Unchanged since the lighting review of 2026-11-29." }
+
+[lighting_view]
+key = { value = 0.2, unit = "1", range = 0.1, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "Strength of the room's key light in the lighting view: low, so that the scene's lights show where they fall; unchanged on 2026-12-02 (raising it would draw daylight shadows across the lamps' pools)." }
+sky = { value = 0.175, unit = "1", range = 0.05, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "Strength of the sky light in the lighting view: the fill that lets dark objects read where no lamp reaches. 0.07 until 2026-12-02; the owner found the control-room demo too dark to identify things in a demo (dark chairs, the desks' end screens, the rigs' platforms, gloomy walls), and 2.5 times the earlier fill (with the environment below) made them read without flattening the ceiling lights' pools, judged by eye in the demo's overview, close views and an eye view at desk B." }
+environment = { value = 0.125, unit = "ratio", range = 0.04, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "Strength of the studio environment in the lighting view: 0.05 until 2026-12-02, raised 2.5 times with the sky light above (the owner: the demo too dark to identify things)." }
+
+[ceiling]
+candela = { value = 12, unit = "1", range = 3, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "Brightness of one ceiling light at the scene's intensity 1 and a 3 x 2 grid (three's spot-light intensity, physically decaying; room-orbit-renderer.ts buildCeiling scales it by spread and grid size). 9 until 2026-12-02, set for the small 8 x 6 m demo room with a 2.8 m ceiling; the control-room demo (13.2 x 12.2 m, 4 m ceiling, 4 x 3 lights) is lit less per square metre and from higher up, and the owner found it too dark. A third more lifts the floor and the walls under the lights without washing out the light floor; shown only in the lighting view, not lux." }

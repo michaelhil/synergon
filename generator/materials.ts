@@ -22,10 +22,11 @@ const hex = (h: string): [number, number, number] => [parseInt(h.slice(1, 3), 16
 
 export const PALETTE: Record<string, Material> = {
   shell_white:   { color: hex("#f1f1ee"), metallic: 0, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.3, note: "satin-gloss white moulded shells, rim, columns, shelf, arm" },
-  leather_black: { color: hex("#2a2b2f"), metallic: 0, roughness: 0.6, note: "upholstery: cushions, armrest pads, headrest (satin, a little lighter than the plastics)" },
+  leather_black: { color: hex("#4a4c52"), metallic: 0, roughness: 0.6, note: "upholstery: cushions, armrest pads, headrest (satin; dark grey rather than the photos' black, #2a2b2f until 2026-12-02, so its shape reads in a demo: the owner)" },
   plastic_black: { color: hex("#1e1f21"), metallic: 0, roughness: 0.64, note: "black plastic with a low sheen: plates, housings, grips, pedal frame" },
   panel_dark:    { color: hex("#2a2d33"), metallic: 0, roughness: 0.75, note: "dark inset panels and trims" },
-  deck_dark:     { color: hex("#1f2228"), metallic: 0, roughness: 0.85, note: "platform deck panels" },
+  deck_dark:     { color: hex("#4a4f57"), metallic: 0, roughness: 0.85, note: "platform deck panels (mid grey; darker in the photos, #1f2228 until 2026-12-02: lightened so the pedestal reads in a demo, the owner)" },
+  plinth_dark:   { color: hex("#3c4047"), metallic: 0, roughness: 0.7, note: "the platform's plinth and base: dark grey, a step darker than the deck (black plastic in the photos; its own material since 2026-12-02 so the pedestal reads in a demo)" },
   rubber_black:  { color: hex("#1c1c1e"), metallic: 0, roughness: 0.62, note: "black rubber with a soft sheen: bellows, pedal pads" },
   metal_dark:    { color: hex("#3a3c40"), metallic: 1, roughness: 0.58, note: "dark anodised metal: arms, pedal arms, mechanisms" },
   metal_bright:  { color: hex("#c9cbd0"), metallic: 1, roughness: 0.28, note: "bright metal: button bezels, key switch, fittings" },
