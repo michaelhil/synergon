@@ -91,6 +91,55 @@
       "view": "map"
     },
     {
+      "instance": "desk-b",
+      "screen": "S_big_screen_L",
+      "app": "leitbild",
+      "item": "offsite-power",
+      "view": "unit-2"
+    },
+    {
+      "instance": "desk-b",
+      "screen": "S_big_screen_R",
+      "app": "leitbild",
+      "item": "offsite-power",
+      "view": "grid"
+    },
+    {
+      "instance": "desk-b",
+      "screen": "S_small_screen_1",
+      "app": "leitbild",
+      "item": "offsite-power",
+      "view": "dashboard"
+    },
+    {
+      "instance": "desk-b",
+      "screen": "S_small_screen_2",
+      "app": "leitbild",
+      "item": "offsite-power",
+      "view": "unit-1"
+    },
+    {
+      "instance": "desk-b",
+      "screen": "S_small_screen_3",
+      "app": "leitbild",
+      "item": "offsite-power",
+      "view": "procedures-1"
+    },
+    {
+      "instance": "station-a",
+      "screen": "S_ts_screen",
+      "app": "leitbild",
+      "item": "offsite-power",
+      "view": "procedures-1"
+    },
+    {
+      "instance": "station-b",
+      "screen": "S_ts_screen",
+      "app": "leitbild",
+      "item": "offsite-power",
+      "view": "dashboard"
+    },
+    {
       "instance": "display-a",
       "screen": "S_screen",
       "url": "https://ife.no/en/front-page/"

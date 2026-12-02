@@ -8,7 +8,7 @@ import { Refusal } from "./commands/schema.ts";
 export const LIVE = {
   maxSources: 16, maxShows: 64, maxUrl: 2048, keyLength: 10, nameLength: 26,
   layoutWidth: 1280,              // CSS px of every frame's layout, at the screen's aspect
-  maxFrames: 12, readyTimeoutMs: 30_000, loadTimeoutMs: 20_000, hiddenTabMs: 120_000,
+  maxFrames: 16, readyTimeoutMs: 30_000, loadTimeoutMs: 20_000, hiddenTabMs: 120_000,
   seenEveryMs: 1_000, seenTtlMs: 60_000, facingUpLimit: 0.7, areaClass: 0.8, flatDepth: 0.002,
   maxContentBytes: 64 * 1024,     // JSON of one scene's content block
   maxLabel: 200,                  // characters of a source label

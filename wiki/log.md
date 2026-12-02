@@ -1234,3 +1234,25 @@ J_desk_height." In the model the standing person's eye is 0.99 m from the centre
 Not checked: the viewing check does not assess standing viewers, so no viewing angles were judged for the standing
 person. Undo: revisions 36, 35 and 34, newest first.
 
+
+## 2026-12-02 · The demo's stations all show Leitbild
+
+The owner: "in the synergon default model, put Leitbild screens on all stations instead of the default views". The
+demo control room (`demo.open`, the `demo` template) now starts with the same Leitbild run on every flat screen of its
+stations that still showed a built-in picture: operator desk B's five displays (*Unit 2 overview* and *Grid overview*
+on the big screens; *Dashboard*, *Unit 1 overview*, *Unit 1 procedures* on the small ones) and the rigs' touchscreens
+(*Unit 1 procedures* on Station A, *Dashboard* on Station B). Seven entries in `demo` of `server/live-apps.json`; one
+run as before (13 Leitbild screens of one source).
+
+Left as they were: the rigs' curved monitors keep Fieldwork's cameras, because a Leitbild page sends no pictures and a
+curved screen shows only pages that do; the supervisor desk's display faces up at every tilt it has and is not offered
+for content. Existing scenes, the shared example included, are not changed.
+
+With 16 shows the viewer's cap of 12 live frames left the four furthest screens on a plate with the scenario's name,
+so the cap is now 16 (`LIVE.maxFrames`). What it costs, measured once each in headless Chrome
+([live screen content](50-implementation/live-screen-content.md#running-cost-orbiting-and-a-still-camera)): still 60 → 57
+fps, orbiting 43 → 36 fps, CPU with a still camera 51 → 119 % of one core, memory 1.2 → 2.2 GB. Seen locally
+(*tested*, headless): all 16 screens report `showing` in the one run; pictures in `work/demo-leitbild/shots/`.
+`server/live-content.test.ts` checks the control room's content and that the cap covers it. Updated: the demo's table
+and the limits in [live screen content](50-implementation/live-screen-content.md#the-demo-starts-with-content),
+[workspaces, projects and scenes](50-implementation/workspaces-projects-scenes.md), the agent guide.

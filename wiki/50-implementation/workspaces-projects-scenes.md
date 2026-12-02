@@ -2,7 +2,7 @@
 title: Workspaces, projects and scenes
 tldr: Synergon is organised as Workspace → Project → Scene on both installations. A scene is the live layout (room, placed assets, people seated or standing, undo history) and opens at /workspaces/{scene}. One folder-based store holds everything; the older single-station product and the separate room store are retired.
 status: living
-updated: 2026-11-28
+updated: 2026-12-02
 tags: [implementation, server, viewer, workspaces, projects, scenes]
 ---
 
@@ -24,7 +24,7 @@ tags: [implementation, server, viewer, workspaces, projects, scenes]
 | Project | scenes, project record, named versions, saved assessments | `project.create` (also makes a first scene) | My project, then Project 2 … |
 | Scene | room, placed assets, people (seated or standing), lighting, what its screens show, undo history | `project.scene` | Scene 1, Scene 2 … |
 
-Scenes made from the menus start as an empty room. Only the demo scene is the furnished example (two operator stations with an operator each, an operator desk with two people standing at it, a freestanding display and a wall display); it starts with content on its screens (a Leitbild scenario on the desk and the wall display, a web page on the freestanding display) and opens in the lighting view ([live screen content](live-screen-content.md#the-demo-starts-with-content)). Names may repeat; agents act by ID and ask when a name matches more than one item.
+Scenes made from the menus start as an empty room. Only the demo scene is the furnished example (two operator stations with an operator each, an operator desk with two people standing at it, a freestanding display and a wall display); it starts with content on its screens (a Leitbild scenario on the operator desks, the rigs' touchscreens and the wall display, web pages on the freestanding display and the rigs' curved monitors) and opens in the lighting view ([live screen content](live-screen-content.md#the-demo-starts-with-content)). Names may repeat; agents act by ID and ask when a name matches more than one item.
 
 ## In the viewer
 

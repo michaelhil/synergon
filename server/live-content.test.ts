@@ -925,7 +925,7 @@ describe("the demo's default content", () => {
     expect(newRoom(SCENE, "Demo", lib.catalog, "empty", withDemo).scene.content).toBeUndefined();
     expect(newRoom(SCENE, "Demo", lib.catalog, "small").scene.content).toBeUndefined();
   });
-  test("the committed list: Leitbild on the desk and the wall in one run, the freestanding display's page, Fieldwork cameras on the rigs' curved monitors; SYNERGON_DEMO_CONTENT=off removes it", () => {
+  test("the committed list: Leitbild on both operator desks, the rigs' touchscreens and the wall in one run, the freestanding display's page, Fieldwork cameras on the rigs' curved monitors; SYNERGON_DEMO_CONTENT=off removes it", () => {
     const before = process.env.SYNERGON_DEMO_CONTENT;
     try {
       delete process.env.SYNERGON_DEMO_CONTENT;
@@ -945,6 +945,20 @@ describe("the demo's default content", () => {
       expect(committed.demo!.filter(e => e.screen === "S_mon_screen").map(e => e.instance)).toEqual(["station-a", "station-b"]);
       for (const [id, cam] of [["station-a", "EX-04"], ["station-b", "GC-02"]] as const)
         expect(c.sources[c.shows[id]!.S_mon_screen!.source]).toMatchObject({ kind: "page", url: expect.stringContaining("view=camera:" + cam) });
+      // The control room: every screen that can show content does, the stations' flat screens all with one Leitbild run
+      // (the supervisor desk's display faces up and keeps its picture), and every viewer frames them all.
+      const room = newRoom(SCENE, "Demo", lib.catalog, "demo", committed).scene, rc = room.content!;
+      const desk = ["S_big_screen_L", "S_big_screen_R", "S_small_screen_1", "S_small_screen_2", "S_small_screen_3"];
+      expect(Object.keys(rc.shows).sort()).toEqual(["desk-a", "desk-b", "display-a", "station-a", "station-b", "wall-display"]);
+      for (const id of ["desk-a", "desk-b"]) expect(Object.keys(rc.shows[id]!).sort()).toEqual(desk);
+      for (const id of ["station-a", "station-b"]) expect(Object.keys(rc.shows[id]!).sort()).toEqual(["S_mon_screen", "S_ts_screen"]);
+      expect(rc.shows["desk-b"]!.S_big_screen_L).toEqual({ source: "offsite-power", view: "unit-2" });
+      expect(rc.shows["station-a"]!.S_ts_screen).toEqual({ source: "offsite-power", view: "procedures-1" });
+      expect(rc.shows["station-b"]!.S_ts_screen).toEqual({ source: "offsite-power", view: "dashboard" });
+      const shows = Object.values(rc.shows).flatMap(s => Object.values(s));
+      expect(shows.filter(s => s.source === "offsite-power").length).toBe(13);
+      expect(Object.values(rc.sources).filter(s => s.kind === "app").length).toBe(1);
+      expect(shows.length).toBeLessThanOrEqual(LIVE.maxFrames);
       process.env.SYNERGON_DEMO_CONTENT = "off";
       expect(loadLiveApps({ public: true }).demo).toBeUndefined();
     } finally { if (before === undefined) delete process.env.SYNERGON_DEMO_CONTENT; else process.env.SYNERGON_DEMO_CONTENT = before; }

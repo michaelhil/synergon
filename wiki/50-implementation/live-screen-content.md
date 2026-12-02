@@ -2,7 +2,7 @@
 title: Live screen content
 tldr: The screens of a scene's assets can show a live web page instead of their built-in picture (a Leitbild scenario on the desk, a clip on the wall display, a Fieldwork camera drawn onto a rig's curved monitor from the pictures it sends). The scene stores what each screen shows; every viewer follows at once; people operate a screen with Use; agents use the content.* commands and read back what each viewer reports.
 status: living
-updated: 2026-11-29
+updated: 2026-12-02
 tags: [implementation, viewer, server, agents, security, live-content]
 ---
 
@@ -156,6 +156,20 @@ it is out of sight, and the server sends one catch-up batch when a screen wakes.
 screens (headless Chrome, 1470 × 790, median of 3 on production): 58 fps, p95 16.8 ms (33 ms before on the same harness
 locally), with one late frame of 50–67 ms per 8 s orbit left. While shown, a Leitbild page still costs about as before.
 
+**Sixteen screens (2026-12-02).** The control-room demo with Leitbild on both desks and the rigs' touchscreens: 16 shows,
+13 of them Leitbild views of one run. Headless Chrome on the development Mac, 1,470 × 790, the local server framing the
+production apps, lighting view, one sample each (`work/demo-leitbild/cost.ts`, not committed): the browser's memory, the
+CPU of all its processes over 8 s with a still camera, and the page's frame rate still and during an 8 s orbit drag.
+
+| Demo | Frames | Still | Orbiting | CPU, still | Memory |
+|---|---|---|---|---|---|
+| Before (9 shows) | 9 | 60 fps | 43 fps, worst 83 ms | 51 % of one core | 1.2 GB |
+| 16 shows, at most 12 frames | 12 | 60 fps | 39 fps, worst 267 ms | 71 % | 2.1 GB |
+| 16 shows, all framed (the cap since then) | 16 | 57 fps | 36 fps, worst 133 ms | 119 % | 2.2 GB |
+
+Most of the added cost is Leitbild's: one renderer process holds every view of the run (1.5 GB of the 2.2). Screens out
+of sight still rest as above, so a view of one desk costs less than the whole room.
+
 ## The demo starts with content
 
 A furnished demo scene (**Open demo**, `demo.open`, the `demo` template, and the furnished example of a new installation) starts with content already on its screens, so a visitor sees a live room without choosing anything. A demo scene (one in the hidden Demo workspace) also opens in the **lighting view**, the daylight dimmed so the screens and lamps light the room; the lamp button turns it off as usual. Own scenes open in daylight, as before.
@@ -166,11 +180,18 @@ What goes where is a setting, not code: `demo` in `server/live-apps.json`, a lis
 |---|---|---|
 | Operator desk (`desk-a`) | `S_big_screen_L`, `S_big_screen_R` | Leitbild *Off-site power restoration*: *Map*, *Dashboard* |
 | | `S_small_screen_1`, `_2`, `_3` | the same run: *Unit 1 overview*, *Unit 2 overview*, *Unit 1 procedures* |
+| Operator desk B (`desk-b`) | `S_big_screen_L`, `S_big_screen_R` | the same run: *Unit 2 overview*, *Grid overview* |
+| | `S_small_screen_1`, `_2`, `_3` | the same run: *Dashboard*, *Unit 1 overview*, *Unit 1 procedures* |
 | Wall display (`wall-display`) | `S_screen` | the same run: *Map* |
 | Freestanding display (`display-a`) | `S_screen` | the IFE homepage (`https://ife.no/en/front-page/`) |
 | Station A, Station B (`station-a`, `station-b`) | `S_mon_screen` (the curved monitor) | a Fieldwork single camera view (`EX-04`, `GC-02`) of the room `synergon-demo` |
+| | `S_ts_screen` (the touchscreen) | the same Leitbild run: *Unit 1 procedures* (A), *Dashboard* (B) |
 
-The desk and the wall share one Leitbild source, so one run per demo. Each entry is placed exactly as `content.show` would place it, in the scene from the start (no undo entry), with a fresh run key, so every new demo starts its own run. Opening a browser's demo again (a reset) keeps its runs since 2026-11-30: each app source takes the run key the scene had, so reopening starts no new run in the app (Leitbild counts every new run against its limits); *Restart* still starts a fresh one. An entry the scene refuses is skipped and the rest still apply. The two curved monitors show Fieldwork's camera views, drawn from the pictures Fieldwork sends; until Fieldwork's single views are deployed they show the plate "This page cannot be shown on a curved screen". Without the setting, or when the installation offers none of it, a demo starts without content. Checks, builds and deploys set `SYNERGON_DEMO_CONTENT=off`, so their throwaway servers start no real app runs. Existing scenes, the public shared example included, are not changed.
+Every screen of the demo that can show content does (16), and since 2026-12-02 every station's flat screens show
+Leitbild instead of their built-in pictures (the owner's request). The rigs' curved monitors keep Fieldwork's cameras:
+a Leitbild page sends no pictures (`ready {pixels: false}`), so on a curved screen it would show the plate. The
+supervisor desk's display faces up at every tilt it has (10° to 40°) and keeps its built-in picture. Both desks, the
+touchscreens and the wall share one Leitbild source, so one run per demo. Each entry is placed exactly as `content.show` would place it, in the scene from the start (no undo entry), with a fresh run key, so every new demo starts its own run. Opening a browser's demo again (a reset) keeps its runs since 2026-11-30: each app source takes the run key the scene had, so reopening starts no new run in the app (Leitbild counts every new run against its limits); *Restart* still starts a fresh one. An entry the scene refuses is skipped and the rest still apply. The two curved monitors show Fieldwork's camera views, drawn from the pictures Fieldwork sends; until Fieldwork's single views are deployed they show the plate "This page cannot be shown on a curved screen". Without the setting, or when the installation offers none of it, a demo starts without content. Checks, builds and deploys set `SYNERGON_DEMO_CONTENT=off`, so their throwaway servers start no real app runs. Existing scenes, the public shared example included, are not changed.
 
 ## What an agent does
 
@@ -279,7 +300,7 @@ Accepted risk for a sandbox: an unpleasant video from YouTube or Vimeo on a shar
 | Shows per scene | 64 |
 | Content block | 64 KB |
 | Address length | 2,048 characters |
-| Live frames per viewer | 12 (the furthest screens keep a plate) |
+| Live frames per viewer | 16 (12 until 2026-12-02; the furthest screens beyond it keep a plate with the source's name) |
 | Page layout width | 1,280 CSS px at the screen's aspect |
 | App greeting timeout | 30 s; a plain page's load timeout 20 s |
 | Hidden tab | frames removed after 2 minutes, back through *Starting…* |
