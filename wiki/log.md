@@ -1423,3 +1423,20 @@ once more at most, and the reloaded page starts with the switch off.
 
 Page: [live screen content](50-implementation/live-screen-content.md#phones),
 [scene editor](50-implementation/room-layout.md).
+
+## 2026-12-02 · Released: phones start with live screen content off again; a crash guard
+
+The owner: "Yes, release it". Release **20261202T124928Z-5786958**, on top of the brighter demo (the one before is
+20261202T102155Z-aed5dd0, to which `bun run deploy --rollback` switches back).
+
+How: the commit rebased onto `origin/main` (only this log conflicted; both entries kept); `bun run deploy --dry-run`
+from a clean worktree of 5786958 (every check passed; 466 s); pushed to `main`; `bun run deploy --prepared` (15 s;
+all 19 live checks passed, nothing rolled back).
+
+Then on the public site in Playwright's WebKit (*tested*, once each): the server answers revision 5786958. At an iPhone
+15 Pro's screen a new browser's demo opens with no live frames, the switch unticked and the phone's hint; at 1280 × 800
+the same demo frames all 16 screens, the switch ticked and the crash guard's mark set. No page errors, no crash.
+
+Not verified: an iPhone itself.
+
+Page: [live screen content](50-implementation/live-screen-content.md#phones).
