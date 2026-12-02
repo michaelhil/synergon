@@ -18,6 +18,7 @@ import { worldFrames } from "../shared/kinematics.ts";
 import { bodyOf, readPackage, type PersonPackage } from "../shared/person-model.ts";
 import type { RoomCatalog, RoomInstance, RoomPoint, RoomPort, RoomRelease } from "../shared/room.ts";
 import { LIVE, type SurfaceInfo } from "../shared/room-content.ts";
+import { oneLine } from "../shared/room-cabling.ts";
 
 type Payload = Map<string, Buffer>;
 type Embedded = { pin: string; files: Record<string,string> };
@@ -42,7 +43,7 @@ function portsOf(manifest: Manifest, pin: string): RoomPort[] {
     if (typeof kind !== "string" || !/^[a-z]+\.[a-z0-9-]+$/.test(kind) || !PORT_DIRS.includes(dir) || !PORT_WIRING.includes(wiring) ||
       !Number.isInteger(count) || count < 1 || count > 1000 || !amount(load) || !amount(rating))
       throw new Error("Invalid port " + id + " in " + pin);
-    return [{id,label,class:kind,dir,wiring,count,...(load !== undefined ? {load} : {}),...(rating !== undefined ? {rating} : {})}];
+    return [{id,label:oneLine(label) || id,class:kind,dir,wiring,count,...(load !== undefined ? {load} : {}),...(rating !== undefined ? {rating} : {})}];
   });
 }
 
