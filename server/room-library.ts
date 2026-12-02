@@ -31,8 +31,9 @@ function collect(dir: string, prefix: string, files: Map<string, Buffer>) {
   }
 }
 
-/** Builds the current editions from source and keeps every earlier build in <data>/library-archive, so a scene
- *  pinned to an earlier build still opens after an asset changed. Earlier builds are marked retained. */
+/** Builds the current editions from source. Earlier builds stay in <data>/library-archive until the stored scenes have
+ *  followed to the current ones (server/housekeeping.ts); one that a scene or a saved assessment still needs is kept and
+ *  marked retained. */
 export async function loadRoomLibrary(buildDir: string) {
   const library = createRoomLibrary();
   const manikin = join(ROOT, "assets", "manikin");
@@ -82,5 +83,15 @@ export async function loadRoomLibrary(buildDir: string) {
     } catch (e) { console.error(JSON.stringify({ skipped: "editions", what: digest, why: String(e instanceof Error ? e.message : e).slice(0, 300) })); }
   }
   for (const item of library.catalog.releases) if (!current.has(item.id)) item.retained = true;
+  const shipped = new Set([...current].map(id => id.slice(-64)));
+  library.catalog.shipped = current;
+  library.catalog.archive = {
+    folder: archive,
+    old: () => readdirSync(archive).filter(d => /^[0-9a-f]{64}$/.test(d) && !shipped.has(d)),
+    discard(digest) {
+      if (shipped.has(digest)) throw new Error("A current edition is never discarded");
+      library.remove(digest); rmSync(join(archive, digest), { recursive: true, force: true });
+    },
+  };
   return library;
 }

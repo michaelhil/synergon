@@ -164,7 +164,7 @@ if (import.meta.main) {
   const files = listFiles(out), size = (list: string[]) => list.reduce((n, f) => n + statSync(f).size, 0);
   const wikiFiles = files.filter((f) => f.startsWith(join(out, "wiki") + sep)), total = size(files);
   console.log(`dist: ${files.length} files, ${(total / 1e6).toFixed(2)} MB → ${out}   (version ${version.short})`);
-  for (const f of files.filter((x) => !wikiFiles.includes(x) && !x.startsWith(join(out, "library") + sep))) console.log(`  ${f.slice(out.length + 1).padEnd(32)} ${statSync(f).size.toLocaleString("en")} bytes`);
+  for (const f of files.filter((x) => !wikiFiles.includes(x) && !x.startsWith(join(out, "server", "library") + sep))) console.log(`  ${f.slice(out.length + 1).padEnd(32)} ${statSync(f).size.toLocaleString("en")} bytes`);
   console.log(`  ${"wiki/".padEnd(32)} ${size(wikiFiles).toLocaleString("en")} bytes in ${wikiFiles.length} files (${wiki.pages} pages, ${wikiFiles.filter((f) => /\.(png|jpe?g|svg|gif|webp)$/i.test(f)).length} images)`);
 
   let ok = true;

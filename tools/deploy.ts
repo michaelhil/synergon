@@ -2,7 +2,6 @@
 // bun run deploy --prepared          upload, switch and check a dist/ that a `--dry-run` of the same commit has just built
 //                                    and checked (the CI runs the two as separate steps, so that the deploy key is on disk
 //                                    only while the network part runs; security review S9)
-// bun run deploy --rollback [--dry-run]
 //   --config <file>  another settings file (default deploy.config.json), for a test server
 //   --force-check "<name>,<name>"  release although these checks failed: exactly the failed ones, as the refusal prints them
 //                    (with --prepared too). Written into the receipt and the timeline. Nothing else gets past a failed check.
@@ -29,24 +28,18 @@
 //       within 20 s, polled every second (any 404 or other answer after 20 s fails and switches back), then, read only,
 //       the scene API: the health's format, GET api/workspaces (the shared workspace), its tree with a scene, that
 //       scene's meta, api/catalog (the editions pinned in version.json), api/commands, llms.txt and the homepage's
-//       release-entry (sceneChecks; a rollback target from before the scene API is checked by its health). Before the
+//       release-entry (sceneChecks; a release from before the scene API, returned to, is checked by its health). Before the
 //       switch, a release with a server first asks <publicUrl>api/health: a 404 means the web server has no route for
 //       the API, hence no 404 rule for server/ either, and the deploy stops before the upload (run setup-server.sh
 //       --apply on the host first). On any failure the symlink goes back to the previous release, that is checked again, and the command
 //       exits non-zero; unless the failed release may have written data that the previous one cannot read (version.json
-//       writes, the rule of --rollback): then it stays live, and the command says so and what to do. The previous release's
-//       version.json is read before the switch, so that this is said before anything changes. Only after a successful check are release folders beyond keepReleases deleted (never the live one
-//       or the one before it).
+//       writes, switchBackRefusal): then it stays live, and the command says so and what to do. The previous release's
+//       version.json is read before the switch, so that this is said before anything changes. After a successful check every
+//       other release folder is deleted: only the live release stays on the server (the owner, 2026-12-02). To go back, deploy
+//       the older commit again (about ten minutes with the check).
 //   (f) prints a summary and writes dist/deploy-receipt.json.
 //
 //   --dry-run    do every local step for real, then print the exact remote commands and HTTPS checks without running them
-//   --rollback   switch `current` to the release before the live one and check the site (no local build). Refused when
-//                the live release has a server and that release has none (both version.json files read with `cat`): once
-//                the host runs the server, the site does not go back to a release without it. Refused too when the live
-//                release's version.json `writes` (before 2026-12-02: `reads`) names something that release's `reads` lacks
-//                (scenes saved since might not open there). The automatic switch-back after a failed deploy asks the second
-//                rule too, but not the first: the release it returns to was live a minute before, and the very first
-//                release with a server must be able to fail.
 //
 // What this script expects of the server; it never reads or changes web-server configuration:
 //   - `host` is an SSH alias (~/.ssh/config) that logs in without a password prompt and may write under remoteRoot;
@@ -73,16 +66,16 @@ import { ROOM_SCHEMA } from "../shared/room.ts";
 import { frameSrcMeta } from "../server/live-apps.ts";
 process.env.SYNERGON_DEMO_CONTENT ??= "off"; // demo scenes on this tool's throwaway servers start no real app runs
 
-interface Config { host: string; remoteRoot: string; publicUrl: string; keepReleases: number }
+interface Config { host: string; remoteRoot: string; publicUrl: string }
 interface Check { what: string; url: string; ok: boolean; detail: string; required: boolean }
 interface Step { step: string; seconds: number; ok: boolean; note?: string }
 
 const args = process.argv.slice(2), flag = (n: string) => args.includes(n);
-const dryRun = flag("--dry-run"), rollback = flag("--rollback"), allowLint = flag("--allow-lint"), allowDirty = flag("--allow-dirty"), noImages = flag("--no-images"), prepared = flag("--prepared");
-const known = ["--dry-run", "--rollback", "--allow-lint", "--allow-dirty", "--no-images", "--config", "--prepared", "--force-check"];
+const dryRun = flag("--dry-run"), allowLint = flag("--allow-lint"), allowDirty = flag("--allow-dirty"), noImages = flag("--no-images"), prepared = flag("--prepared");
+const known = ["--dry-run", "--allow-lint", "--allow-dirty", "--no-images", "--config", "--prepared", "--force-check"];
 const configArg = args.includes("--config") ? args[args.indexOf("--config") + 1] : undefined;
 const forcedArg = args.includes("--force-check") ? args[args.indexOf("--force-check") + 1] ?? "" : undefined, forced = (forcedArg ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-/** The distribution to publish (another one only in tools/deploy-tests/rollback.test.sh). */
+/** The distribution to publish (another one only in tools/deploy-tests/switch-back.test.sh). */
 const DIST = process.env.SYNERGON_DIST_TEST_DIR || join(ROOT, "dist");
 const RELEASE_NAME = /^\d{8}T\d{6}Z-[A-Za-z0-9._+-]+$/;
 const SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=20"];
@@ -91,7 +84,7 @@ const secs = (from: number) => (performance.now() - from) / 1000;
 const q = (s: string) => (/^[A-Za-z0-9_./:=@%+-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);   // shell quoting for printed and remote commands
 const say = (s = "") => console.log(s);
 const heading = (s: string) => say(`\n── ${s}`);
-function stop(message: string, code = 1): never { console.error(`\ndeploy: ${message}`); timeline(rollback ? "rollback failed" : "deploy failed", secs(t0), message.split("\n")[0]); process.exit(code); }
+function stop(message: string, code = 1): never { console.error(`\ndeploy: ${message}`); timeline("deploy failed", secs(t0), message.split("\n")[0]); process.exit(code); }
 
 if (import.meta.main && forcedArg !== undefined && (!forced.length || forcedArg.startsWith("--"))) stop('--force-check needs the names of the failed checks, for example --force-check "live screen content"', 2);
 if (import.meta.main) for (const a of args.filter((x) => x !== configArg && x !== forcedArg)) if (!known.includes(a)) stop(`unknown option ${a} (known: ${known.join(", ")})`, 2);
@@ -99,15 +92,14 @@ if (import.meta.main) for (const a of args.filter((x) => x !== configArg && x !=
 // ------------------------------------------------------------------------------------------------ configuration
 export function loadConfig(): Config {
   const file = configArg ? resolve(ROOT, configArg) : join(ROOT, "deploy.config.json");
-  if (!existsSync(file)) stop(`${configArg ?? "deploy.config.json"} is missing (host, remoteRoot, publicUrl, keepReleases)`);
+  if (!existsSync(file)) stop(`${configArg ?? "deploy.config.json"} is missing (host, remoteRoot, publicUrl)`);
   const c = JSON.parse(readFileSync(file, "utf8"));
   const bad: string[] = [];
   if (typeof c.host !== "string" || !/^[A-Za-z0-9._@-]+$/.test(c.host)) bad.push("host must be an SSH alias or user@host without spaces");
   if (typeof c.remoteRoot !== "string" || !/^\/[A-Za-z0-9._/-]+[A-Za-z0-9._-]$/.test(c.remoteRoot) || c.remoteRoot.split("/").filter(Boolean).length < 2 || c.remoteRoot.includes("..")) bad.push("remoteRoot must be an absolute folder at least two levels deep, such as /srv/synergon");
   if (typeof c.publicUrl !== "string" || !/^(https:\/\/[^/]+|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?)\/(.+\/)?$/.test(c.publicUrl)) bad.push("publicUrl must start with https:// (plain http only for a local test server) and end with /");
-  if (!Number.isInteger(c.keepReleases) || c.keepReleases < 2) bad.push("keepReleases must be a whole number, at least 2");
   if (bad.length) stop("deploy.config.json: " + bad.join("; "));
-  return { host: c.host, remoteRoot: c.remoteRoot, publicUrl: c.publicUrl, keepReleases: c.keepReleases };
+  return { host: c.host, remoteRoot: c.remoteRoot, publicUrl: c.publicUrl };
 }
 
 // ------------------------------------------------------------------------------------------------ running things
@@ -211,7 +203,7 @@ export async function verifySite(cfg: Config, expect: { version: any; glb: { pat
     const health = await serverHealth(u, expect.version.revision, healthMs);
     out.push(health);
     // the scene API of this release (read only: the deploy never writes to the live site). A release from before it
-    // (a rollback target whose version.json names another format) is checked by its health alone.
+    // (one returned to whose version.json names another format) is checked by its health alone.
     if (health.ok && expect.version.server.format === ROOM_FORMAT) out.push(...(await sceneChecks(u, expect.version.server)));
   }
   // server behaviour the site relies on; reported, but not a reason to roll back
@@ -333,66 +325,29 @@ function serverStatus(checks: Check[], version: any): string {
 }
 const printChecks = (checks: Check[]) => { for (const c of checks) say(`  ${c.ok ? "ok  " : c.required ? "FAIL" : "warn"} ${c.what}${c.ok ? (c.detail !== "ok" ? ` (${c.detail})` : "") : `: ${c.detail}`}  (${c.url})`); };
 const failedRequired = (checks: Check[]) => checks.filter((c) => !c.ok && c.required);
-function printPlannedChecks(cfg: Config, glbPath: string, pages: string[], source = "dist/version.json", server: { revision: string } | null | "if it has one" = null) {
+function printPlannedChecks(cfg: Config, glbPath: string, pages: string[], source: string, server: { revision: string } | null) {
   const u = cfg.publicUrl;
   for (const [what, url] of [["200, HTML", u], [`equals ${source}`, u + "version.json"], [`size and SHA-256 given in ${source}`, u + glbPath], ["200, HTML", u + "wiki/"], ...pages.map((p) => ["200, HTML", u + "wiki/" + p]), ["anything but 200 (the server's code is never served)", u + "server/server.js"], ["anything but 200 (also without the file name)", u + "server/"], ["anything but 200 (also without the slash)", u + "server"]]) say(`  would check: GET ${url}  → ${what}`);
   say(`  would check: GET ${u} and ${u}workspaces/deploy-check  → exactly the meta tag ${frameSrcMeta()} (for a release whose version.json reads content)`);
-  if (server) say(`  would check: GET ${u}api/health  → ${server === "if it has one" ? "for a release with a server: its revision" : `revision ${server.revision}`} within 20 s, asked every second (404 at once, or 502 or another revision after 20 s: a failure)`);
+  if (server) say(`  would check: GET ${u}api/health  → revision ${server.revision} within 20 s, asked every second (404 at once, or 502 or another revision after 20 s: a failure)`);
   if (server) {
-    const which = server === "if it has one" ? `for a release with server.format ${ROOM_FORMAT}: ` : "";
     for (const [what, url] of [[`format ${ROOM_FORMAT}`, u + "api/health"], ["the shared workspace alone", u + "api/workspaces"], ["its projects, at least one scene", u + "api/workspaces/<shared id>"],
       ["the scene's workspace and project", u + "api/scenes/<scene id>/meta"], [`the editions pinned in ${source}, files under /api/library/`, u + "api/catalog"],
       ["instances.move and assessment.run, no project.* command", u + "api/commands"], ["describes /api/scenes/", u + "llms.txt"], ["loads /release-entry.js?v=<tag>", u], ["200 with the criteria", u + "standards/workstation-screening.md"]])
-      say(`  would check: GET ${url}  → ${which}${what} (read only)`);
+      say(`  would check: GET ${url}  → ${what} (read only)`);
   }
   else say(`  (no api/health check: ${source} has no server entry)`);
   for (const [what, url] of [...(new URL(u).pathname !== "/" ? [["redirect to " + u + " (warning only)", u.replace(/\/$/, "")]] : []), ["the viewer page, 200 HTML (warning only)", u + "workspaces/deploy-check"], ["redirect to wiki/ (warning only)", u + "wiki"], ["X-Robots-Tag noindex (warning only)", u]]) say(`  would check: GET ${url}  → ${what}`);
 }
 
-// ------------------------------------------------------------------------------------------------ rollback
-type Stored = { server?: unknown; reads?: unknown; writes?: unknown };
-/** Why the site must not go back from the live release to `target` (both version.json contents), or null. `automatic`: the
- *  switch-back after a failed deploy, which asks only what the failed release may have written. */
-export function rollbackRefusal(live: Stored, target: Stored, liveName: string, targetName: string, remoteRoot = "/srv/synergon", automatic = false): string | null {
-  // once the host runs the server, the site does not go back to a release without one (the service would have nothing to start)
-  if (!automatic && live.server && !target.server) return `refusing to roll back: the live release ${liveName} has a server and ${targetName} has none (no server entry in its version.json). Deploy a fixed release instead, or, if the server must go, run deploy/setup-server.sh --undo on the host and switch ${remoteRoot}/current there by hand.`;
-  // data saved under the live release may hold something the older one cannot read: a scene would no longer open, or the server
-  // not start. A release from before `writes` is taken to write all it reads.
-  const list = (x: unknown) => Array.isArray(x) ? x.map(String) : [], has = list(target.reads), lacks = list(live.writes ?? live.reads).filter((f) => !has.includes(f));
-  if (lacks.length) return `refusing to ${automatic ? "switch back" : "roll back"}: the ${automatic ? "new" : "live"} release ${liveName} writes ${lacks.join(", ")} into stored data and ${targetName} cannot read ${lacks.length > 1 ? "them" : "it"} (writes and reads in their version.json), so scenes saved since might not open there. Deploy a fixed release instead.`;
-  return null;
-}
-async function doRollback(cfg: Config) {
-  heading(`rollback on ${cfg.host}:${cfg.remoteRoot}${dryRun ? " (dry run: nothing is changed)" : ""}`);
-  const live = currentRelease(cfg, `${releasesDir(cfg)}/<live release>`);
-  if (dryRun) {
-    say(`  would list ${releasesDir(cfg)}, pick the newest release older than the live one, read both version.json files, then run:`);
-    remote(cfg, `cat ${releasesDir(cfg)}/<live release>/version.json`);
-    remote(cfg, `cat ${releasesDir(cfg)}/<previous release>/version.json`);
-    say("  (refused, before the switch, when the live release's version.json has a server entry and the previous release's has none, or writes something (writes, or reads where there is no writes) that the previous release does not read)");
-    remote(cfg, switchCommand(cfg, `${releasesDir(cfg)}/<previous release>`, false));
-    printPlannedChecks(cfg, "asset/rig-b.glb", ["README.html"], "that release's version.json", "if it has one");
-    say("\ndry run finished: nothing was changed on the server"); timeline("rollback dry run", secs(t0), cfg.host); return;
-  }
-  if (!live) stop(`${cfg.remoteRoot}/current does not point into ${releasesDir(cfg)}; nothing to roll back`);
-  const all = listReleases(cfg, []), liveName = live.slice(releasesDir(cfg).length + 1), older = all.filter((r) => r < liveName);
-  if (!older.length) stop(`the live release ${liveName} is the oldest one on the server; nothing to roll back to`);
-  const target = `${releasesDir(cfg)}/${older[older.length - 1]}`;
-  const readVersion = (release: string) => { const out = remote(cfg, `cat ${q(release + "/version.json")}`).out; try { return JSON.parse(out); } catch { return stop(`${release}/version.json is not JSON`); } };
-  const liveVersion = readVersion(live), version = readVersion(target);
-  say(`  live: ${liveName}${liveVersion.server ? " (with a server)" : ""}\n  back to: ${older[older.length - 1]} (${version.short})${version.server ? " (with a server)" : ""}`);
-  const refused = rollbackRefusal(liveVersion, version, liveName, older[older.length - 1], cfg.remoteRoot);
-  if (refused) stop(refused);
-  const s = performance.now();
-  remote(cfg, switchCommand(cfg, target));
-  const checks = await verifySite(cfg, { version, glb: { path: `asset/${version.model.asset}.glb`, bytes: version.model.bytes, sha256: version.model.sha256 }, wikiPages: ["README.html"] });
-  printChecks(checks);
-  if (failedRequired(checks).length) {
-    remote(cfg, switchCommand(cfg, live));
-    stop(`the site did not pass its checks after the rollback; switched back to ${liveName}`);
-  }
-  say(`\nrolled back: ${cfg.publicUrl} now serves ${older[older.length - 1]} (${version.short}); ${liveName} is still on the server; server: ${serverStatus(checks, version)}`);
-  timeline("rollback", secs(s), `${liveName} -> ${older[older.length - 1]}`);
+// ------------------------------------------------------------------------------------------------ the way back of a failed deploy
+/** Why the site must not go back from a release that failed its checks to the one before it (both version.json contents), or null:
+ *  what was saved in between may hold something the older one cannot read, and a scene would no longer open, or the server not
+ *  start. A release from before `writes` is taken to write all it reads. The server itself changes nothing that is stored in its
+ *  first ten minutes (server/housekeeping.ts), so the question is only about what people saved. */
+export function switchBackRefusal(failed: { reads?: unknown; writes?: unknown }, target: { reads?: unknown }, failedName: string, targetName: string): string | null {
+  const list = (x: unknown) => Array.isArray(x) ? x.map(String) : [], has = list(target.reads), lacks = list(failed.writes ?? failed.reads).filter((f) => !has.includes(f));
+  return lacks.length ? `refusing to switch back: the new release ${failedName} writes ${lacks.join(", ")} into stored data and ${targetName} cannot read ${lacks.length > 1 ? "them" : "it"} (writes and reads in their version.json), so scenes saved since might not open there. Deploy a fixed release instead.` : null;
 }
 
 // ------------------------------------------------------------------------------------------------ deploy
@@ -518,7 +473,7 @@ export async function publish(cfg: Config, checked: ReturnType<typeof requireRec
   else if (previous) {
     const read = remote(cfg, `cat ${q(previous + "/version.json")}`).out;
     try { previousVersion = JSON.parse(read); } catch { stop(`${previous}/version.json is not JSON, so nothing says what the live release can read; nothing was switched`); }
-    noWayBack = rollbackRefusal(version, previousVersion, name, previous.slice(releasesDir(cfg).length + 1), cfg.remoteRoot, true);
+    noWayBack = switchBackRefusal(version, previousVersion, name, previous.slice(releasesDir(cfg).length + 1));
     if (noWayBack) say(`\n  NO WAY BACK after this switch: ${noWayBack}`);
   }
 
@@ -533,9 +488,9 @@ export async function publish(cfg: Config, checked: ReturnType<typeof requireRec
   if (dryRun) {
     printPlannedChecks(cfg, glbPath, wikiPages, "dist/version.json", version.server ? { revision: version.revision } : null);
     say(`  if a required check fails, unless this release writes something that the previous one does not read: ${switchCommand(cfg, releasesDir(cfg) + "/<previous release>", false)}, then the same checks against its version.json`);
-    say(`  after the checks pass: list ${releasesDir(cfg)} and delete all but the ${cfg.keepReleases} newest (never the live release or the one before it):`);
+    say(`  after the checks pass: list ${releasesDir(cfg)} and delete every release but the live one:`);
     remote(cfg, `ls -1 ${q(releasesDir(cfg))}`);
-    remote(cfg, `rm -rf -- ${releasesDir(cfg)}/<older release> …`);
+    remote(cfg, `rm -rf -- ${releasesDir(cfg)}/<other release> …`);
     receipt.result = "dry run: nothing was changed on the server"; writeReceipt();
     say(`\ndry run finished in ${secs(t0).toFixed(1)} s: every local step ran; the ${remoteLog.length} remote commands above were not run. Receipt: dist/deploy-receipt.json`);
     timeline("deploy dry run", secs(t0), `${name}; ${remoteLog.length} remote commands printed`);
@@ -548,18 +503,17 @@ export async function publish(cfg: Config, checked: ReturnType<typeof requireRec
   if (failedRequired(checks).length) {
     if (!previous) { receipt.result = "FAILED checks; no previous release to go back to, the new release stays live"; writeReceipt(); stop(`the live site failed ${failedRequired(checks).length} check(s) and there is no previous release to return to; ${name} stays live. Is the web server configured (see the header of tools/deploy.ts)?`); }
     if (noWayBack) { receipt.result = `FAILED checks; NOT switched back: ${noWayBack}`; writeReceipt(); stop(`the new release ${name} failed ${failedRequired(checks).length} check(s) and stays live: ${noWayBack}\nIf the data folder is known to hold nothing from this release, an administrator can switch by hand: ${switchCommand(cfg, previous)}`); }
-    heading(`rolling back to ${previous.slice(releasesDir(cfg).length + 1)}`);
+    heading(`switching back to ${previous.slice(releasesDir(cfg).length + 1)}`);
     remote(cfg, switchCommand(cfg, previous));
     const prevVersion = previousVersion;
     const again = await verifySite(cfg, { version: prevVersion, glb: { path: `asset/${prevVersion.model.asset}.glb`, bytes: prevVersion.model.bytes, sha256: prevVersion.model.sha256 }, wikiPages: ["README.html"] });
     printChecks(again);
-    receipt.result = `FAILED checks; switched back to ${previous} (${failedRequired(again).length ? "which ALSO fails its checks" : "which passes its checks"})`; receipt.rollbackChecks = again; receipt.rollbackServer = serverStatus(again, prevVersion); writeReceipt();
+    receipt.result = `FAILED checks; switched back to ${previous} (${failedRequired(again).length ? "which ALSO fails its checks" : "which passes its checks"})`; receipt.switchBackChecks = again; receipt.switchBackServer = serverStatus(again, prevVersion); writeReceipt();
     stop(`the new release failed its checks; ${receipt.result}. The failed release ${name} is left on the server for inspection.`);
   }
 
-  // prune old releases (only now that the new one is known to work)
-  const all = listReleases(cfg, []), keep = new Set([...all.slice(-cfg.keepReleases), name, ...(previous ? [previous.slice(releasesDir(cfg).length + 1)] : [])]);
-  const drop = all.filter((r) => !keep.has(r));
+  // only the live release stays (now that it is known to work, and only if it is still the live one)
+  const all = listReleases(cfg, []), drop = currentRelease(cfg, "") === release ? all.filter((r) => r !== name) : [];
   if (drop.length) remote(cfg, `rm -rf -- ${drop.map((r) => q(`${releasesDir(cfg)}/${r}`)).join(" ")}`);
   receipt.pruned = drop;
 
@@ -567,7 +521,7 @@ export async function publish(cfg: Config, checked: ReturnType<typeof requireRec
   receipt.result = "live"; writeReceipt();
   const warn = checks.filter((c) => !c.ok && !c.required);
   say(`\ndeployed ${name} in ${secs(t0).toFixed(1)} s: ${cfg.publicUrl} serves version ${version.short}`);
-  say(`  previous release: ${previous ? previous.slice(releasesDir(cfg).length + 1) + " (bun run deploy --rollback switches back to it)" : "none"}; releases on the server: ${all.length - drop.length}${drop.length ? `, ${drop.length} old one(s) deleted` : ""}`);
+  say(`  previous release: ${previous ? previous.slice(releasesDir(cfg).length + 1) : "none"}; releases on the server: ${all.length - drop.length}${drop.length ? `, ${drop.length} other(s) deleted` : ""}`);
   say(`  server: ${receipt.server}`);
   if (checked?.forced.length) say(`  released in spite of failed check(s), named with --force-check: ${checked.forced.join(", ")}`);
   if (warn.length) say(`  ${warn.length} warning(s) about the server configuration: ${warn.map((c) => c.what).join("; ")}`);
@@ -577,6 +531,6 @@ export async function publish(cfg: Config, checked: ReturnType<typeof requireRec
 
 if (import.meta.main) {
   const cfg = loadConfig();
-  if (rollback) await doRollback(cfg); else await doDeploy(cfg);
+  await doDeploy(cfg);
   process.exit(0);
 }

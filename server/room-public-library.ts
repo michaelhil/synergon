@@ -7,10 +7,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSy
 import { join } from "node:path";
 import type { RoomRelease } from "../shared/room.ts";
 import { sync, writeFolder } from "./durable.ts";
-import { createRoomLibrary, loadInstalledRoomLibrary, readInstalledRelease } from "./room-installed.ts";
+import { createRoomLibrary, loadInstalledRoomLibrary, readInstalledRelease, servedAt } from "./room-installed.ts";
 
 type Pin = Pick<RoomRelease, "id" | "digest">;
 const pinFile = (id: string) => createHash("sha256").update(id).digest("hex") + ".json";
+/** The editions of a release, inside the folder the web server never hands out: a file has the one address the server gives it. */
+export const releaseLibrary = (release: string) => join(release, "server", "library");
 /** A library file as it is served: where it is, and the hash of its content (the same file in another edition has the same). */
 export interface LibraryFile { path: string; content: string }
 
@@ -22,21 +24,21 @@ export function openPublicRoomLibrary(release: string, data: string) {
     skipped[kind]++; console.error(JSON.stringify({ skipped: kind, what, why: String(e instanceof Error ? e.message : e).slice(0, 300) }));
   };
   mkdirSync(receipts, { recursive: true, mode: 0o700 });
-  // What a stopped install left behind. Nothing else writes here: the data folder has one server (data-lock.ts).
-  for (const name of readdirSync(archive)) if (name.startsWith(".install-")) rmSync(join(archive, name), { recursive: true, force: true });
+  // What a stopped install or deletion left behind. Nothing else writes here: the data folder has one server (data-lock.ts).
+  for (const name of readdirSync(archive)) if (name.startsWith(".install-") || name.startsWith(".gone-")) rmSync(join(archive, name), { recursive: true, force: true });
   // A fault in the release's own files still stops its first start, on purpose: the deploy then goes back to the release before.
   const install = (pin: Pin) => {
     if (!/^[0-9a-f]{64}$/.test(pin.digest) || !pin.id.endsWith("#" + pin.digest)) throw new Error("Malformed public pin");
     const folder = join(archive, pin.digest), receipt = join(receipts, pinFile(pin.id));
     if (existsSync(receipt) && existsSync(folder)) return;
-    const verified = loadInstalledRoomLibrary([pin], join(release, "library"));
+    const verified = loadInstalledRoomLibrary([pin], releaseLibrary(release));
     if (!verified.catalog.transfer?.describe(pin.id).redistributable) throw new Error("Restricted public edition " + pin.id);
     const stage = mkdtempSync(join(archive, ".install-"));
     try {
       const staged = join(stage, "files");
       // Every byte is on the disk before the folder gets its name: a power cut leaves the whole edition or none of it.
       if (!existsSync(folder)) {
-        writeFolder(staged, [...verified.files].map(([url, bytes]) => [url.slice(("/library/" + pin.digest + "/").length), bytes]));
+        writeFolder(staged, readInstalledRelease(pin, releaseLibrary(release)));
         renameSync(staged, folder);
       }
       sync(archive);
@@ -61,7 +63,7 @@ export function openPublicRoomLibrary(release: string, data: string) {
       rmSync(join(receipts, name), { force: true }); install(pin); repaired++;
     }
   }
-  const { catalog, install: add } = createRoomLibrary({ retainPayload: false });
+  const { catalog, install: add, remove } = createRoomLibrary({ retainPayload: false, at: "/api/library/" });
   const own = new Set(shipped.map(p => p.id));
   for (const pin of pins.values()) {
     try { add(pin.id, readInstalledRelease(pin, archive)); }
@@ -78,13 +80,25 @@ export function openPublicRoomLibrary(release: string, data: string) {
     }
   }
   for (const item of catalog.releases) if (!own.has(item.id)) item.retained = true;
+  catalog.shipped = own;
   const files = new Map<string, LibraryFile>();
-  for (const item of catalog.releases) {
-    const folder = join(archive, item.digest), url = "/api/library/" + item.digest + "/";
-    const inventory = JSON.parse(readFileSync(join(folder, "inventory.json"), "utf8")) as { path: string; sha256: string }[];
-    for (const f of [{ path: "inventory.json", sha256: item.digest }, ...inventory]) files.set(url + f.path, { path: join(folder, f.path), content: f.sha256 });
-    item.modelUrl = url + "model.glb";
-    item.manifestUrl = url + "manifest.json";
-  }
-  return { catalog, files, health: () => ({ editions: catalog.releases.length, skipped, repaired }) };
+  const serve = (item: RoomRelease, remove = false) => {
+    const folder = join(archive, item.digest), inventory = JSON.parse(readFileSync(join(folder, "inventory.json"), "utf8")) as { path: string; sha256: string }[];
+    for (const f of [{ path: "inventory.json", sha256: item.digest }, ...inventory])
+      if (remove) files.delete(servedAt(item, f.path)); else files.set(servedAt(item, f.path), { path: join(folder, f.path), content: f.sha256 });
+  };
+  for (const item of catalog.releases) serve(item);
+  catalog.archive = {
+    folder: archive,
+    old: () => readdirSync(archive).filter(d => /^[0-9a-f]{64}$/.test(d) && !shipped.some(p => p.digest === d)),
+    discard(digest) {
+      if (shipped.some(p => p.digest === digest)) throw new Error("A shipped edition is never discarded");
+      const item = catalog.releases.find(r => r.digest === digest), gone = join(archive, ".gone-" + digest);
+      if (item) { serve(item, true); remove(digest); for (const other of catalog.releases) if (other.peopleUrl === item.peopleUrl && other.peopleUrl) serve(other); }
+      // the receipt first: a start after a kill in between finds a folder nobody asks for, not a receipt without its folder
+      for (const name of readdirSync(receipts)) if (readFileSync(join(receipts, name), "utf8").includes(digest)) rmSync(join(receipts, name), { force: true });
+      renameSync(join(archive, digest), gone); rmSync(gone, { recursive: true, force: true });
+    },
+  };
+  return { catalog, files, health: () => ({ editions: catalog.releases.length, kept: catalog.releases.filter(r => r.retained).length, skipped, repaired }) };
 }

@@ -560,7 +560,7 @@ do_undo() {
   # refused as a whole, before anything is stopped: with server/ live the route must stay (its 404 rule hides
   # server/server.js) and a stopped service would make every later deploy fail its health check
   if live_has_server; then
-    die "the live release contains server/. Switch $SRV_DIR/current to a release without server/ first (bun run deploy --rollback refuses this on purpose; do it by hand), then run --undo again. Nothing was changed."
+    die "the live release contains server/. Switch $SRV_DIR/current to a release without server/ first (by hand), then run --undo again. Nothing was changed."
   fi
 
   step "1. service $UNIT_NAME"

@@ -68,6 +68,11 @@ export const LIMITS = {
   retryMs: 2_000,
   /** ... and the one it is told when the server stops for a restart (systemd starts the next after 2 s, which then opens its library). */
   restartRetryMs: 8_000,
+  /** When the housekeeping after a start begins, and how long an unfinished round waits for the next (server/housekeeping.ts):
+   *  well after a deploy's checks, which end within minutes and may send the site back to the release before. */
+  houseAfterMs: 10 * 60_000,
+  /** Its pause between two files, so that nobody waits for it. */
+  housePauseMs: 5,
   /** How long a stopping server waits for the live streams' last words to leave. */
   stopMs: 150,
   /** The pause between two stored scenes of the self-check after a start (5,000 scenes are then read in under two minutes). */

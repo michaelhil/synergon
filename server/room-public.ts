@@ -68,6 +68,7 @@ const api = createRoomApi({
     return !!who && creates.hit(who.visitor) && blockCreates.hit(who.block) && allCreates.hit("*");
   },
   visitorOf: req => visitors.get(req)?.visitor,
+  ...(opt("--house-after") ? { houseAfterMs: Number(opt("--house-after")) } : {}),   // tests
   admit: (req, kind) => {
     const { visitor, block } = visitors.get(req)!;
     if (kind === "read") return postReads.hit(visitor) && allPostReads.hit("*") ? null : { status: 429, code: "rate_limited", message: "Too many reads. Try again in a minute." };

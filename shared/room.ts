@@ -145,14 +145,40 @@ export interface RoomRelease {
   /** seat: a person can be seated here (a station, or a plain chair). people: the release carries the person packages (a
    *  station's); a chair's person names such a release (SitSpot.release). */
   footprint: { min: [number, number]; max: [number, number] }; seat?: boolean; people?: boolean;
-  /** An earlier build kept so that scenes pinned to it still open; not offered for new placements. */
+  /** Where the person packages of a release that has them are served (operator-m/operator-m.avatar.json under it): the digest
+   *  of those files, so that a station built again does not make every browser fetch the people again. */
+  peopleUrl?: string;
+  /** An earlier build, for the stored scenes or saved assessments that still need it and only for them (server/housekeeping.ts):
+   *  it cannot be placed. Normally no build is. */
   retained?: boolean;
   /** Its ports (connection points), when it has any. */
   ports?: RoomPort[];
   /** The information layer it belongs to (equipment of the cabling layer): viewers show it only while that layer is on. */
   layer?: string;
 }
+/** The edition of an exact release pin: "rig-b@1" of "rig-b@1#<digest>" ("" when the text is no pin). */
+export const editionOf = (pin: string) => pin.slice(0, Math.max(0, pin.lastIndexOf("#")));
+/** The current build of a pin's edition: the one this release ships, undefined when it ships none (any more). An edition that
+ *  only a project's package brought along has no current build but each its own: two of them are never taken for each other. */
+export function currentBuild(catalog: Pick<RoomCatalog, "releases" | "shipped">, pin: string): RoomRelease | undefined {
+  const edition = editionOf(pin);
+  if (!edition) return undefined;
+  const same = catalog.releases.filter(r => !r.retained && editionOf(r.id) === edition);
+  return same.find(r => !catalog.shipped || catalog.shipped.has(r.id)) ?? same.find(r => r.id === pin);
+}
+/** The builds an installation keeps on its disk beside the ones it ships. */
+export interface RoomArchive {
+  /** The archive's folder. */
+  folder: string;
+  /** Every build on the disk that this release does not ship. */
+  old(): string[];
+  /** Deletes a build from the disk, the catalogue and the served files. */
+  discard(digest: string): void;
+}
 export interface RoomCatalog {
+  archive?: RoomArchive;
+  /** The pins this release ships (absent: every release that is not retained). */
+  shipped?: ReadonlySet<string>;
   transfer?: ProjectTransfer;
   releases: RoomRelease[];
   /** Positions in the posed asset frame measured from its declared floor anchor. */

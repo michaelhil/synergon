@@ -50,6 +50,25 @@ One store for both installations: the project folders of [portable room projects
 
 **Damaged or newer files.** One file that cannot be read never stops the server or its neighbours. An edition, an edition's receipt, a project, a scene, `workspaces.json` or a list of embedded editions that is damaged or of a newer kind is left as it is on the disk, left out, written to the log once and counted: `GET /api/health` has the counts under `library.skipped` and `store.skipped` (numbers only, no names). After a start the public server also opens every stored scene once, slowly, and reports `store.selfCheck` (unreadable, missingEdition, done; how many projects and scenes the site holds is shown only by a local server). An edition that the running release ships is put right from the release (`library.repaired`). A package export still refuses a project with an unreadable scene, so that no copy is incomplete in silence. A damaged `workspaces.json` is kept as `workspaces.json.damaged-<time>` with the next change; a workspace whose name was lost opens from its link as "Workspace".
 
+<a id="housekeeping"></a>
+
+**Housekeeping: stored scenes follow the current builds** (the owner, 2026-12-02: no old builds on the server; `server/housekeeping.ts`, `server/room-builds.ts`). A scene names exact builds of its assets (`rig-b@1#<digest>`). Ten minutes after a start, and again every ten minutes while something is left to do, the public server does the following. A local installation does not do it by itself: nothing of a person's own projects is changed or deleted unasked (`createRoomApi(...).tidy()` is one round).
+
+1. copies the project folders once, to `before-<time>/` in the data folder (only before the very first move; release C deletes it);
+2. brings every stored scene and named version to the current scene format and to the current build of each edition it names (`rig-b@1`), by the rules of `instances.swap`: placement, ID, explicit adjustments, people with their aims, screen content and cables stay. An adjustment beyond a new limit is set to the limit and counted. It is one new revision that Undo does not offer. A scene that someone has open is left for a later round;
+3. deletes every build that this release does not ship and that no file of the data folder names (read from the files' text in the same round; everything written meanwhile is looked at too). The copy of step 1 and the retired `rooms-v1.sqlite.migrated` do not count.
+
+| What | What happens to it |
+|---|---|
+| A scene whose adjustment, aim, screen or cable would find nothing on the current build, or whose edition is not shipped any more | stays as it is, with its builds, as a whole; counted in `store.house.stay`, the reason in the log |
+| Undo history | moved with the scene. A step that only went from one build of an edition to another changes nothing any more and is not offered. At a prior state that cannot be moved the history ends |
+| Saved assessments | never changed: they are records with digests. The builds they name stay (`library.kept`) and they replay to the same report |
+| Editions a package brought along (local) | used until the project's scenes and versions have moved on, then dropped from the project folder |
+| Exported packages | files on a user's disk, not touched. With embedded editions they still import, and move on at the next round; one that only links an older build is refused (`missing_release`) |
+| An older pin in a command (`instances.add`, `instances.swap`) | means the current build of that edition |
+
+Ten minutes, because a failed deploy switches back within the minute its checks take, and the release before must find everything as it left it. Every step may be interrupted: a scene is the old file or the new one, the copy gets its name when it is whole, and a build's receipt goes before its files. `GET /api/health` has the result under `store.house` (on the public site without how much there was to move). `retained` in the catalogue marks a build kept for such a scene or assessment; it cannot be placed, and normally there is none.
+
 **One server per data folder.** A server takes a lock on its data folder (`in-use.sqlite`, an empty file) and a second process on the same folder is refused, with the number of the first. The system frees the lock when the process ends, also after a kill. A restart waits up to 5 s for the server before it.
 
 **Migration (once, automatic).** At start, every room of the retired room database (`rooms-v1.sqlite`) becomes a project of its own in the default workspace. The scene keeps its ID (old links keep working), revision, undo history and saved assessments. The database file is then renamed `rooms-v1.sqlite.migrated`, never deleted. Old links `/workspaces/room/{id}` are rewritten in the browser to `/workspaces/{id}`.

@@ -9,17 +9,21 @@ import { DEMO_WORKSPACE } from "./project-store.ts";
 import { LIMITS } from "./limits.ts";
 import { releaseInventory } from "./room-installed.ts";
 import { loadRoomLibrary } from "./room-library.ts";
+import { releaseLibrary } from "./room-public-library.ts";
 
 const root = mkdtempSync(join(tmpdir(), "synergon-public-")), release = join(root, "release"), running: Bun.Subprocess[] = [];
 type Pin = { id: string; digest: string };
-let pins: Pin[] = [];
+let pins: Pin[] = [], people = "";   // people: the digest the person packages are served under
+/** Where a file of an edition is served, below /api/library/. */
+const address = (digest: string, name: string) => name.startsWith("manikin/") ? people + "/" + name.slice(8) : digest + "/" + name;
 beforeAll(async () => {
   mkdirSync(join(release, "server"), { recursive: true });
   const built = Bun.spawnSync([process.execPath, "build", join(import.meta.dir, "room-public.ts"), "--target", "bun", "--outfile", join(release, "server", "server.js")]);
   expect(built.exitCode).toBe(0);
-  const { catalog, files } = await loadRoomLibrary(join(root, "library", "build"));
-  for (const [url, bytes] of files) { const path = join(release, url); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); }
+  const { catalog, onDisk } = await loadRoomLibrary(join(root, "library", "build"));
+  for (const [name, bytes] of onDisk()) { const path = join(releaseLibrary(release), name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); }
   pins = catalog.releases.map(({ id, digest }) => ({ id, digest }));
+  people = catalog.releases.find(r => r.people)!.peopleUrl!.split("/")[2]!;
   writeFileSync(join(release, "server", "room-catalog.json"), JSON.stringify(pins));
   mkdirSync(join(release, "server", "standards"));
   cpSync(join(import.meta.dir, "..", "wiki", "85-standards", "checks"), join(release, "server", "standards", "checks"), { recursive: true });
@@ -161,7 +165,7 @@ describe("the live channel", () => {
 });
 
 describe("the library's files", () => {
-  const filesOf = (pin: Pin) => JSON.parse(readFileSync(join(release, "library", pin.digest, "inventory.json"), "utf8")).map((f: { path: string }) => pin.digest + "/" + f.path) as string[];
+  const filesOf = (pin: Pin) => JSON.parse(readFileSync(join(releaseLibrary(release), pin.digest, "inventory.json"), "utf8")).map((f: { path: string }) => address(pin.digest, f.path)) as string[];
   const ask = async (s: Server, paths: string[], who: string, encoding = "zstd") => {
     const statuses: number[] = [];
     for (let n = 0; n < paths.length; n += 32) statuses.push(...await Promise.all(paths.slice(n, n + 32).map(async p => {
@@ -188,8 +192,8 @@ describe("the library's files", () => {
   }, 60_000);
   test("opening many editions again and again leaves the server's memory bounded", async () => {
     const dir = data("editions"); let s = await start(dir); await s.stop();
-    const rig = pins.find(p => p.id.startsWith("rig-b@"))!, from = join(release, "library", rig.digest), archive = join(dir, "rooms", "public-library-v1"), editions = [rig];
-    const names = filesOf(rig).map(f => f.slice(65));
+    const rig = pins.find(p => p.id.startsWith("rig-b@"))!, from = join(releaseLibrary(release), rig.digest), archive = join(dir, "rooms", "public-library-v1"), editions = [rig];
+    const names = JSON.parse(readFileSync(join(from, "inventory.json"), "utf8")).map((f: { path: string }) => f.path) as string[];
     for (let k = 1; k <= 5; k++) {
       // a rebuilt rig as the archive has many of: one changed description, the same person files
       const payload = new Map(names.map(n => [n, readFileSync(join(from, n))]));
@@ -202,7 +206,7 @@ describe("the library's files", () => {
     }
     s = await start(dir);
     const resident = () => Number(Bun.spawnSync(["ps", "-o", "rss=", "-p", String(s.p.pid)]).stdout.toString()) / 1024;
-    const round = async () => { for (const e of editions) for (const encoding of ["zstd", "gzip"]) expect(new Set(await ask(s, names.map(n => e.digest + "/" + n), ip(), encoding))).toEqual(new Set([200])); };
+    const round = async () => { for (const e of editions) for (const encoding of ["zstd", "gzip"]) expect(new Set(await ask(s, names.map(n => address(e.digest, n)), ip(), encoding))).toEqual(new Set([200])); };
     await round();
     const first = resident();
     await round(); await round();
@@ -232,7 +236,7 @@ describe("damaged and newer files", () => {
     writeFileSync(join(folder, "inventory.json"), inv.bytes); writeFileSync(join(archive, "pins", pinFile(pin)), JSON.stringify({ id: pin, digest: inv.digest }));
     return folder;
   };
-  const box = () => { const p = pins.find(p => p.id.startsWith("floor-box@"))!, at = join(release, "library", p.digest);
+  const box = () => { const p = pins.find(p => p.id.startsWith("floor-box@"))!, at = join(releaseLibrary(release), p.digest);
     return { "model.glb": readFileSync(join(at, "model.glb")), "manifest.json": Buffer.concat([readFileSync(join(at, "manifest.json")), Buffer.from("\n")]) }; };
   const flip = (file: string) => { const b = readFileSync(file); b[b.length >> 1]! ^= 1; writeFileSync(file, b); };
   const none = { library: { editions: 0, receipts: 0 }, store: { projects: 0, scenes: 0, workspaces: 0, embedded: 0 }, repaired: 0 };
@@ -278,7 +282,7 @@ describe("damaged and newer files", () => {
         expect(readdirSync(projects).some(f => f.startsWith("workspaces.json.damaged-"))).toBe(true);
         expect((await s.get("health")).body.store.skipped.workspaces).toBe(0);
       }
-      if (expected.repaired) for (const p of pins) expect(createHash("sha256").update(readFileSync(join(archive, p.digest, "model.glb"))).digest("hex")).toBe(createHash("sha256").update(readFileSync(join(release, "library", p.digest, "model.glb"))).digest("hex"));
+      if (expected.repaired) for (const p of pins) expect(createHash("sha256").update(readFileSync(join(archive, p.digest, "model.glb"))).digest("hex")).toBe(createHash("sha256").update(readFileSync(join(releaseLibrary(release), p.digest, "model.glb"))).digest("hex"));
     } finally { await s.stop(); }
   }, 30_000);
 });
