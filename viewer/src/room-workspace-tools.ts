@@ -5,6 +5,7 @@ import { readLayersLink, readRoomViewLink, type CameraPreset } from "./room-came
 import { CABLING, type CablingList } from "./room-cabling.ts";
 import type { mountRoomView, RoomViewMode } from "./room-view.ts";
 import { seatedAt, type RoomPoint, type RoomScene } from "../../shared/room.ts";
+import { watchGamepads, type PadButton } from "./gamepad.ts";
 
 type Args = Record<string, unknown>;
 type View = ReturnType<typeof mountRoomView>;
@@ -52,6 +53,28 @@ function toolButton(label: string, glyph: keyof typeof symbols, run: () => void)
   button.append(svg);
   return button;
 }
+/** The 3D view's named views, in the order of the Views menu (LB and RB on a game controller step through them). */
+const VIEWS: [CameraPreset, string][] = [
+  ["overview", "Overview"],
+  ["front", "Front · south"],
+  ["back", "Back · north"],
+  ["left", "Left · west"],
+  ["right", "Right · east"],
+  ["top", "Top"],
+];
+/** What each control of a game controller does (Settings › Controls and shortcuts). */
+const PAD_HELP: [string, string][] = [
+  ["Left stick", "move over the floor (press it in to go faster); in the floor plan, move over the plan"],
+  ["Right stick", "turn and tilt the view; in the operator’s eye, look around"],
+  ["Right / left trigger", "zoom in / out; in the operator’s eye, narrow / widen the view"],
+  ["D-pad up / down", "raise / lower the view"],
+  ["LB / RB", "previous / next view (Overview, Front, Back, Left, Right, Top)"],
+  ["Y", "fit the view; in the operator’s eye, look straight ahead"],
+  ["X", "operator’s eye on / off"],
+  ["B", "leave the operator’s eye, or close a menu"],
+  ["View button (two squares)", "floor plan / 3D view"],
+  ["Menu button (three lines)", "show these controls"],
+];
 const section = (label: string, ...kids: Node[]) => h("details", "rw-section", h("summary", null, label), ...kids);
 function check(label: string, value: boolean, change: (on: boolean) => void) {
   const box = h("input");
@@ -93,6 +116,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
   let panel: Panel | null = null,
     opener: HTMLButtonElement | undefined,
     eyeMode = false,
+    lastPreset: CameraPreset | null = null,
     eyeEpoch = 0,
     traceEpoch = 0;
   function report(e: unknown) {
@@ -319,30 +343,23 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
     eye.setAttribute("aria-pressed", String(active));
     if (!active) eyeMode = false;
   });
+  function showPreset(key: CameraPreset) {
+    eyeMode = false;
+    ++eyeEpoch;
+    close();
+    lastPreset = key;
+    return o
+      .setMode("3d")
+      .then(() => {
+        view.preset(key);
+        refresh();
+      });
+  }
   function views(body: HTMLElement) {
-    const list: [CameraPreset, string][] = [
-      ["overview", "Overview"],
-      ["front", "Front · south"],
-      ["back", "Back · north"],
-      ["left", "Left · west"],
-      ["right", "Right · east"],
-      ["top", "Top"],
-    ];
-    for (const [key, label] of list) {
+    for (const [key, label] of VIEWS) {
       const b = h("button", "rw-choice", label);
       b.type = "button";
-      b.onclick = () => {
-        eyeMode = false;
-        ++eyeEpoch;
-        close();
-        void o
-          .setMode("3d")
-          .then(() => {
-            view.preset(key);
-            refresh();
-          })
-          .catch(report);
-      };
+      b.onclick = () => void showPreset(key).catch(report);
       body.append(b);
     }
   }
@@ -409,6 +426,13 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
           null,
           "Drag an object to place it in plan. Drag empty space to pan. In 3D, click an adjustable part, then drag it to move its joints. Drag the background to orbit and scroll to zoom. Shift-click opens another component card. Ctrl/Cmd + Z undoes a layout edit. Double-click a live screen to use it; click outside it or press Done to leave.",
         ),
+        h("h3", "rw-pad-title", "Game controller"),
+        h(
+          "p",
+          "rw-pad-note",
+          "An Xbox controller (or another in the standard layout) on Windows or macOS, by cable or Bluetooth. Press any button with this page in front to connect it.",
+        ),
+        h("dl", "rw-pad-list", ...PAD_HELP.flatMap(([control, what]) => [h("dt", null, control), h("dd", null, what)])),
       ),
     );
   }
@@ -495,6 +519,87 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
           if (look && view.cameraState().eye) view.restoreLook(look);
         })
         .catch(report);
+  });
+  // A game controller (gamepad.ts): the sticks, triggers and D-pad steer the view shown; the buttons do what the view
+  // controls do. A short note in the view says what a button did. Nothing while a dialog asks a question.
+  const flash = h("div", "rw-pad-flash");
+  flash.setAttribute("role", "status");
+  flash.hidden = true;
+  o.cameraHost.append(flash);
+  let flashTimer: ReturnType<typeof setTimeout> | undefined,
+    padsSeen = 0,
+    toldOther = false;
+  function say(text: string, ms = 1600) {
+    flash.textContent = text;
+    flash.hidden = false;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => (flash.hidden = true), ms);
+  }
+  const asking = () => !!document.querySelector("dialog[open]");
+  function padPress(button: PadButton) {
+    if (asking()) return;
+    const eyeOn = !!view.cameraState().eye;
+    if (button === "y") {
+      if (eyeOn) {
+        view.restoreLook({ yaw: 0, pitch: 0, fov: 62 });
+        say("Looking straight ahead");
+        return;
+      }
+      close();
+      view.fit();
+      if (view.getView() === "3d") lastPreset = "overview";
+      say(view.getView() === "plan" ? "Whole plan" : view.focusedAsset() ? "Whole asset" : "Whole room");
+    } else if (button === "x" || (button === "b" && eyeOn)) {
+      close();
+      const on = button === "x" && !eyeOn;
+      void operator(on)
+        .then(() => say(view.cameraState().eye ? "Operator’s eye" : "Operator’s eye off"))
+        .catch(report);
+    } else if (button === "b") close();
+    else if (button === "lb" || button === "rb") {
+      const at = Math.max(0, VIEWS.findIndex(([key]) => key === lastPreset)),
+        [key, label] = VIEWS[(at + (button === "rb" ? 1 : -1) + VIEWS.length) % VIEWS.length];
+      void showPreset(key)
+        .then(() => say(label))
+        .catch(report);
+    } else if (button === "view") {
+      close();
+      const next = view.getView() === "3d" ? "plan" : "3d";
+      void o
+        .setMode(next)
+        .then(() => say(next === "plan" ? "Floor plan" : "3D view"))
+        .catch(report);
+    } else if (button === "menu") {
+      if (panel === "Settings") {
+        close();
+        return;
+      }
+      popover("Settings", cog);
+      const controls = [...pop.querySelectorAll<HTMLDetailsElement>("details.rw-section")].find(
+        (d) => d.querySelector("summary")?.textContent === "Controls and shortcuts",
+      );
+      if (controls) {
+        controls.open = true;
+        controls.scrollIntoView({ block: "nearest" });
+      }
+    }
+  }
+  watchGamepads({
+    steer: (input, dt) => {
+      if (!asking()) view.steer(input, dt);
+    },
+    press: padPress,
+    connected: (standard, other) => {
+      if (standard > padsSeen) say("Controller connected · the Menu button shows its controls", 3600);
+      else if (!standard && !other && padsSeen) say("Controller disconnected");
+      padsSeen = standard;
+      if (other && !standard && !toldOther) {
+        toldOther = true;
+        o.notify(
+          "A game controller is connected, but this browser does not report its standard button layout, so Synergon cannot read it. Chrome and Edge read Xbox controllers on Windows and macOS.",
+        );
+      }
+    },
   });
   refresh();
   return { refresh, restoreLink, showCabling };

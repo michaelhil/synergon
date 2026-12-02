@@ -8,6 +8,7 @@ import type { PlanCamera } from "./room-camera-state.ts";
 import type { PlacedAsset } from "./room-assets-renderer.ts";
 import type { JointValue } from "../../shared/pose.ts";
 import { CABLING, planCabling, shownRelease, type CablingList } from "./room-cabling.ts";
+import type { PadInput } from "./gamepad.ts";
 
 type Point = [number, number];
 const NS = "http://www.w3.org/2000/svg";
@@ -102,6 +103,25 @@ export class RoomPlan {
   }
   /** The zoom a person or a frame may reach. */
   private static zoomWithin = (zoom: number) => Math.min(7, Math.max(.35, zoom));
+  /** A game controller at full deflection: the plan moves by this share of the view's shorter side per second and zooms by
+   *  the power of e per second. */
+  static PAD = { move: .8, zoom: 1.1, boost: 2.5 };
+  /** One frame of a game controller (gamepad.ts): either stick moves the view over the plan (up is north), the triggers
+   *  zoom about the middle of the view. Nothing while an object is dragged. Returns whether the plan moved. */
+  steer(s: PadInput, dt: number): boolean {
+    if (this.gesture || !this.drawing) return false;
+    const P = RoomPlan.PAD, fast = s.boost ? P.boost : 1;
+    const x = Math.max(-1, Math.min(1, s.move[0] + s.turn[0])), y = Math.max(-1, Math.min(1, s.move[1] + s.turn[1]));
+    const px = P.move * Math.min(this.width, this.height) * dt * fast;
+    const zoom = RoomPlan.zoomWithin(this.zoom * Math.exp(s.zoom * P.zoom * dt * fast));
+    if (!x && !y && zoom === this.zoom) return false;
+    const middle: Point = [this.width / 2, this.height / 2], at = this.local(middle);
+    this.zoom = zoom; this.layout();
+    const after = this.pixel(...at);
+    this.pan = [this.pan[0] + middle[0] - after[0] - x * px, this.pan[1] + middle[1] - after[1] - y * px];
+    this.paint();
+    return true;
+  }
   /** Zoom and pan so that a box of the room (metres: east, north) fills the part of the view that `cover` (pixels at the
    *  left and right edge) leaves free. Returns the camera it ends at. */
   frame(min: Point, max: Point, cover: { left: number; right: number }): PlanCamera {

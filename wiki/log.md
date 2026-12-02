@@ -1256,3 +1256,21 @@ fps, orbiting 43 → 36 fps, CPU with a still camera 51 → 119 % of one core, m
 `server/live-content.test.ts` checks the control room's content and that the cap covers it. Updated: the demo's table
 and the limits in [live screen content](50-implementation/live-screen-content.md#the-demo-starts-with-content),
 [workspaces, projects and scenes](50-implementation/workspaces-projects-scenes.md), the agent guide.
+
+## 2026-12-02 · A game controller steers the views
+
+The owner asked to control Synergon's 3D views with an Xbox controller on Windows and Mac. The scene view now reads game
+controllers through the browser's Gamepad interface (`viewer/src/gamepad.ts`), which reports an Xbox controller in its
+standard layout in Chrome and Edge on Windows and macOS, in Firefox on Windows and in Safari on macOS; a Mac
+connects Xbox One S and Series controllers by Bluetooth, and from macOS 15 by cable. The left stick moves over the floor, the right stick turns and tilts (in the
+operator's eye both sticks look around), the triggers zoom, the D-pad raises or lowers the view; Y fits, LB and RB step
+through the named views, X switches the operator's eye, B leaves it, the View button switches plan and 3D, and the Menu
+button opens the list of controls under Settings. The floor plan pans and zooms with it too. Nothing runs while no
+controller is connected, and nothing is drawn while it rests. A controller the browser does not report in the standard
+layout is named in a notice, not misread. The asset render harness (`viewer/index.html`) is not released and was left
+as it was.
+
+New checks C-108 (a simulated controller on the demo scene, broken on purpose once) and C-109 (unit tests). Tested only
+with a simulated controller in headless Chromium; no physical controller has been tried yet.
+
+Pages: [scene editor](50-implementation/room-layout.md#game-controller), [checks](40-method/checks.md#the-game-controller-2026-12-02).

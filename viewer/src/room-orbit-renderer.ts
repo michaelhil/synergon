@@ -19,6 +19,7 @@ import type { Drawing, RoomViewCallbacks } from "./room-plan-renderer.ts";
 import { roomDirectGrab } from "./room-direct-grab.ts";
 import { CablingMeshes } from "./room-cabling-3d.ts";
 import { CABLING, shownRelease } from "./room-cabling.ts";
+import type { PadInput } from "./gamepad.ts";
 
 const world = ([x,y,z]: RoomPoint) => new THREE.Vector3(x,z,-y);
 
@@ -430,6 +431,53 @@ export class RoomOrbit {
     if (on) this.finishGrab(false);
     this.using = on; this.eyeDrag = undefined;
     this.controls.enabled = !on && !this.eyeActive;
+  }
+  /** How fast a game controller moves the view at full deflection (per second; gamepad.ts reads the controller). Turning
+   *  and tilting in radians; moving the view centre over the floor and raising it in view heights (of what the view
+   *  shows); zooming as the power of e; the operator's eye's look in radians at its starting field of view (narrower
+   *  turns slower). The view centre stays within the room and `PAD.margin` metres about it. */
+  static PAD = { turn: 1.7, tilt: 1.1, move: .75, rise: .45, zoom: 1.1, look: 1.5, lookTilt: 1, fov: 1, boost: 2.5, margin: 1.5 };
+  /** One frame of a game controller (gamepad.ts): in the room or an asset shown alone, the left stick moves the view
+   *  centre over the floor, the right stick turns and tilts the view as a drag does, the triggers zoom and the D-pad
+   *  raises or lowers the view centre; in an operator's eye either stick looks about and the triggers narrow or widen the
+   *  view. Nothing while a live screen is used or a part is dragged. Returns whether the view moved. */
+  steer(s: PadInput, dt: number): boolean {
+    if (this.using || this.grab || this.lost || !this.visible || !this.drawing) return false;
+    const P = RoomOrbit.PAD;
+    if (this.eyeActive) {
+      const x = s.turn[0] || s.move[0], y = s.turn[1] || s.move[1], k = this.eyeLook.fov / 62, l = this.eyeLook;
+      const before = [l.yaw, l.pitch, l.fov].join();
+      const yaw = l.yaw + x * P.look * k * dt;
+      l.yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+      l.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, l.pitch - y * P.lookTilt * k * dt));
+      l.fov = Math.max(22, Math.min(95, l.fov * Math.exp(-s.zoom * P.fov * dt)));
+      if ([l.yaw, l.pitch, l.fov].join() === before) return false;
+      this.applyEyeLook();
+      return true;
+    }
+    if (!this.controls.enabled) return false;
+    this.stopGlide();
+    const c = this.controls, cam = this.camera, fast = s.boost ? P.boost : 1;
+    // as a drag right or down would: the view turns right, or looks down from higher up
+    if (s.turn[0]) c.rotateLeft(s.turn[0] * P.turn * dt);
+    if (s.turn[1]) c.rotateUp(s.turn[1] * P.tilt * dt);
+    if (s.zoom) c.dollyIn(Math.exp(-s.zoom * P.zoom * fast * dt));
+    if (s.move[0] || s.move[1] || s.rise) {
+      // over the floor: forward is where the view looks (from straight above: the top of the view), right is its right
+      cam.updateMatrixWorld();
+      const e = cam.matrixWorld.elements, flat = (v: THREE.Vector3) => v.setY(0);
+      const right = flat(new THREE.Vector3(e[0], e[1], e[2])).normalize();
+      const ahead = flat(new THREE.Vector3(e[4], e[5], e[6])).sub(flat(new THREE.Vector3(e[8], e[9], e[10]))).normalize();
+      const metres = (cam.top - cam.bottom) / cam.zoom * dt * fast;
+      const step = right.multiplyScalar(s.move[0] * P.move * metres).addScaledVector(ahead, -s.move[1] * P.move * metres);
+      step.y = s.rise * P.rise * metres;
+      const { width: w, depth: d, height: h } = this.drawing.scene.room, m = P.margin, t = c.target;
+      const goal = t.clone().add(step);
+      goal.set(THREE.MathUtils.clamp(goal.x, -m, w + m), THREE.MathUtils.clamp(goal.y, 0, h), THREE.MathUtils.clamp(goal.z, -d - m, m));
+      const moved = goal.sub(t);
+      cam.position.add(moved); t.add(moved);
+    }
+    return c.update() || !!(s.turn[0] || s.turn[1] || s.zoom);
   }
   /** Turn the room camera, within `ms`, to look square at a screen: from `normal` onto `centre`, the sheet
    *  (`size`, metres) filling `fraction` of the stage. Things more than `clear` metres in front of the sheet are not

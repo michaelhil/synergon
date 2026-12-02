@@ -13,6 +13,7 @@ import type { ChairAround } from "./person/chair-binding.ts";
 import { CABLING, cablingLegend, type CablingList } from "./room-cabling.ts";
 import type { AssessShown } from "./assess-room.ts";
 import type { AssessLayer } from "./room-assess-3d.ts";
+import type { PadInput } from "./gamepad.ts";
 
 export type { RoomMeasurement, RoomPlacement, RoomViewCallbacks } from "./room-plan-renderer.ts";
 export type RoomViewMode = "plan" | "3d";
@@ -71,6 +72,9 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       equipment:{plan:[...plan.svg.querySelectorAll<SVGElement>(".rv-object")].map(e=>e.dataset.instance).filter(id=>releases.find(r=>r.id===scene?.instances.find(i=>i.id===id)?.release)?.layer),
         orbit:[...models.values()].filter(m=>m.release.layer && m.holder.visible).map(m=>m.id)}}),
     redraw:()=>orbit?.invalidate(),
+    /** the view's camera as a view link carries it, and how often the 3D view has drawn (game controller check) */
+    link:()=>cameraState(),
+    counts:()=>orbit?.counts() ?? null,
     /** the viewing check as drawn in the room: in 3D (the layer's objects, marks and labels) and in the plan */
     assessment:()=>({shown:!!assess,finding:assess?.selection?.index ?? null,orbit:assessLayer?.state() ?? null,
       plan:{eyes:plan.svg.querySelectorAll(".as-plan .as-eye").length,limits:plan.svg.querySelectorAll(".as-plan .as-limit").length}}),
@@ -527,6 +531,8 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     /** The viewing check in the room: a finding's geometry, the checked eyes of a result, or nothing (null). */
     setAssessment(next:AssessShown|null) { assess=next; paint(); syncAssess(); },
     fit() { leaveEye(); if (mode==="plan") plan.fit(); else orbit?.fit(); },
+    /** One frame of a game controller (gamepad.ts) on the view shown: the plan, the 3D view or an operator's eye. */
+    steer(input:PadInput,dt:number) { return mode==="plan" ? plan.steer(input,dt) : !!orbit?.steer(input,dt); },
     preset(preset:CameraPreset) {leaveEye();orbit?.fit(preset);},
     /** The view from a person's eyes; that person (by id) is not drawn meanwhile. */
     eye(from:RoomPoint,to:RoomPoint,person?:string) {

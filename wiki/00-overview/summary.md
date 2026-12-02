@@ -2,11 +2,13 @@
 title: Summary
 tldr: Synergon supports work environment layout, design and evaluation, organised as Workspace → Project → Scene. Its first example is a photo-estimated remote operator’s station with an adjustable rig and a seated person, placed in scenes that people and AI agents edit together.
 status: living
-updated: 2026-12-01
+updated: 2026-12-02
 tags: [overview, summary, results]
 ---
 
 # Summary
+
+**Game controller** (2026-12-02): an Xbox controller steers the scene's floor plan, 3D view and operator's eye on Windows and macOS (by cable or Bluetooth) in the usual browsers: the sticks move, turn and look, the triggers zoom, and the buttons fit the view, step through the named views, switch the operator's eye and the floor plan, and show the controls. [Scene editor](../50-implementation/room-layout.md#game-controller)
 
 **Control-room demo** (live since 2026-12-01): the demo scene is a concept control room, laid out by the supervisor's clock as the owner asked and approved from a layout drawing. A room can now have any outline: this one has eight walls, a 2.4 m double door in the middle of the rear wall and no window. In it stand a 7.2 m video wall, a supervisor desk with a tilted display in its top, two operator desks, two rigs, a briefing display, three task chairs and seven people, with cabling and one deliberate problem to fix. The video wall, the supervisor desk and the task chair are new concept assets: every size is invented or assumed, and no independent reviewer has looked at them. Since a second release on 2026-12-01 a person can be seated in the task chair, and the demo's supervisor and an operator at each operator desk sit, seven people in all ([a person seated in a task chair](../50-implementation/seated-in-a-chair.md)); in the first release of that day the chair was furniture and they stood. The former demo stays as the template `small`. [The control-room demo](../50-implementation/control-room-demo.md)
 
