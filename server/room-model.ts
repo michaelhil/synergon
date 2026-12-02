@@ -11,6 +11,7 @@ import { currentBuild, ROOM_SCHEMA, ROOM_SCHEMA_V1, ROOM_PEOPLE_MAX, PERSON_ID, 
   type RoomLighting, type RoomCatalog, type RoomDimensions, type RoomInstance, type RoomPerson, type RoomPoint, type RoomPort, type RoomRef, type RoomRelease, type RoomScene,
   type RoomTarget, type SitAims, type StandAims, type StandHand, type StandPoints, type StandSpot } from "../shared/room.ts";
 import { sitAround, type SitSource } from "../shared/room-sit.ts";
+import { chairFindings, MEASURED_FROM, REPORT_BY, REPORT_PARTS, standFindings, stationFindings, type Findings, type Solved } from "../shared/person-report.ts";
 import rawScene from "../assets/manikin/params/runtime-scene.toml";
 import { stripRuntime } from "../shared/runtime-params.ts";
 import { appRunId, contentShapeOk, LIVE_PATTERNS, type AppSource, distribute, embeddable, frameAddress, LIVE, orderScreens, screenWhy, validateContent,
@@ -442,6 +443,42 @@ function personEye(scene: RoomScene, catalog: RoomCatalog, p: RoomPerson): RoomP
   if (p.state.posture !== "operating") throw new RoomError("unsupported_posture", "The eye of a seated person is solved in the operating posture only.", "Set posture operating with person.set, or measure a standing person.");
   const host = getInstance(scene, catalog, p.seat!);
   return roomPoint(host, catalog.eye(host, p.state));
+}
+
+/** What one person sees, reaches and has room for, where it sits or stands (shared/person-report.ts): every number from the
+ *  solve the page draws, each group with its source, and the groups nothing computes there with the reason. */
+function personReport(scene: RoomScene, catalog: RoomCatalog, p: RoomPerson, what: string, numbers: boolean) {
+  const host = p.seat ? getInstance(scene, catalog, p.seat) : undefined, aims = p.sit ? p.sit.aims ?? {} : {};
+  const label = (i: RoomInstance, member: string) => releaseFor(catalog, i.release).members.find(m => m.id === member)?.label ?? member;
+  const nameOf = (target: string) => {
+    const [first, member] = target.split("/"), i = scene.instances.find(x => x.id === first);
+    if (first === "@person") return scene.people.find(q => q.id === member)?.label ?? member!;
+    return i && member ? i.label + ": " + label(i, member) : i ? i.label : host ? label(host, target) : target;
+  };
+  const none = (why: string) => ({ not_applicable: Object.fromEntries((what === "all" ? REPORT_PARTS : [what]).map(part => [part, why])), notes: [] as string[], lines: [why] });
+  const round = (point: RoomPoint) => point.map(x => Math.round(x * 1e4) / 1e4);
+  let solved: Solved | undefined, eye: RoomPoint | undefined, found: Findings | ReturnType<typeof none> = none("This installation has no person packages to measure this person with."), frame: string | undefined;
+  if (p.stand) {
+    if (catalog.standReport && catalog.standEye) {
+      const points = standPoints(scene, catalog, p.stand), r = catalog.standReport(p.stand, p.state, points);
+      solved = r; eye = catalog.standEye(p.stand, p.state, points); found = standFindings(r, what);
+    }
+  } else if (p.sit) {
+    if (catalog.chairSeat) {
+      const r = catalog.chairSeat(host!, p.sit.release, p.state, sitAround(scene, sitSource(scene, catalog, p.id), host!, aims));
+      solved = r; eye = personEye(scene, catalog, p); found = chairFindings(r, what, nameOf, Object.keys(aims));
+    }
+  } else if (catalog.stationReport && catalog.eye) {
+    const r = catalog.stationReport(host!, p.state);
+    solved = r; eye = roomPoint(host!, catalog.eye(host!, p.state)); found = stationFindings(r, what, nameOf);
+    frame = "points in eye and aims: the station's own model frame, metres: x forward (toward its main monitor), y to the operator's left, z up, origin at the centre of the deck's top; eye_in_room_m: the room";
+    if (p.state.posture !== "operating") found.notes = ["The person is shown in the posture " + p.state.posture + "; these numbers are for the operating posture (a library posture is drawn by the browser and not measured).", ...found.notes];
+  }
+  const { lines, notes, not_applicable, ...parts } = found, at = p.stand ? "standing at " + p.stand.x + ", " + p.stand.y : "in " + host!.label;
+  return { person: p.id, label: p.label, where: p.stand ? { standing: { x: p.stand.x, y: p.stand.y, heading: p.stand.heading } } : { seated: host!.id, as: p.sit ? "task chair" : "station" },
+    text: [p.label + ", " + at + ":", ...(notes[0]?.startsWith("The person is shown") ? ["Note: " + notes[0]] : []), ...lines].join("\n"),
+    ...(solved ? { body: { preset: p.state.preset, sex: p.state.sex, stature_mm: p.state.body.stature, mass_kg: p.state.body.mass, package: solved.package, baked_person: solved.baked_person }, pose: solved.pose } : {}),
+    ...(eye ? { eye_in_room_m: round(eye) } : {}), not_applicable, notes, ...(numbers ? { numbers: { ...parts, ...(frame ? { frame } : {}) } } : {}) };
 }
 
 const COLOUR = /^#[0-9a-fA-F]{6}$/;
@@ -1091,6 +1128,13 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
       if (!prior) throw invalid("The station has no supported operator.");
       const options = wire.args as Pick<OperatorPatch,"style"|"sex">, out = catalog.operatorOptions({ release }, { ...prior, style: options.style ?? prior.style, sex: options.sex ?? prior.sex });
       return reply(who?.stand ? { ...out, postures: [STANDING] } : who?.sit || (!who && chair) ? { ...out, postures: [SEATED] } : out);
+    }
+    case "person.report": {
+      const { person: names, what = "all", numbers = false } = args as { person?: string | string[]; what?: string; numbers?: boolean };
+      const who = names === undefined ? scene.people : [...new Set([names].flat().map(name => getPerson(scene, catalog, name)))];
+      if (!who.length) throw new RoomError("no_person", "No person in this scene.", "Add a person with person.add.");
+      const people = who.map(p => personReport(scene, catalog, p, what, numbers)), kinds = new Set(people.map(p => "as" in p.where ? p.where.as : "standing"));
+      return reply({ people, measured_from: Object.fromEntries(Object.entries(MEASURED_FROM).filter(([kind]) => kinds.has(kind))), computed_by: REPORT_BY });
     }
     case "person.measure": {
       const who = a.person !== undefined ? getPerson(scene, catalog, a.person) : scene.people.length === 1 ? scene.people[0] : undefined;

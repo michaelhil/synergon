@@ -73,6 +73,7 @@ tags: [manikin, viewer, commands, scene-format, performance]
 | `person.remove {person}` | removes one person |
 | `person.options {person? \| seat?, sex?, style?}` | presets, controls, tones and postures (a standing person: `standing`; a person in a task chair: `seated`) |
 | `person.measure {person?, to}` | the person's eyes (seated: the operating solve; standing: the standing solve) to a qualified point; `person` may be left out when the scene has one person |
+| `person.report {person?, what?, numbers?}` | what one, several or all people see, reach and have room for, with the reason for what is not measured there ([the report](../80-reference/remote-commands.md#what-a-person-reaches-and-has-room-for)) |
 
 - `person` takes an id, a unique label, or a station's id or label (the person seated there).
 - Each person has its own undo key (`person/<id>`): undoing one person's change never touches another's.

@@ -24,6 +24,7 @@ import { Refusal, type Schema } from "./schema.ts";
 import { PERSON_KEY, samePerson, type PersonState, type SceneDoc } from "./doc.ts";
 import { PRESETS, POSTURE_WORDS, OPERATING, RELAXED_STAND, STYLES, SEXES, TONES, sayPerson } from "./person-words.ts";
 import { bodyOf, controlValues, seat, seatOnChair, ergonomics, QUERIES, type People, type PersonPackage, type Seated, type SeatedOnChair } from "../person-model.ts";
+import { aimLines as sayAims, stationLines, AIM_SOURCE, REPORT_HOW as HOW } from "../person-report.ts";
 import type { ChairAround } from "../../viewer/src/person/chair-binding.ts";
 import type { JointValue } from "../pose.ts";
 import { Stander, type StandResult, type StandTargets } from "../../viewer/src/person/standing.ts";
@@ -230,7 +231,7 @@ type Report = ReturnType<typeof ergonomics>;
 function reportFor(asset: AssetInfo, doc: SceneDoc, p: PersonState) {
   const s = seated(asset, p, doc.pose), r = ergonomics(s, { manifest: asset.manifest, nodes: asset.nodes }, doc.pose);
   const where = {
-    ...(p.aims ? { aim_source: "Posed component box centres or named rig points. Gaze uses the solved eye axes and an angular tolerance. Hand reach is shoulder-to-target distance divided by upper arm, forearm and wrist-to-index-tip length. Hand and foot contact uses the solved fingertip, palm or sole and a distance tolerance. Tolerances are in runtime-person.toml [operator.aim]." } : {}),
+    ...(p.aims ? { aim_source: AIM_SOURCE } : {}),
     computed_by: "the server (shared/person-model.ts): the person's own solver and the rig binding, the code the page runs; no browser is needed",
     pose: s.pose, posture_shown: p.posture === OPERATING ? "operating" : p.posture,
     ...(p.posture !== OPERATING ? { note: `the person is shown in ${p.posture === RELAXED_STAND ? "the relaxed stand" : `the pose ${p.posture}`}; these numbers are for the operating posture (other postures are poses the browser applies; the server does not measure them)` } : {}),
@@ -240,43 +241,9 @@ function reportFor(asset: AssetInfo, doc: SceneDoc, p: PersonState) {
   };
   return { r, where };
 }
-function aimLines(asset: AssetInfo, aims: Report["aims"]): string[] {
-  return Object.entries(aims).map(([key, a]) => {
-    const limb = key === "look" ? "Gaze" : key[0].toUpperCase() + key.slice(1).replace("_", " ");
-    const name = a.mode === "floor" ? (a.target === "D_origin" ? "the deck" : "the floor") : labelOf(asset, a.target).replace(/\s*\([^)]*\)/g, "");
-    if (a.status === "missing") return `${limb}: ${name} is missing from this rig.`;
-    if (a.status === "behind") return `${limb}: ${name} is behind the seated person.`;
-    if (a.mode === "look") return `Gaze: ${a.on_target ? "the line of sight passes through" : "the line of sight misses"} ${name} (${r1(a.angle_deg!)}° off).`;
-    const gap = `${Math.round(a.distance_mm!)} mm`, share = a.reach_share === undefined ? "" : ` (${Math.round(a.reach_share * 100)}% of arm length)`;
-    if (a.status === "blocked") return `${limb}: no clear pose toward ${name}; fingertip ${gap} away${share}.`;
-    if (a.mode === "point") return `${limb} points at ${name}; fingertip ${gap} short${share}.`;
-    const action = a.mode === "rest" ? "rests on" : a.mode === "floor" || a.mode === "on" ? "is flat on" : "touches";
-    return a.status === "contact" ? `${limb} ${action} ${name} (${gap} from the target)${share}.` : `${limb} falls ${gap} short of ${name}${share}.`;
-  });
-}
 
-function lines(r: Report, what: string, asset?: AssetInfo): string[] {
-  const out: string[] = [], e = r.eye, m = r.sight.main_monitor, t = r.sight.touchscreen, c = r.clearance;
-  const cone = (x: typeof m) => (x.gaze_cone.whole_area_inside ? "the whole active area inside the gaze cone" : x.gaze_cone.centre_inside ? `centre inside the gaze cone, ${x.gaze_cone.outside.join(", ").replace(/_/g, " ")} outside it` : `centre outside the gaze cone (${x.gaze_cone.from_down_deg}–${x.gaze_cone.to_down_deg}° below horizontal, ±${x.gaze_cone.side_half_deg}° sideways)`);
-  const sl = (x: typeof m, name: string) => `${name}: ${r1(x.distance_m * 100)} cm from the eye, centre ${Math.abs(x.centre_below_eye_deg)}° ${x.centre_below_eye_deg >= 0 ? "below" : "above"} the eye's horizontal and ${Math.abs(x.centre_left_of_ahead_deg)}° to the ${x.centre_left_of_ahead_deg >= 0 ? "left" : "right"}, ${x.off_normal_deg}° off the screen's normal; top edge ${Math.abs(Math.round(x.top_edge_above_eye_mm))} mm ${x.top_edge_above_eye_mm >= 0 ? "above" : "below"} the eye; ${cone(x)}.`;
-  if (what === "eye" || what === "all") out.push(`Eye (midpoint): ${e.midpoint_m.map((x) => x.toFixed(3)).join(", ")} m; ${r1(e.above_cushion_m * 100)} cm above the cushion (survey sitting eye height ${r1(e.survey_sitting_eye_height_m * 100)} cm less ${r1(e.cushion_compression_m * 100)} cm of cushion), ${r1(e.above_deck_m * 100)} cm above the deck.`);
-  if (what === "sight" || what === "all") out.push(sl(m, "Main monitor"), sl(t, "Touchscreen"));
-  if (what === "reach" || what === "all") out.push(`Reach: left grip at ${Math.round(r.reach.left_grip.share_of_arm * 100)} % of the arm's length (${r1(r.reach.left_grip.shoulder_to_grip_m * 100)} cm from the shoulder), right grip ${Math.round(r.reach.right_grip.share_of_arm * 100)} %; short of the grip: ${[r.reach.left_grip, r.reach.right_grip].map((g) => g.out_of_reach_mm === null ? "hand aimed elsewhere" : `${g.out_of_reach_mm} mm`).join(" / ")} (left / right).`);
-  if (what === "clearance" || what === "all") {
-    const k = c.knee_crease_to_seat_front_mm, mmTxt = (x: number | null | undefined) => (x === null || x === undefined ? "not evaluated" : `${Math.round(x)} mm`);
-    const side = (x: number) => `${Math.abs(Math.round(x))} mm ${x >= 0 ? "behind" : "in front of"}`;
-    out.push(`Knee crease ${side(k.solved_body)} the seat's front edge (by the survey estimate ${k.survey_estimate === null ? "not known" : side(k.survey_estimate)}).`);
-    if (c.thigh_to_grip_mounts_mm) out.push(`Thighs to the joystick bases ${mmTxt(c.thigh_to_grip_mounts_mm.left.joystick_base?.clearance_mm)} / ${mmTxt(c.thigh_to_grip_mounts_mm.right.joystick_base?.clearance_mm)}, to the levers ${mmTxt(c.thigh_to_grip_mounts_mm.left.joystick_lever?.clearance_mm)} / ${mmTxt(c.thigh_to_grip_mounts_mm.right.joystick_lever?.clearance_mm)} (left / right; negative = overlap).`);
-    out.push(`Hips to the armrest pods ${mmTxt((c.hips_to_armrest_pods_mm.left as any)?.clearance_mm)} / ${mmTxt((c.hips_to_armrest_pods_mm.right as any)?.clearance_mm)}${c.evaluated ? "" : " (this body has no collision capsules: not one of the baked persons)"}; survey hip room ${mmTxt(c.hips_to_armrest_pods_mm.survey_hip_room_each_side)} each side.`);
-    out.push(`Head to the nearest part (${c.head_to_frame_mm.nearest.part}): ${mmTxt(c.head_to_frame_mm.nearest.clearance_mm)}.`);
-    const f = c.feet_to_pedals.legs_short_of_pedals_mm as any;
-    if (f.left !== null && f.right !== null) out.push(f.left > 0 || f.right > 0 ? `Feet short of the pedals by ${f.left} / ${f.right} mm (left / right).` : "Both feet reach their pedals.");
-    else for (const side of ["left", "right"]) if (f[side] !== null) out.push(f[side] > 0 ? `The ${side} foot falls ${f[side]} mm short of its pedal.` : `The ${side} foot reaches its pedal.`);
-  }
-  if (asset && (what === "aims" || what === "all")) out.push(...aimLines(asset, r.aims));
-  return out;
-}
-const HOW = "A point estimate at the rig's photo-estimated sizes and the survey's body; no range yet.";
+const aimLines = (asset: AssetInfo, aims: Report["aims"]) => sayAims(aims, (id) => labelOf(asset, id));
+const lines = (r: Report, what: string, asset?: AssetInfo) => stationLines(r, what, asset && ((id) => labelOf(asset, id)));
 
 // ------------------------------------------------------------------------------------------- commands
 export const personCommands: CommandSpec[] = [

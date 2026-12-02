@@ -10,13 +10,15 @@ import { componentAdjustments } from "../shared/component-adjustments.ts";
 import { assetFromFiles, labelOf } from "../shared/commands/core.ts";
 import { defaultPerson, packageOf, seated, seatedOnChair, standing } from "../shared/commands/person.ts";
 import { isChair } from "../viewer/src/person/chair-binding.ts";
+import { modelAimReport } from "../viewer/src/person/rig-binding.ts";
 import { roomToPackage, packageToRoom } from "../viewer/src/person/standing.ts";
 import type { AssetInfo } from "../shared/commands/registry.ts";
 import { quatRotate } from "../shared/math.ts";
 import { roomVector } from "../shared/room.ts";
 import { worldFrames } from "../shared/kinematics.ts";
-import { bodyOf, readPackage, type PersonPackage } from "../shared/person-model.ts";
-import type { RoomCatalog, RoomInstance, RoomPoint, RoomPort, RoomRelease } from "../shared/room.ts";
+import { bodyOf, ergonomics, readPackage, type PersonPackage } from "../shared/person-model.ts";
+import type { RoomCatalog, RoomInstance, RoomPoint, RoomPort, RoomRelease, StandPoints, StandSpot } from "../shared/room.ts";
+import type { PersonState } from "../shared/commands/doc.ts";
 import { LIVE, type SurfaceInfo } from "../shared/room-content.ts";
 import { oneLine } from "../shared/room-cabling.ts";
 
@@ -135,6 +137,10 @@ function makeCatalog(sources:Map<string,Source>): RoomCatalog {
     if (!s) throw new Error("Install the pinned release " + instance.release);
     return s;
   };
+  const stood = (spot:StandSpot,state:PersonState,targets:StandPoints) => {
+    const local = (p?:RoomPoint) => p ? roomToPackage(p,spot) : null;
+    return standing(resolve({release:spot.release}).info,state,{look:local(targets.look),point:{l:local(targets.left),r:local(targets.right)}});
+  };
   return {releases:[...sources.values()].map(s=>s.release), point(instance,member) {
     const {info,release} = resolve(instance), frame = worldFrames(info.nodes,instance.pose)[member];
     if (!frame) throw new Error("Unknown member " + member + " on " + instance.id);
@@ -162,16 +168,20 @@ function makeCatalog(sources:Map<string,Source>): RoomCatalog {
   },chairEye(chair,releaseId,state,around) {
     const {info,release} = resolve(chair);
     return relative(seatedOnChair(resolve({release:releaseId}).info,info,state,chair.pose,around).eyes.mid,release.anchor);
-  },chairReport(chair,releaseId,state,around) {
-    return seatedOnChair(resolve({release:releaseId}).info,resolve(chair).info,state,chair.pose,around).binding.report;
+  },stationReport(instance,state) {
+    const {info} = resolve(instance), s = seated(info,state,instance.pose);
+    return {numbers:ergonomics(s,info,instance.pose),pose:s.pose,package:packageOf(info.people!,state).id,baked_person:s.body.fitId};
+  },chairSeat(chair,releaseId,state,around) {
+    const {info} = resolve({release:releaseId}), s = seatedOnChair(info,resolve(chair).info,state,chair.pose,around);
+    return {report:s.binding.report,aims:modelAimReport(s.op,s.binding.place),pose:s.pose,package:packageOf(info.people!,state).id,baked_person:s.body.fitId};
   },asset(instance) {
     const s = sources.get(instance.release);
     return s && {manifest:s.info.manifest,nodes:s.info.nodes,anchor:s.release.anchor};
   },standEye(spot,state,targets) {
-    const {info} = resolve({release:spot.release});
-    const local = (p?:RoomPoint) => p ? roomToPackage(p,spot) : null;
-    const r = standing(info,state,{look:local(targets.look),point:{l:local(targets.left),r:local(targets.right)}});
-    return packageToRoom(r.eyes.mid,spot);
+    return packageToRoom(stood(spot,state,targets).eyes.mid,spot);
+  },standReport(spot,state,targets) {
+    const r = stood(spot,state,targets);
+    return {above_floor_m:Math.round(r.eyes.mid[1]*1e4)/1e4,report:r.report,pose:"standing: the package's relaxed stand, turned toward its targets",package:packageOf(resolve({release:spot.release}).info.people!,state).id};
   },surfaces(instance) {
     // A screen's sheet lies in its node's y–z plane and faces −x: size is [y, z] of the mesh's local extent, flat when
     // its x extent is under LIVE.flatDepth. facing is in the room frame, centre in the posed asset frame.
