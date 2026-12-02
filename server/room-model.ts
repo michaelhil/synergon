@@ -7,7 +7,7 @@ import { doorClearance, footprint } from "../shared/room-geometry.ts";
 import { insideRoom, openingProblem, openingSpan, outlineProblem, scaleOutline } from "../shared/room-shape.ts";
 import { operatorFields,type OperatorPatch } from "../shared/room-person.ts";
 import { roomCommands } from "../shared/room-commands.ts";
-import { ROOM_SCHEMA, ROOM_SCHEMA_V1, ROOM_PEOPLE_MAX, PERSON_ID, STANDING, SEATED, migrateScene, migratePerson, seatedAt, roomPoint, effectiveLighting, DEFAULT_LIGHTING, LIGHTING_LIMITS,
+import { currentBuild, ROOM_SCHEMA, ROOM_SCHEMA_V1, ROOM_PEOPLE_MAX, PERSON_ID, STANDING, SEATED, migrateScene, migratePerson, seatedAt, roomPoint, effectiveLighting, DEFAULT_LIGHTING, LIGHTING_LIMITS,
   type RoomLighting, type RoomCatalog, type RoomDimensions, type RoomInstance, type RoomPerson, type RoomPoint, type RoomPort, type RoomRef, type RoomRelease, type RoomScene,
   type RoomTarget, type SitAims, type StandAims, type StandHand, type StandPoints, type StandSpot } from "../shared/room.ts";
 import { sitAround, type SitSource } from "../shared/room-sit.ts";
@@ -288,6 +288,8 @@ function releaseFor(catalog: RoomCatalog, pin: string) {
   if (!r) throw new RoomError("missing_release", "Exact release is not installed: " + pin, "Read the installed pins with discover. Supply the exact pin.");
   return r;
 }
+/** The build an asset is placed with: an older pin of a shipped edition (a note, another scene) means the current one. */
+const placeable = (catalog: RoomCatalog, pin: string) => currentBuild(catalog, pin) ?? releaseFor(catalog, pin);
 const fold = (s: string) => s.toLowerCase().replace(/[-_]+/g, " ").trim();
 const instanceKey = (id: string) => "instance/" + id;
 function describe(i: RoomInstance) { return { id: i.id, label: i.label, release: i.release }; }
@@ -1282,7 +1284,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     after = wire.id === "person.remove" ? null : person;
     result = { person: after ?? { id: person.id, removed: true } };
   } else if (wire.id === "instances.add") {
-    const r = releaseFor(catalog, a.release), id = a.instance ?? randomUUID();
+    const r = placeable(catalog, a.release), id = a.instance ?? randomUUID();
     key = instanceKey(id); guard(record, wire.expectedVersion, [key]);
     if (draft.instances.some(i => i.id === id)) throw new RoomError("duplicate_instance", "The scene already has instance " + id + ".", "Choose an unused instance ID or omit it.");
     if (!a.allowAssumed && Object.keys(a.pose ?? {}).some(id=>r.joints.some(j=>j.id===id && j.locked && j.assumed)))
@@ -1306,7 +1308,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
         { const p = seatedAt(draft, i.id); if (p) throw new RoomError("occupied", p.label + " sits at " + i.label + ".", "Move the person (person.set {\"person\": \"" + p.id + "\", \"stand\": {…}} or another seat) or remove it (person.remove) first."); }
         draft.instances.splice(index, 1); after = null; break;
       case "instances.swap": {
-        const replacement = releaseFor(catalog, a.release);
+        const replacement = placeable(catalog, a.release);
         for (const joint of Object.keys(i.pose)) {
           const old = r.joints.find(j => j.id === joint), next = replacement.joints.find(j => j.id === joint);
           if (old && next && old.type !== next.type) throw new RoomError("incompatible", joint + " changes joint type on the new release.", "Clear this setting with pose.set value null before swapping.");

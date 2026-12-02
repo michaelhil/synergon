@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Manifest } from "../shared/manifest.ts";
+import { servedAt } from "./room-installed.ts";
 import { loadRoomLibrary } from "./room-library.ts";
 import { newRoom, roomCommand } from "./room-model.ts";
 
@@ -18,7 +19,7 @@ test("actual release bytes reproduce all pins, with distinct screen heights and 
     expect(createHash("sha256").update(inventory).digest("hex")).toBe(release.digest);
     const files = JSON.parse(inventory.toString()) as { path:string; sha256:string }[];
     for (const file of files) {
-      const bytes = library.files.get(release.modelUrl.replace(/model.glb$/, file.path))!;
+      const bytes = library.files.get(servedAt(release, file.path))!;
       expect(createHash("sha256").update(bytes).digest("hex")).toBe(file.sha256);
     }
     // a station carries the person packages; a chair a person can be seated in carries none (its person names a station's)

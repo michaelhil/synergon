@@ -30,6 +30,11 @@ const required = (files: Payload, path: string) => {
   return data;
 };
 const safePath = (s: string) => s.length <= 320 && s.split("/").every(p => /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(p));
+/** The folder of a station's person packages inside its release. */
+export const PEOPLE = "manikin/";
+/** Where a file of a release is served: person packages under their own digest, everything else under the release's. */
+export const servedAt = (release: Pick<RoomRelease,"modelUrl"|"peopleUrl">, path: string) =>
+  release.peopleUrl && path.startsWith(PEOPLE) ? release.peopleUrl + path.slice(PEOPLE.length) : release.modelUrl.replace(/model\.glb$/, "") + path;
 const relative = (p: number[], a: RoomPoint): RoomPoint => [p[0]-a[0], p[1]-a[1], p[2]-a[2]];
 const PORT_DIRS = ["in","out","both"], PORT_WIRING = ["cord","fixed","both"];
 const amount = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
@@ -74,7 +79,7 @@ export function releaseInventory(payload: Payload) {
   return { bytes, digest:hash(bytes) };
 }
 
-function prepareSource(pin:string, payload:Payload) {
+function prepareSource(pin:string, payload:Payload, at:string) {
   const identity = pinFormat.exec(pin);
   if (!identity) throw new Error("Invalid release pin " + pin);
   const [, asset, version, digest] = identity, inventory = releaseInventory(payload);
@@ -101,7 +106,7 @@ function prepareSource(pin:string, payload:Payload) {
   if (!Array.isArray(anchor) || anchor.length !== 3 || !anchor.every(Number.isFinite)) throw new Error(pin + " requires a floor anchor");
   const {min,max} = manifest.totals.bbox;
   if (![min,max].every(p=>p.length === 3 && p.every(Number.isFinite)) || min.some((v,i)=>v>max[i])) throw new Error("Invalid release bounds for " + pin);
-  const base = "/library/" + digest + "/";
+  const base = at + digest + "/";
   const adjustments=componentAdjustments(manifest);
   if (manifest.layer !== undefined && (typeof manifest.layer !== "string" || !/^[a-z][a-z0-9-]*$/.test(manifest.layer))) throw new Error("Invalid layer in " + pin);
   const ports = portsOf(manifest,pin);
@@ -117,6 +122,9 @@ function prepareSource(pin:string, payload:Payload) {
     ...(manifest.layer ? {layer:manifest.layer} : {}),...(ports.length ? {ports} : {}),
   };
   payload.set("inventory.json",inventory.bytes);
+  // the person packages have an address of their own: the digest of their files, not the station's
+  const peopleFiles=JSON.parse(inventory.bytes.toString()).filter((f:{path:string})=>f.path.startsWith(PEOPLE)).map((f:{path:string})=>({...f,path:f.path.slice(PEOPLE.length)}));
+  if (people) release.peopleUrl=at+hash(JSON.stringify(peopleFiles))+"/";
   return { release,info,payload,screens:screenExtents(glb),redistributable:manifest.redistributable !== false && manifest.rights?.redistributable !== false };
 }
 type Source = ReturnType<typeof prepareSource>;
@@ -193,7 +201,8 @@ function makeCatalog(sources:Map<string,Source>): RoomCatalog {
   }};
 }
 
-export function createRoomLibrary(options: {retainPayload?:boolean} = {}) {
+export function createRoomLibrary(options: {retainPayload?:boolean; /** the address the files are served under */ at?:string} = {}) {
+  const at = options.at ?? "/library/";
   const sources = new Map<string,Source>(), files:Payload = new Map();
   const catalog = makeCatalog(sources);
   const commit = (source:Source) => {
@@ -201,8 +210,15 @@ export function createRoomLibrary(options: {retainPayload?:boolean} = {}) {
     if (sources.has(r.id)) return;
     sources.set(r.id,source);catalog.releases.push(r);
     if (options.retainPayload === false) { source.payload.clear(); return; }
-    const base="/library/"+r.digest+"/";
-    for (const [name,bytes] of source.payload) files.set(base+name,bytes);
+    for (const [name,bytes] of source.payload) files.set(servedAt(r,name),bytes);
+  };
+  const remove = (digest:string) => {
+    for (const [pin,s] of sources) if (s.release.digest===digest) {
+      sources.delete(pin); catalog.releases.splice(catalog.releases.indexOf(s.release),1);
+      for (const name of s.payload.keys()) files.delete(servedAt(s.release,name));
+    }
+    // another build may have the same person packages, at the same address
+    for (const s of sources.values()) for (const [name,bytes] of s.payload) if (name.startsWith(PEOPLE)) files.set(servedAt(s.release,name),bytes);
   };
   const known = (pin:string) => {
     const s=sources.get(pin);
@@ -227,14 +243,14 @@ export function createRoomLibrary(options: {retainPayload?:boolean} = {}) {
           payload.set(p,bytes);
         }
         required(payload,"inventory.json");
-        const s=prepareSource(pin,payload);
+        const s=prepareSource(pin,payload,at);
         if (!s.redistributable) throw new Error(pin+" has restricted embedded files; link the installed release");
         union.set(pin,s);staged.push(s);
       }
       return {catalog:makeCatalog(union),commit() { for (const s of staged) commit(s); }};
     },
   };
-  return {catalog,files,install(pin:string,payload:Payload) {commit(prepareSource(pin,payload));}};
+  return {catalog,files,remove,install(pin:string,payload:Payload) {commit(prepareSource(pin,payload,at));}};
 }
 
 /** The files of one installed edition, checked against its digest (each file's own hash is checked when it is installed). */

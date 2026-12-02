@@ -3,7 +3,8 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, op
 import { dirname, join, relative, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { PROJECT_FORMAT, type ProjectDependency, type ProjectDetail, type ProjectSnapshot, type ProjectSummary, type NamedVersion, type ReleaseFiles, type ReleaseMode, type SceneLocation, type WorkspaceSummary, type WorkspaceTree } from "../shared/project.ts";
-import { migrateScene, sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
+import { migrateScene, ROOM_SCHEMA, sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
+import { currentBuilds, moveScene } from "./room-builds.ts";
 import { keepDemoRuns, newRoom, parseRoom, RoomError, storedRecord, type RoomRecord, type RoomTemplate } from "./room-model.ts";
 import type { LiveApps } from "../shared/room-content.ts";
 import { isId as isWorkspaceId } from "./names.ts";
@@ -42,7 +43,10 @@ function load(file:string) {
   if (!lstatSync(file).isFile()) throw invalid("Expected a regular file at " + file);
   return readFileSync(file,"utf8");
 }
+/** Who looks at everything that is written while builds are being deleted (server/housekeeping.ts). */
+const watchers = new Set<(text:string)=>void>();
 function atom(file:string, content:string) {
+  for(const look of watchers) look(content);
   const tmp = join(dirname(file),".write-" + randomUUID());
   const fd = openSync(tmp,"wx",0o600);
   try {
@@ -72,6 +76,8 @@ const fileIds = (dir:string) => {
   if (!lstatSync(dir).isDirectory()) throw invalid("Expected a project data directory.");
   return readdirSync(dir,{withFileTypes:true}).filter(f=>f.isFile() && f.name.endsWith(".json") && isWorkspaceId(f.name.slice(0,-5))).map(f=>f.name.slice(0,-5)).sort();
 };
+/** A scene file's text around the record's own (storedRecord). */
+const storedText = ({portableId,sourceRevision}:StoredScene, record:string) => JSON.stringify({portableId,sourceRevision}).slice(0,-1)+",\"record\":"+record+"}";
 function source(s:StoredScene):RoomScene { return {...s.record.scene, id:s.portableId,version:s.sourceRevision}; }
 const notInDemo = () => new ProjectError("not_here","The demo workspace holds only each browser's own demo scene.","Make a workspace with workspace.create and work there.",403);
 const missing = (what:string) => new ProjectError("not_found","Unknown " + what + ".","Open the project and choose one of its current IDs.",404);
@@ -107,9 +113,9 @@ export class ProjectStore {
   }
   /** One damaged or newer file never stops the rest (data review S6: one empty project.json, or one flipped byte, and the
    *  server did not start). It stays as it is on disk, is left out, and is counted in /api/health. */
-  private skip(kind:Kind,what:string,e:unknown) {
+  private skip(kind:Kind,what:string,e:unknown) { this.problems.set(kind+" "+what,kind); this.note(kind,what,e); }
+  private note(kind:string,what:string,e:unknown) {
     const key=kind+" "+what, why=(e instanceof Error?e.message:String(e)).slice(0,300);
-    this.problems.set(key,kind);
     if(this.logged.has(key+why) || this.logged.size>=1000) return;
     this.logged.add(key+why); console.error(JSON.stringify({skipped:kind,what,why}));
   }
@@ -330,13 +336,67 @@ export class ProjectStore {
       if ((record.scene.instances.length>LIMITS.sceneInstances && record.scene.instances.length>=was.instances.length) || (bytes>LIMITS.sceneBytes && bytes>=weight(was)))
         throw new RoomError("scene_limit","The scene reached the public storage limit.","Remove objects or continue on a local installation.");
     }
-    const {record:_,...rest}=stored;
-    atom(join(p.dir,"scenes",ws+".json"),JSON.stringify({...rest,sourceRevision:record.scene.version}).slice(0,-1)+",\"record\":"+text+"}");
+    atom(join(p.dir,"scenes",ws+".json"),storedText({...stored,sourceRevision:record.scene.version},text));
     return record;
   }
   edit(ws:string, mutate:(old:RoomRecord)=>RoomRecord) {
     const stored=this.open(ws), record=mutate(stored.record);
     return record===stored.record?record:this.save(stored,record);
+  }
+  /** Called with everything the store writes, until the returned function is called. */
+  watch(look:(text:string)=>void) { watchers.add(look); return ()=>{watchers.delete(look);}; }
+  /** Every stored scene and named version, each with the step that brings it to the current format and the current builds. */
+  renewals():{scene?:string;renew:()=>{state:"same"|"moved"|"stays"|"unreadable";limited:number}}[] {
+    return [...this.index.values()].flatMap(p=>[
+      ...p.workspaces.map(ws=>({scene:ws,renew:()=>this.renewScene(ws)})),
+      ...fileIds(join(p.dir,"versions")).map(v=>({renew:()=>this.renewVersion(p,v)})),
+      {renew:()=>this.renewEmbedded(p)}]);
+  }
+  private renewScene(ws:string) {
+    const p=this.owner(ws), stored=p && this.readable(p,ws);
+    if(!p || !stored) return {state:"unreadable" as const,limited:0};
+    const path=join(p.dir,"scenes",ws+".json"), put=(record:RoomRecord)=>atom(path,storedText({...stored,sourceRevision:record.scene.version},storedRecord(record).text));
+    try {
+      const {record,limited}=currentBuilds(stored.record,this.catalog);
+      if(record!==stored.record) { put(record); return {state:"moved" as const,limited}; }
+    } catch(e) {
+      if(!(e instanceof RoomError)) throw e;
+      this.note("builds",ws,e);
+      if(JSON.parse(load(path)).record.scene.schema!==ROOM_SCHEMA) put(stored.record);
+      return {state:"stays" as const,limited:0};
+    }
+    // a scene of the old format is read in the current one; here it is also written in it
+    if(JSON.parse(load(path)).record.scene.schema!==ROOM_SCHEMA) { put(stored.record); return {state:"moved" as const,limited:0}; }
+    return {state:"same" as const,limited:0};
+  }
+  private renewVersion(p:Location, v:string) {
+    const path=join(p.dir,"versions",v+".json");
+    if(!existsSync(path)) return {state:"same" as const,limited:0};
+    let raw; try { raw=JSON.parse(load(path)); } catch { return {state:"unreadable" as const,limited:0}; }
+    if(!object(raw) || !object(raw.scene)) return {state:"unreadable" as const,limited:0};
+    const old=raw.scene.schema!==ROOM_SCHEMA, scene=migrateScene(raw.scene) as unknown as RoomScene;
+    try {
+      const {scene:moved,limited}=moveScene(scene,this.catalog);
+      if(old || moved!==scene) write(path,{...raw,scene:moved});
+      return {state:old || moved!==scene?"moved" as const:"same" as const,limited};
+    } catch(e) {
+      if(!(e instanceof RoomError)) throw e;
+      this.note("builds",v,e);
+      if(old) write(path,{...raw,scene});
+      return {state:"stays" as const,limited:0};
+    }
+  }
+  /** An edition a package brought along goes when nothing of the project names it any more (its files are kept in the project
+   *  folder as text, tens of megabytes for a station). */
+  private renewEmbedded(p:Location) {
+    const path=join(p.dir,"dependencies","embedded.json");
+    if(existsSync(path)) {
+      const entries:EmbeddedRelease[]=JSON.parse(load(path)), texts=["scenes","versions"].flatMap(sub=>fileIds(join(p.dir,sub)).map(f=>load(join(p.dir,sub,f+".json"))));
+      if(existsSync(join(p.dir,"assessment.json"))) texts.push(load(join(p.dir,"assessment.json")));
+      const needed=entries.filter(e=>texts.some(t=>t.includes(e.pin)));
+      if(needed.length!==entries.length) { if(needed.length) write(path,needed); else rmSync(path); }
+    }
+    return {state:"same" as const,limited:0};
   }
   private snapshot(p:Location):ProjectSnapshot {
     const assessment=this.attachment(p);
