@@ -30,3 +30,11 @@ test("the render harness's server: the same", async () => {
   expect(await message(startServer({ port: a.port, data: false }))).toContain("EADDRINUSE");
   a.stop(); const b = await startServer({ port: a.port, data: false }); b.stop();
 }, 120_000);
+
+test("the render harness's server answers only to this machine's own host names, on every path (it can serve unmasked photos under /private/ and /work/)", async () => {
+  const v = await startServer({ port: 0, data: false });
+  const at = (path: string, host: string) => fetch(v.url + path, { headers: { host } }).then((r) => r.status);
+  for (const path of ["/private/evidence/cameras.json", "/work/", "/", "/asset/rig-b.manifest.json"]) expect([path, await at(path, "rebound.example:4173")]).toEqual([path, 403]);
+  expect([await at("/", "127.0.0.1"), await at("/", "localhost:4173")]).toEqual([200, 200]);
+  v.stop();
+}, 120_000);
