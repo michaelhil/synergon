@@ -3,6 +3,8 @@
 import { h, link } from './dom.ts';
 import { sceneURL } from './room-paths.ts';
 import { hierarchy, lastPlace, openDemo } from './hierarchy.ts';
+import { prefetchDemo } from './home-prefetch.ts';
+import { clothingCredit } from './room-credits.ts';
 
 interface Slide { step: string; title: string; text: string; image: string; alt: string; link?: { text: string; href: string } }
 const SLIDES: Slide[] = [
@@ -35,11 +37,13 @@ const INTERVAL = 6000;
 function carousel(host: HTMLElement) {
   let index = 0, timer = 0, stopped = matchMedia('(prefers-reduced-motion: reduce)').matches, held = false;
   const slides = SLIDES.map((s, i) => {
-    const img = h('img'); img.src = s.image; img.alt = s.alt; img.width = 1440; img.height = 900;
-    img.loading = i === 0 ? 'eager' : 'lazy'; img.decoding = 'async';
+    // an AVIF at the same size (a third of the bytes), the JPEG where the browser does not know the format; both get their
+    // address in `picture` below
+    const img = h('img'); img.alt = s.alt; img.width = 1440; img.height = 900; img.decoding = 'async';
+    const avif = h('source'); avif.type = 'image/avif';
     const text = h('span', 'home-text', s.text);
     if (s.link) text.append(' ', link(s.link.text + '\u00a0→', s.link.href));
-    const slide = h('figure', 'home-slide', img, h('figcaption', null, h('span', 'home-step', s.step), h('strong', null, s.title), text));
+    const slide = h('figure', 'home-slide', h('picture', null, avif, img), h('figcaption', null, h('span', 'home-step', s.step), h('strong', null, s.title), text));
     slide.setAttribute('role', 'group'); slide.setAttribute('aria-roledescription', 'slide');
     slide.setAttribute('aria-label', `${i + 1} of ${SLIDES.length}: ${s.title}`);
     return slide;
@@ -60,8 +64,16 @@ function carousel(host: HTMLElement) {
     control('Next slide', '›', () => show(index + 1)));
   host.append(viewport, controls);
   host.setAttribute('aria-roledescription', 'carousel');
+  /** Load a slide's picture, then the next one's: loading=lazy loaded all seven at once (970 KB), as the slides lie on each other. */
+  function picture(i: number, andNext = true) {
+    const img = slides[i]!.querySelector('img')!, then = () => { if (andNext && img.naturalWidth) picture((i + 1) % SLIDES.length, false); };
+    if (!img.hasAttribute('src')) {
+      img.previousElementSibling!.setAttribute('srcset', SLIDES[i]!.image.replace('.jpg', '.avif')); img.src = SLIDES[i]!.image;
+      img.addEventListener('load', then, { once: true });
+    } else if (img.complete) then(); else img.addEventListener('load', then, { once: true });
+  }
   function show(next: number) {
-    index = (next + SLIDES.length) % SLIDES.length;
+    index = (next + SLIDES.length) % SLIDES.length; picture(index);
     slides.forEach((s, i) => { const on = i === index; s.classList.toggle('on', on); s.inert = !on; s.setAttribute('aria-hidden', String(!on)); });
     dots.forEach((d, i) => d.setAttribute('aria-current', String(i === index)));
     const label = stopped ? 'Play the slides' : 'Pause the slides';
@@ -103,7 +115,7 @@ function demoButton(a: HTMLElement, onError: (message: string) => void = () => {
 }
 
 const story = document.getElementById('home-story'), picker = document.getElementById('home-location'), demo = document.getElementById('home-demo');
-if (story) carousel(story);
+if (story) { carousel(story); story.after(h('footer', 'home-credits', clothingCredit('span'))); }   // the slides show dressed people
 if (picker) {
   const selector = hierarchy({ place: 'home' });
   picker.replaceWith(selector.node);
@@ -113,6 +125,7 @@ if (picker) {
 if (demo) {
   const problem = h('p', 'home-error'); problem.hidden = true; problem.setAttribute('role', 'alert');
   demo.closest('nav')?.after(problem);
+  prefetchDemo(demo);
   demoButton(demo, message => { problem.textContent = 'The demo could not open. ' + message; problem.hidden = false; });
 }
 export {};

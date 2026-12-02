@@ -11,6 +11,7 @@ import type { LiveApp } from "../shared/room-content.ts";
 import { LOCAL_HOSTS } from "../server/http-guards.ts";
 import { runtimeParams } from "./bundle.ts";
 import { chooseEncoding, compress, compressAnswer } from "../server/compress.ts";
+import { demoFiles } from "./demo-files.ts";
 import { ROOT } from "./timeline.ts";
 
 /** Pages of the local installation may frame any https page and loopback http (live screen content, §3.12). */
@@ -26,14 +27,14 @@ export async function serveRoom({ port, dataDir, emptyLibrary = false, apps, exa
       naming: { entry: "room-entry.[ext]", chunk: "room-[hash].[ext]" }, plugins: [runtimeParams] }),
   ]);
   if (!bundle.success) throw new Error(bundle.logs.map(String).join("\n"));
-  let wikiDirectory: string | undefined;
+  let wikiDirectory: string | undefined, demoList: string[] | undefined;
   const api = createRoomApi({ dataDir, catalog: library.catalog, apps: loadLiveApps({ apps }), example });
   const scripts = new Map(bundle.outputs.map(o => ["/" + basename(o.path), o]));
   const html = Bun.file(join(viewRoot, "room.html"));
   const staticFiles = new Map([
     ["/room.css", join(viewRoot, "room.css")], ["/room-view.css", join(viewRoot, "room-view.css")],
     ["/llms.txt", join(viewRoot, "room-guide.txt")],
-    ...readdirSync(join(viewRoot, "home")).filter(f => f.endsWith(".jpg")).map(f => ["/home/" + f, join(viewRoot, "home", f)] as [string, string]),
+    ...readdirSync(join(viewRoot, "home")).filter(f => /\.(jpg|avif)$/.test(f)).map(f => ["/home/" + f, join(viewRoot, "home", f)] as [string, string]),
     ["/standards/workstation-screening.md", join(ROOT, "wiki", "85-standards", "workstation-screening.md")],
     // the viewing check's pages, where the public release serves them
     ...readdirSync(join(ROOT, "wiki", "85-standards", "checks")).filter(f => f.endsWith(".md")).map(f => ["/standards/checks/" + f, join(ROOT, "wiki", "85-standards", "checks", f)] as [string, string]),
@@ -66,6 +67,7 @@ export async function serveRoom({ port, dataDir, emptyLibrary = false, apps, exa
         const page = Bun.file(join(wikiDirectory,relative));
         return await page.exists() ? new Response(page) : new Response("Page not found", {status:404});
       }
+      if (pathname === "/home/demo-files.json") return Response.json(demoList ??= demoFiles(library.catalog, library.files), { headers: { "Cache-Control": "no-cache" } });
       const script = scripts.get(pathname), path = staticFiles.get(pathname);
       // compressed as the public site sends them (Caddy for the scripts and styles, the server for the library)
       const encoding = chooseEncoding(request.headers.get("accept-encoding"));
