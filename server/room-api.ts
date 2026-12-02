@@ -106,15 +106,21 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     const room = record.scene, out = new LiveEncoder(takes(req.headers.get("accept-encoding"))("gzip"));
     let stop: (why: "left" | "slow" | "budget" | "restart") => void;
     const left = () => stop("left");
+    // What waits for this viewer's connection. It is handed over one event at a time, when the connection takes more: given
+    // to Bun at once, every stalled viewer had its own copy of all of it (150 streams that do not read: 26 MB more), while
+    // the events waiting here are the same bytes for everyone.
+    const queue: Uint8Array[] = [];
+    let waiting = 0, over = false, wake: (() => void) | undefined;
     const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
+      start() {
         let group = listeners.get(room.id), given = 0;
         if (!group) listeners.set(room.id, group = { send: new Set(), last: null });
         const viewersHere = group;
+        const add = (bytes: Uint8Array) => { queue.push(bytes); waiting += bytes.byteLength; wake?.(); };
         const put = (...events: LiveEvent[]) => {
-          if ((controller.desiredSize ?? 0) <= 0) { stop("slow"); return; }
+          if (waiting > LIMITS.streamQueueBytes) { stop("slow"); return; }
           const bytes = out.write(...events);
-          controller.enqueue(bytes);
+          add(bytes);
           heartbeat.refresh();
           if (liveLimit && (given += bytes.byteLength) >= liveLimit.bytes) stop("budget");
         };
@@ -135,18 +141,17 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
           viewers.delete(token); lastSeen.delete(token); if (!viewers.size) seen.delete(room.id);
           ends.delete(restart); req.signal.removeEventListener("abort", left);
           if (why === "left") liveLimit?.left(req);
-          else {
+          if (why === "left" || why === "slow") queue.length = 0;
+          if (why !== "left") {
             const resume = liveLimit?.ended(req);
-            try {
-              // Whoever can say this token has read all that came before it. It comes back as ?resume= (a page that makes its
-              // own new connection) or by itself as the browser's Last-Event-ID header (EventSource's own reconnect).
-              if (why === "budget") controller.enqueue(out.write(new LiveEvent("id: " + RESUME + resume + "\nevent: end\ndata: " + JSON.stringify({ resume }) + "\n\n")));
-              if (why === "restart") controller.enqueue(out.write(RESTARTING));
-              const tail = out.end();
-              if (tail && why !== "slow") controller.enqueue(tail);
-            } catch { /* Reader already cancelled. */ }
+            // Whoever can say this token has read all that came before it. It comes back as ?resume= (a page that makes its
+            // own new connection) or by itself as the browser's Last-Event-ID header (EventSource's own reconnect).
+            if (why === "budget") add(out.write(new LiveEvent("id: " + RESUME + resume + "\nevent: end\ndata: " + JSON.stringify({ resume }) + "\n\n")));
+            if (why === "restart") add(out.write(RESTARTING));
+            const tail = why === "slow" ? null : out.end();
+            if (tail) add(tail);
           }
-          try { controller.close(); } catch { /* Reader already cancelled. */ }
+          over = true; wake?.();
         };
         ends.add(restart); req.signal.addEventListener("abort", left, { once: true });
         if (req.signal.aborted) { left(); return; }
@@ -157,8 +162,14 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
         // One chunk with the first snapshot, so a reader that takes a chunk per event still finds the snapshot first.
         put(new LiveEvent("retry: " + LIMITS.retryMs + "\nevent: viewer\ndata: " + JSON.stringify({ viewer: token }) + "\n\n"), first);
       },
+      async pull(controller) {
+        while (!queue.length && !over) await new Promise<void>(go => { wake = go; });
+        const next = queue.shift();
+        if (next) { waiting -= next.byteLength; controller.enqueue(next); }
+        if (over && !queue.length) try { controller.close(); } catch { /* Reader already cancelled. */ }
+      },
       cancel() { left(); },
-    }, new ByteLengthQueuingStrategy({ highWaterMark: LIMITS.streamQueueBytes }));
+    });
     return new Response(stream, { headers: { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no", vary: "Accept-Encoding",
       ...(out.gzip ? { "content-encoding": "gzip" } : {}) } });
   }

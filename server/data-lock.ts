@@ -19,14 +19,15 @@ export function lockDataFolder(dir: string, waitMs = WAIT_MS): () => void {
   const key = realpathSync(dir), who = join(key, "in-use.pid");
   let lock = held.get(key);
   if (!lock) {
-    const db = new Database(join(key, "in-use.sqlite"), { create: true });
+    let db: Database | undefined;
     try {
+      db = new Database(join(key, "in-use.sqlite"), { create: true });
       db.run("PRAGMA busy_timeout = " + waitMs);
       db.run("PRAGMA locking_mode = EXCLUSIVE");
       db.run("PRAGMA journal_mode = MEMORY");
       db.run("BEGIN EXCLUSIVE");
     } catch (e) {
-      db.close();
+      db?.close();
       if (!/SQLITE_BUSY|locked/.test(String((e as { code?: string }).code) + String(e))) {
         // a disk that cannot lock (some network drives): say so and go on, as before this lock
         console.error("The data folder " + key + " cannot be locked (" + String(e) + "). Start only one server on it.");
