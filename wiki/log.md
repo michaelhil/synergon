@@ -1375,3 +1375,19 @@ Seen on the public site (*tested*, headless Chromium, once): "Open demo" gives a
 the new builds, in the lighting view, with the lighter fabrics, edges and platforms. The shared example "Control room"
 (`/workspaces/7cf0d04a-03fa-4600-8df3-47fd2b364b40`, revision 36) still has its stations and desk on the earlier builds:
 it shows the brighter light but the old colours until those objects are swapped.
+
+## 2026-12-02 · The shared example "Control room" on the new builds
+
+The owner: "Yes, swap them". In the shared example "Control room"
+(`/workspaces/7cf0d04a-03fa-4600-8df3-47fd2b364b40`), four edits through the scene's commands (`instances.swap`):
+
+| Revision | Edit |
+|---|---|
+| 37 | Station A swapped to the current build of `rig-b@1` (same place) |
+| 38 | Station B, the same |
+| 39 | Station C, the same |
+| 40 | the operator desk swapped to the current build of `operator-desk@1`; its lift kept at 0.33 m |
+
+Seen on the public site (*tested*, headless Chromium, once): the three rigs with the grey platform, the desk with the
+lighter end screens and still raised, the seated operator at Station A and the standing operator at the desk; no page
+error. Each edit can be undone by its revision.
