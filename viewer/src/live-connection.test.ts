@@ -13,6 +13,7 @@ class FakeES {
   addEventListener(n: string, f: (m: { data: string }) => void) { this.ls.set(n, [...(this.ls.get(n) ?? []), f]); }
   close() { this.readyState = 2; this.closedByPage = true; }
   emit(n: string, data: unknown = {}) { this.readyState = 1; for (const f of this.ls.get(n) ?? []) f({ data: JSON.stringify(data) }); }
+  emitRaw(n: string, data: string) { for (const f of this.ls.get(n) ?? []) f({ data }); }
   /** the server went, the network dropped, or a locked tab's connection was closed */
   drop() { this.readyState = 0; this.onerror?.({}); }
 }
@@ -128,5 +129,48 @@ describe("the live channel reconnects after a close the page did not ask for", (
     const s = setup();
     s.latest().emit("session"); s.setVersion(12); s.latest().drop(); s.advance(1000);
     expect(FakeES.made.map((e) => new URL(e.url, "http://x/").searchParams.get("since"))).toEqual([null, "12"]);
+  });
+});
+
+describe("a scene page's stream (room-app.ts): `viewer` first, then `snapshot`", () => {
+  function scene(handlers: Partial<Parameters<typeof createConnection>[0]> = {}) {
+    FakeES.made = [];
+    const w = world(), seen: string[] = [];
+    const conn = createConnection({ url: () => "/api/scenes/x/live", event: (name, data, resync) => { seen.push(name + (data?.version ?? "") + (resync ? " resync" : "")); },
+      closed: r => seen.push("closed " + r.attempt), ...handlers }, w.env, ["viewer", "snapshot"]);
+    conn.connect();
+    return { ...w, seen, conn, latest: () => FakeES.made.at(-1)! };
+  }
+  test("the web server's error answers while the server restarts are tried again until a stream opens; its first event ends the backoff", () => {
+    const s = scene();
+    s.latest().emit("viewer"); s.latest().emit("snapshot", { version: 3 });
+    s.latest().drop();                                                  // the server stopped
+    s.advance(1000); s.latest().drop(); s.advance(2000); s.latest().drop();   // 502, 502
+    s.advance(4000); s.latest().emit("viewer"); s.latest().emit("snapshot", { version: 4 });
+    expect(s.seen).toEqual(["viewer", "snapshot3", "closed 1", "closed 2", "closed 3", "viewer resync", "snapshot4"]);
+    expect(s.conn.state()).toMatchObject({ connected: true, attempt: 0 });
+  });
+  test("an older server's stream that begins with the snapshot counts as open too", () => {
+    const s = scene(); s.latest().emit("snapshot", { version: 1 });
+    expect(s.conn.state().connected).toBe(true);
+  });
+  test("the farewell's data is given before the next address is asked for", () => {
+    let token = "";
+    const s = scene({ url: () => "/live" + (token && "?done=" + token), ended: d => { token = d?.token ?? ""; } });
+    s.latest().emit("viewer"); s.advance(5000);
+    s.latest().emit("end", { token: "abc" });
+    expect(s.latest().url).toBe("/live?done=abc");
+  });
+  test("an event that cannot be read is said and does not end the stream", () => {
+    let said = "";
+    const s = scene({ unreadable: name => { said = name; } });
+    s.latest().emitRaw("snapshot", "{broken"); s.latest().emit("snapshot", { version: 2 });
+    expect(said).toBe("snapshot"); expect(s.seen).toEqual(["snapshot2"]);
+  });
+  test("disconnect and connect again (a page in the browser's page cache): the first event is a resync", () => {
+    const s = scene(); s.latest().emit("viewer"); s.conn.disconnect(); s.advance(60_000);
+    expect(FakeES.made.length).toBe(1);
+    s.conn.connect(); s.latest().emit("viewer");
+    expect(s.seen).toEqual(["viewer", "viewer resync"]);
   });
 });
