@@ -65,6 +65,7 @@ const e=window.__synergonEarly=new Map(),s="/api/scenes/"+id;for(const u of[s+"/
     .home-dot::after{background:#23534d;transform:scaleX(0);transform-origin:left}
     .home-dot[aria-current=true]{color:#214f40;font-weight:600}.home-dot[aria-current=true]::after{transform:scaleX(1)}
     .rotating .home-dot[aria-current=true]::after{animation:home-progress 6s linear forwards}
+    .home-credits{grid-column:1/-1;font-size:.8rem;color:#68756b}.home-credits a{color:inherit}
     @keyframes home-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
     .home-control:focus-visible,.home-dot:focus-visible,.room-home .hy-trigger:focus-visible,.room-home .dlg :focus-visible{outline:2px solid #2f6a5f;outline-offset:2px}
     .room-home .hy-item:focus-visible{box-shadow:inset 0 0 0 2px #2f6a5f}

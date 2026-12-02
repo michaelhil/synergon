@@ -3,7 +3,7 @@
 // No engine import, so it can be tested with a fake EventSource and a fake clock (live-connection.test.ts).
 // The cases follow Leitbild's realtime reconnect test (apps/world/tests/realtime-reconnect.test.ts):
 //   - a close the page did not ask for reconnects by itself, after 1 s, then 2, 4, 8, 16 and at most 30 s;
-//     the first event of a stream (`session`) ends the backoff;
+//     the event that makes a stream ready (`session`; in a scene's stream `snapshot`) ends the backoff;
 //   - the first event after a reconnect is reported once as a resync (the server then sends the snapshot or the
 //     entries after Last-Event-ID / since=; the page applies whichever comes, once);
 //   - disconnect() never reconnects, also when it ends a reconnect under way or a wake comes later;
@@ -11,6 +11,8 @@
 //     is not doubled); a page that was hidden for a long time reconnects on becoming visible even if its stream
 //     still looks open (a locked device's connection can be dead without an error);
 //   - every attempt asks for the url() of that moment (the version and session code the page last adopted).
+// The scene page (room-app.ts) uses it since 2026-12-02: a bare EventSource gives up for good when the web server answers
+// 502 while the scene server restarts, so every release stranded the open scene pages (audit-adversary/scope, problem 2).
 // Ours, not Leitbild's: the server ends a stream that has been given its byte budget with an `end` event; the page
 // then reconnects at once, without counting an attempt (unless the stream lasted under a second: then the backoff).
 export const reconnectDelayMs = (attempt: number) => Math.min(30_000, 1000 * 2 ** Math.max(0, attempt - 1));
@@ -31,27 +33,34 @@ export interface Handlers {
   event(name: string, data: any, resync: boolean): void;
   /** the stream closed without being asked to; `attempt` and `inMs` say when the next try is */
   closed?(retry: { attempt: number; inMs: number }): void;
+  /** the server's farewell (`end`), before the next attempt asks for its url() */
+  ended?(data: any): void;
+  /** an event whose data could not be read; the stream goes on */
+  unreadable?(name: string, error: unknown): void;
 }
+const NAMES = ['session', 'snapshot', 'applied', 'view', 'trace', 'workspace', 'deleted'];
 
-export function createConnection(h: Handlers, env: Env) {
+/** `names`: the events this stream has, the first of them the one that makes it ready (the retired single station's when absent). */
+export function createConnection(h: Handlers, env: Env, names: readonly string[] = NAMES) {
   let es: ES | null = null, ready = false, attempt = 0, timer: unknown = null, stopped = false, everReady = false, hiddenSince = 0;
-  const NAMES = ['session', 'snapshot', 'applied', 'view', 'trace', 'workspace', 'deleted'];
   function open() {
     if (stopped) return;
     if (timer !== null) { env.clearTimeout(timer); timer = null; }
     const me = new env.EventSource(h.url()), resumed = everReady, openedAt = env.now();
     es = me; ready = false;
     let first = true;
-    me.addEventListener('end', () => {
+    me.addEventListener('end', (m) => {
       if (es !== me) return;
+      if (h.ended) { let data = null; try { data = JSON.parse(m.data); } catch { /* an `end` without data */ } h.ended(data); }
       if (env.now() - openedAt < 1000) { drop(); return; }
       try { me.close(); } catch { /* closed */ } es = null; ready = false; open();
     });
-    for (const name of NAMES) me.addEventListener(name, (m) => {
+    for (const name of names) me.addEventListener(name, (m) => {
       if (es !== me) return;
-      if (name === 'session') { ready = true; everReady = true; attempt = 0; }
-      h.event(name, JSON.parse(m.data), first && resumed);
-      first = false;
+      const resync = first && resumed; first = false;
+      let data; try { data = JSON.parse(m.data); } catch (error) { if (!h.unreadable) throw error; h.unreadable(name, error); return; }
+      if (name === names[0]) { ready = true; everReady = true; attempt = 0; }
+      h.event(name, data, resync);
     });
     me.onerror = () => { if (es === me) drop(); };
   }

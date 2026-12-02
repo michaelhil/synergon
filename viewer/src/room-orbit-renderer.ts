@@ -24,19 +24,27 @@ import type { PadInput } from "./gamepad.ts";
 
 const world = ([x,y,z]: RoomPoint) => new THREE.Vector3(x,z,-y);
 
-const unlit = (color: number) => new THREE.LineBasicMaterial({color});
+/** One material per line colour, kept as long as the page: a line used to bring a material of its own, and with it a shader
+ *  that was built, waited for and dropped again on every drawing while something was selected (about 17 ms each, 2026-12-02). */
+const LINES = new Map<number, THREE.LineBasicMaterial>();
 function line(points: THREE.Vector3[], color: number) {
-  return new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), unlit(color));
+  let material = LINES.get(color);
+  if (!material) { LINES.set(color, material = new THREE.LineBasicMaterial({ color })); material.userData.kept = true; }
+  return new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material);
 }
 function clearObjects(parent: THREE.Group) {
   parent.traverse(o => {
     if (o instanceof THREE.Mesh || o instanceof THREE.Line) {
       o.geometry.dispose();
-      for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.dispose();
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!m.userData.kept) m.dispose();
     }
   });
   parent.clear();
 }
+/** What a drawing of the view follows from (room-view.ts paint). `scene`: anything; the shadow maps are redrawn. `look`: only
+ *  how things are shown (selection, measurement, the viewing check, colours, cables): nothing that casts a shadow moved, so the
+ *  maps stay, which is two thirds of a whole drawing's draw calls. `drag`: a step of something being dragged. */
+export type Change = "scene" | "look" | "drag";
 /** How the camera frames a drawing in the room (frameBox). */
 export interface FrameView {
   /** a horizontal room direction the drawing runs along (from a target toward a seat), and from where it is looked at */
@@ -122,9 +130,12 @@ export class RoomOrbit {
   private contentRenders = 0;
   private partRenders = 0;
   private renderMs = 0;
+  /** Renders that redrew the shadow maps. */
+  private shadowRenders = 0;
 
   constructor(private host: HTMLElement, private callbacks: RoomViewCallbacks) {
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+    this.renderer.setPixelRatio(this.sharpRatio);
+    this.watchRatio();
     this.renderer.setClearColor(this.clearColour);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -201,7 +212,7 @@ export class RoomOrbit {
       grab.moved=true;
       const r=canvas.getBoundingClientRect();
       grab.plan.move(dx,dy,e.clientX-r.left,e.clientY-r.top);
-      this.invalidate();
+      this.invalidateDrag();
     });
     canvas.addEventListener("pointerdown",e=>{
       if(!this.eyeActive || this.using || e.button!==0)return;
@@ -374,7 +385,7 @@ export class RoomOrbit {
     this.moving = moving;
   }
   /** Renders so far: all, and those only for live pictures (test hook and measurements). */
-  counts() { return { renders: this.renders, content: this.contentRenders, part: this.partRenders, renderMs: this.renderMs }; }
+  counts() { return { renders: this.renders, content: this.contentRenders, part: this.partRenders, shadows: this.shadowRenders, renderMs: this.renderMs }; }
   /** Measurement hook (local installations): `n` renders, each waited for on the GPU (a one-pixel read), with the
    *  given pixel ratio and shadow-map updates on or off; ms per render and the last render's counts. */
   bench(n: number, o: { pixelRatio?: number; shadows?: boolean; hide?: string[]; antialias?: boolean; clip?: [number, number, number, number] } = {}) {
@@ -549,7 +560,9 @@ export class RoomOrbit {
     return grab.moved;
   }
   show(on: boolean) { if(!on)this.finishGrab(false); this.visible = on; this.host.hidden = !on; if (on) this.invalidate(); }
-  update(d: Drawing) {
+  /** Draw this from now on. A change of `look` is taken as one of the scene when it shows or hides an object after all. */
+  update(d: Drawing, change: Change = "scene") {
+    let cast = change !== "look";
     if (this.grab && (d.scene.version!==this.grab.plan.version || d.selected!==this.grab.plan.instance || d.member!==this.grab.plan.member)) {
       this.down=undefined;this.finishGrab(false,d.scene);
     }
@@ -559,6 +572,7 @@ export class RoomOrbit {
     const priorInstance=previous?.scene.instances.find(i=>i.id===d.focused);
     const releaseChanged=!!priorInstance && priorInstance.release!==instance?.release;
     this.drawing = d;
+    if (scopeChanged) cast = true;
     this.room.visible = !d.focused;
     // Switching the lighting view changes the number of lights, which needs new shaders: they are built in the background
     // first (prepareLighting), and the view keeps drawing the current state meanwhile.
@@ -566,7 +580,7 @@ export class RoomOrbit {
     if (want !== this.litShown && !this.preparing) this.prepareLighting(want);
     if ((this.litShown ? "lamps" : "day") !== this.lighting) {
       // Lamps: the room's own light is dimmed and the background darkened, so the assets' lamps show where light falls.
-      this.lighting = this.litShown ? "lamps" : "day";
+      this.lighting = this.litShown ? "lamps" : "day"; cast = true;
       const dim = this.lighting === "lamps";
       this.sky.intensity = dim ? LIT.sky : DAY.sky; this.shadow.intensity = dim ? LIT.key : DAY.key; this.scene.environmentIntensity = dim ? LIT.environment : DAY.environment;
       this.clearColour = dim ? 0x262b28 : 0xeeeee8; this.renderer.setClearColor(this.clearColour);
@@ -575,7 +589,7 @@ export class RoomOrbit {
     }
     if(scopeChanged)this.finishGrab(false);
     const key = JSON.stringify(d.scene.room), first = !this.lastRoom;
-    if (this.lastRoom !== key) { this.lastRoom = key; this.buildRoom(d.scene.room); }
+    if (this.lastRoom !== key) { this.lastRoom = key; this.buildRoom(d.scene.room); cast = true; }
     this.buildCeiling(d);
     const arrived: THREE.Object3D[] = [];
     // the cabling layer: its equipment and drawing are shown once their shaders are built (prepareCabling)
@@ -588,7 +602,8 @@ export class RoomOrbit {
     if (this.floorSlab && this.glassFloor) { const see = this.cabling.group.visible; this.floorSlab.visible = !see; this.glassFloor.visible = see; }
     for (const model of d.models.values()) {
       if (model.holder.parent !== this.furniture) { this.furniture.add(model.holder); arrived.push(model.holder); }
-      model.holder.visible=(!d.focused || model.id===d.focused) && !this.warming.has(model.holder) && this.layerShown(model.release);
+      const visible=(!d.focused || model.id===d.focused) && !this.warming.has(model.holder) && this.layerShown(model.release);
+      if (model.holder.visible!==visible) { model.holder.visible=visible; cast=true; }
       model.select(model.id === d.selected ? d.member : null);
       model.applyLighting(effectiveLighting(d.scene), this.litShown);
     }
@@ -611,7 +626,7 @@ export class RoomOrbit {
     }
     this.awaitingFocusedModel=!!d.focused && !modelReady && (scopeChanged || releaseChanged || this.awaitingFocusedModel);
     for (const layer of this.layers) layer.update(!d.focused);
-    this.invalidate();
+    if (change === "drag") this.invalidateDrag(); else if (cast) this.invalidate(); else this.invalidateLook();
   }
   resize(w: number,h: number) {
     if (w!==this.width || h!==this.height) this.finishGrab(false);
@@ -641,8 +656,15 @@ export class RoomOrbit {
   showGrid(visible:boolean) {
     this.gridVisible=visible;
     this.room.traverse(o=>{if(o.name==="room-grid")o.visible=visible;});
-    this.invalidate();
+    this.invalidateLook();
   }
+  /** The objects' name tags over the picture: placed and written at every whole drawing while they are shown, else not at all. */
+  showLabels(visible:boolean) {
+    if (this.labels===visible) return;
+    this.labels=visible; if (visible) this.invalidateLook(); else this.tags.replaceChildren();
+  }
+  private labels=false;
+  private shown="";
   /** The people's own soft key (room-person-renderer.ts setKey): the room key's colour and daylight strength, and whether the
    *  lighting view dims the room. */
   /** Called before every render (the people's lighting-view look and key; the same whether the view moves or not). */
@@ -732,7 +754,9 @@ export class RoomOrbit {
     this.frustum(); this.invalidate();
   }
 
-  /** The scene's grid of ceiling lights, lit in the lighting view only. Rebuilt when its settings or the room change. */
+  /** The scene's grid of ceiling lights, lit in the lighting view only. Set again when its settings or the room change; the light
+   *  sources themselves are made anew, and the shaders with them, only when their number changes: their brightness, colour, spread
+   *  and places are plain values (until 2026-12-02 every step of a lighting slider rebuilt them all and drew without them). */
   private readonly ceiling = new THREE.Group();
   /** The ceiling lights' shared shadow (light-chunks.ts CEILING_SHADOW): a shadow-casting directional light of no light of its own,
    *  straight down over the room, in the ceiling's group so that it is there exactly when the ceiling lights are. */
@@ -743,6 +767,9 @@ export class RoomOrbit {
     return l;
   })();
   private ceilingKey = "";
+  private ceilingSpots: THREE.SpotLight[] = [];
+  /** Whether the scene had the ceiling lights on when they were last set. */
+  private ceilingOn = false;
   private buildCeiling(d: Drawing) {
     if (!this.ceiling.parent) this.scene.add(this.ceiling);
     const c = effectiveLighting(d.scene).ceiling, r = d.scene.room, shown = this.litShown && c.on && c.intensity > 0 && !d.focused;
@@ -751,11 +778,6 @@ export class RoomOrbit {
     const key = JSON.stringify([c, r.width, r.depth, r.height, r.outline ?? null]);
     if (key === this.ceilingKey) return;
     this.ceilingKey = key;
-    for (const old of [...this.ceiling.children]) {
-      old.removeFromParent();
-      if (old instanceof THREE.SpotLight) old.dispose();
-      if (old instanceof THREE.Mesh) (old.material as THREE.Material).dispose(); // the shared marker material: disposing twice is harmless
-    }
     // the shared shadow over the room, from above the ceiling to the floor
     {
       const sh = this.ceilingShadow, m = LIGHTING.key.fit_margin, cam = sh.shadow.camera;
@@ -775,16 +797,23 @@ export class RoomOrbit {
     let lx = c.countX, ly = c.countY;
     while (lx * ly > MAX_CEILING_LIGHTS) { if (lx >= ly) lx--; else ly--; }
     const share = (c.countX * c.countY) / (lx * ly), wide = Math.min(THREE.MathUtils.degToRad(80), angle * Math.sqrt(share));
+    const places: [number, number][] = [];
     for (let i = 0; i < lx; i++) for (let j = 0; j < ly; j++) {
       const x = (i + .5) * r.width / lx, y = (j + .5) * r.depth / ly;
-      if (!insideRoom(r, x, y)) continue;   // a grid position over a cut-off corner of the room's box
-      const light = new THREE.SpotLight(colour, per * share, height * 3, wide, share > 1 ? Math.max(penumbra, .6) : penumbra, 2);
+      if (insideRoom(r, x, y)) places.push([x, y]);   // not over a cut-off corner of the room's box
+    }
+    const on = c.on && c.intensity > 0, rebuilt = places.length !== this.ceilingSpots.length || (on && !this.ceilingOn);
+    this.ceilingOn = on;
+    while (this.ceilingSpots.length > places.length) { const old = this.ceilingSpots.pop()!; old.target.removeFromParent(); old.removeFromParent(); old.dispose(); }
+    places.forEach(([x, y], k) => {
+      let light = this.ceilingSpots[k];
+      if (!light) { light = this.ceilingSpots[k] = new THREE.SpotLight(); this.ceiling.add(light, light.target); }
+      light.color.copy(colour); light.intensity = per * share; light.distance = height * 3; light.angle = wide; light.penumbra = share > 1 ? Math.max(penumbra, .6) : penumbra; light.decay = 2;
       light.position.set(x, height, -y);
       light.target.position.set(x, 0, -y);
-      this.ceiling.add(light, light.target);
-    }
-    // a new grid while lit: build its shaders in the background, and show it when they are ready
-    if (shown && this.renderer.extensions.has("KHR_parallel_shader_compile")) {
+    });
+    // another number of lights, or lights where none were: their shaders are built in the background, and they show when ready
+    if (shown && rebuilt && this.renderer.extensions.has("KHR_parallel_shader_compile")) {
       this.ceiling.visible = true;
       const pending = this.ceilingPending = key, ready = this.background(this.scene)!;
       this.ceiling.visible = false;
@@ -1004,6 +1033,11 @@ export class RoomOrbit {
   }
   /** Something in the scene changed: the next render also redraws the shadow maps. */
   invalidate = () => { this.fullPending = true; this.shadowsDirty = true; this.schedule(); };
+  /** Only the look of things changed (Change `look`): the next render is a whole one and keeps the shadow maps. */
+  invalidateLook = () => { this.fullPending = true; this.schedule(); };
+  /** A step of something being dragged: drawn as a moving camera is (invalidateView: the lower pixel ratio from the second step,
+   *  sharp again `settleMs` after the last), with the shadow maps redrawn, as what is dragged casts a shadow. */
+  invalidateDrag = () => { this.shadowsDirty = true; this.invalidateView(); };
   /** Only the camera moved (orbit, zoom, the eye's look, a glide): the next render keeps the shadow maps (no light and
    *  no shadow caster moved, and the shadow cameras do not follow the view). A camera that keeps moving (a second
    *  move within `settleMs`) is drawn at a lower pixel ratio, and sharp again once it has been still for `settleMs`;
@@ -1064,13 +1098,25 @@ export class RoomOrbit {
   get calm() { return this.visible && !this.lost && !!this.drawing && !this.grab; }
   /** The camera is moving (every frame is drawn anyway). */
   get cameraMoving() { return this.moving; }
-  /** The pixel ratio of a still view, and the one while the camera moves (at most 1: a quarter of the pixels at DPR 2). */
-  private readonly sharpRatio = Math.min(devicePixelRatio, 2);
-  private readonly movingRatio = (() => {
-    // `?movingRatio=<0.5–2>` on a local installation only (measurements)
-    const asked = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) ? Number(new URLSearchParams(location.search).get("movingRatio")) : NaN;
-    return asked >= .5 && asked <= 2 ? Math.min(this.sharpRatio, asked) : Math.min(this.sharpRatio, 1);
-  })();
+  /** The pixel ratio of a still view: the screen's, read again when the window moves to another screen or the page is zoomed
+   *  (until 2026-12-02 read once: the 3D picture stayed blurred, or too large, until a reload). */
+  private get sharpRatio() { return Math.min(devicePixelRatio, 2); }
+  /** Draw again when the screen's pixel ratio is another. Chrome and Firefox report it as a change of the canvas's size in the
+   *  screen's pixels, every browser as a change of the `resolution` it was at. */
+  private watchRatio() {
+    let at = devicePixelRatio, query: MediaQueryList | undefined;
+    const look = () => { if (devicePixelRatio === at) return; at = devicePixelRatio; watch(); this.invalidateLook(); };
+    const watch = () => { query?.removeEventListener("change", look); query = matchMedia(`(resolution: ${at}dppx)`); query.addEventListener("change", look); };
+    watch();
+    const sizes = new ResizeObserver(look);
+    try { sizes.observe(this.renderer.domElement, { box: "device-pixel-content-box" }); } catch { /* Safari: the query alone */ }
+    this.unwatchRatio = () => { query?.removeEventListener("change", look); sizes.disconnect(); };
+  }
+  private unwatchRatio = () => {};
+  /** The one while the camera moves (at most 1: a quarter of the pixels at DPR 2). `?movingRatio=<0.5–2>` on a local
+   *  installation only (measurements). */
+  private readonly askedRatio = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) ? Number(new URLSearchParams(location.search).get("movingRatio")) : NaN;
+  private get movingRatio() { return Math.min(this.sharpRatio, this.askedRatio >= .5 && this.askedRatio <= 2 ? this.askedRatio : 1); }
   static settleMs = 160;
   static pauseMs = 250;
   private moving = false;
@@ -1098,7 +1144,7 @@ export class RoomOrbit {
     {
       if (!this.drawing) return;
       const camera=this.eyeActive?this.eyeCamera:this.camera;
-      const {instances} = this.drawing.scene, cam=camera.position;
+      const cam=camera.position;
       for (const { wall, group: g } of this.wallGroups) {
         // a wall shows while the camera is on its inner side
         const visible = (cam.x - wall.a[0]) * wall.inward[0] + (-cam.z - wall.a[1]) * wall.inward[1] > 0;
@@ -1114,6 +1160,7 @@ export class RoomOrbit {
       this.renderer.shadowMap.autoUpdate = false;
       const shadows = this.renderer.shadowMap.needsUpdate = this.peopleShadows || (this.shadowsDirty && !contentOnly);
       this.peopleShadows = false; if (!contentOnly) this.shadowsDirty = false;
+      if (shadows) this.shadowRenders++;
       if (contentOnly) {
         this.contentRenders++;
         const m = 2, x0 = Math.max(0, Math.floor(rect?.[0] ?? 0) - m), y0 = Math.max(0, Math.floor(rect?.[1] ?? 0) - m);
@@ -1134,25 +1181,31 @@ export class RoomOrbit {
       this.bufferValid = true;
       this.afterRender?.(camera,this.width,this.height);
       this.renderMs += performance.now() - t0;
-      const labels = document.createDocumentFragment();
-      for (const i of instances) {
-        const model = this.drawing.models.get(i.id);
-        if (!model || !model.holder.visible) continue;
-        const h = model.asset.manifest.totals.bbox.max[2]-model.release.anchor[2];
-        const v = world([i.x,i.y,h+.09]).project(camera);
-        if (v.z < -1 || v.z > 1) continue;
-        const tag=document.createElement("span"); tag.className="rv-orbit-tag"; tag.textContent=i.label;
-        tag.dataset.instance=i.id;
-        if (this.drawing.selected === i.id) tag.setAttribute("data-active","");
-        tag.style.left=((v.x+1)*this.width/2)+"px"; tag.style.top=((1-v.y)*this.height/2)+"px"; labels.append(tag);
+      // the objects drawn, by id, for scripts and checks (their models arrive one by one; `data-people` names the people)
+      const shown = this.drawing.scene.instances.filter(i => this.drawing!.models.get(i.id)?.holder.visible).map(i => i.id).join(" ");
+      if (shown !== this.shown) this.host.dataset.objects = this.shown = shown;
+      if (this.labels) {
+        const labels = document.createDocumentFragment();
+        for (const i of this.drawing.scene.instances) {
+          const model = this.drawing.models.get(i.id);
+          if (!model || !model.holder.visible) continue;
+          const h = model.asset.manifest.totals.bbox.max[2]-model.release.anchor[2];
+          const v = world([i.x,i.y,h+.09]).project(camera);
+          if (v.z < -1 || v.z > 1) continue;
+          const tag=document.createElement("span"); tag.className="rv-orbit-tag"; tag.textContent=i.label;
+          tag.dataset.instance=i.id;
+          if (this.drawing.selected === i.id) tag.setAttribute("data-active","");
+          tag.style.left=((v.x+1)*this.width/2)+"px"; tag.style.top=((1-v.y)*this.height/2)+"px"; labels.append(tag);
+        }
+        this.tags.replaceChildren(labels);
       }
-      this.tags.replaceChildren(labels);
       for (const layer of this.layers) layer.afterRender(camera, this.width, this.height);
     }
   }
   dispose() {
     this.finishGrab(false);
-    this.visible=false; cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide); clearTimeout(this.settle); clearTimeout(this.holdTimer);
+    this.visible=false; this.unwatchRatio();
+    cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide); clearTimeout(this.settle); clearTimeout(this.holdTimer);
     this.controls.dispose(); clearObjects(this.room); clearObjects(this.overlay); this.cabling.dispose();
     this.shadow.shadow.dispose(); this.ceilingShadow.shadow.dispose(); this.environment.dispose(); this.renderer.dispose();
     this.renderer.domElement.remove(); this.tags.remove();

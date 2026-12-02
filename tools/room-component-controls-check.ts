@@ -314,7 +314,7 @@ async function checkScope(page: Page, browser: Browser, base: string, path: stri
   const isolated = async (p: Page) => {
     await p.waitFor(
       scope +
-        "==='station-b' && document.querySelectorAll('.rv-orbit-tag').length===1 && document.querySelector('.rv-orbit-tag').dataset.instance==='station-b'",
+        "==='station-b' && document.querySelector('.rv-orbit')?.dataset.objects==='station-b'",
       "isolated Station B",
       60000,
     );
@@ -403,7 +403,7 @@ async function checkScope(page: Page, browser: Browser, base: string, path: stri
   assert.equal(await page.evaluate(scope), "station-b", "Another viewer left this viewer’s asset");
   await clickControl(page, back);
   await page.waitFor(
-    "!" + scope + " && document.querySelectorAll('.rv-orbit-tag').length===5",
+    "!" + scope + " && document.querySelector('.rv-orbit').dataset.objects.split(' ').length===5",
     "the restored 3D room",
   );
   const restored = await copyCamera(page);
@@ -444,12 +444,13 @@ async function checkOrbitPicks(browser: Browser, base: string, path: string, sce
   const page = await browser.page(base + path + "?person_idle=0#" + new URLSearchParams({ view: JSON.stringify(view) }));
   await page.viewport(1440, 900);
   await page.waitFor(
-    element('.rv-stage[data-seated-host="station-a"] .rv-orbit-tag[data-instance="station-b"]'),
+    element('.rv-stage[data-seated-host="station-a"] .rv-orbit[data-objects~="station-b"]'),
     "seating the operator in the 3D view",
     60000,
   );
   await page.waitFor("!document.querySelector('.rv-stage').dataset.people?.split(' ').includes('operator-b') && document.querySelector('.rv-stage').dataset.people?.split(' ').length === 3", "the people without Operator B", 60000);
   await labelSetting(page, false, true);
+  await page.waitFor(element('.rv-orbit-tag[data-instance="station-b"]'), "the name tags");
   const screen = (await page.evaluate(`(() => {
     const host=document.querySelector('.rv-orbit-tags').getBoundingClientRect();
     const anchors=Object.fromEntries([...document.querySelectorAll('.rv-orbit-tag')].map(tag=>[

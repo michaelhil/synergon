@@ -72,7 +72,8 @@ const PROBE = String.raw`(() => {
     if (stage?.dataset.seatedHost) mark("operator");
     if (stage?.dataset.operatorDetail) M.detail = true;
     if (stage?.dataset.operatorDetail === "full") mark("full");
-    const n = document.querySelectorAll(".rv-orbit-tag").length;
+    // the objects drawn: their ids on the view since 2026-12-02, a name tag each before (releases are compared with each other)
+    const ids = document.querySelector(".rv-orbit")?.dataset.objects, n = ids === undefined ? document.querySelectorAll(".rv-orbit-tag").length : ids ? ids.split(" ").length : 0;
     if (n !== lastTags) { lastTags = n; M.tags.push([now(), n]); }
     const p = document.querySelector(".rv-progress");
     if (p) { const text = p.hidden ? "" : p.textContent; if (M.progress?.at(-1)?.[1] !== text) (M.progress ??= []).push([now(), text]); }
@@ -82,7 +83,7 @@ const PROBE = String.raw`(() => {
       if (f.dataset.state && !s[f.dataset.state]) s[f.dataset.state] = now();
     }
   };
-  new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-seated-host", "data-operator-detail", "data-state", "hidden"], characterData: true });
+  new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-seated-host", "data-operator-detail", "data-objects", "data-state", "hidden"], characterData: true });
 })();`;
 
 class Cdp {

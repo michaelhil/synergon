@@ -170,6 +170,16 @@ CPU of all its processes over 8 s with a still camera, and the page's frame rate
 Most of the added cost is Leitbild's: one renderer process holds every view of the run (1.5 GB of the 2.2). Screens out
 of sight still rest as above, so a view of one desk costs less than the whole room.
 
+**Could other views on the repeated screens save frames? No (looked at 2026-12-02, nothing changed).** The sixteen screens
+show nine addresses: the thirteen Leitbild screens show *Dashboard* and *Unit 1 procedures* three times each, *Map*, *Unit 1
+overview* and *Unit 2 overview* twice, *Grid overview* once, and the other three screens a page each. Every screen has a frame
+of its own, so another view on a repeated screen is still a frame. And there is no other view to give: the app's list offers
+these six. Nine frames instead of sixteen would need built-in pictures back on seven of the stations' screens. By the table
+above that is about 1.0 GB, two thirds of a core and 7 frames a second while orbiting, and it is what the owner's request of
+the same day replaced ("put Leitbild screens on all stations instead of the default views"). What would save them without
+giving that up is on the app's side: one Leitbild page that draws a run's views as pictures for several screens, as
+Fieldwork's camera pages send theirs.
+
 ## Phones
 
 **Measured (2026-12-02).** Playwright's WebKit (Safari's engine) on the development Mac, an iPhone 15 Pro's screen (393 × 852, pixel ratio 3, touch), the furnished demo on a local server framing the production apps, after 40–50 s; `footprint` of WebKit's page process (WebContent) and its graphics process (GPU), one sample each (`phone-memory.ts`, a scratch script, not committed):

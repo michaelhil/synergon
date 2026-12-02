@@ -336,7 +336,7 @@ if (!nested) {
       // Binary files (images, the model, fonts) are scanned for the never-allowed words only: short
       // device-maker words such as a three-letter one turn up by chance in compressed bytes (a false
       // positive found on two wiki images on 2026-11-23). Text files get the full scan.
-      const binary = /\.(jpe?g|png|webp|gif|glb|bin|ktx2|woff2?|ico|pdf)$/i.test(f);
+      const binary = /\.(jpe?g|png|webp|avif|gif|glb|bin|ktx2|woff2?|ico|pdf)$/i.test(f);
       const scan = (text: string, where: string, isBinary = false) => {
         const low = text.toLowerCase().split(allowed).join("");
         for (const w of [...anywhere, ...extra]) if (low.includes(w)) hits.push(`${where}: contains banned word #${[...anywhere, ...extra].indexOf(w) + 1}`);
@@ -440,6 +440,9 @@ if (!fast) {
     ["people in other browsers", "room-browsers-check.ts"],
     ["control-room demo", "room-control-room-check.ts"],
     ["people move", "room-people-motion-check.ts"],
+    ["edit and drag path", "room-edit-path-check.ts"],
+    ["reconnect", "room-reconnect-check.ts"],
+    ["homepage", "room-home-check.ts"],
   ]) {
     // each takes 10 to 90 s alone on an M2; on a CI runner the live content check spends minutes waiting out shader builds in
     // software WebGL (F-33): 8 to 15 min in a local reproduction of the runner

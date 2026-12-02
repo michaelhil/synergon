@@ -55,7 +55,7 @@ async function open(fps: number) {
   const p = await browser.page(site + "/workspaces/" + sceneId + "?livePictureFps=" + fps);
   await p.call("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
   await p.call("Performance.enable");
-  await p.waitFor("!!document.querySelector('.rv-orbit canvas') && document.querySelectorAll('.rv-orbit-tag').length >= 5 && !!window.__synergonLive && !!window.__synergonRenders", "the scene", 60_000);
+  await p.waitFor("!!document.querySelector('.rv-orbit canvas') && Math.max(document.querySelector('.rv-orbit').dataset.objects?.split(' ').length ?? 0, document.querySelectorAll('.rv-orbit-tag').length) >= 5 && !!window.__synergonLive && !!window.__synergonRenders", "the scene", 60_000);
   await p.waitFor("!!document.querySelector('.rv-stage').dataset.seatedHost", "the operator", 60_000);
   await p.evaluate(`(() => { window.__long = []; new PerformanceObserver(l => { for (const e of l.getEntries()) __long.push(e.duration); }).observe({ type: "longtask" }); })()`);
   return p;

@@ -188,10 +188,18 @@ export class RoomAvatar {
     const e = av.anchor("eye_midpoint");
     this.eyes = e ? [e.x, -e.z, e.y] as RoomPoint : null;
   }
-  /** The same while a joint of the chair is being dragged (its swivel, height or recline). */
-  previewSit(chair: PlacedAsset, instance: RoomInstance, around: ChairAround) {
+  /** The same while a joint of the chair is being dragged (its swivel, height or recline); `dragged`: a step of the drag
+   *  (false: the drag rests, or is over and the joint is back as saved). */
+  previewSit(chair: PlacedAsset, instance: RoomInstance, around: ChairAround, dragged = false) {
     const av = this.avatar;
-    if (av?.binding && av.holder.parent === chair.modelFrame) { this.hold(); this.bindChair(av, chair, instance, around); }
+    if (av?.binding && av.holder.parent === chair.modelFrame) { this.hold(); this.keepingSink(av, dragged, () => this.bindChair(av, chair, instance, around)); }
+  }
+  /** A step of a drag keeps the map of how deep the body sinks into the seat (contact.ts): drawing it again makes the page wait
+   *  for the graphics chip (78 to 114 ms a step, measured 2026-12-02). Every other pose draws it again, also the one a drag gets
+   *  when it rests (room-view.ts poseAtRest). */
+  private keepingSink(av: Avatar, keep: boolean, pose: () => void) {
+    av.contact.keepSink = keep;
+    try { pose(); } finally { av.contact.keepSink = false; }
   }
   private bindChair(av: Avatar, chair: PlacedAsset, instance: RoomInstance, around: ChairAround) {
     const op = av.state("operator");
@@ -206,10 +214,10 @@ export class RoomAvatar {
     av.update(0);
     if (av.state("operator")._bound !== av.binding) av.update(0);
   }
-  previewPose(station:PlacedAsset,instance:RoomInstance,person:RoomPerson) {
+  previewPose(station:PlacedAsset,instance:RoomInstance,person:RoomPerson,dragged=false) {
     const av=this.avatar;
     if (av?.binding && av.holder.parent===station.modelFrame && person.state.posture==="operating") {
-      this.hold(); this.bindPose(av,station,instance,person);
+      this.hold(); this.keepingSink(av,dragged,()=>this.bindPose(av,station,instance,person));
     }
   }
   private bindPose(av:Avatar,station:PlacedAsset,instance:RoomInstance,person:RoomPerson) {

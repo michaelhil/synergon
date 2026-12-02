@@ -9,6 +9,7 @@ import { loadRoomLibrary } from "../server/room-library.ts";
 import { frameSrcMeta } from "../server/live-apps.ts";
 import { ROOM_SCHEMA } from "../shared/room.ts";
 import { runtimeParams } from "./bundle.ts";
+import { demoFiles } from "./demo-files.ts";
 import { ROOT } from "./timeline.ts";
 process.env.SYNERGON_DEMO_CONTENT ??= "off"; // demo scenes on this tool's throwaway servers start no real app runs
 
@@ -26,7 +27,7 @@ export async function buildRoomRelease(out: string) {
   if (!home.success) throw new Error(home.logs.map(String).join("\n"));
   writeFileSync(join(out, "home.js"), new Uint8Array(await home.outputs[0].arrayBuffer()));
   mkdirSync(join(out, "home"), { recursive: true });
-  for (const file of readdirSync(join(view, "home"))) if (file.endsWith(".jpg")) copyFileSync(join(view, "home", file), join(out, "home", file));
+  for (const file of readdirSync(join(view, "home"))) if (/\.(jpg|avif)$/.test(file)) copyFileSync(join(view, "home", file), join(out, "home", file));
   // A tag from the bytes of every page script and stylesheet: a new release gets new addresses, so browsers
   // that cached the previous scripts (they are not marked no-cache) load the new ones.
   const tagged = ["release-entry.js", "room-entry.js", "home.js", "room.css", "room-view.css"].filter(f => existsSync(join(out, f)));
@@ -72,6 +73,10 @@ export async function buildRoomRelease(out: string) {
       writeFileSync(dest, bytes);
     }
     writeFileSync(join(out, "server", "room-catalog.json"), JSON.stringify(pins));
+    // what Open demo will load, for the homepage to fetch ahead (viewer/src/home-prefetch.ts)
+    const demo = demoFiles(catalog, files).map(url => url.replace(/^\/library\//, "/api/library/"));      // where the public server has them
+    if (demo.length < 100) throw new Error("the homepage's list of the demo's files has only " + demo.length + " entries");
+    writeFileSync(join(out, "home", "demo-files.json"), JSON.stringify(demo));
     return { format: ROOM_SCHEMA, releases: pins };
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }

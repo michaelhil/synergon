@@ -136,6 +136,14 @@
 .room-app .dlg-acts { margin-top: 18px; display: flex; gap: 7px; justify-content: flex-end; }
 .room-app .dlg-acts button { min-height: 34px; padding: 6px 10px; background: #fff; border: 1px solid #cbd4c9; border-radius: 4px; }
 .room-app .dlg-acts .primary { background: var(--rm-accent); border-color: var(--rm-accent); color: white; }
+.room-app .rw-credits { width: min(760px, calc(100vw - 28px)); max-height: calc(100svh - 40px); overflow: auto; }
+.rw-credits h3 { margin: 18px 0 6px; font-size: 14px; }
+.rw-credits p { margin: 0 0 8px; font-size: 13px; overflow-wrap: anywhere; }
+.rw-credits-table { overflow-x: auto; }
+.rw-credits table { border-collapse: collapse; font-size: 12px; }
+.rw-credits :is(th, td) { padding: 4px 10px 4px 0; border-top: 1px solid #dfe5db; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.rw-pop .rw-credit { font-size: 12px; }
+:is(.rw-credit, .rw-credits) a { color: var(--rm-accent); }
 .room-app .dlg-err { color: #864330; margin: 8px 0; }
 @media (max-width: 700px) {
   .rm-shell, .rm-shell.rm-panel-closed { grid-template-columns: 0 minmax(0, 1fr); }

@@ -9,6 +9,7 @@ import {mountRoomWorkspaceTools} from './room-workspace-tools.ts';
 import { roomScope } from './room-scope.ts';
 import { mountRoomView } from './room-view.ts';
 import { readRoomViewLink } from './room-camera-state.ts';
+import { createConnection } from './live-connection.ts';
 import { DEMO_WORKSPACE, firstNote, forgetScene, hierarchy, lastScene, openDemo, rememberScene, rememberWorkspace, type Place } from './hierarchy.ts';
 import { cctColour } from '../../shared/light-colour.ts';
 import { effectiveLighting, PERSON_SELECTION, ROOM_PEOPLE_MAX, seatedAt, type RoomInstance, type RoomJoint, type RoomLighting, type RoomPerson, type RoomPoint, type RoomRef, type RoomRelease, type RoomScene } from '../../shared/room.ts';
@@ -25,6 +26,8 @@ interface Receipt<T> { ok: boolean; version: number; recorded: number | null; re
 interface Distance { metres: number; from: RoomRef & { point: RoomPoint }; to: RoomRef & { point: RoomPoint } }
 interface Span { metres: number; edges: [string, string] }
 interface Clearance extends Span { opening: Span }
+/** A scene of the live stream. `undoable` (a newer server): whether something can be undone, without asking. */
+type Snapshot = RoomScene & { undoable?: unknown };
 /** A release's kind in words (the library, the object list). */
 const kindLabel = (r: RoomRelease) => r.kind === 'station' ? 'Operator station' : r.kind === 'desk' ? (r.asset === 'operator-desk' ? 'Operator desk' : 'Desk') : r.kind === 'equipment' ? 'Cabling equipment' : r.kind === 'furniture' ? 'Furniture' : 'Display';
 const shortRelease = (release: RoomRelease) => release.label + ' · v' + release.version + (release.retained ? ' (earlier build)' : '');
@@ -95,7 +98,6 @@ export async function startRoomApp() {
   }
 }
 
-/** Choose an unoccupied starting position inside the room when space permits. Placement remains editable. */
 /** A spot for a new standing person: the free floor nearest the room's centre on a 0.25 m grid, at least 0.6 m from every
  *  asset's footprint and every other person. */
 function freeSpotIn(scene: RoomScene, releases: Map<string, RoomRelease>) {
@@ -109,29 +111,18 @@ function freeSpotIn(scene: RoomScene, releases: Map<string, RoomRelease>) {
   }
   return best;
 }
-function initialPlacement(scene: RoomScene, asset: RoomRelease, releases: Map<string, RoomRelease>) {
-  const { width, depth } = scene.room;
-  const bounds = (item: RoomInstance) => {
-    const footprint = releases.get(item.release)?.footprint;
-    if (!footprint) return [item.x, item.y, item.x, item.y];
-    const angle = item.yaw * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
-    const corners = [footprint.min[0], footprint.max[0]].flatMap(x => [footprint.min[1], footprint.max[1]].map(y => [item.x + x * cos - y * sin, item.y + x * sin + y * cos]));
-    return [Math.min(...corners.map(p => p[0])), Math.min(...corners.map(p => p[1])), Math.max(...corners.map(p => p[0])), Math.max(...corners.map(p => p[1]))];
-  };
-  const boxes = scene.instances.map(bounds), { min, max } = asset.footprint;
-  for (const fy of [.55, .3, .75, .15, .9]) for (const fx of [.35, .65, .5, .18, .82]) {
-    const x = Number((width * fx).toFixed(2)), y = Number((depth * fy).toFixed(2));
-    const west = x + min[0], east = x + max[0], south = y + min[1], north = y + max[1];
-    if (west < 0 || east > width || south < 0 || north > depth) continue;
-    if (boxes.every(([w, s, e, n]) => east + .15 < w || west - .15 > e || north + .15 < s || south - .15 > n)) return { x, y };
-  }
-  return { x: width / 2, y: depth / 2 };
-}
-
 function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPublic: boolean, demo: boolean) {
   let scene = first, selected: string | null = null, member = '', tab: PanelTab = 'layout', library = false;
   let mode: 'plan' | '3d' = 'plan', measurementToken = 0, chosenRelease = releases.find(r => !r.retained)?.id ?? '', newLabel = '';
+  /** Which apps, views and screens live content offers (they come after the page). */
+  let listShape = '';
   let undoable = scene.version > 0, undoToken = 0, addId = '';
+  /** The version the Undo button was last set for. */
+  let undoAt = -1;
+  /** The scene's version when the panel was last brought up to date: what its controls show, and so what their edits build on
+   *  (a part of the panel kept since an earlier version shows the same as one built now). An edit of someone else in between
+   *  is then refused by the server, as before. */
+  let shownAt = scene.version;
   const api = apiRoot(scene.id), byRelease = new Map(releases.map(r => [r.id, r]));
   const expanded = new Set<string>(), chosenJoints = new Map<string, string>();
   const from: RoomRef = { instance: '', member: 'floor' }, to: RoomRef = { instance: '', member: 'floor' };
@@ -314,29 +305,32 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   }
   // Layout and body drags only preview locally. Save once on release against the starting revision.
   let cancelLayoutDrag:(()=>void)|undefined;
-  function sceneSlider(f:SliderSpec, key:string, save:(value:number)=>Promise<boolean>, change:(draft:RoomScene,n:number)=>void) {
+  function sceneSlider(f:SliderSpec, key:string, save:(value:number)=>Promise<boolean>, change:(draft:RoomScene,n:number)=>void, preview?:(n:number)=>void) {
+    /** back to the scene as saved */
+    const restore=()=>{view.clearPosePreview();view.setScene(scene,releases);};
     const field=sliderRow(f,save,(read,reset)=>{
       cancelLayoutDrag?.();
       let frame=0;
       const cancel=()=>{
         cancelAnimationFrame(frame);
         if(cancelLayoutDrag!==cancel)return;
-        cancelLayoutDrag=undefined;reset();view.setScene(scene,releases);
+        cancelLayoutDrag=undefined;reset();restore();
       };
       cancelLayoutDrag=cancel;
       const gesture:Drag={
         update(){
           if(!frame && cancelLayoutDrag===cancel)frame=requestAnimationFrame(()=>{
             frame=0;if(!field.row.isConnected){cancel();return;}
-            const draft=structuredClone(scene);change(draft,read());view.setScene(draft,releases);
+            if(preview){preview(read());return;}
+            const draft=structuredClone(scene);change(draft,read());view.setScene(draft,releases,true);
           });
         },
         commit(){
           if(cancelLayoutDrag!==cancel)return;
           cancelAnimationFrame(frame);cancelLayoutDrag=undefined;
           const n=read();
-          if(n===f.value){reset();view.setScene(scene,releases);return;}
-          void save(n).then(ok=>{if(!ok && !cancelLayoutDrag){reset();view.setScene(scene,releases);}});
+          if(n===f.value){reset();restore();return;}
+          void save(n).then(ok=>{if(ok)view.clearPosePreview();else if(!cancelLayoutDrag){reset();restore();}});
         },
         cancel
       };
@@ -344,27 +338,27 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     },key+"/"+f.key);
     return field.row;
   }
-  function bodySlider(person:string,base:number,f:SliderSpec) {
-    return sceneSlider(f,person+"/body",n=>write("person.set",{person,body:{[f.key]:n}},base),
+  function bodySlider(person:string,base:()=>number,f:SliderSpec) {
+    return sceneSlider(f,person+"/body",n=>write("person.set",{person,body:{[f.key]:n}},base()),
       (draft,n)=>{const p=draft.people.find(q=>q.id===person);if(p)p.state.body[f.key]=n;});
   }
   /** A standing person's spot: east, north (metres) or facing (degrees), previewed while dragged. */
-  function spotSlider(person:string,base:number,f:SliderSpec) {
-    return sceneSlider(f,person+"/spot",n=>write("person.set",{person,stand:{[f.key]:n}},base),
+  function spotSlider(person:string,base:()=>number,f:SliderSpec) {
+    return sceneSlider(f,person+"/spot",n=>write("person.set",{person,stand:{[f.key]:n}},base()),
       (draft,n)=>{const st=draft.people.find(q=>q.id===person)?.stand;if(st)(st as unknown as Record<string,number>)[f.key]=n;});
   }
-  const personContext=(base:number)=>({scene,releases,apiRoot:api,write,details,bodySlider:(p:string,f:SliderSpec)=>bodySlider(p,base,f),spotSlider:(p:string,f:SliderSpec)=>spotSlider(p,base,f)});
+  const personContext=(base:()=>number)=>({scene,base,releases,apiRoot:api,write,details,bodySlider:(p:string,f:SliderSpec)=>bodySlider(p,base,f),spotSlider:(p:string,f:SliderSpec)=>spotSlider(p,base,f)});
   /** The standing person the selection names (PERSON_SELECTION + id), if any. */
   const selectedPerson=()=>selected?.startsWith(PERSON_SELECTION) ? scene.people.find(p=>PERSON_SELECTION+p.id===selected) : undefined;
   function personPanel(person:RoomPerson) {
-    const panel=section(person.label,...personControls({...personContext(scene.version),person}));
+    const panel=section(person.label,...personControls({...personContext(()=>shownAt),person}));
     panel.prepend(h('p','rm-kicker','Standing person'));
     return panel;
   }
   function cardFor(instance:string, part:string, popup?:HTMLElement):HTMLElement|null {
     const item=scene.instances.find(i=>i.id===instance), release=item && byRelease.get(item.release);
     if (!item || !release) return null;
-    const base=scene.version;
+    const base=scene.version;      // (a card is built anew at every change of the scene, except while someone types in it)
     const close=()=>{if (popup) clearPopup(popup);else {docked=null;choose(instance);}};
     const pop=popup ? undefined : ()=>{docked=null;openPopup(instance,part,false);renderPanel();};
     const dock=popup ? ()=>dockPopup(popup) : undefined;
@@ -379,7 +373,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     }
     if (part === '@operator' && seatedAt(scene,instance)) {
       const card=componentPanel(seatedAt(scene,instance)!.label,item,part,close,pop,dock);
-      const fields=roomOperatorControls({...personContext(base),item,release,embedded:true});
+      const fields=roomOperatorControls({...personContext(()=>base),item,release,embedded:true});
       card.append(fields);return addScopeLink(card);
     }
     if (!release.members.some(m=>m.id===part)) return null;
@@ -446,19 +440,39 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   async function write(id: string, args: Args, base = scene.version) {
     try {
       const reply = await command(id, args, base);
-      if (reply.version > scene.version) accept(await request<RoomScene>(api + '/state'));
+      await reached(reply.version);
+      // nothing changed (a value held at its limit): the control that asked may still show what it asked for
+      if (reply.recorded === null) kept.clear();
       notice.hidden = true;
       return true;
-    } catch (error) { tell(errorText(error), true); return false; }
+    } catch (error) { kept.clear(); tell(errorText(error), true); return false; }
   }
   /** A content command: its receipt, or null after saying why it was refused. */
   async function contentWrite<T>(id: string, args: Args): Promise<Receipt<T> | null> {
     try {
       const reply = await command<T>(id, args, scene.version);
-      if (reply.version > scene.version) accept(await request<RoomScene>(api + '/state'));
+      await reached(reply.version);
       notice.hidden = true;
       return reply;
-    } catch (error) { tell(errorText(error), true); return null; }
+    } catch (error) { kept.clear(); tell(errorText(error), true); return null; }
+  }
+  /** The page shows this version: an edit's receipt can overtake the event that carries its scene, which comes a moment later
+   *  on a stream that is open; else, or when it does not come, the scene is asked for. */
+  const waiting = new Set<() => void>();
+  async function reached(version: number) {
+    if (version > scene.version && channel.state().connected)
+      await new Promise<void>(done => { const go = () => { if (scene.version >= version) end(); }, end = () => { clearTimeout(timer); waiting.delete(go); done(); }, timer = setTimeout(end, 400); waiting.add(go); });
+    if (version > scene.version) await receive(await request<RoomScene>(api + '/state'));
+  }
+  /** A scene from the server. After a release of the server it can hold an asset this page's catalogue does not know yet. */
+  async function receive(next: Snapshot) {
+    if (next.version >= scene.version && next.instances.some(i => !byRelease.has(i.release))) {
+      const { releases: now } = await request<{ releases: RoomRelease[] }>(API + '/catalog');
+      releases.splice(0, releases.length, ...now);
+      for (const r of now) byRelease.set(r.id, r);
+      kept.clear();
+    }
+    accept(next);
   }
   function afterTyping(container:HTMLElement,refresh:()=>void) {
     const row=container.querySelector<HTMLElement>('[data-typing]');
@@ -467,8 +481,10 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     row.dataset.refreshPending="1";
     row.addEventListener("room-edit-end",()=>queueMicrotask(()=>{if(row.isConnected)refresh();}),{once:true});
   }
-  function accept(next: RoomScene) {
+  function accept({ undoable: can, ...next }: Snapshot) {
     if (next.id !== scene.id || next.version < scene.version) return;
+    // at the same revision too: the first event of a stream says it for the scene the page opened with
+    if (next.version === scene.version && (can !== undefined || undoAt !== scene.version)) void updateUndo(can);
     // A rename and live lighting values (a simulation's) keep the revision: take the name and the lighting only.
     if (next.version === scene.version) {
       if (next.name !== scene.name) { scene = { ...scene, name: next.name }; selector.scene(next.name); document.title = next.name + ' · Synergon'; }
@@ -495,28 +511,40 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       });
     }
     if (docked && !hasInspector(scene.instances.find(i=>i.id===docked!.instance),docked.part)) docked=null;
-    view.setScene(scene, releases); view.select(selected, member || undefined); afterTyping(scroll,renderPanel); workspaceTools.refresh(); void updateUndo();
+    view.setScene(scene, releases); view.select(selected, member || undefined); afterTyping(scroll,renderPanel); workspaceTools.refresh(); void updateUndo(can);
+    for (const go of [...waiting]) go();
   }
-  async function updateUndo() {
-    const n = ++undoToken, v = scene.version;
+  /** Undo is offered while something can be undone: as the event said, else (an older server) asked for. */
+  async function updateUndo(can?: unknown) {
+    const n = ++undoToken, v = undoAt = scene.version;
     if (!v) { undo.disabled = true; return; }
+    if (can !== undefined) { undoable = Array.isArray(can) ? can.length > 0 : !!can; undo.disabled = !undoable; return; }
     try {
       const r = await command<{ undoable: number[] }>('state', {});
       if (n === undoToken && r.version === scene.version) { undoable = r.result.undoable.length > 0; undo.disabled = !undoable; }
     } catch { /* undo remains available if the server is reconnecting */ }
   }
-  const stream = new EventSource(api + '/live');
-  stream.addEventListener('snapshot', event => {
-    try { accept(JSON.parse((event as MessageEvent<string>).data) as RoomScene); }
-    catch (error) { tell('Could not read the latest layout. ' + errorText(error), true); }
-  });
-  // the token this viewer reports what its screens show with (live screen content, GET …/content's `seen`)
-  stream.addEventListener('viewer', event => {
-    try { const token = JSON.parse((event as MessageEvent<string>).data)?.viewer; if (typeof token === 'string') view.setViewer(token); } catch { /* an older server */ }
-  });
-  stream.onopen = () => { live.textContent = 'Live'; live.classList.add('rm-connected'); };
-  stream.onerror = () => { live.textContent = 'Reconnecting'; live.classList.remove('rm-connected'); };
-  window.addEventListener('pagehide', event => { cancelLayoutDrag?.();poseGesture?.cancel(); if (!event.persisted) { stream.close(); view.dispose(); } });
+  // The token of a stream the server ended at its byte budget, given back once: it shows that this page has read everything, so
+  // the old stream's place among the visitor's streams is free at once. (An older server ends a stream without one.)
+  let resume = '';
+  const channel = createConnection({
+    url: () => { const token = resume; resume = ''; return api + '/live' + (token && '?resume=' + encodeURIComponent(token)); },
+    ended: farewell => { if (typeof farewell?.resume === 'string') resume = farewell.resume; },
+    event(name, data, resync) {
+      live.textContent = 'Live'; live.classList.add('rm-connected');
+      if (name === 'snapshot') void receive(data).catch(error => tell('Could not read the latest layout. ' + errorText(error), true));
+      // the token this viewer reports what its screens show with (live screen content, GET …/content's `seen`); a new one
+      // with every stream
+      else if (name === 'viewer' && typeof data?.viewer === 'string') view.setViewer(data.viewer);
+      if (resync) drawing.dataset.resyncs = String(Number(drawing.dataset.resyncs ?? 0) + 1);      // checks
+    },
+    closed: () => { live.textContent = 'Reconnecting'; live.classList.remove('rm-connected'); },
+    unreadable: (_name, error) => tell('Could not read the latest layout. ' + errorText(error), true),
+  }, { EventSource, window, document, setTimeout: (f, ms) => window.setTimeout(f, ms), clearTimeout: t => window.clearTimeout(t as number), now: () => Date.now() }, ['snapshot', 'viewer']);
+  channel.connect();
+  window.addEventListener('pagehide', event => { cancelLayoutDrag?.();poseGesture?.cancel(); channel.disconnect(); if (!event.persisted) view.dispose(); });
+  // brought back from the browser's page cache: its stream ended when it went there
+  window.addEventListener('pageshow', event => { if (event.persisted) channel.connect(); });
   window.addEventListener('keydown', e => {
     if (e.key==='Escape' && !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey && !document.querySelector('dialog[open]')) {
       if (matchMedia('(max-width: 700px)').matches && pane.contains(e.target as Node)) return;
@@ -538,8 +566,27 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     });
     return box;
   }
+  /** A part of the panel is built again only when what it shows changed: `shows` names all of it, so that one left out is a
+   *  control that shows an old value (tools/room-edit-path-check.ts compares the kept panel with one built anew). */
+  const kept = new Map<string, { shows: string; nodes: HTMLElement[] }>();
+  function keep(part: string, shows: unknown, build: () => HTMLElement[]) {
+    const now = JSON.stringify(shows), had = kept.get(part);
+    if (had?.shows === now) return had.nodes;
+    const nodes = build(); kept.set(part, { shows: now, nodes }); return nodes;
+  }
+  /** Put these in the panel: a node that stays is not touched, so it keeps its focus and the scrolling. */
+  function fill(nodes: HTMLElement[]) {
+    const stay = new Set<Node>(nodes);
+    for (const old of [...scroll.childNodes]) if (!stay.has(old)) old.remove();
+    nodes.forEach((n, i) => { if (scroll.childNodes[i] !== n) scroll.insertBefore(n, scroll.childNodes[i] ?? null); });
+  }
+  /** The version the shown doorway clearance is of. */
+  let clearanceAt = -1, clearanceRead = 0;
   function renderPanel() {
     cancelLayoutDrag?.();
+    shownAt = scene.version;
+    // a part that left the panel is built anew: its status lines ended with it (statusLine)
+    for (const [part, { nodes }] of kept) if (!nodes.every(n => n.isConnected)) kept.delete(part);
     const position = scroll.scrollTop, focus = (document.activeElement as HTMLElement | null)?.dataset.focus;
     layoutTab.setAttribute('aria-pressed', String(tab === 'layout')); measureTab.setAttribute('aria-pressed', String(tab === 'measure'));
     assessTab.setAttribute('aria-pressed', String(tab === 'assessment'));
@@ -561,25 +608,37 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       if (release) scroll.replaceChildren(...inspect(item,release,true));
     } else if (library) scroll.replaceChildren(libraryPanel());
     else {
-      const rows = h('div', 'rm-object-list');
-      rows.append(objectRow('room', 'Room envelope', '', selected === null, () => choose(null)));
-      for (const item of listed().instances) {
-        const asset = byRelease.get(item.release);
-        rows.append(objectRow(asset?.kind ?? 'display', item.label, asset?.label ?? '', selected === item.id, () => choose(item.id)));
-      }
-      const add = action('Add object', () => { addId = ''; library = true; renderPanel(); }, 'plus', 'rm-primary rm-wide');
-      const list = section('Scene objects', rows, add);
+      const places = listed().instances.map(i => [i.id, i.label, i.release]), crowd = scene.people.map(p => [p.id, p.label, p.seat, !!p.stand]);
+      const list = keep('objects', [places, selected], () => {
+        const rows = h('div', 'rm-object-list');
+        rows.append(objectRow('room', 'Room envelope', '', selected === null, () => choose(null)));
+        for (const item of listed().instances) {
+          const asset = byRelease.get(item.release);
+          rows.append(objectRow(asset?.kind ?? 'display', item.label, asset?.label ?? '', selected === item.id, () => choose(item.id)));
+        }
+        return [section('Scene objects', rows, action('Add object', () => { addId = ''; library = true; renderPanel(); }, 'plus', 'rm-primary rm-wide'))];
+      });
       // the people: seated ones open their station's Operator card, standing ones their own panel
-      const people = h('div', 'rm-object-list');
-      for (const p of scene.people) {
-        const host = p.seat !== undefined ? scene.instances.find(i => i.id === p.seat) : undefined;
-        people.append(objectRow('person', p.label, host ? 'Seated at ' + host.label : 'Standing', host ? selected === host.id && member === '@operator' : selected === PERSON_SELECTION + p.id,
-          () => host ? choose(host.id, '@operator') : choose(PERSON_SELECTION + p.id)));
-      }
-      const addPerson = action('Add a standing person', () => void write('person.add', { stand: freeSpot() }, scene.version), 'plus', 'rm-wide');
-      const crowd = section('People', people, ...(scene.people.length < ROOM_PEOPLE_MAX && byRelease.size && releases.some(r => r.people) ? [addPerson] : []));
+      const people = keep('people', [places, crowd, selected, member], () => {
+        const rows = h('div', 'rm-object-list');
+        for (const p of scene.people) {
+          const host = p.seat !== undefined ? scene.instances.find(i => i.id === p.seat) : undefined;
+          rows.append(objectRow('person', p.label, host ? 'Seated at ' + host.label : 'Standing', host ? selected === host.id && member === '@operator' : selected === PERSON_SELECTION + p.id,
+            () => host ? choose(host.id, '@operator') : choose(PERSON_SELECTION + p.id)));
+        }
+        const addPerson = action('Add a standing person', () => void write('person.add', { stand: freeSpot() }, scene.version), 'plus', 'rm-wide');
+        return [section('People', rows, ...(scene.people.length < ROOM_PEOPLE_MAX && byRelease.size && releases.some(r => r.people) ? [addPerson] : []))];
+      });
       const item = current(), release = item && byRelease.get(item.release), standing = selectedPerson();
-      scroll.replaceChildren(list, crowd, ...(standing ? [personPanel(standing)] : item && release ? inspect(item, release) : roomProperties()));
+      // what the targets and seats in a person's controls are chosen from
+      const { width, depth, height } = scene.room, around = [scene.instances.map(i => [i.id, i.label, i.release]), crowd, width, depth];
+      const last = standing ? keep('chosen', ['person', standing, around], () => [personPanel(standing)])
+        : item && release ? keep('chosen', ['object', item, member, seatedAt(scene, item.id), around, height, chosenJoints.get(item.id), view.lampCount(item.id), scene.lighting, scene.content, listShape],
+          () => { clearanceAt = -1; return inspect(item, release); })
+        : keep('chosen', ['room', scene.room, scene.lighting], roomProperties);
+      const clearance = item && last.map(n => n.querySelector<HTMLElement>('.rm-clearance')).find(Boolean);
+      if (clearance && clearanceAt !== scene.version) { clearanceAt = scene.version; readClearance(item, clearance); }
+      fill([...list, ...people, ...last]);
     }
     if (poseGesture && (!poseGesture.card.isConnected || poseGesture.card.closest('[hidden],[inert]'))) poseGesture.cancel();
     scroll.scrollTop = position;
@@ -594,6 +653,8 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       queueMicrotask(restore);
     }
   }
+  // checks on a local installation: the panel built anew, to compare with the kept one
+  if (!isPublic) (window as unknown as Record<string, unknown>).__synergonPanel = () => { kept.clear(); renderPanel(); };
   function objectRow(glyph: Glyph, name: string, info: string, active: boolean, run: () => void) {
     const btn = action(name, run, glyph, 'rm-object-row'); btn.setAttribute('aria-pressed', String(active));
     if (info) { btn.title = info; }
@@ -618,12 +679,13 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     input.dataset.focus = 'library-label'; input.addEventListener('input', () => { newLabel = input.value; });
     const submit = h('button', 'rm-button rm-primary rm-wide', icon('plus'), 'Add to room'); submit.type = 'submit';
     const form = h('form', 'rm-library-form', field('Instance name', input), submit);
+    // Without x and y the server puts it on the free floor, or says that there is none.
     form.addEventListener('submit', async e => {
       e.preventDefault(); if (submit.disabled) return; submit.disabled = true;
       // Keep this identity across a retry if the first reply was interrupted.
       addId ||= 'item-' + crypto.randomUUID();
       const id = addId, before = scene.version;
-      if (scene.instances.some(i => i.id === id) || await write('instances.add', { instance: id, label: newLabel.trim() || automaticName, release: asset.id, ...initialPlacement(scene, asset, byRelease) }, before)) {
+      if (scene.instances.some(i => i.id === id) || await write('instances.add', { instance: id, label: newLabel.trim() || automaticName, release: asset.id }, before)) {
         addId = ''; newLabel = ''; library = false;
         // cabling equipment is drawn only in the cabling view: show it, so that what was added can be seen
         if (asset.layer === CABLING && !view.layers().has(CABLING)) workspaceTools.showCabling(true);
@@ -634,14 +696,14 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     panel.append(picker, form); return panel;
   }
   function roomProperties() {
-    const { room, version } = scene;
+    const { room } = scene;
     const dims = h('div','rm-slider-list');
     for(const key of ['width','depth','height'] as const) {
       // a rectangle's width cannot go below its openings; an outline's box scales, and the server says when an opening no longer fits
       const value=room[key], low=key==='width'&&!room.outline?Math.max(...[room.door,room.window].map(o=>o?o.offset+o.width:0),.01):.01;
       dims.append(sceneSlider({key,label:{width:'Width',depth:'Depth',height:'Height'}[key],value,unit:'m',step:.01,
         low,high:Math.max(low+.01,2*value),min:key==='width'?low:undefined},'room',
-        n=>write('room.set',{[key]:n},version),(draft,n)=>{
+        n=>write('room.set',{[key]:n},shownAt),(draft,n)=>{
           const r=draft.room;
           if(r.outline&&key!=='height')r.outline=scaleOutline(r.outline,[r.width,r.depth],key==='width'?[n,r.depth]:[r.width,n]);
           r[key]=n;
@@ -658,7 +720,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
         const high=span.wall.length-opening[axis==='offset'?'width':'offset'];
         sliders.append(sceneSlider({key:axis,label:axis==='offset'?'Offset':'Width',value:opening[axis],unit:'m',step:.01,
           low,high,min:axis==='offset'?0:undefined,max:high},'room/'+key,
-          n=>write('room.set',{[key]:{...opening,[axis]:n}},version),(draft,n)=>{draft.room[key]![axis]=n;}));
+          n=>write('room.set',{[key]:{...opening,[axis]:n}},shownAt),(draft,n)=>{draft.room[key]![axis]=n;}));
       }
       // a rectangle's openings are measured from the west corner; an outline's along the wall from its first corner
       const origin=room.outline||opening.wall!==undefined?'offset along the wall, counter-clockwise':'offset from west corner';
@@ -726,14 +788,15 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       colourField('Colour', colour, tempColour(4000), v => void lightingWrite({ instance: item.id, lamps: { colour: v } }))], on ? 'On' : 'Off');
   }
   function inspect(item: RoomInstance, release: RoomRelease, isolated=false) {
-    const prefix = item.id + '/', version = scene.version;
+    const prefix = item.id + '/';
     const placement=h('div','rm-slider-list');
     for(const key of ['x','y','yaw'] as const){
       const turn=key==='yaw';
       placement.append(sceneSlider({key,label:turn?'Turn':key.toUpperCase(),value:item[key],unit:turn?'°':'m',step:turn?1:.01,
         low:turn?-180:0,high:turn?180:scene.room[key==='x'?'width':'depth']},prefix+'placement',
-        n=>write('instances.move',{instance:item.id,[key]:n},version),
-        (draft,n)=>{draft.instances.find(i=>i.id===item.id)![key]=n;}));
+        n=>write('instances.move',{instance:item.id,[key]:n},shownAt),
+        (draft,n)=>{draft.instances.find(i=>i.id===item.id)![key]=n;},
+        n=>{const now=scene.instances.find(i=>i.id===item.id);if(now)view.previewPlacement({...now,[key]:n});}));
     }
     const inspector = section('Placement', placement);
     const controls = h('div', 'rm-detail-group');
@@ -754,25 +817,24 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       controls.append(details(prefix + 'joints', 'Adjustments', [field('Joint', picker), jointForm(item, joint)], String(joints.length)));
     }
     if (view.lampCount(item.id)) controls.append(lampControls(item));
-    if (release.seat) controls.append(roomOperatorControls({...personContext(version),item,release}));
+    if (release.seat) controls.append(roomOperatorControls({...personContext(()=>shownAt),item,release}));
     const versions = select('Installed release', releases.filter(r => !r.retained || r.id === release.id).map(r => ({ value: r.id, label: shortRelease(r) })), release.id);
     const swap = action('Swap release', () => {
-      void write('instances.swap', { instance: item.id, release: versions.value }, version).then(ok => { if (!ok) { versions.value = item.release; swap.disabled = true; } });
+      void write('instances.swap', { instance: item.id, release: versions.value }, shownAt).then(ok => { if (!ok) { versions.value = item.release; swap.disabled = true; } });
     }); swap.disabled = true; versions.onchange = () => { swap.disabled = versions.value === item.release; };
-    const remove = action('Remove object', () => void write('instances.remove', { instance: item.id }, version), 'remove', 'rm-danger');
+    const remove = action('Remove object', () => void write('instances.remove', { instance: item.id }, shownAt), 'remove', 'rm-danger');
     controls.append(details(prefix + 'release', 'Asset release', [field('Installed release', versions), h('div', 'rm-object-actions', swap, remove)], 'v' + release.version));
     if (isolated) {
       controls.append(details(prefix+'placement','Room placement',[placement]));
       return [section('Asset controls',controls)];
     }
-    const clearance = h('div', 'rm-clearance'); readClearance(item, clearance);
+    const clearance = h('div', 'rm-clearance');      // read by renderPanel, at every version: any change of the room can narrow a way
     return [inspector, ...(screens ? [h('div', 'rm-detail-group rm-live-group', screens)] : []), section('Doorway clearance', clearance), controls];
   }
   // ---- live screen content: the object's Screens section, the screen card's Shows and View, the hover hint
   const content = view.content;
   /** Status lines on screen now; each updates itself when a screen's state changes and leaves when it is gone. */
   const liveLines = new Set<() => void>();
-  let listShape = '';
   content.onChange(() => {
     const l = content.list();
     const shape = l ? JSON.stringify([l.apps.map(a => [a.id, a.items.map(i => [i.id, i.views.length])]), l.screens.map(x => x.instance + '/' + x.screen + ':' + x.offered)]) : '';
@@ -1011,14 +1073,15 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     const axes = joint.type === 'ball' ? ['Roll', 'Pitch', 'Yaw'] : [angular ? 'Angle' : 'Position'];
     const values = Array.isArray(value) ? value : [value];
     const offsets = Array.isArray(joint.neutral) ? joint.neutral : [0];
-    const version=scene.version,form=h('div','rm-slider-list');
+    const form=h('div','rm-slider-list');
     axes.forEach((label,index)=>{
       const low=(joint.lower+offsets[index])*scale,high=(joint.upper+offsets[index])*scale;
       const next=(n:number)=>Array.isArray(value)?value.map((v,i)=>index===i?n/scale:v):n/scale;
       form.append(sceneSlider({key:String(index),label,unit:units,value:values[index]*scale,low,high,min:low,max:high,
         step:Math.min(angular ? .1 : .001,(high-low)/200||1)},item.id+'/joint/'+joint.id,
-        n=>write('pose.set',{instance:item.id,member:joint.id,...(joint.locked && joint.assumed?{allowAssumed:true}:{}),value:next(n)},version),
-        (draft,n)=>{draft.instances.find(i=>i.id===item.id)!.pose[joint.id]=next(n);}));
+        n=>write('pose.set',{instance:item.id,member:joint.id,...(joint.locked && joint.assumed?{allowAssumed:true}:{}),value:next(n)},shownAt),
+        (draft,n)=>{draft.instances.find(i=>i.id===item.id)!.pose[joint.id]=next(n);},
+        n=>view.previewPose(item.id,{[joint.id]:next(n)})));
     });
     const reset = action('Restore neutral position', () => void write('pose.set', { instance: item.id, member: joint.id, value: null }), undefined, 'rm-text-action');
     reset.disabled = !(joint.id in item.pose);
@@ -1031,17 +1094,17 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     return (item?.label ?? id) + ' · ' + (side ?? '').replaceAll('.', ' ').replaceAll('-', ' ');
   }
   function readClearance(item: RoomInstance, target: HTMLElement) {
-    const token = measurementToken, version = scene.version;
-    target.setAttribute('aria-live', 'polite'); target.textContent = 'Measuring…';
+    const read = ++clearanceRead, version = scene.version;
+    target.setAttribute('aria-live', 'polite'); if (!target.firstChild) target.textContent = 'Measuring…';
     void command<Clearance>('measure.clearance', { instance: item.id }).then(({ result, version: readVersion }) => {
-      if (token !== measurementToken || version !== readVersion) return;
+      if (read !== clearanceRead || version !== readVersion) return;
       const stat = (label: string, value: Span) => {
         const reading = h('strong', null, metres(value.metres)); reading.title = value.metres + ' m';
         return h('div', 'rm-reading', h('span', null, label), reading);
       };
       const edge = (label: string, span: Span) => h('p', 'rm-edges', h('b', null, label), span.edges.map(describeEdge).join(' ↔ '));
       target.replaceChildren(stat('Door approach', result), stat('Clear opening', result.opening), details('clearance/edges', 'Bounding edges', [edge('Door approach', result), edge('Clear opening', result.opening)]));
-    }).catch(error => { if (token === measurementToken) target.textContent = errorText(error); });
+    }).catch(error => { if (read === clearanceRead) target.textContent = errorText(error); });
   }
   function measurePanel() {
     const panel = h('div', 'rm-section', h('h2', 'rm-heading', 'Point to point'));
@@ -1092,7 +1155,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   });
   const workspaceTools=mountRoomWorkspaceTools({host:toolbar,cameraHost:drawing,leading:[modeToggle],view,getScene:()=>scene,setMode,select:choose,command,write,notify:tell,apiRoot:api});
   // A link without a view opens the scene in 3D.
-  view.setScene(scene,releases); void setMode(readRoomViewLink(location.hash)?.mode ?? '3d').then(()=>workspaceTools.restoreLink()); renderPanel(); void updateUndo();
+  view.setScene(scene,releases); void setMode(readRoomViewLink(location.hash)?.mode ?? '3d').then(()=>workspaceTools.restoreLink()); renderPanel();      // (Undo: the stream's first event)
   // A demo says so each time it opens; a public scene says once that it is the visitor's own and shared by its link.
   const note = demo ? 'This demo resets each time you open it from the homepage. Your changes here are not kept.'
     : isPublic && firstNote() ? 'This is your scene. Changes save automatically. Anyone with the link can open it.' : '';

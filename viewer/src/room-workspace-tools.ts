@@ -7,6 +7,7 @@ import type { mountRoomView, RoomViewMode } from "./room-view.ts";
 import { seatedAt, type RoomPoint, type RoomScene } from "../../shared/room.ts";
 import { watchGamepads, type PadButton } from "./gamepad.ts";
 import { isPhone } from "./room-content.ts";
+import { clothingCredit } from "./room-credits.ts";
 
 type Args = Record<string, unknown>;
 type View = ReturnType<typeof mountRoomView>;
@@ -413,6 +414,8 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
       void copy(endpoint)
         .then(() => o.notify("Scene endpoint copied."))
         .catch(report);
+    const all = h("button", "rm-button", "All credits");
+    all.onclick = () => void import("./credits-dialog.ts").then((m) => m.showCredits()).catch(report);
     body.append(
       section(
         "Agent access",
@@ -435,6 +438,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
         ),
         h("dl", "rw-pad-list", ...PAD_HELP.flatMap(([control, what]) => [h("dt", null, control), h("dd", null, what)])),
       ),
+      section("Credits", clothingCredit("p", "rw-credit"), all),
     );
   }
   function activity(body: HTMLElement) {
