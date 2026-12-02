@@ -93,6 +93,9 @@ const temp = mkdtempSync(join(tmpdir(), "synergon-room-browsers-"));
 const service = await serveRoom({ port: 0, dataDir: temp, example: "small" }), site = service.url.origin;
 const problems: string[] = [], notes: string[] = [];
 const gpu = process.platform === "darwin" ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
+// Playwright holds its browsers on pipes too, so they end with this script; its own handlers for SIGTERM and SIGHUP close the
+// browsers but then leave the script waiting (still running 30 s after SIGTERM, release review 2026-12-02): leave after them
+for (const signal of ["SIGTERM", "SIGHUP"] as const) process.on(signal, () => setTimeout(() => process.exit(143), 3000));
 let chrome: Browser | null = null, fox: Browser | null = null, kit: Browser | null = null;
 try {
   const { scene } = await (await fetch(site + "/api/projects/command", { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1", origin: site }, body: JSON.stringify({ id: "demo.open", args: {} }) })).json() as { scene: string };

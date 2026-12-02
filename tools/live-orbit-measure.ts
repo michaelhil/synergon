@@ -6,10 +6,10 @@
 // the scene's own block (the same sources, so the same app runs: no new Leitbild run).
 //   bun tools/live-orbit-measure.ts --site http://127.0.0.1:4471 --scene <id> [--headed] [--seconds 5]
 //     [--variants all,day,off,leitbild,desk,ife,fieldwork] [--size 1280x800] [--dpr 2] [--trace <dir>] [--json <file>]
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readdirSync, existsSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { mkdirSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { launchChrome } from "./chrome.ts";
 import { Page } from "./render.ts";
 
 const arg = (name: string, fallback: string) => { const i = process.argv.indexOf("--" + name); return i >= 0 ? process.argv[i + 1]! : fallback; };
@@ -31,21 +31,13 @@ function chrome(): string {
     }
   throw new Error("no Chrome for Testing in the Playwright cache");
 }
-const profile = mkdtempSync(join(tmpdir(), "synergon-orbit-"));
-const flags = ["--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
-  "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", `--window-size=${W},${H + (HEADED ? 88 : 0)}`, "--window-position=0,0",
-  "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling",
-  ...arg("chrome-flags", "").split(/\s+/).filter(Boolean)];
 // headed on macOS: opened in the background (open -g), behind whatever is in front, so it never takes focus from other work
 const BG = HEADED && process.platform === "darwin";
-const child = BG ? spawn("open", ["-g", "-n", "-a", chrome().replace(/\/Contents\/MacOS\/[^/]+$/, ""), "--args", ...flags, "about:blank"], { stdio: "ignore" })
-  : spawn(chrome(), [...(HEADED ? [] : ["--headless=new", "--hide-scrollbars", "--force-device-scale-factor=1"]), ...flags, "about:blank"], { stdio: "ignore", detached: true });
-// the browser goes with this process, however it ends
-const reap = () => { try { if (BG) spawnSync("pkill", ["-9", "-f", "--", `user-data-dir=${profile}`]); else process.kill(-child.pid!, "SIGKILL"); } catch { /* gone */ } };
-process.on("exit", reap); process.on("SIGINT", () => process.exit(130)); process.on("SIGTERM", () => process.exit(143));
-let port = 0;
-for (let i = 0; i < 1200 && !port; i++) { try { port = Number((await Bun.file(join(profile, "DevToolsActivePort")).text()).split("\n")[0]); } catch { await sleep(25); } }
-if (!port) throw new Error("Chrome did not open a debugging port");
+const browser = await launchChrome({ binary: chrome(), prefix: "synergon-orbit-", background: BG, flags: [...(HEADED ? [] : ["--headless=new", "--hide-scrollbars", "--force-device-scale-factor=1"]),
+  "--no-default-browser-check", "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", `--window-size=${W},${H + (HEADED ? 88 : 0)}`, "--window-position=0,0",
+  "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling",
+  ...arg("chrome-flags", "").split(/\s+/).filter(Boolean), "about:blank"] });
+const port = browser.port;
 
 /** A browser-level CDP session (tracing, process info). */
 async function browserSession() {
@@ -260,8 +252,7 @@ try {
   }
 } finally {
   await setContent(FULL).catch(e => console.log("restore: " + e));
-  B.close(); await sleep(300); reap();
-  rmSync(profile, { recursive: true, force: true });
+  B.close(); await browser.close();
 }
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ site: SITE, headed: HEADED, size: [W, H], dpr: HEADED ? "native" : DPR, seconds: SECONDS, results }, null, 2));
 process.exit(0);
