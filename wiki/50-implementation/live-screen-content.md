@@ -62,12 +62,12 @@ Whether a screen is **offered** (can show content) comes from the release's own 
 | The app reports the run ended | *The scenario has ended.* | the same · *Restart* |
 | A site not yet accepted in this browser | the page's name and "Select it, then press Show" | *Content from <host>* · *Show* |
 | Not allowed on this installation (for example an imported address) | *Not allowed here* | *Not allowed here* |
-| More than 12 live screens | the item's name, dimmed | — |
+| More than 16 live screens | the item's name, dimmed | — |
 | A curved screen and a page that sends no pictures (an app view that says so, or a plain page that has not offered pictures 3 s after loading) | *This page cannot be shown on a curved screen* | the same (`seen`: `flat_only`) |
 
 When the app adds its own reason (Leitbild's refusal of its map in a foreign frame, for example), it appears as a small second line only if it reads as a plain sentence; error codes, addresses and stack text are never shown.
 
-**Your own switch.** *Settings › Live screen content* ("In this browser only. Off shows the built-in pictures.") turns it off for you alone; the status lines then say "Live screen content is off for this browser (Settings).". It starts on in every browser, phones included (until 2026-12-01 a phone started with it off; the owner, seeing only the built-in pictures on an iPhone, asked for it on: what the live frames cost a phone is *not measured*). When Synergon is itself shown inside another site's frame, *Show* and *Use* are hidden.
+**Your own switch.** *Settings › Live screen content* ("In this browser only. Off shows the built-in pictures.") turns it off for you alone; the status lines then say "Live screen content is off for this browser (Settings).". It starts on in a computer's or a tablet's browser and **off on a phone** (a touch-only device whose screen is under 600 CSS px on its shorter side), where the hint adds "A phone starts with it off: the live pages need more memory than a phone gives a page." From 2026-12-01 to 2026-12-02 phones started with it on, at the owner's request, and the demo then made an iPhone's Safari end and reload the page until it gave up ([phones](#phones)). Ticking the switch on a phone is allowed; the crash guard below catches what follows. When Synergon is itself shown inside another site's frame, *Show* and *Use* are hidden.
 
 **Save picture.** With live screens in view, *Save picture* asks Chrome or Edge once to share this tab and saves the picture as you see it. Where that is not possible, the live screens appear as labelled plates ("<item> · <view>") and the note says "Live screens are shown as labels. Use your system's screenshot to include them."
 
@@ -169,6 +169,23 @@ CPU of all its processes over 8 s with a still camera, and the page's frame rate
 
 Most of the added cost is Leitbild's: one renderer process holds every view of the run (1.5 GB of the 2.2). Screens out
 of sight still rest as above, so a view of one desk costs less than the whole room.
+
+## Phones
+
+**Measured (2026-12-02).** Playwright's WebKit (Safari's engine) on the development Mac, an iPhone 15 Pro's screen (393 × 852, pixel ratio 3, touch), the furnished demo on a local server framing the production apps, after 40–50 s; `footprint` of WebKit's page process (WebContent) and its graphics process (GPU), one sample each (`phone-memory.ts`, a scratch script, not committed):
+
+| Live screens | Page process | Graphics process |
+|---|---|---|
+| Off | 0.6–0.8 GB | 0.6 GB |
+| On, no frames (plates only) | 0.9 GB | 0.7 GB |
+| 1 frame (Leitbild's map) | 1.5 GB | 1.3 GB |
+| 2 frames (map, dashboard) | 1.8 GB | 1.7 GB |
+| 4 frames | 1.9 GB | 2.0 GB |
+| All 16 | 2.7–2.9 GB | 4.6–6.6 GB |
+
+At pixel ratio 1 the same 16 frames still need 2.5 GB in the page process (graphics 1.4 GB): the pages themselves cost the memory, so sharper or blurrier frames are no lever. Safari on an iPhone ends a page at about 1.5 GB under memory pressure and at about 2 GB in any case, counting the graphics process's memory for the page to the page (WebKit's engineers, in [WebKit bug 253172](https://bugs.webkit.org/show_bug.cgi?id=253172) and [Apple's developer forums](https://developer.apple.com/forums/thread/823061)); it then loads the page again in the same tab, and after the second time shows "A problem repeatedly occurred". No number of Leitbild frames fits beside the room on a phone, so a phone starts with live content off. Not measured on an iPhone itself: WebKit on a Mac is not iOS, and the macOS figures are only a guide.
+
+**The crash guard.** While a tab shows live frames in front, its session storage holds a mark (`synergon.live.showing`), which the page removes when it unloads (reload, another address, the tab closed), when the tab is hidden and when it drops its frames. A page that a browser ends for its memory does not unload, and the browser loads it again in the same tab, whose session storage survives. That page finds the mark, turns this browser's switch off and starts with the built-in pictures; the status lines say "Live screen content was turned off for this browser: the page closed while showing it, as a phone does when its memory runs out (Settings)." Ticking the switch again brings the frames back. So a phone or tablet whose switch was ticked, or a computer short of memory, loses one load, not every one. A browser that is closed without unloading its pages while a scene shows live frames (power off, a force quit) and restores the tab trips it too; the switch is then one tick away. Tested in Chrome (`room-live-content-check.ts`: the page process crashed by the debugger, the tab reloaded); in WebKit the end of the page process was tried, but the test browser cannot reload a crashed tab, and on an iPhone it is not tested.
 
 ## The demo starts with content
 
@@ -304,6 +321,7 @@ Accepted risk for a sandbox: an unpleasant video from YouTube or Vimeo on a shar
 | Page layout width | 1,280 CSS px at the screen's aspect |
 | App greeting timeout | 30 s; a plain page's load timeout 20 s |
 | Hidden tab | frames removed after 2 minutes, back through *Starting…* |
+| Phones | start with live content off (a touch-only device, screen under 600 CSS px on its shorter side) |
 | Viewer reports | at most one a second per viewer (refused under 0.9 s on arrival; the viewer sends at most one every 1.5 s, so network delay does not meet the refusal), whole report each time, kept 60 s, at most 64 screens |
 | Messages from a page | 60 a second per frame |
 | Pictures | about 1,600 px per metre of screen width, at most 2,048 wide; 10 a second in sight (30 for a large screen in the operator's-eye view and in *Use*), 0 out of sight; at most rate + 2 accepted a second |
@@ -314,14 +332,14 @@ The constants live in `shared/room-content.ts` (`LIVE`) and at the top of `viewe
 
 - `server/live-content.test.ts`: the address check against hostile input, the YouTube and Vimeo rewrite, the run name's test vectors, distribution on the real desk and rig, every command with undo, reports, routes and the public budget.
 - `server/no-outbound.test.ts`: no network calls in the server's code.
-- The browser check *live screen content* in `bun run check` (`tools/room-live-content-check.ts`, 22 steps in about 20 s; on software WebGL, as on the CI runner, it waits for the stalls of the first shader builds ([F-33](../60-lessons/failures-and-fixes.md#f-33))): a fake app page on another origin (`tools/live-provider.ts`); five frames on the desk with the notice; screens out of sight go live and pause only afterwards; *Look* and the face-away note; Undo by version; stacking and inert frames; an orbit drag over a live screen; *Use* straight on and at an oblique angle in the operator's eye, left by *Done*, a click outside and the page's leave; a second browser following `content.move` without reloads; Restart and its Undo; the click for another site; a refused view's sentence with Retry; `seen` from both browsers; the switch; Save picture's fallback; a lost graphics context; then the picture path on the rig's curved monitor (the fake page's `/pictures` sends a moving pattern): its pixels change while the points the seat hides do not, the frame stays parked, one redraw per content tick with a still camera (one and two picture screens: 10 renders a second), screen light from the mean colour, rate 0 and nothing sent or redrawn out of sight, Save picture with the pictures, *Use* raising the frame and parking it again, the picture back after a lost context, and the plate for an app view and a plain page without pictures; no errors in either browser (29 steps, about 45 s).
+- The browser check *live screen content* in `bun run check` (`tools/room-live-content-check.ts`, 22 steps in about 20 s; on software WebGL, as on the CI runner, it waits for the stalls of the first shader builds ([F-33](../60-lessons/failures-and-fixes.md#f-33))): a fake app page on another origin (`tools/live-provider.ts`); five frames on the desk with the notice; screens out of sight go live and pause only afterwards; *Look* and the face-away note; Undo by version; stacking and inert frames; an orbit drag over a live screen; *Use* straight on and at an oblique angle in the operator's eye, left by *Done*, a click outside and the page's leave; a second browser following `content.move` without reloads; Restart and its Undo; the click for another site; a refused view's sentence with Retry; `seen` from both browsers; the switch; Save picture's fallback; a lost graphics context; then the picture path on the rig's curved monitor (the fake page's `/pictures` sends a moving pattern): its pixels change while the points the seat hides do not, the frame stays parked, one redraw per content tick with a still camera (one and two picture screens: 10 renders a second), screen light from the mean colour, rate 0 and nothing sent or redrawn out of sight, Save picture with the pictures, *Use* raising the frame and parking it again, the picture back after a lost context, and the plate for an app view and a plain page without pictures; the crash guard (a tab whose page process is crashed while it shows live frames loads again with the switch off and the status line's reason, ticked the frames return, and an ordinary reload keeps them); no errors in either browser (30 steps, about 50 s).
 - `tools/live-pictures-measure.ts`: what pictures cost ([below](#pictures-and-curved-screens)); `--fieldwork <origin>` runs it against a local Fieldwork.
 - The deploy's live check of the meta tag (above).
 
 ## Deferred
 
 - **Step 2, still open:** the selection outline (selecting a screen no longer tints its content, but shows no outline either); per-site context budgets for same-site Fieldwork views; the gate on the real public scene in Chrome and Safari at DPR 1, 1.25, 1.5 and 2.
-- **Step 3:** Leitbild pictures; phones measured (they start with live content on since 2026-12-01, unmeasured).
+- **Step 3:** Leitbild pictures; live content on a phone one screen at a time (for example the screen in *Use* only), if wanted, measured on an iPhone itself.
 - **Until asked for:** panel assets for walls and tabletops; image, video and camera kinds; shared runs between scenes (`share`); synchronised video; per-asset screen resolutions; a scene-level `look` for agents; a check that `S_` ids never disappear between asset editions.
 - **At the next admin run:** the headers listed under [deployment › next admin run](deployment.md#next-admin-run).
 

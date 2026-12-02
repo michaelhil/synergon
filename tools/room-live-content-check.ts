@@ -598,6 +598,35 @@ try {
     "pages without pictures on a curved screen show the plate (app view and plain page), never a flat frame", `app ${!!appFlat}, page ${!!pageFlat}; ${(card ?? "").replace(/\s+/g, " ")}`);
   await command("content.clear", { instance: "station-a" }); await command("content.clear", { instance: "station-b" });
 
+  // 12b. the crash guard: a tab whose page ends while it shows live frames (here Page.crash; on an iPhone, Safari ending
+  // a page that uses too much memory and loading it again) comes back with live content off, the switch unticked and
+  // the status line saying why; ticked again, the frames return; an ordinary reload then keeps them
+  await command("content.show", { instance: "desk-a", app: "fake", item: "demo" });
+  const C = await browsers[1]!.page(site + "/workspaces/" + sceneId + "?liveTimeouts=fast");
+  await C.viewport(1280, 860);
+  const showingC = `(() => { const d = window.__synergonLive?.(); return !!d && Object.values(d).some(x => x.state === 'showing' && x.framed); })()`;
+  const liveC = await until(C, showingC, 30_000);
+  const markedC = await C.evaluate(`sessionStorage.getItem('synergon.live.showing') === '1'`);
+  void C.call("Page.crash").catch(() => {});
+  await sleep(500);
+  await C.call("Page.reload");
+  const offC = await until(C, `!!window.__synergonLive && Object.values(window.__synergonLive()).some(x => x.state === 'off') && document.querySelectorAll('.rv-frames iframe').length === 0 && localStorage.getItem('synergon.live.on') === '0'`, 30_000);
+  await objectRow(C, "Operator desk");
+  const whyC = await until<string>(C, `[...document.querySelectorAll('.rm-live-status')].map(e => e.innerText).find(t => /turned off for this browser: the page closed while showing it/.test(t)) || null`, 4000);
+  await press(C, `document.querySelector('[aria-label="Settings"]')`);
+  const tickC = `[...document.querySelectorAll('.rw-check')].find(e => e.textContent === 'Live screen content')?.querySelector('input')`;
+  const untickedC = await until(C, `${tickC} && !${tickC}.checked`, 4000);
+  await press(C, tickC);
+  const backC = await until(C, showingC, 30_000);
+  await C.call("Page.reload");
+  await sleep(1500);
+  const keptC = await until(C, showingC, 30_000) && await C.evaluate(`localStorage.getItem('synergon.live.on') === '1'`);
+  step(!!liveC && !!markedC && !!offC && !!whyC && !!untickedC && !!backC && !!keptC,
+    "a tab whose page ended while showing live frames loads again with live content off and says why; ticked, they return; a reload keeps them",
+    `live ${!!liveC}, marked ${!!markedC}, off ${!!offC}, sentence ${!!whyC}, unticked ${!!untickedC}, back ${!!backC}, kept after a reload ${!!keptC}` + (C.errors.length ? "; " + C.errors.join(" | ") : ""));
+  await C.close();
+  await command("content.clear", { instance: "desk-a" });
+
   // 13. nothing logged
   const errs = [...new Set([...A.errors, ...B.errors])];
   step(errs.length === 0, "no errors or warnings in either browser", errs.join(" | "));

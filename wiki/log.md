@@ -1391,3 +1391,35 @@ The owner: "Yes, swap them". In the shared example "Control room"
 Seen on the public site (*tested*, headless Chromium, once): the three rigs with the grey platform, the desk with the
 lighter end screens and still raised, the seated operator at Station A and the standing operator at the desk; no page
 error. Each edit can be undone by its revision.
+
+## 2026-12-02 · Phones start with live screen content off again; a crash guard
+
+The owner: "synergon is tripping up on my iphone, presumably bc of too many reloads". The cause was memory, not the
+reloads: since 2026-12-01 phones started with live screen content on, and since this morning the demo frames 16 live
+pages. Measured in Playwright's WebKit at an iPhone 15 Pro's screen on a local server framing the production apps (one
+sample each): with live content off the demo needs about 0.7 GB in WebKit's page process and 0.6 GB in its graphics
+process; with it on, 2.9 GB and 6.5 GB; one Leitbild map alone takes it to 1.5 and 1.3 GB, and at pixel ratio 1 the
+16 pages still need 2.5 GB. Safari on an iPhone ends a page at about 1.5 to 2 GB and loads it again until it shows "A
+problem repeatedly occurred", which is the reloading the owner saw.
+
+**Changed.** A phone (a touch-only device whose screen is under 600 CSS px on its shorter side, the rule of before
+2026-12-01) starts with live content off; its Settings hint says why. A browser's own switch still wins, so a phone
+can tick it. A crash guard: while a tab shows live frames in front its session storage holds a mark, removed when the
+page unloads, is hidden or drops its frames; a page that finds the mark (its predecessor in the tab was ended, as
+Safari ends a page out of memory) turns this browser's switch off, and the status lines say why. So no device loops.
+`viewer/src/room-content.ts` (`isPhone`, `liveStartsOn`, `liveGuard`), `viewer/src/room-frames.ts`,
+`viewer/src/room-app.ts`, `viewer/src/room-workspace-tools.ts`.
+
+**Checked.** Unit tests for the phone rule, the start and the guard. The browser check *live screen content* gained a
+step (30 in all, all passed): a tab whose page process Chrome's debugger crashed while it showed live frames loads
+again with the switch off and the sentence, ticking it brings the frames back, and an ordinary reload keeps them. In
+WebKit at an iPhone's screen (*tested*, once): a new browser opens the demo with no live frames, the switch unticked
+and the hint shown, at 0.73 GB (page) and 0.62 GB (graphics). Ending WebKit's page process was tried as well, but
+the test browser cannot reload a crashed tab.
+
+**Not verified.** An iPhone itself: neither the phone's start nor the guard after a real Safari reload. Expected
+there: a phone whose switch was never set opens with the built-in pictures; one whose switch was ticked earlier ends
+once more at most, and the reloaded page starts with the switch off.
+
+Page: [live screen content](50-implementation/live-screen-content.md#phones),
+[scene editor](50-implementation/room-layout.md).

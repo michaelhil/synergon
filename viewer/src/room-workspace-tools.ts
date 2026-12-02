@@ -6,6 +6,7 @@ import { CABLING, type CablingList } from "./room-cabling.ts";
 import type { mountRoomView, RoomViewMode } from "./room-view.ts";
 import { seatedAt, type RoomPoint, type RoomScene } from "../../shared/room.ts";
 import { watchGamepads, type PadButton } from "./gamepad.ts";
+import { isPhone } from "./room-content.ts";
 
 type Args = Record<string, unknown>;
 type View = ReturnType<typeof mountRoomView>;
@@ -379,7 +380,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
       field("Colours", colors),
       check("Object labels", d.labels, (on) => view.setDisplay({ ...view.display(), labels: on })),
       check("Live screen content", view.content.enabled(), (on) => view.content.setEnabled(on)),
-      h("p", "rw-hint", "In this browser only. Off shows the built-in pictures."),
+      h("p", "rw-hint", "In this browser only. Off shows the built-in pictures." + (isPhone() ? " A phone starts with it off: the live pages need more memory than a phone gives a page." : "")),
     );
     if (!view.focusedAsset())
       body.append(check("Floor grid", d.grid, (on) => view.setDisplay({ ...view.display(), grid: on })));

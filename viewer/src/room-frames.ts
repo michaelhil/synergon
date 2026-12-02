@@ -11,7 +11,7 @@ import * as THREE from "three";
 import { LIVE, type SeenState } from "../../shared/room-content.ts";
 import type { RoomScene } from "../../shared/room.ts";
 import {
-  acceptMessage, bitmapOf, FAST_TIMEOUTS, readableDetail, liveStartsOn, liveStorage, MessageGate, PROTOCOL, reportBody, ReportSchedule, resolveShows,
+  acceptMessage, bitmapOf, FAST_TIMEOUTS, readableDetail, liveGuard, liveStartsOn, liveStorage, MessageGate, PROTOCOL, reportBody, ReportSchedule, resolveShows,
   ScreenStatus, TIMEOUTS, type ContentListResult, type Reports, type ResolvedShow,
 } from "./room-content.ts";
 import type { PlacedAsset, ScreenLook } from "./room-assets-renderer.ts";
@@ -190,6 +190,9 @@ export interface ContentApi {
   use(key: string): void; done(): void; using(): string | null;
   /** the Settings switch, kept in localStorage "synergon.live.on" */
   enabled(): boolean; setEnabled(on: boolean): void;
+  /** "closed" when this page turned the switch off because the tab's previous page ended while showing live frames
+   *  (the crash guard, liveGuard); null otherwise, and again once the switch is set */
+  offWhy(): "closed" | null;
   /** the operable live screen under the pointer */
   hovered(): string | null;
   /** the screen faces the camera and is in the picture (at the last render) */
@@ -270,7 +273,10 @@ export function mountLiveContent(o: LiveContentOptions) {
   const framed = (() => { try { return window.top !== window; } catch { return true; } })();
   const entries = new Map<string, Entry>(), listeners = new Set<() => void>();
   let scene: RoomScene | undefined, list: ContentListResult | null = null, orbit: RoomOrbit | undefined;
-  let enabled = liveStartsOn(), tabGone = false, disposed = false;
+  let enabled = liveStartsOn(), tabGone = false, disposed = false, offWhy: "closed" | null = null;
+  // The crash guard: the previous page in this tab ended while showing live frames (a phone's browser ends a page that
+  // uses too much memory and loads it again); this browser's switch goes off, and the status lines say why.
+  if (liveGuard.tripped() && enabled) { enabled = false; liveStorage.setEnabled(false); offWhy = "closed"; }
   let usingKey: string | null = null, restoreCamera: ((ms?: number) => void) | undefined, hoveredKey: string | null = null;
   let viewer: string | undefined, lastContent = "", lastInstances = "", listTimer: ReturnType<typeof setTimeout> | undefined;
   let listEpoch = 0, hoverFrame = 0, swallow: number | null = null, hiddenTimer: ReturnType<typeof setTimeout> | undefined;
@@ -519,8 +525,10 @@ export function mountLiveContent(o: LiveContentOptions) {
     }
     for (const left of pool.values()) { dropPicture(left.el); left.el?.remove(); }
     if (o.mode() !== "3d") hideAll();
-    applyLooks(); report(); notify(); orbit?.invalidate();
+    applyLooks(); report(); notify(); orbit?.invalidate(); markShowing();
   }
+  /** The crash guard's mark: set while this tab shows live frames in front, removed otherwise and when the page unloads. */
+  function markShowing() { liveGuard.set(!disposed && enabled && !document.hidden && [...entries.values()].some(e => e.el)); }
 
   // ---- placement after every render
   const v4 = new THREE.Vector4(), projView = new THREE.Matrix4(), corner = new THREE.Vector3(), normal = new THREE.Vector3();
@@ -865,8 +873,12 @@ export function mountLiveContent(o: LiveContentOptions) {
     clearTimeout(hiddenTimer);
     if (document.hidden) hiddenTimer = setTimeout(() => { tabGone = true; sync(); }, FRAMES.hiddenTabMs);
     else if (tabGone) { tabGone = false; sync(); }
+    markShowing();
   };
   document.addEventListener("visibilitychange", visibility);
+  // a page that unloads (reload, another address, the tab closed or kept in the back-forward cache) did not end
+  const unload = () => liveGuard.set(false);
+  window.addEventListener("pagehide", unload); window.addEventListener("pageshow", markShowing);
 
   // ---- reports
   const schedule = new ReportSchedule(screens => {
@@ -899,7 +911,8 @@ export function mountLiveContent(o: LiveContentOptions) {
     retry(key) { const entry = entries.get(key); if (entry) entry.flatOnly = undefined; if (entry?.el) { dropFrame(entry); } sync(); },
     use, done: () => done(), using: () => usingKey,
     enabled: () => enabled,
-    setEnabled(on) { enabled = on; liveStorage.setEnabled(on); if (!on) done(0); sync(); },
+    setEnabled(on) { enabled = on; offWhy = null; liveStorage.setEnabled(on); if (!on) done(0); sync(); },
+    offWhy: () => offWhy,
     hovered: () => hoveredKey,
     inView: key => !!entries.get(key)?.point,
     list: () => list,
@@ -975,7 +988,9 @@ export function mountLiveContent(o: LiveContentOptions) {
       schedule.stop();
       window.removeEventListener("message", onMessage); window.removeEventListener("keydown", keys, true);
       window.removeEventListener("blur", focusGuard); document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", unload); window.removeEventListener("pageshow", markShowing);
       for (const entry of entries.values()) { dropFrame(entry); entry.plate?.texture.dispose(); }
+      liveGuard.set(false);
       entries.clear(); layer.remove(); dim.remove(); bar.remove();
     },
   };

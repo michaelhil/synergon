@@ -822,7 +822,9 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   /** One sentence for a set of screens, with at most one action. */
   function statusOf(keys: string[], card = false): Worst | null {
     if (!keys.length) return null;
-    if (!content.enabled()) return { line: 'Live screen content is off for this browser (Settings).' };
+    if (!content.enabled()) return { line: content.offWhy() === 'closed'
+      ? 'Live screen content was turned off for this browser: the page closed while showing it, as a phone does when its memory runs out (Settings).'
+      : 'Live screen content is off for this browser (Settings).' };
     const states = keys.map(k => [k, content.state(k)] as const).filter(([, s]) => s) as [string, NonNullable<ReturnType<typeof content.state>>][];
     if (!states.length) return { line: 'Starting…' };
     const find = (...names: string[]) => states.filter(([, s]) => names.includes(s.state));

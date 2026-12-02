@@ -252,7 +252,7 @@ export function acceptMessage(e: { source: unknown; origin: string; data: unknow
 
 // ---- this browser's choices (§5.8) -----------------------------------------------------------------------------
 
-const KEYS = { accepted: "synergon.live.accepted", typed: "synergon.live.typed", on: "synergon.live.on" } as const;
+const KEYS = { accepted: "synergon.live.accepted", typed: "synergon.live.typed", on: "synergon.live.on", showing: "synergon.live.showing" } as const;
 const MAX_REMEMBERED = 200;
 function readList(key: string): string[] {
   try { const v = JSON.parse(localStorage.getItem(key) ?? "[]"); return Array.isArray(v) ? v.filter(s => typeof s === "string") : []; }
@@ -279,11 +279,38 @@ export const liveStorage = {
   setEnabled(on: boolean) { try { localStorage.setItem(KEYS.on, on ? "1" : "0"); } catch { /* this page only */ } },
 };
 
-/** Live content starts on in every browser, phones included, unless this browser's own switch was set (Settings › Live
- *  screen content, remembered in liveStorage). Until 2026-12-01 a phone (a touch-only device with a screen under 600 CSS px
- *  on its shorter side) started with it off; the owner, seeing only the built-in pictures on an iPhone, asked for it on.
- *  How the live frames cost a phone is not measured. */
-export const liveStartsOn = (stored: boolean | null = liveStorage.enabled()): boolean => stored ?? true;
+/** A phone: a touch-only device with a small screen (shorter side under 600 CSS px). Tablets (an iPad's shorter side is
+ *  744 px or more) and computers are not. */
+export function isPhone(screenSize: { width: number; height: number } = screen) {
+  try {
+    return matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches &&
+      Math.min(screenSize.width, screenSize.height) < 600;
+  } catch { return false; }
+}
+
+/** Live content starts on in a computer's or tablet's browser and off on a phone, unless this browser's own switch was
+ *  set (Settings › Live screen content, remembered in liveStorage). From 2026-12-01 to 2026-12-02 phones started with it
+ *  on too: the demo's 16 live pages then took an iPhone's tab past its memory, and Safari reloaded it until it gave up
+ *  ("A problem repeatedly occurred"). Measured in WebKit at an iPhone's screen: the demo needs about 0.6 GB for the page
+ *  and 0.6 GB for graphics with live content off, and with it on 2.9 GB and 6.5 GB; one Leitbild map alone adds 0.8 and
+ *  0.7 GB. An iPhone ends a page at about 1.5 to 2 GB. */
+export const liveStartsOn = (stored: boolean | null = liveStorage.enabled(), phone: boolean = isPhone()): boolean => stored ?? !phone;
+
+/**
+ * The crash guard. While this tab shows live frames in front, its session storage holds a mark, which the page removes
+ * when it unloads, is hidden or drops its frames. A browser that ends a page for using too much memory (Safari on an
+ * iPhone or iPad) does not unload it and loads it again in the same tab, where the session storage survives: that page
+ * finds the mark and starts with live content off, so the tab does not end again and again.
+ */
+export const liveGuard = {
+  set(showing: boolean) {
+    try { if (showing) sessionStorage.setItem(KEYS.showing, "1"); else sessionStorage.removeItem(KEYS.showing); } catch { /* no guard */ }
+  },
+  /** Did this tab's previous page end while showing live frames, without unloading? Read once at the start; removes the mark. */
+  tripped(): boolean {
+    try { const v = sessionStorage.getItem(KEYS.showing) === "1"; sessionStorage.removeItem(KEYS.showing); return v; } catch { return false; }
+  },
+};
 
 // ---- reports (§3.8) ---------------------------------------------------------------------------------------------
 

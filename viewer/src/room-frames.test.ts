@@ -5,7 +5,7 @@ import { frameAddress, type AddressPolicy, type LiveApp, type SceneContent } fro
 import { runName } from "../../shared/run-name.ts";
 import { homography, mapPoint, PictureBudget, pictureSize } from "./room-frames.ts";
 import {
-  acceptMessage, cleanText, liveStartsOn, MessageGate, readableDetail, readMessage, reportBody, ReportSchedule, resolveShows, ScreenStatus, siteLabel,
+  acceptMessage, cleanText, isPhone, liveGuard, liveStartsOn, MessageGate, readableDetail, readMessage, reportBody, ReportSchedule, resolveShows, ScreenStatus, siteLabel,
   type ContentListResult,
 } from "./room-content.ts";
 
@@ -242,9 +242,39 @@ describe("words on plates and cards", () => {
 });
 
 describe("the live-content switch's start", () => {
-  test("it starts on in every browser, phones included; a browser whose own switch was set keeps its choice", () => {
-    expect(liveStartsOn(null)).toBe(true);     // never switched: on (until 2026-12-01 a phone started with it off)
-    expect(liveStartsOn(false)).toBe(false);   // switched off in Settings: stays off
-    expect(liveStartsOn(true)).toBe(true);
+  test("phones start with it off; tablets (an iPad) and computers start with it on", () => {
+    const g = globalThis as { matchMedia?: unknown }, before = g.matchMedia;
+    const touch = (q: string) => ({ matches: q === "(pointer: coarse)" });
+    const mouse = (q: string) => ({ matches: q === "(any-pointer: fine)" });
+    try {
+      g.matchMedia = touch;
+      expect(isPhone({ width: 393, height: 852 })).toBe(true);    // an iPhone, upright
+      expect(isPhone({ width: 932, height: 430 })).toBe(true);    // a large phone, sideways
+      expect(isPhone({ width: 744, height: 1133 })).toBe(false);  // iPad mini
+      expect(isPhone({ width: 1024, height: 1366 })).toBe(false); // iPad Pro
+      g.matchMedia = mouse;
+      expect(isPhone({ width: 393, height: 852 })).toBe(false);
+    } finally { g.matchMedia = before; }
+  });
+  test("never switched: on, except on a phone; a browser whose own switch was set keeps its choice", () => {
+    expect(liveStartsOn(null, false)).toBe(true);
+    expect(liveStartsOn(null, true)).toBe(false);   // a phone (2026-12-01 to 2026-12-02 on, and an iPhone's tab kept ending)
+    expect(liveStartsOn(true, true)).toBe(true);    // ticked on the phone
+    expect(liveStartsOn(false, false)).toBe(false); // switched off in Settings
+  });
+  test("the crash guard: a mark left by a page that did not unload trips once", () => {
+    const g = globalThis as { sessionStorage?: unknown }, before = g.sessionStorage, store = new Map<string, string>();
+    g.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, String(v)), removeItem: (k: string) => void store.delete(k) };
+    try {
+      expect(liveGuard.tripped()).toBe(false);   // a fresh tab
+      liveGuard.set(true); liveGuard.set(false); // shown, then unloaded (or hidden, or frames dropped)
+      expect(liveGuard.tripped()).toBe(false);
+      liveGuard.set(true);                       // shown, and the page ended without unloading
+      expect(liveGuard.tripped()).toBe(true);
+      expect(liveGuard.tripped()).toBe(false);   // read once
+      g.sessionStorage = { getItem: () => { throw new Error("no storage"); }, setItem: () => { throw new Error("no storage"); }, removeItem: () => {} };
+      liveGuard.set(true);
+      expect(liveGuard.tripped()).toBe(false);   // without session storage there is no guard, and no error
+    } finally { g.sessionStorage = before; }
   });
 });
