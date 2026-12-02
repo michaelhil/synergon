@@ -17,8 +17,8 @@ export interface Version {
   model: { asset: string; sha256: string; triangles: number; bytes: number } | null;
   /** what this release can read in stored data that an older release may not (READS) */
   reads: string[];
-  /** what this release may write into stored data (WRITES); the site never goes back, by `--rollback` or by itself after a
-   *  failed deploy, to a release that does not read one of these (a scene saved since could otherwise not be opened) */
+  /** what this release may write into stored data (WRITES); after a failed deploy the site never goes back to a release that
+   *  does not read one of these (a scene saved since could otherwise not be opened) */
   writes: string[];
   /** one line for people: date, revision, start of the model hash */
   short: string;
@@ -35,7 +35,8 @@ export interface Version {
  *       nothing has been written yet.
  *    2. at least a day later, the release that writes it: add the name to WRITES. From then on the site goes back to release 1
  *       and no further.
- *  Never take a name out while stored data may hold it. Nothing converts stored data when a server starts. */
+ *  Never take a name out while stored data may hold it. Nothing converts stored data in the first ten minutes after a start
+ *  (server/housekeeping.ts), so that a failed deploy can go back. */
 export const READS = ["content", "layers"];
 /** The names of READS that this release may write. */
 export const WRITES = ["content", "layers"];

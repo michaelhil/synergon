@@ -12,7 +12,7 @@ tags: [deployment, implementation, wiki, viewer, server]
 
 - **`bun run deploy`** publishes the viewer at `synergon.mightwork.ai/` and this wiki at `synergon.mightwork.ai/wiki/` ([R-64](../10-request/requirements.md#r-64), [R-65](../10-request/requirements.md#r-65), [SF-25](../10-request/requirements.md#sf-25), decision [D-32](../20-decisions/decision-log.md#d-32)). Always run **`bun run deploy --dry-run`** first: it does every local step and prints the exact server commands without running them.
 - It refuses to publish when `bun run check` fails, when `bun run wiki lint` finds an error, or when the git working tree has uncommitted changes. What goes live is therefore always a commit that passed every check.
-- Each deployment is a **complete new folder** on the server; the live site is a symbolic link switched in one step. A failed check after the switch puts the link back automatically; **`bun run deploy --rollback`** goes back one release by hand.
+- Each deployment is a **complete new folder** on the server; the live site is a symbolic link switched in one step. A failed check after the switch puts the link back automatically. After a good deploy only the live release stays on the server (the owner, 2026-12-02); to go back later, deploy the older commit again ([going back](#going-back)).
 - The distribution is about **21.3 MB in 151 files** (*measured* on 2026-11-24 with 37 wiki pages; 17 MB in 129 files on 2026-11-23): viewer 0.75 MB, server 65 kB, model 0.94 MB with its description, wiki 19.6 MB, almost all of it images. No file under `private/` or `work/` is ever copied, and every photograph in it is a masked copy.
 - **Releases are made locally** ([D-62](../20-decisions/decision-log.md#d-62), 2026-11-28): `bun run deploy` from a clean checkout of `main` on a machine with the deploy key. It runs the full check there, including the headless-browser checks, then uploads, switches and verifies the live site. A push no longer deploys: GitHub runs only the quick checks (`bun run check --fast`) on every push ([GitHub](#github-quick-checks-only)). The deploy key can log in only as the unprivileged account `synergon-deploy` and run only the deploy script's own commands inside `/srv/synergon`.
 - **The server** is part of the release: `server/server.js`, the live channel and the commands behind `synergon.mightwork.ai/api/` ([the platform plan](../30-plan/platform-plan.md)). On the host it is one service, `synergon-server`, on `127.0.0.1:4191`, reached through one Caddy route; its own code is never served ([the server and its host setup](server-and-host-setup.md)). The release keeps today's layout: no split into a served and an unserved folder ([D-42](../20-decisions/decision-log.md#d-42)).
@@ -32,7 +32,7 @@ service and rewrites `/workspaces/*` to the page of the release; the paths are t
 The service (`server/room-public.ts`, bundled as `server/server.js`) runs only the scene API; it no longer contains
 the single-station server. At its first start it moves the rooms of the retired room database into projects and
 renames that file `rooms-v1.sqlite.migrated`. The single-station data under the data folder is left untouched and is
-not served. A rollback selects the earlier application and leaves the store in place.
+not served.
 
 | Address | Contents |
 |---|---|
@@ -47,9 +47,8 @@ not served. A rollback selects the earlier application and leaves the store in p
 
 The public room store lives under `/var/lib/synergon/rooms`. Its SQLite database holds public rooms
 and assessments. Its `public-library-v1` archive keeps redistributable editions admitted by published
-release catalogs. A new edition is verified and installed atomically. Older rooms continue to resolve
-the exact geometry, operator files and coordinate frames they saved, even after release folders are
-pruned. Include this directory with the existing station data in backups. Local project packages,
+release catalogs. A new edition is verified and installed atomically. Stored scenes follow to the current builds and the
+builds nothing needs any more are deleted ([housekeeping](workspaces-projects-scenes.md#housekeeping)). Include this directory with the existing station data in backups. Local project packages,
 imports and customer requirements stay in their own local installation.
 
 ## What is published
@@ -105,15 +104,11 @@ Settings, in `deploy.config.json` (committed):
 {
   "host": "synergon-deploy",
   "remoteRoot": "/srv/synergon",
-  "publicUrl": "https://synergon.mightwork.ai/",
-  "keepReleases": 5
+  "publicUrl": "https://synergon.mightwork.ai/"
 }
 ```
 
-`keepReleases` is 5. A release is about 77 MB in 520 files. The campaign of December 2026 wanted 15 (six releases went out on
-2 December alone, and with 5 the release from before a wave is gone within a day), but the deploy key cannot read the host's free
-space and the site refuses new edits when its disk has less than 5 % or 200 MB free. Raise it only after looking at
-`df -h /srv /var/lib` on the host (host check H11): 15 need about 0.8 GB more.
+A release is about 77 MB in 520 files. Until 2026-12-02 five were kept (`keepReleases`); now only the live one is.
 
 `host` is an SSH alias from the deploying person's `~/.ssh/config`; no address, user name or key is
 stored in the repository.
@@ -175,12 +170,11 @@ stored in the repository.
    another revision after 20 s, is a failure). Each check is tried three times a second apart. If one
    fails, the link goes back to the previous release, that release is checked, and the command ends with
    an error; the failed release stays on the server to be looked at. The link does **not** go back when the failed release may
-   have written data that the previous one cannot read ([rolling back](#rolling-back)): it stays live, and the command says so
+   have written data that the previous one cannot read ([going back](#going-back)): it stays live, and the command says so
    and what to do. Whether there is a way back is asked, and printed, before the switch. Three more things are reported as
    warnings only: `/wiki` redirects to `/wiki/`, the address of a workspace (`/workspaces/<id>`) gives the viewer page, and
    the `X-Robots-Tag: noindex` header is sent.
-7. **Tidy up** (only after the checks passed): release folders beyond the `keepReleases` newest are deleted, never
-   the live one or the one before it.
+7. **Tidy up** (only after the checks passed): every release folder but the live one is deleted.
 8. **Report**: a summary on the screen and `dist/deploy-receipt.json` with the release, the previous
    release, the version, every remote command, every check and the server's state, and what the check's receipt said. The file stays on this
    machine: until 2026-12-02 a `--prepared` release carried the dry run's copy to the site (`/deploy-receipt.json`: the host's
@@ -194,48 +188,31 @@ says that this very `dist/` passed;
 GitHub Actions uses the pair so that the deploy key is on disk only for the network part. Measured on 2026-11-23 on the build machine (one Apple M2): a dry run takes about 17 s, of
 which the documentation images take 10 s, `check` 4.5 s and `dist` with its browser test 1.5 s. The same
 pipeline was run end to end against a stand-in server on the build machine (a local folder reached
-through a substitute for `ssh`, and a local web server): three deployments, pruning to the newest
-releases, `--rollback`, and an automatic switch back after a deliberately failed check all behaved as
+through a substitute for `ssh`, and a local web server): three deployments, pruning and an automatic switch back after a deliberately failed check all behaved as
 described (*tested*). Since the first deployment on 2026-11-23 it runs against the production server
 on every push ([production state](#production-state)).
 
-## Rolling back
+## Going back
 
-```sh
-bun run deploy --rollback --dry-run   # shows what it would do
-bun run deploy --rollback             # live link to the release before the current one, then the same HTTPS checks
-```
+**A failed deploy goes back by itself** (step 6), within the minute its checks take. The release before is still on the server
+then, and the new one has changed nothing that is stored: its [housekeeping](workspaces-projects-scenes.md#housekeeping)
+begins ten minutes after its start.
 
-It does not build anything and does not delete anything. If the older release fails its checks, the link
-returns to where it was. By hand, the same is one command (list the releases with
-`ssh synergon-deploy 'ls -1 /srv/synergon/releases'`):
+**Later, deploy the older commit again**: `git switch --detach <commit>` in a clean checkout, then `bun run deploy` (about ten
+minutes with the check). `bun run deploy --rollback` and the older release folders are gone since 2026-12-02. The stored scenes
+have followed to the newer builds of the assets by then, and follow back to the older commit's builds the same way. One copy of
+the project folders from before the first such move, `before-<time>/` in the data folder, stays until release C.
 
-```sh
-ssh synergon-deploy 'ln -sfn /srv/synergon/releases/<release> /srv/synergon/current.tmp && mv -T /srv/synergon/current.tmp /srv/synergon/current'
-```
+**When it does not go back by itself.** The failed release's `version.json` `writes` names something that the previous one's
+`reads` does not: a scene saved in between could not be opened there. The deploy says so before the switch, and the failed
+release stays live; deploy a fixed one. `reads` lists what a release can open in stored data that an older one may not (a scene
+field, a file format, a kind of history entry or of library edition), `writes` what it may put there; a release without `writes`
+is taken to write all it reads. A new name goes out in two releases, the reader first
+([D-61](../20-decisions/decision-log.md#d-61); `tools/version.ts`). `tools/deploy-tests/deploy-checks.ts` tests the rule, and
+`tools/deploy-tests/switch-back.test.sh` publishes good and failing releases to a stand-in server.
 
-**Rollback rules since step 1.**
-
-- `--rollback` reads the live release's and the target's `version.json` (with the gate's existing `cat`
-  pattern) and **refuses** when the live one has a `server` entry and the target has none: once the host
-  runs the server, the site does not go back to a release without it (the service would have no
-  `server/server.js` to start and would fail every 2 s). The gate on the server did not change for this.
-- It also **refuses** when the live release's `version.json` `writes` names something that the target's `reads` does not.
-  `reads` lists what a release can open in stored data that an older one may not: a scene field (`content`, what the flat
-  screens show, since 2026-11-28; `layers`, since 2026-11-30), and from now on also a file format, a kind of history entry or a
-  kind of library edition (names such as `scene-3`). `writes` (since 2026-12-02) lists what it may put there; a release without
-  it is taken to write all it reads. A new name goes out in two releases, the reader first ([D-61](../20-decisions/decision-log.md#d-61);
-  `tools/version.ts`): the first can always be taken back, the second can go back to the first. A scene saved under the live release could otherwise stop opening
-  after the switch. Releases before that date have no `reads`, so the site does not go back past it with
-  `--rollback`; deploy a fixed release instead. `tools/deploy-tests/deploy-checks.ts` tests the rule.
-- The automatic switch-back after a failed deploy asks the second rule too, since 2026-12-02 (before, it went back blindly): a
-  release that has been live for half a minute may have written something. It does not ask the first: the release it returns to
-  was live just before, and it must work when the very first release with a server fails its checks.
-  `tools/deploy-tests/rollback.test.sh` publishes failing releases to a stand-in server to prove each case.
-- After any switch the service exits by itself (it watches where `current` points, every 2 s) and
-  systemd starts it again from the release now live.
-- A rollback by hand with the `ln`/`mv` line above bypasses the refusal; use it only to go to a release
-  that has a server, once the service exists.
+After any switch the service exits by itself (it watches where `current` points, every 2 s) and systemd starts it again from the
+release now live.
 
 ## Live screen content in a release
 
@@ -244,7 +221,7 @@ Since release B of [live screen content](live-screen-content.md) (2026-11-28):
 - **The frame policy.** `bun run dist` inserts, right after `<head>` of the release's `index.html`, `<meta http-equiv="Content-Security-Policy" content="frame-src …">` with the app origins and public sites of `server/live-apps.json` (sorted). It sets nothing else: no `default-src`, no `child-src`, so workers, `blob:` and three.js are unaffected. The distribution's own check asserts the tag and that there is no other policy. The local server sends `frame-src https: http://127.0.0.1:* http://localhost:*` as a header on its pages instead.
 - **A live check.** For a release whose `version.json` `reads` has `content`, the deploy checks that the homepage (and `workspaces/deploy-check` when that page answers 200) carries exactly the tag of the repository's `live-apps.json`. The dry run lists it among its "would check" lines.
 - **No outbound requests.** The public server may not open any connection to another host (its service already blocks it); `server/no-outbound.test.ts` fails on any network call in the server's code. App item lists are configuration, refreshed by hand with `bun run live-apps refresh <app>` and committed.
-- **Rollback.** `reads: ["content"]` keeps `--rollback` from going back to a release that cannot open what this one stores ([rolling back](#rolling-back)).
+- **Switching back.** `reads` and `writes` keep a failed deploy from going back to a release that cannot open what it stored ([going back](#going-back)).
 
 <a id="next-admin-run"></a>
 
@@ -405,4 +382,4 @@ This table is filled in with the measured state after the cutover.
 After a change to the model, the viewer or the wiki: commit, push, then `bun run deploy`. The script
 refuses to deploy an uncommitted or failing tree, builds everything from the commit, uploads a new
 release folder, switches `current` only after the upload, checks the live site and switches back
-automatically if a check fails. `bun run deploy --rollback` returns to the previous release.
+automatically if a check fails.
