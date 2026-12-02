@@ -45,15 +45,15 @@ export async function verifyRoomRestart(out: string, start: typeof startBuiltSer
     if (!pin.modelUrl.startsWith("/api/library/") || !Number.isFinite(before)) throw new Error("release lacks immutable public URLs or solved eyes");
     await server.stop(); server = undefined;
     // No server file or GLB is modified. The next release sees only the newly shipped catalog.
-    mkdirSync(join(next, "server"), {recursive:true}); mkdirSync(join(next, "library"));
-    for (const entry of readdirSync(out)) if (!["server", "library", "version.json"].includes(entry)) symlinkSync(join(out, entry), join(next, entry));
+    mkdirSync(join(next, "server", "library"), {recursive:true});
+    for (const entry of readdirSync(out)) if (!["server", "version.json"].includes(entry)) symlinkSync(join(out, entry), join(next, entry));
     const revision = version.revision + "-restart-check";
     writeFileSync(join(next, "version.json"), JSON.stringify({...version, revision}));
     copyFileSync(join(out, "server", "server.js"), join(next, "server", "server.js"));
     symlinkSync(join(out, "server", "standards"), join(next, "server", "standards"));
     const keep = hosts.filter(r=>r.id!==pin.id);
     writeFileSync(join(next, "server", "room-catalog.json"), JSON.stringify(keep.map(({id,digest})=>({id,digest}))));
-    for (const r of keep) symlinkSync(join(out, "library", r.digest), join(next, "library", r.digest));
+    for (const r of keep) symlinkSync(join(out, "server", "library", r.digest), join(next, "server", "library", r.digest));
     server = await start(next, settings);
     if ((await read("/api/health")).revision !== revision) throw new Error("second server did not load the replacement release");
     const fresh = await read("/api/scenes/" + id + "/state"), again = await read("/api/workspaces/" + shared.id);

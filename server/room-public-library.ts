@@ -11,6 +11,8 @@ import { createRoomLibrary, loadInstalledRoomLibrary, readInstalledRelease, serv
 
 type Pin = Pick<RoomRelease, "id" | "digest">;
 const pinFile = (id: string) => createHash("sha256").update(id).digest("hex") + ".json";
+/** The editions of a release, inside the folder the web server never hands out: a file has the one address the server gives it. */
+export const releaseLibrary = (release: string) => join(release, "server", "library");
 /** A library file as it is served: where it is, and the hash of its content (the same file in another edition has the same). */
 export interface LibraryFile { path: string; content: string }
 
@@ -29,14 +31,14 @@ export function openPublicRoomLibrary(release: string, data: string) {
     if (!/^[0-9a-f]{64}$/.test(pin.digest) || !pin.id.endsWith("#" + pin.digest)) throw new Error("Malformed public pin");
     const folder = join(archive, pin.digest), receipt = join(receipts, pinFile(pin.id));
     if (existsSync(receipt) && existsSync(folder)) return;
-    const verified = loadInstalledRoomLibrary([pin], join(release, "library"));
+    const verified = loadInstalledRoomLibrary([pin], releaseLibrary(release));
     if (!verified.catalog.transfer?.describe(pin.id).redistributable) throw new Error("Restricted public edition " + pin.id);
     const stage = mkdtempSync(join(archive, ".install-"));
     try {
       const staged = join(stage, "files");
       // Every byte is on the disk before the folder gets its name: a power cut leaves the whole edition or none of it.
       if (!existsSync(folder)) {
-        writeFolder(staged, readInstalledRelease(pin, join(release, "library")));
+        writeFolder(staged, readInstalledRelease(pin, releaseLibrary(release)));
         renameSync(staged, folder);
       }
       sync(archive);

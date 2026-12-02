@@ -41,7 +41,7 @@ not served.
 | `/api/workspaces`, `/api/workspaces/<id>` | The shared workspace; one workspace's projects and scenes |
 | `/api/scenes/<scene>/state\|command\|live\|mcp\|discover\|meta\|content\|seen` | One scene: state, commands, live events, MCP; what its screens show and the viewers' reports of it ([live screen content](live-screen-content.md)) |
 | `/api/projects/command`, `/api/projects/mcp` | Create and rename workspaces, projects and scenes |
-| `/api/catalog`, `/api/library/<digest>/` | Installed editions and their verified, immutable dependency files |
+| `/api/catalog`, `/api/library/<digest>/` | Installed editions and their verified, immutable dependency files; the people's files under the digest of the person packages (`peopleUrl` in the catalogue), so that a rig built again does not make browsers fetch them again. Since release B they lie in the release's `server/library/`, which Caddy never hands out: until then every file also answered under `/library/<digest>/`, without the server's limits |
 | `/standards/workstation-screening.md` | Public criteria read by the assessment engine, also rendered in the [standards wiki](../85-standards/workstation-screening.md) |
 | `/wiki/` | Public project documentation |
 
@@ -191,6 +191,8 @@ pipeline was run end to end against a stand-in server on the build machine (a lo
 through a substitute for `ssh`, and a local web server): three deployments, pruning and an automatic switch back after a deliberately failed check all behaved as
 described (*tested*). Since the first deployment on 2026-11-23 it runs against the production server
 on every push ([production state](#production-state)).
+
+<a id="rolling-back"></a>
 
 ## Going back
 

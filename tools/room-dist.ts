@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { loadChecks } from "../server/assess.ts";
 import { loadRoomLibrary } from "../server/room-library.ts";
+import { releaseLibrary } from "../server/room-public-library.ts";
 import { frameSrcMeta } from "../server/live-apps.ts";
 import { ROOM_SCHEMA } from "../shared/room.ts";
 import { runtimeParams } from "./bundle.ts";
@@ -60,14 +61,15 @@ export async function buildRoomRelease(out: string) {
     // the library keeps earlier builds in <dirname(buildDir)>/library-archive: inside this release's own temporary folder,
     // so a release ships only its own editions (scenes pinned to earlier ones resolve from the server's own archive);
     // with tmp itself as buildDir that archive was the system temp folder, shared by every checkout on the machine
-    const { catalog, files } = await loadRoomLibrary(join(tmp, "build"));
+    const { catalog, onDisk } = await loadRoomLibrary(join(tmp, "build"));
     const pins = catalog.releases.map(({ id, digest }) => ({ id, digest }));
     if (!catalog.releases.some(r => r.kind === "station")) throw new Error("No built-in station edition for the public release");
     for (const { id } of pins) if (!catalog.transfer?.describe(id).redistributable)
       throw new Error("The public release requires a redistributable edition: " + id);
-    // The server serves these files at /api/library/<digest>/..., the operator's packages among them.
-    for (const [url, bytes] of files) {
-      const dest = join(out, url);
+    // The server serves these files under /api/library/ (the operator's packages at an address of their own). They lie in the
+    // folder that Caddy never hands out: under /library/ every file had a second address, and one without the server's limits.
+    for (const [name, bytes] of onDisk()) {
+      const dest = join(releaseLibrary(out), name);
       mkdirSync(dirname(dest), { recursive: true });
       writeFileSync(dest, bytes);
     }
@@ -164,6 +166,7 @@ export async function verifyDisposableRoom(origin: string, room: Awaited<ReturnT
   if (!room.releases.every(pin => releases.some((r: {id:string}) => r.id === pin.id))) throw new Error("public catalog pin mismatch");
   const pinned = releases.find((r: { modelUrl: string }) => r.modelUrl);
   if (!pinned?.modelUrl.startsWith("/api/library/") || !(await fetch(origin + pinned.modelUrl, { headers })).ok) throw new Error("library files are not served under /api/library/");
+  if ((await fetch(origin + pinned.modelUrl.replace("/api/", "/"), { headers, redirect: "manual" })).status !== 404) throw new Error("library files have a second address, without the server's limits: /library/");
   const page = await (await fetch(origin + "/", { headers })).text();
   if (page.split("Content-Security-Policy").length !== 2 || !page.includes("<head>\n" + frameSrcMeta()))
     throw new Error("index.html lacks the frame-src meta tag of server/live-apps.json right after <head>, or has another policy");

@@ -250,7 +250,9 @@ export function createRoomLibrary(options: {retainPayload?:boolean; /** the addr
       return {catalog:makeCatalog(union),commit() { for (const s of staged) commit(s); }};
     },
   };
-  return {catalog,files,remove,install(pin:string,payload:Payload) {commit(prepareSource(pin,payload,at));}};
+  /** Every file where it lies on a disk: <digest>/<path>, the person packages inside their station's release. */
+  function* onDisk():Generator<[string,Buffer]> { for (const s of sources.values()) for (const [name,bytes] of s.payload) yield [s.release.digest+"/"+name,bytes]; }
+  return {catalog,files,remove,onDisk,install(pin:string,payload:Payload) {commit(prepareSource(pin,payload,at));}};
 }
 
 /** The files of one installed edition, checked against its digest (each file's own hash is checked when it is installed). */

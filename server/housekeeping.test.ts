@@ -11,7 +11,7 @@ import { createRoomApi } from "./room-api.ts";
 import { currentBuilds, moveScene } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
 import { loadRoomLibrary } from "./room-library.ts";
-import { openPublicRoomLibrary } from "./room-public-library.ts";
+import { openPublicRoomLibrary, releaseLibrary } from "./room-public-library.ts";
 import { newRoom, parseRoom, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 
 process.env.SYNERGON_DEMO_CONTENT = "off";
@@ -127,11 +127,8 @@ describe("a round of housekeeping", () => {
   beforeAll(() => {
     rig = earlier(library, "rig-b", m => { m.title += " (a build before)"; }); desk = earlier(library, "operator-desk", m => { m.title += " (unused)"; });
     const shipped = library.catalog.releases.filter(r => !r.retained);
-    for (const r of shipped) for (const f of [{ path: "inventory.json" }, ...JSON.parse(library.files.get(servedAt(r, "inventory.json"))!.toString()) as { path: string }[]]) {
-      const path = join(release, "library", r.digest, f.path);
-      mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, library.files.get(servedAt(r, f.path))!);
-    }
-    mkdirSync(join(release, "server")); writeFileSync(join(release, "server", "room-catalog.json"), JSON.stringify(shipped.map(({ id, digest }) => ({ id, digest }))));
+    for (const [name, bytes] of library.onDisk()) if (shipped.some(r => name.startsWith(r.digest))) { const path = join(releaseLibrary(release), name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); }
+    writeFileSync(join(release, "server", "room-catalog.json"), JSON.stringify(shipped.map(({ id, digest }) => ({ id, digest }))));
   });
   async function installation(publicMode = false, local = false) {
     const dir = join(root, "data-" + n++), folder = join(dir, local ? "library-archive" : "public-library-v1");
