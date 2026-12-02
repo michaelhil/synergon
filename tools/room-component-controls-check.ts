@@ -440,7 +440,8 @@ async function checkOrbitPicks(browser: Browser, base: string, path: string, sce
       halfHeight: scene.room.depth / 2,
     },
   };
-  const page = await browser.page(base + path + "#" + new URLSearchParams({ view: JSON.stringify(view) }));
+  // person_idle=0: this check compares the operator's pixels exactly (the motion has a check of its own, room-people-motion-check.ts)
+  const page = await browser.page(base + path + "?person_idle=0#" + new URLSearchParams({ view: JSON.stringify(view) }));
   await page.viewport(1440, 900);
   await page.waitFor(
     element('.rv-stage[data-seated-host="station-a"] .rv-orbit-tag[data-instance="station-b"]'),

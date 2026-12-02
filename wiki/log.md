@@ -1440,3 +1440,21 @@ the same demo frames all 16 screens, the switch ticked and the crash guard's mar
 Not verified: an iPhone itself.
 
 Page: [live screen content](50-implementation/live-screen-content.md#phones).
+
+## 2026-12-02 · A scene's people breathe, blink and move their eyes
+
+The owner: "the avatars were built with breathing and eye movements, they seem to be gone now". They were never lost:
+only the single station's viewer runs them, and the scene editor (since 2026-11-26) posed each person at a fixed
+time and drew it still. Standing people had no breathing at all.
+
+**Changed** (branch `people-alive`, not released). `viewer/src/room-people-motion.ts` moves the people who are large enough on
+the screen, redraws only their part of the view, and holds everyone still in the whole-room view, in the plan, while the camera
+moves and for systems set to less motion. Two faults of the motion code fixed on the way: the head's spring at long
+steps and the eyes' world azimuth at the half-turn. The numbers are records in `runtime-person.toml` `[runtime]` `room_*`.
+
+**Checked.** New browser check *people move* (`tools/room-people-motion-check.ts`, in `bun run check`). Frame pace in Chrome
+and Firefox is the same with and without motion; WebKit is slower near a person (table on the page).
+
+**Not verified:** live screens on beside moving people, an iPhone or iPad, Windows, battery use; the designer has not looked at it.
+
+Page: [several people](50-implementation/several-people.md#the-people-move).

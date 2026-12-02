@@ -377,7 +377,7 @@ export class RoomOrbit {
   counts() { return { renders: this.renders, content: this.contentRenders, part: this.partRenders, renderMs: this.renderMs }; }
   /** Measurement hook (local installations): `n` renders, each waited for on the GPU (a one-pixel read), with the
    *  given pixel ratio and shadow-map updates on or off; ms per render and the last render's counts. */
-  bench(n: number, o: { pixelRatio?: number; shadows?: boolean; hide?: string[]; antialias?: boolean } = {}) {
+  bench(n: number, o: { pixelRatio?: number; shadows?: boolean; hide?: string[]; antialias?: boolean; clip?: [number, number, number, number] } = {}) {
     if (!this.drawing) return null;
     const hidden: THREE.Object3D[] = [];
     if (o.hide) this.scene.traverseVisible(l => { if ((l as THREE.Light).isLight && o.hide!.includes(l.type)) hidden.push(l); });
@@ -386,6 +386,7 @@ export class RoomOrbit {
     if (o.pixelRatio) this.renderer.setPixelRatio(o.pixelRatio), this.renderer.setSize(this.width, this.height, true);
     const camera = this.currentCamera();
     this.renderer.info.autoReset = false;
+    if (o.clip) { this.renderer.setScissor(...o.clip); this.renderer.setScissorTest(true); }
     const one = () => {
       this.renderer.info.reset();
       this.renderer.shadowMap.autoUpdate = o.shadows ?? true;
@@ -417,6 +418,7 @@ export class RoomOrbit {
     this.renderer.shadowMap.autoUpdate = o.shadows ?? true; this.renderer.render(this.scene, camera); this.renderer.shadowMap.autoUpdate = true;
     cpuMs = +(performance.now() - cpuMs).toFixed(2);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    if (o.clip) this.renderer.setScissorTest(false);
     this.renderer.info.autoReset = true; this.bufferValid = false;
     for (const l of hidden) l.visible = true;
     if (o.pixelRatio) this.renderer.setPixelRatio(ratio), this.renderer.setSize(this.width, this.height, true), this.bufferValid = false;
@@ -1034,6 +1036,34 @@ export class RoomOrbit {
   private contentWhole = false;
   /** The drawing buffer holds the last full render at the current size (false after a resize or a lost context). */
   private bufferValid = false;
+  /** People moved (room-people-motion.ts): the next render redraws this part of the view as for live pictures, and is timed
+   *  until the GPU has finished it (`peopleCost`). `shadows`: the shadow maps too. */
+  invalidatePeople(rect: [number, number, number, number], shadows: boolean) {
+    this.timing = "asked"; this.peopleShadows ||= shadows;
+    this.invalidateContent(rect);
+  }
+  private peopleShadows = false;
+  private timing: "asked" | "running" | null = null;
+  private cost = 0;
+  /** Milliseconds from the last render of moving people to its end on the GPU; null while it is asked for or running. */
+  get peopleCost(): number | null { return this.timing ? null : this.cost; }
+  /** The objects that draw nothing inside a part of the view (people out of it), hidden while only that part is redrawn. */
+  outside?: (rect: [number, number, number, number]) => THREE.Object3D[];
+  private timeRender() {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext, sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t0 = performance.now();
+    this.timing = sync ? "running" : null; if (!sync) return;
+    gl.flush();
+    const poll = () => {
+      const done = this.lost || gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED, ms = performance.now() - t0;
+      if (!done && ms < 5000) { setTimeout(poll, 4); return; }
+      gl.deleteSync(sync); this.cost = ms; this.timing = null;
+    };
+    setTimeout(poll, 4);
+  }
+  /** The view is shown, can draw, and no part of it is being dragged. */
+  get calm() { return this.visible && !this.lost && !!this.drawing && !this.grab; }
+  /** The camera is moving (every frame is drawn anyway). */
+  get cameraMoving() { return this.moving; }
   /** The pixel ratio of a still view, and the one while the camera moves (at most 1: a quarter of the pixels at DPR 2). */
   private readonly sharpRatio = Math.min(devicePixelRatio, 2);
   private readonly movingRatio = (() => {
@@ -1082,20 +1112,25 @@ export class RoomOrbit {
       const t0 = performance.now();
       // the shadow maps are redrawn only when the scene changed (invalidate), never for a camera move or a picture
       this.renderer.shadowMap.autoUpdate = false;
-      this.renderer.shadowMap.needsUpdate = this.shadowsDirty && !contentOnly;
-      if (!contentOnly) this.shadowsDirty = false;
+      const shadows = this.renderer.shadowMap.needsUpdate = this.peopleShadows || (this.shadowsDirty && !contentOnly);
+      this.peopleShadows = false; if (!contentOnly) this.shadowsDirty = false;
       if (contentOnly) {
         this.contentRenders++;
         const m = 2, x0 = Math.max(0, Math.floor(rect?.[0] ?? 0) - m), y0 = Math.max(0, Math.floor(rect?.[1] ?? 0) - m);
         const x1 = Math.min(this.width, Math.ceil(rect?.[2] ?? 0) + m), y1 = Math.min(this.height, Math.ceil(rect?.[3] ?? 0) + m);
         const part = !!rect && this.bufferValid && x1 > x0 && y1 > y0 && (x1 - x0) * (y1 - y0) < this.width * this.height * .6;
         if (part) { this.renderer.setScissor(x0, this.height - y1, x1 - x0, y1 - y0); this.renderer.setScissorTest(true); this.partRenders++; }
-        try { this.renderer.render(this.scene,camera); } finally { if (part) this.renderer.setScissorTest(false); }
+        // people out of the part take no vertex work (about 1 ms of the GPU each), unless the shadow maps need them
+        const hidden = part && !shadows && this.outside ? this.outside([x0, y0, x1, y1]).filter(o => o.visible) : [];
+        for (const o of hidden) o.visible = false;
+        try { this.renderer.render(this.scene,camera); } finally { for (const o of hidden) o.visible = true; if (part) this.renderer.setScissorTest(false); }
+        if (this.timing === "asked") this.timeRender();
         this.afterRender?.(camera,this.width,this.height);
         this.renderMs += performance.now() - t0;
         return;
       }
       this.renderer.render(this.scene,camera);
+      if (this.timing === "asked") this.timeRender();
       this.bufferValid = true;
       this.afterRender?.(camera,this.width,this.height);
       this.renderMs += performance.now() - t0;

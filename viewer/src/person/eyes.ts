@@ -37,7 +37,7 @@ export class EyeModel {
   az = 0; el = 0; invDist = 1;                       // where the gaze is now (world frame: azimuth about +Y from +Z toward +X, elevation up)
   private sacc: { t0: number; dur: number; az0: number; el0: number; az1: number; el1: number } | null = null; private lastSaccEnd = -1;
   private offAz = 0; private offEl = 0; private nextScan = 0; private nextMicro = 0; private mAz = 0; private mEl = 0;
-  dAz = 0; dEl = 0; lastBaseAz = NaN; private lastBaseEl = NaN;
+  dAz = 0; dEl = 0; lastBaseAz = NaN; lastBaseEl = NaN;
   blink = 0; private bl: { t0: number; depth: number } | null = null; private nextBlink = 1;
   headYaw = 0; headPitch = 0; private hvY = 0; private hvP = 0;     // stand-in head follower state, deg
   lastSaccade = { amp: 0, dur: 0, peak: 0 };
@@ -188,7 +188,10 @@ function late(ctx: FrameContext) {
     for (const h of inst!.headJoints) { const rq = ctx.restQ.get(h.bone.name) ?? q.identity(); h.bone.quaternion.copy(rq).multiply(q.setFromAxisAngle(Y, yawDeg * h.w * D2R)).multiply(q2.setFromAxisAngle(X, -pitchDeg * h.w * D2R)); }
   };
   let bAz = 0, bEl = 0, bDist = 1;
-  const one = (dt: number) => { [bAz, bEl, bDist] = base(m.t + dt); m.step(dt, bAz, bEl, bDist); if (st.ownHead) { v.set(0, 0, 1).applyQuaternion(rootQ); m.stepHead(dt, bAz - Math.atan2(v.x, v.z) / D2R, bEl); } };
+  const one = (dt: number) => { [bAz, bEl, bDist] = base(m.t + dt);
+    // the model works in world azimuths: a person facing the far side of the circle (a room's person may) must not look the long way round at 180 degrees
+    if (!Number.isNaN(m.lastBaseAz)) bAz -= 360 * Math.round((bAz - m.lastBaseAz) / 360);
+    m.step(dt, bAz, bEl, bDist); if (st.ownHead) { v.set(0, 0, 1).applyQuaternion(rootQ); m.stepHead(dt, bAz - Math.atan2(v.x, v.z) / D2R, bEl); } };
   // a still (fixed `time`) is computed once and kept; again when the figure's or the head's orientation or the target changed since
   if (headBone) headBone.getWorldQuaternion(hq); const frameKey = [...rootQ.toArray(), ...hq.toArray()].map((x) => x.toFixed(4)).join(",") + JSON.stringify([st.target ?? null, st.targetRel ?? null, mode]);
   if (typeof st.time === "number" && inst.frameKey !== frameKey) { inst.frameKey = frameKey; inst.lastTime = undefined; }
@@ -215,6 +218,8 @@ function late(ctx: FrameContext) {
     else if (st.aim && st.target) {
       v.fromArray(st.target).sub(s.bone.getWorldPosition(new T.Vector3())).applyQuaternion(pq.clone().invert());
       [yaw, pitch] = fixationAngles([v.x, v.y, v.z]);
+      // a person moving live in the room fixates as people do: the model's small shifts, microsaccades and drift about the target
+      if (st.fixational && typeof st.time !== "number") { yaw += m.az + m.dAz - m.lastBaseAz; pitch += m.el + m.dEl - m.lastBaseEl; }
     } else {
       v.copy(F).sub(s.bone.getWorldPosition(new T.Vector3())).normalize().applyQuaternion(pq.clone().invert());
       yaw = Math.atan2(v.x, v.z) / D2R; pitch = Math.asin(Math.max(-1, Math.min(1, v.y))) / D2R;

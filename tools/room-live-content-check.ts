@@ -160,7 +160,8 @@ try {
   const command = async (id: string, args: object) => await (await fetch(api + "/command", { method: "POST",
     headers: { "content-type": "application/json", "x-synergon": "1" }, body: JSON.stringify({ id, args }) })).json() as { ok: boolean; version: number; result: any; error?: any };
   const contentList = async () => await (await fetch(api + "/content")).json() as { screens: { instance: string; screen: string; seen: { viewer: string; state: string; run?: string }[] }[] };
-  const A = await browsers[0]!.page(site + "/workspaces/" + sceneId + "?liveTimeouts=fast");
+  // person_idle=0: this check counts what live content alone redraws (moving people have room-people-motion-check.ts)
+  const A = await browsers[0]!.page(site + "/workspaces/" + sceneId + "?liveTimeouts=fast&person_idle=0");
   await A.viewport(1280, 860);
   if (process.env.THROTTLE) await A.call("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
   const ready = "!!document.querySelector('.rv-orbit canvas') && document.querySelectorAll('.rv-orbit-tag').length >= 5 && !!window.__synergonLive";
@@ -317,7 +318,7 @@ try {
   await until(A, `document.querySelector('.rv-orbit').dataset.camera !== 'operator'`, 3000);
 
   // 6. a second browser follows content.move and instances.move within 2 s; no frame reloads in either
-  const B = await browsers[1]!.page(site + "/workspaces/" + sceneId);
+  const B = await browsers[1]!.page(site + "/workspaces/" + sceneId + "?person_idle=0");
   if (process.env.THROTTLE) await B.call("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
   await B.viewport(1280, 860);
   if (!await until(B, ready, 30_000)) throw new Error("the second browser did not open the scene");

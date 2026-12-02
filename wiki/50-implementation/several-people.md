@@ -2,7 +2,7 @@
 title: Several people in a scene
 tldr: A scene holds several people, each seated at a station, seated in a task chair or standing on the floor with aims (look at, point at), addressed by id in the person.* commands, undone one by one and carried in saved and exported scenes (format synergon-room/2; older scenes migrate). The small room (the demo until 2026-12-01) starts with four; the control-room demo has seven.
 status: draft
-updated: 2026-12-01
+updated: 2026-12-02
 tags: [manikin, viewer, commands, scene-format, performance]
 ---
 
@@ -28,6 +28,7 @@ tags: [manikin, viewer, commands, scene-format, performance]
   demo" below, it means the small room, on which every measurement and review here was made.
 - **Measured, not drawn only:** the server poses a standing person with the same solver as the page
   (`viewer/src/person/standing.ts`), so `person.measure` gives a standing person's eye as well as a seated one's.
+- **Alive:** near enough to see it, people breathe, blink and move their eyes ([the people move](#the-people-move)).
 - **Reviewed:** the designer passed all four at working distance in the small room's default lighting view (L4−); close
   views are still open ([the review](#the-visual-review)).
 
@@ -120,8 +121,58 @@ holds for every body. Numbers: `runtime-person.toml` `[standing.*]`.
 - Local installations expose `window.__synergonView` for checks and review pictures (`people()`, `eye(from, to, fov)`,
   `clearance()`, `bench()`).
 
+## The people move
+
+The person was built to breathe, shift its weight, blink and move its eyes ([the person in the viewer](person-in-viewer.md)), but only
+the single station's viewer ever ran that. The scene editor posed each person once, at a fixed time, and drew it still from
+its first version on. The owner noticed on 2026-12-02. Since then (`viewer/src/room-people-motion.ts`, numbers in
+`runtime-person.toml` `[runtime]` `room_*`):
+
+- **What moves.** Seated in a rig or a task chair: the seated solver's own breathing and weight shifts. Standing, or in a
+  library posture without the solver: the same breath on the chest and collar bones, the head kept level (new: these poses
+  had no motion layer). Everyone blinks and moves the eyes: about their screen, or, with a named target, on it with the small
+  movements of looking at something (within about 2°). Each person has its own point of the breath and its own eyes. A library
+  posture taken from a clip only blinks and moves its eyes.
+- **Who moves.** People whose metre covers at least 90 CSS px (`room_metre_px`). The demo's whole-room view is at about 70: a
+  breath there is under half a pixel, so people hold still and the page draws nothing, as before. Zoom in and they start.
+- **What is drawn.** Only the part of the view the moving upper bodies cover, with the live pictures' partial render; as
+  often as keeps a step under 0.35 px, 3 to 12 times a second by how large people are; between two body steps the eyes' part alone, up to
+  30 times a second, when they moved. People out of the part take no vertex work (live pictures' renders gain that too).
+  The shadow maps follow twice a second. The seat's contact map stays the still pose's: the pelvis moves 2 to 3 mm, and a new
+  map is several draws of the whole person and can make the page wait for the graphics chip.
+- **When not.** In the plan, in a hidden page, while a part is dragged or its slider held, while the camera moves (a blink under
+  way is finished), when the system asks for less motion, and with `?person_idle=0`. A machine that takes over 0.4 s a render
+  (software graphics) holds them still for 30 s at a time.
+- **Nothing else changes.** Poses, the server's measures and the viewing check are those of the still pose; people out of reach go back to
+  it exactly. The drawn eye is up to about 1 cm from it while a person moves.
+
+Two faults of the motion code itself came to light, both hidden by the single station: the head's spring, stepped
+explicitly, swings by 18 cm once a step is longer than about 90 ms (live steps are now solved in steps of about 1/30 s), and the eye
+model, which works in world azimuths, sent the eyes the long way round (68°) for a person who faces the half-turn
+(now unwrapped).
+
+**Measured** (*tested*, 2026-12-02, M2, headless, the demo in the lighting view, 1470 × 790 at DPR 2, live screens off, other work
+on the machine): chest 3 mm, head 10 to 19 mm, feet 0; blinks nearly all drawn fully closed, in about 7 pictures each.
+A render for moving people takes 25 to 80 ms on the graphics chip (1 to 5 m away; less when it is busy and so clocked up) and is asked for 8 to 11 times a second. Frame pace at rest and while
+dragging the view, with motion and without, 2 runs each:
+
+| | at rest, p95 | dragging, p50 |
+|---|---|---|
+| Chrome | 17 ms, 17 ms without | 17 ms, 17 ms without |
+| Firefox | 18 ms, 18 ms without | 17 ms, 17 ms without |
+| WebKit | 51–55 ms, 17 ms without | 30–32 ms, 26–27 ms without (two runs under load: 46 and 66 ms, 27 and 28 ms without) |
+
+So Safari's engine lets each such render hold up a frame; Chrome and Firefox do not. What the page shows (parts, shadows up to
+half a second old) differs from a whole render of the same pose in under 0.01 % of the pixels by more than 8 levels.
+
+**Not measured:** live screens on beside moving people; an iPhone or iPad; Windows; battery use. The designer has not looked at the motion.
+
 ## Checks
 
+- `tools/room-people-motion-check.ts` (in `bun run check`, *people move*): the demo's whole-room view draws nothing at rest;
+  near a rig operator, the supervisor and a standing person the chest, head and eyes move within a person's small range, the
+  feet stay, a blink comes, and the parts redrawn make the picture a whole render makes; less motion and `?person_idle=0`
+  hold people still; back in the whole-room view every pose is the still one.
 - `server/room-people.test.ts`: the small room's four (seats, standing eyes on the floor at standing height, the screen in
   front), the commands, undo per person, aims that wait, migration of a stored /1 record with its history, a /1 scene of a
   project file, and what an older installation would refuse.

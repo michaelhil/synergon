@@ -371,6 +371,7 @@ if (!fast) {
     ["several people", "room-people-check.ts"],
     ["people in other browsers", "room-browsers-check.ts"],
     ["control-room demo", "room-control-room-check.ts"],
+    ["people move", "room-people-motion-check.ts"],
   ]) {
     // on a CI runner the live content check spends minutes waiting out shader builds in software WebGL (F-33): 8 to
     // 15 min in a local reproduction of the runner

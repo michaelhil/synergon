@@ -4,6 +4,7 @@ import { RoomPlan, type Drawing, type Lighting, type RoomMeasurement, type RoomV
 import type { RoomOrbit } from "./room-orbit-renderer.ts";
 import { mountLiveContent } from "./room-frames.ts";
 import type { RoomAvatar } from "./room-person-renderer.ts";
+import type { PeopleMotion } from "./room-people-motion.ts";
 import { personPackageUrl, prefetchPerson } from "./room-person-prefetch.ts";
 import type { CameraPreset, OrbitCamera, PlanCamera, RoomViewLink } from "./room-camera-state.ts";
 import { PERSON_SELECTION, seatedAt, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRelease, type RoomScene, type RoomTarget, type StandPoints } from "../../shared/room.ts";
@@ -75,11 +76,15 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     /** the view's camera as a view link carries it, and how often the 3D view has drawn (game controller check) */
     link:()=>cameraState(),
     counts:()=>orbit?.counts() ?? null,
+    /** who moves now and the renders asked for it (room-people-motion.ts); per person the eyes, lids and a chest point as posed */
+    motion:()=>motion?.state() ?? null,
+    bodies:()=>[...figures].flatMap(([id,f])=>f.key && f.avatar ? [{id,...f.avatar.pose()}] : []),
     /** the viewing check as drawn in the room: in 3D (the layer's objects, marks and labels) and in the plan */
     assessment:()=>({shown:!!assess,finding:assess?.selection?.index ?? null,orbit:assessLayer?.state() ?? null,
       plan:{eyes:plan.svg.querySelectorAll(".as-plan .as-eye").length,limits:plan.svg.querySelectorAll(".as-plan .as-limit").length}}),
-    /** frame cost with the people shown or not: orbit.bench at the current camera (shadow maps not redrawn) */
-    bench:(n=60,people=true,pixelRatio?:number)=>{ const shown=[...figures.values()].map(f=>f.avatar?.object()).filter((o):o is NonNullable<typeof o>=>!!o && o.visible); if(!people) shown.forEach(o=>o.visible=false); try { return orbit?.bench(n,{shadows:false,pixelRatio}); } finally { shown.forEach(o=>o.visible=true); } },
+    /** frame cost with the people shown or not: orbit.bench at the current camera (shadow maps redrawn only with `shadows`;
+     *  `clip`: only this part of the view, CSS px from the bottom left: x, y, width, height) */
+    bench:(n=60,people=true,pixelRatio?:number,more:{shadows?:boolean;clip?:[number,number,number,number]}={})=>{ const shown=[...figures.values()].map(f=>f.avatar?.object()).filter((o):o is NonNullable<typeof o>=>!!o && o.visible); if(!people) shown.forEach(o=>o.visible=false); try { return orbit?.bench(n,{shadows:false,pixelRatio,...more}); } finally { shown.forEach(o=>o.visible=true); } },
     /** per drawn person: the lowest sole point above its floor (mm) and how many skin points lie inside a part of an asset.
      *  A standing person: inside a part's mesh box in its own frame, grown by `margin` metres. The operators seated in a
      *  station are skipped: they sit on their seat. A person on a plain chair (`seated`: its chair) touches parts on purpose
@@ -250,6 +255,8 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   // posed one at a time, the first seated person first (cold startup: the first is not slowed by the others).
   interface Figure { avatar?: RoomAvatar; key: string; loading: boolean; epoch: number }
   const figures=new Map<string,Figure>();
+  /** The people's breathing, blinks and eye movement (room-people-motion.ts, loaded with the first person). */
+  let motion:PeopleMotion|undefined;
   let peopleEpoch=0, pumping=false, eyeOf:string|null=null, personWaiting=false;
   const notice = (message?:string) => { status.textContent=message ?? ""; status.hidden=!message; };
   const report = (e:unknown) => {
@@ -381,8 +388,9 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
         const epoch=f.epoch=++peopleEpoch, current=()=>!disposed && f.epoch===epoch && figures.get(id)===f;
         f.key=""; f.loading=true; statusLine();
         try {
-          const {RoomAvatar,PLACE_WATCHDOG_S}=await import("./room-person-renderer.ts");
+          const [{RoomAvatar,PLACE_WATCHDOG_S},{PeopleMotion}]=await Promise.all([import("./room-person-renderer.ts"),import("./room-people-motion.ts")]);
           if (!current() || !orbit) continue;
+          motion??=new PeopleMotion(orbit,()=>[...figures].flatMap(([id,f])=>f.key && !f.loading && f.avatar ? [{id,avatar:f.avatar}] : []),()=>!!posePreview);
           clearTimeout(slow); slow=window.setTimeout(()=>{ if (current()) report(new Error("A person is taking unusually long to appear. Reloading the page may help.")); },PLACE_WATCHDOG_S*1000);
           f.avatar ??= new RoomAvatar(orbit.renderer);
           if (next.person.stand) await f.avatar.stand(orbit.people,next.release,next.person,standPoints(next.person),current);
@@ -587,7 +595,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       if (disposed) return;
       disposed=true;cancelAnimationFrame(poseFrame); peopleEpoch++; observer.disconnect(); plan.cancel(); for (const f of figures.values()) f.avatar?.dispose(); figures.clear(); live.dispose();
       for (const model of models.values()) model.dispose();
-      assessLayer?.dispose(); orbit?.dispose();
+      motion?.dispose(); assessLayer?.dispose(); orbit?.dispose();
       for (const asset of assets.values()) disposeRoomAsset(asset);
       stage.remove(); assets.clear(); models.clear();
     },

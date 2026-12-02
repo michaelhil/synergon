@@ -119,7 +119,7 @@ Nothing that is a number. The server reads each package's manifest (shape model,
 It builds the rest skeleton for the body exactly as `avatar.ts applyShape` does: 5 µm from the lab's fixtures. It runs `viewer/src/person/operator.ts` and `rig-binding.ts` in Bun, then the still at the runtime `still_time` that a still view shows. The pitched screen uses a box aligned to its face for arm and finger clearance. Other parts use posed bounds and the body uses collision capsules. Fingertip locations are estimated from the skeleton.
 
 - **Agreement with the page.** `tools/live-accept.ts` step 10 compares the server's eye with `viewer.person.anchor("eye_midpoint")` in a still view, for the three presets, with a 3 mm limit. The same test sets touchscreen contact and a soundbar point from the command line for all three presets, and checks the actual eye axes and fingertip in two open pages.
-- **Live views.** The page's idle motion moves the drawn eye by a few millimetres.
+- **Live views.** The page's idle motion moves the drawn eye by a few millimetres, up to about 1 cm (in a scene too, near a person: [the people move](several-people.md#the-people-move)). Measures are of the still pose.
 - **Other postures.** Postures other than operating are dof poses and clips that only the browser applies. The server reports the operating posture and says so.
 
 The server bundle (`tools/dist.ts`) may take these files besides `server/` and `shared/`:

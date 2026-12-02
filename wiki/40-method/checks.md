@@ -209,6 +209,15 @@ The [game controller](../50-implementation/room-layout.md#game-controller) added
 | C-108 | `game controller` | A simulated Xbox controller in the standard layout (the page's `navigator.getGamepads` replaced): the connect note; at rest it is read every frame and the 3D view draws nothing; the right stick turns about the view centre at the same distance and, down, looks from higher up; the left stick moves the centre forward over the floor at its height with the camera; the triggers zoom in and out; D-pad up raises the centre; Y fits the room (zoom 1); RB shows *Front · south*, LB *Overview*; X opens the operator's eye, where the stick looks right and up and the trigger narrows the view, Y looks ahead (yaw 0, pitch 0, 62°) and B leaves it; the View button opens the plan (the 2D/3D toggle follows), where the stick moves east and north and the trigger zooms about the middle, and returns to 3D; Menu opens Settings at *Controls and shortcuts* and closes it; behind the reset dialog nothing moves; the disconnect note; a pad outside the standard layout named in a notice and not read; with no pad the page asks for no frames | a stick or button that does nothing or the wrong thing; a reversed direction; a controller moving the view behind a dialog; a page that keeps reading or drawing with nothing to do. Broken on purpose once (no move over the floor): red with "the left stick did not move the view" | ok |
 | C-109 | `live client`: `gamepad.test.ts` | The round dead zone (drift inside it asks for nothing), full deflection 1 with the direction kept, the squared response; triggers; one pad read in the standard layout; the left trigger zooming out and both cancelling; a controller listed twice (Safari) read once and the stronger of two pads winning; a pad outside the standard layout counted, not read | a worn stick drifting the view; a duplicate listing doubling speeds; a non-standard pad's buttons misread | ok, 7 tests |
 
+### Moving people (2026-12-02)
+
+In the full run only ([the people move](../50-implementation/several-people.md#the-people-move)). Two older browser checks open their pages with `?person_idle=0`,
+because they compare an operator's pixels exactly (`room component controls`) or count the redraws of live content alone (`live screen content`).
+
+| Id | Where | Verifies, and how | The failure it exists to catch | Result |
+|---|---|---|---|---|
+| C-111 | `people move` (`tools/room-people-motion-check.ts`, headless Chromium) | The control-room demo: the whole-room view draws nothing at rest; near a rig operator, the supervisor and a standing person the chest, head and eyes move within a person's range, the feet stay, a blink comes; the parts redrawn make the picture of a whole render; less motion and `?person_idle=0` hold people still; back in the whole-room view every pose is the still one to a micrometre | People drawn still for ever (the scene editor until 2026-12-02); a head swinging 18 cm at long steps; eyes going the long way round (68°); seams and stale shadows | passed 2026-12-02 |
+
 ## Check of the distribution build (`bun run dist`)
 
 | Id | Verifies, and how | The failure it exists to catch | Result |

@@ -80,6 +80,7 @@ projection plus a posed rig with a selection: **16 pictures, 20,736,000 pixels, 
 | Package load, binding, shape bake | 0.31–0.36 s, 2.5–47 ms, 18 ms | — |
 
 Idle motion runs only while the person is shown in a live view, at most `[runtime] idle_fps` = 30 frames a second, measured 30.0 (T44b).
+That is the single station's viewer; a scene's people move since 2026-12-02, by rules of their own ([the people move](several-people.md#the-people-move)).
 A still view poses the person at a fixed time (`still_time` 0 s for the solver, `eye_still_time` 1 s for the eyes, the packet's seed) and
 draws nothing until something changes; two pictures 1.5 s apart are identical. With the person hidden the page draws nothing at rest, as
 before (T44, now run with `person=off`).

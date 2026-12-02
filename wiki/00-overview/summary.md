@@ -8,6 +8,8 @@ tags: [overview, summary, results]
 
 # Summary
 
+**People move** (2026-12-02, branch `people-alive`, not released): near enough to see it, a scene's people breathe, shift their weight, blink and move their eyes. The person was built for this, but only the single station's viewer ran it; the scene editor had drawn people still from its first version. [The people move](../50-implementation/several-people.md#the-people-move)
+
 **Brighter demo** (2026-12-02): the task chairs' and desks' fabric, the desks' dark edges and the rigs' upholstery and platforms are lighter, and the lighting view (where a demo opens) has more fill and a third more ceiling light, so that things are easy to identify in a demo ([D-71](../20-decisions/decision-log.md#d-71)). [The light in the 3D view](../50-implementation/lighting.md#brighter-for-demos-2026-12-02)
 
 **Game controller** (2026-12-02): an Xbox controller steers the scene's floor plan, 3D view and operator's eye on Windows and macOS (by cable or Bluetooth) in the usual browsers: the sticks move, turn and look, the triggers zoom, and the buttons fit the view, step through the named views, switch the operator's eye and the floor plan, and show the controls. [Scene editor](../50-implementation/room-layout.md#game-controller)

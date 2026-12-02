@@ -31,6 +31,9 @@ export class Contact {
   constructor() { this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter; this.tex.needsUpdate = true; }
 
   /** Planes (seat pan solid and backrest, in the person's own frame) into the rows, and the sink map rendered when they or the pose changed. */
+  /** Keep the sink map as it is: a person breathing in its seat in the room (the pelvis moves 2 to 3 mm; a new map is several draws of the
+   *  whole person and, over `moving_window_ms` after the last, a read-back the page waits for). */
+  keepSink = false;
   packPlanes(planes: ContactPlane[], meshes: THREE.SkinnedMesh[], renderer: THREE.WebGLRenderer, U: PersonUniforms, still = false) {
     const out = this.rows; out.fill(0, 0, PLANES * 16); this.slabs.fill(0); this.slabMaps = [];
     let pan: any = null, back: any = null, flat = 0;
@@ -102,6 +105,7 @@ export class Contact {
   // footprint, with the flatten off: per column the lowest thigh or buttock skin and how deep it lies inside the pan. Read
   // back and put into the texture below the rows. Re-rendered only when the pose, the shape or the worn meshes change.
   private renderSink(pan: any, back: any, meshes: THREE.SkinnedMesh[], renderer: THREE.WebGLRenderer, U: PersonUniforms, still: boolean): boolean {
+    if (this.keepSink && this.sink) return true;
     const list = meshes.filter((me) => attached(me));
     if (!list.length) return false;
     let sig = pan.point.toArray().map((v: number) => v.toFixed(4)).join() + pan.kneeY.toFixed(4) + (back ? back.o.toArray().map((v: number) => v.toFixed(4)).join() : "")

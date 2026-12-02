@@ -27,6 +27,7 @@ import { deriveBodyFit, hasModel } from "./body-fit.ts";
 import { section } from "./params.ts";
 import { joinKtx2 } from "../../../shared/ktx2-levels.ts";
 
+const IDLE_FPS: number = section("runtime").idle_fps;
 const STYLE = section("materials").style, ANCH = section("anchors"), GROUND = section("ground"), HANDS = section("operator").hand, LOOK = section("look");
 interface Dof { id: string; joint: string; axis: number[]; min: number; max: number; label?: string; group?: string }
 
@@ -689,7 +690,9 @@ export class Avatar {
   }
   private groundSoles() { const low = this.soleLow(); if (Number.isFinite(low)) { this.rootBone.position.y -= low; this.root.updateMatrixWorld(true); } }
   // ---- per frame
-  update(dt: number) {
+  /** One frame: the pose, the drivers, the contact, then the eyes. `eyesDt`: the eyes' own step, where they run on their own
+   *  clock (`late` alone; the room, room-people-motion.ts). */
+  update(dt: number, eyesDt = dt) {
     this.time += dt;
     if (this.mode === "clip" && this.action) this.poseFromClip(dt);
     else if (this.plugins.some((p) => p.ownsPose?.(this.context(p, dt)))) this.resetPose(); else this.applyPose();
@@ -700,8 +703,10 @@ export class Avatar {
     this.holder.updateMatrixWorld(true);
     const op: any = this.state("operator"), planes = op.on && !op.report?.error ? op.contactPlanes ?? [] : [];
     this.contact.packPlanes(planes, this.meshes.filter((me) => me.visible), this.renderer, this.U, dt === 0); this.contact.packCapsules(this.capsulesNow()); this.contact.upload();
-    for (const p of this.plugins) p.late?.(this.context(p, dt));
+    this.late(eyesDt);
   }
+  /** The eyes and lids alone, on the head as it stands (the body keeps its last pose). */
+  late(dt: number) { for (const p of this.plugins) p.late?.(this.context(p, dt)); }
   /** Twist and corrective drivers. Sign-safe: q and -q are the same rotation; the operator layer writes joint quaternions with w < 0,
    *  and without the w >= 0 step the swing-twist split read a twist near 360 degrees (the lab's round-6 fault: knee helpers 136
    *  degrees the wrong way, twist joints flipping 180 degrees). */
@@ -868,7 +873,9 @@ function operatorPlugin(av: Avatar): Plugin {
       const op: Operator = st._op, lean = av.binding?.stickLean, script = SCRIPTS[av.binding?.script ?? st.script] ?? SCRIPTS.hold;
       const controls = (t: number): Controls => { const c = script(t); if (lean) { c.stick.l = [c.stick.l[0] + lean.l[0], c.stick.l[1] + lean.l[1]]; c.stick.r = [c.stick.r[0] + lean.r[0], c.stick.r[1] + lean.r[1]]; } return c; };
       const t = st.time ?? (st._t += ctx.dt), c = controls(t);
-      const run = () => st.time !== undefined ? solveStill(op, controls, t) : op.solve(c, ctx.dt);
+      // a live step is solved in steps of about 1/idle_fps: the head's spring is stepped explicitly and swings wildly from about 90 ms on
+      const steps = Math.max(1, Math.round(ctx.dt * IDLE_FPS));
+      const run = () => { if (st.time !== undefined) solveStill(op, controls, t); else for (let i = 0; i < steps; i++) op.solve(c, ctx.dt / steps); };
       run();
       // The fingers are fitted again once the hand's orientation on the real cross-section is known.
       if (st._refit) { st._refit = false; op.fitGrips(undefined, true); op.resetRun(); run(); }

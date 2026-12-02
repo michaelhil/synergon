@@ -6,7 +6,7 @@ import { chairBinding, type ChairAround } from "./person/chair-binding.ts";
 import { section } from "./person/params.ts";
 import type { RoomInstance, RoomPerson, RoomPoint, RoomRelease, StandPoints } from "../../shared/room.ts";
 import { Stander, roomToPackage, packageToRoom } from "./person/standing.ts";
-import { CanvasTexture, Color, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, type Scene } from "three";
+import { Box3, CanvasTexture, Color, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, type Scene, Vector3 } from "three";
 import type { PlacedAsset } from "./room-assets-renderer.ts";
 import { personPackageUrl, TRANSCODER } from "./room-person-prefetch.ts";
 
@@ -15,6 +15,7 @@ import { personPackageUrl, TRANSCODER } from "./room-person-prefetch.ts";
  *  draws the full recipe (measurements). */
 const CLOTH_LITE = !(["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) && new URLSearchParams(location.search).get("person_cloth") === "full");
 const timing = section("runtime"), CONTACT = section("standing").contact, LOOK = section("look");
+const LIFE = section("operator"), RAD = Math.PI / 180;
 /** A person not placed this long after its turn began is reported (room-view.ts syncPerson). */
 export const PLACE_WATCHDOG_S: number = timing.place_watchdog;
 /** The soft contact shadow under a standing person: a radial fade, made once per renderer (shared by every person). */
@@ -83,13 +84,14 @@ export class RoomAvatar {
   async stand(parent: Object3D, release: RoomRelease, person: RoomPerson, points: StandPoints, current: () => boolean) {
     const st = person.stand!, av = await this.dress(release, person, current);
     if (!av) return;
+    this.hold();
     av.binding = null; av.state("operator").on = false;
     if (av.mode === "clip") await av.setClip(null);
     if (!current()) return;
     av.state("eyes").time = timing.eye_still_time; av.state("eyes").seed = timing.eye_seed;
     const local = (p?: RoomPoint) => p ? roomToPackage(p, st) : null;
     const r = this.solver(av).solve({ look: local(points.look), point: { l: local(points.left), r: local(points.right) } });
-    av.setPose(r.dofs); av.gaze = r.gaze;
+    av.setPose(r.dofs); this.base = { ...av.dofValues }; av.gaze = r.gaze;
     av.holder.position.set(st.x, 0, -st.y);
     av.holder.rotation.set(0, Math.PI / 2 + st.heading * Math.PI / 180, 0);
     av.holder.userData.roomPerson = person.id; delete av.holder.userData.roomOperator;
@@ -137,6 +139,7 @@ export class RoomAvatar {
   async seat(station: PlacedAsset, instance: RoomInstance, person: RoomPerson, current: () => boolean) {
     const av = await this.dress(station.release, person, current);
     if (!av) return;
+    this.hold(); this.base = null;
     const state = person.state;
     av.gaze = null; delete av.holder.userData.roomPerson; if (this.blob) this.blob.visible = false;
     const op = av.state("operator");
@@ -146,7 +149,7 @@ export class RoomAvatar {
       const packet=av.manifest.packet?.poses?.[state.posture];
       av.binding=null; op.on=false;
       if (packet?.clip) await av.setClip(packet.clip,packet.time??0);
-      else av.setPose(packet?.dofs??state.posture);
+      else { av.setPose(packet?.dofs??state.posture); this.base = { ...av.dofValues }; }
       if (!current()) return;
       // A library posture is a floor-level preview beside its host. Only the operating solver binds to the seat.
       const a=station.release.anchor;
@@ -172,6 +175,7 @@ export class RoomAvatar {
   async sit(chair: PlacedAsset, instance: RoomInstance, person: RoomPerson, release: RoomRelease, around: ChairAround, current: () => boolean) {
     const av = await this.dress(release, person, current);
     if (!av) return;
+    this.hold(); this.base = null;
     av.gaze = null; delete av.holder.userData.roomPerson; if (this.blob) this.blob.visible = false;
     const op = av.state("operator");
     av.state("eyes").time = timing.eye_still_time; av.state("eyes").seed = timing.eye_seed;
@@ -187,7 +191,7 @@ export class RoomAvatar {
   /** The same while a joint of the chair is being dragged (its swivel, height or recline). */
   previewSit(chair: PlacedAsset, instance: RoomInstance, around: ChairAround) {
     const av = this.avatar;
-    if (av?.binding && av.holder.parent === chair.modelFrame) this.bindChair(av, chair, instance, around);
+    if (av?.binding && av.holder.parent === chair.modelFrame) { this.hold(); this.bindChair(av, chair, instance, around); }
   }
   private bindChair(av: Avatar, chair: PlacedAsset, instance: RoomInstance, around: ChairAround) {
     const op = av.state("operator");
@@ -204,8 +208,9 @@ export class RoomAvatar {
   }
   previewPose(station:PlacedAsset,instance:RoomInstance,person:RoomPerson) {
     const av=this.avatar;
-    if (av?.binding && av.holder.parent===station.modelFrame && person.state.posture==="operating")
-      this.bindPose(av,station,instance,person);
+    if (av?.binding && av.holder.parent===station.modelFrame && person.state.posture==="operating") {
+      this.hold(); this.bindPose(av,station,instance,person);
+    }
   }
   private bindPose(av:Avatar,station:PlacedAsset,instance:RoomInstance,person:RoomPerson) {
     const op=av.state("operator");
@@ -221,12 +226,87 @@ export class RoomAvatar {
     av.update(0);
     if (av.state("operator")._bound !== av.binding) av.update(0);
   }
+  // ---- live motion (room-people-motion.ts): breathing, weight shifts, blinks and eye movement about the pose above. The
+  // body and the eyes run on clocks of their own: a chest moves slowly, a blink lasts a third of a second.
+  /** Moving now; false: the pose as the scene has it (what stills, checks and the server's measures show). */
+  moving = false;
+  /** The dof values of a person posed without the seated solver (standing, a library posture); null: solver or clip. */
+  private base: Record<string, number> | null = null;
+  private clock = 0;
+  /** The eyes as last drawn: yaw, pitch and lid per eye (degrees). */
+  private drawn: number[] = [];
+  /** Back to the still pose's times and seed (before every pose, so a pose is always the same one). */
+  private hold() {
+    const av = this.avatar; if (!av || !this.moving) return;
+    const op = av.state("operator"), eyes = av.state("eyes");
+    this.moving = av.contact.keepSink = false;
+    op.time = timing.still_time; eyes.time = timing.eye_still_time; eyes.seed = timing.eye_seed;
+    eyes.restart = (eyes.restart ?? 0) + 1; eyes.mode = undefined; eyes.fixational = false;
+    if (this.base && av.mode === "pose") Object.assign(av.dofValues, this.base);
+  }
+  /** Stand or sit still again, as posed. */
+  rest() { if (this.moving && this.avatar) { this.hold(); this.avatar.update(0); } }
+  /** Start moving from the pose: each person at its own point of the breath and with its own eyes (`id` decides both). */
+  private start(id: string) {
+    const av = this.avatar!, op = av.state("operator"), eyes = av.state("eyes");
+    let h = 2166136261; for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+    this.moving = av.contact.keepSink = true; this.clock = h % 60000 / 1000; this.drawn = [];
+    op.time = undefined; if (op.on && op._op) op._op.time = this.clock;
+    eyes.time = undefined; eyes.seed = 2 + h % 100000;
+    // eyes on a named target stay on it, with the small movements of looking at something; the others look about their screen
+    eyes.fixational = !!eyes.aim; eyes.mode = eyes.aim ? "portrait" : undefined;
+  }
+  /** Advance the body by `dt` seconds: the seated solver's own breathing and weight shifts; the same breath on the chest of a
+   *  person posed without it, the head kept level. A library posture from a clip stays as it is. */
+  moveBody(id: string, dt: number) {
+    const av = this.avatar; if (!av) return;
+    if (!this.moving) this.start(id);
+    if (av.mode === "clip") return;
+    if (this.base && !av.state("operator").on) {
+      const T = LIFE.trunk, v = av.dofValues, b = this.base, breath = Math.sin((this.clock += dt) * 2 * Math.PI * LIFE.idle.breath_hz);
+      const add = (dof: string, deg: number) => { if (dof in b) v[dof] = b[dof]! + deg; };
+      let chest = 0;
+      (T.spine_breath_share as number[]).forEach((share, k) => { const deg = T.breath_deg * breath * share; chest += deg; add(`spine_0${k + 1}.flex`, -deg); });
+      (LIFE.head.neck_share as number[]).forEach((share, k) => add(["neck_01", "neck_02", "head"][k] + ".flex", chest * share));
+      for (const s of ["l", "r"]) add(`clavicle_${s}.elev`, T.clavicle_breath_deg * breath);
+    }
+    av.update(dt, 0);
+  }
+  /** Advance the eyes and lids alone by `dt` seconds. */
+  moveEyes(id: string, dt: number) {
+    const av = this.avatar; if (!av) return;
+    if (!this.moving) this.start(id);
+    av.late(dt);
+  }
+  /** In the middle of a blink. */
+  get blinking() { return (this.avatar?.state("eyes").report?.blink ?? 0) > 0; }
+  private eyesNow(): number[] { return Object.values((this.avatar?.state("eyes").report?.eyes ?? {}) as Record<string, { yaw: number; pitch: number; lidUpper: number }>).flatMap(e => [e.yaw, e.pitch, e.lidUpper]); }
+  /** How far the eyes or lids have turned since they were last drawn, as metres on the eye's surface. */
+  eyesMoved(): number { const now = this.eyesNow(); return Math.max(0, ...now.map((x, i) => Math.abs(x - (this.drawn[i] ?? Infinity)))) * RAD * timing.room_eye_radius; }
+  /** The eyes as they are now will be drawn. */
+  eyesDrawn() { this.drawn = this.eyesNow(); }
+  /** The person's box in three's world frame with room for the skin, hair and cap about its joints. */
+  box(): Box3 | null { return this.avatar?.bones.size ? this.avatar.bounds().expandByScalar(timing.room_pad[1]) : null; }
+  /** Spheres about the joints that live motion moves (all but the legs), three's world frame: what is drawn again for it. */
+  movingParts(): { at: Vector3; radius: number }[] {
+    const out: { at: Vector3; radius: number }[] = [];
+    for (const [name, b] of this.avatar?.bones ?? []) if (!/^(root|thigh|calf|foot|ball)/.test(name))
+      out.push({ at: new Vector3().setFromMatrixPosition(b.matrixWorld), radius: timing.room_pad[/^(neck|head)/.test(name) ? 1 : 0] });
+    return out;
+  }
+  /** The point between the eyes. */
+  eyePoint(): Vector3 | null { return this.avatar?.anchor("eye_midpoint") ?? null; }
   /** Checks and measurements (local installations only): the drawn skin's points in three's world frame, the lowest sole
    *  point above the package's floor (metres), and the eyes as drawn. */
   probe() {
     const av=this.avatar; if (!av) return null;
     const meshes=av.meshes.filter(m=>m.visible);
     return { skin: meshes.map(m=>av.skinnedPositions(m)), names: meshes.map(m=>m.name), sole: av.soleLow(), eyes: av.anchor("eye_midpoint")?.toArray() ?? null, report: this.report };
+  }
+  /** The eyes and lids now and as last drawn (degrees), and the chest, head and left hand joints in three's world frame, as posed now (checks). */
+  pose() {
+    const av=this.avatar, at=(n:string)=>{ const b=av?.bones.get(n); return b ? [12,13,14].map(i=>b.matrixWorld.elements[i]!) : null; };
+    return { moving: this.moving, eyes: this.eyesNow(), drawn: this.drawn, blink: av?.state("eyes").report?.blink ?? null, chest: at("spine_05"), head: at("head"), hand: at("hand_l"), foot: at("foot_l") };
   }
   show(visible:boolean) { if(this.avatar)this.avatar.holder.visible=visible; }
   /** Whether every texture is whole (a package in two parts is drawn first from its smaller levels: asset contract 14.6). */
