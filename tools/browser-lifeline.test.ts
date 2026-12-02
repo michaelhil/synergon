@@ -55,6 +55,19 @@ for (const [name, how, signal] of [["SIGTERM", "wait", "SIGTERM"], ["SIGINT", "w
   expect(existsSync(t.profile)).toBe(false);
 }, 60_000);
 
+test("what cannot hold a pipe of ours ends with us all the same, and is left alone when called off", async () => {
+  const run = async (end: string) => {
+    const p = Bun.spawn([process.execPath, "-e", `import { whenGone, KILL_TREE } from ${JSON.stringify(join(import.meta.dir, "lifeline.ts"))}; import { spawn } from "node:child_process";
+      const c = spawn("bash", ["-c", "sleep 41 & wait"], { stdio: "ignore", detached: true }); c.unref(); const off = whenGone(KILL_TREE, String(c.pid)); console.log(c.pid); ${end}`], { stdout: "pipe", stderr: "inherit" });
+    const { value } = await p.stdout.getReader().read(), pid = Number(new TextDecoder().decode(value).trim());
+    return { p, pid, alive: () => { try { process.kill(pid, 0); return true; } catch { return false; } } };
+  };
+  const killed = await run("await new Promise(() => setInterval(() => {}, 1000));"); expect(killed.alive()).toBe(true); killed.p.kill("SIGKILL"); await killed.p.exited;
+  for (let i = 0; i < 100 && killed.alive(); i++) await Bun.sleep(20); expect(killed.alive()).toBe(false);
+  const calledOff = await run("off(); await new Promise((r) => setTimeout(r, 300));"); await calledOff.p.exited; await Bun.sleep(300);
+  expect(calledOff.alive()).toBe(true); Bun.spawnSync(["pkill", "-9", "-P", String(calledOff.pid)]); process.kill(calledOff.pid, "SIGKILL");
+}, 30_000);
+
 test("a page that hangs, and a browser that dies, end the wait with a message", async () => {
   const t = await start("hang", { SYNERGON_ANSWER_MS: "1500" }), { errors, ms } = await t.line() as { errors: string[]; ms: number };
   await t.p.exited;

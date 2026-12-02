@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
+import { KILL_TREE, whenGone } from "./lifeline.ts";
 import { ROOT } from "./timeline.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -52,19 +53,6 @@ const running = new Set<ChildProcess>();
 /** For a check that is itself stopped: its tools end with it. */
 export function endTools() { for (const c of running) if (c.pid) signal(processTree(c.pid), "SIGKILL"); running.clear(); }
 
-/** A shell that ends the tool in hand when this process is killed outright (its pipe then closes): the next check gets the lock
- *  at that moment and must not share the machine with the rest of this one. */
-let orphanWatch: ChildProcess | null = null;
-function watchOrphans(pid: number | "") {
-  if (process.platform === "win32") return;
-  orphanWatch ??= (() => {
-    const w = spawn("/bin/sh", ["-c", 'trap "" HUP INT TERM; k() { for c in $(pgrep -P "$1"); do k "$c"; done; kill -9 "$1" 2>/dev/null; }; p=; while read -r l; do p=$l; done; [ -z "$p" ] || k "$p"', "synergon-check-watcher"], { stdio: ["pipe", "ignore", "ignore"], detached: true });
-    w.unref(); (w.stdin as any)?.unref?.(); w.stdin?.on("error", () => {}); w.on("error", () => {});
-    return w;
-  })();
-  orphanWatch.stdin?.write(`${pid}\n`);
-}
-
 export interface Ran { ok: boolean; status: number | null; out: string; stdout: string; seconds: number; hung: string | null }
 /** Runs a tool to its end, or to `limitMs`: then SIGTERM to it and everything it started, and SIGKILL to what is left after
  *  `graceMs` (spawnSync's timeout sends one SIGTERM and then waits without end: a script with Playwright browsers was still there
@@ -72,7 +60,10 @@ export interface Ran { ok: boolean; status: number | null; out: string; stdout: 
  *  speed limits: a busy Mac must not fail a check (debt report T-04). */
 export async function runTool(cmd: string[], o: { limitMs: number; graceMs?: number; cwd?: string; env?: Record<string, string | undefined> }): Promise<Ran> {
   const t = performance.now(), child = spawn(cmd[0], cmd.slice(1), { cwd: o.cwd ?? ROOT, env: { ...process.env, ...o.env }, stdio: ["ignore", "pipe", "pipe"] });
-  running.add(child); if (child.pid) watchOrphans(child.pid);
+  running.add(child);
+  // a check that is killed outright takes this tool with it: the next check gets the lock at that moment and must not share the
+  // machine with the rest of this one
+  const callOff = child.pid ? whenGone(KILL_TREE, String(child.pid)) : () => {};
   let out = "", stdout = "", hung: string | null = null, failed = "";
   child.stdout!.setEncoding("utf8").on("data", (s: string) => { out += s; stdout += s; });
   child.stderr!.setEncoding("utf8").on("data", (s: string) => { out += s; });
@@ -90,7 +81,7 @@ export async function runTool(cmd: string[], o: { limitMs: number; graceMs?: num
     child.on("close", done); child.on("exit", (code) => setTimeout(() => done(code), 2000));
     child.on("error", (e) => { failed = e.message; clearTimeout(timer); resolve(null); });
   });
-  running.delete(child); watchOrphans("");
+  running.delete(child); callOff();
   if (failed) out += `\n${cmd[0]}: ${failed}`;
   return { ok: status === 0 && !hung, status, out, stdout, seconds: (performance.now() - t) / 1000, hung };
 }

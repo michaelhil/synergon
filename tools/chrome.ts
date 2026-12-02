@@ -13,13 +13,14 @@
 //      after either signal, also with another child of the tool still running; release review, 2026-12-02). Commands
 //      still travel over the port (DevToolsActivePort); nothing is ever sent through the pipe.
 //      A window opened with `open -g` (a measurement in a headed Chrome, which must not take the focus) is started by the
-//      system and can hold no pipe of ours: there a small shell waits on such a pipe and ends that Chrome.
+//      system and can hold no pipe of ours: there tools/lifeline.ts waits on such a pipe and ends that Chrome.
 //   4. the profile folder that (3) leaves behind carries the process ids of its tool and its Chrome; the next launch
 //      removes the folders whose tool and Chrome are both gone. Folders without that note are never touched.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { whenGone } from "./lifeline.ts";
 
 const OWNER = "synergon-owner.json";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -58,11 +59,10 @@ export async function launchChrome(o: { binary: string; flags: string[]; prefix?
   sweepProfiles(); watchExit();
   const profile = mkdtempSync(join(tmpdir(), o.prefix ?? "synergon-render-"));
   const flags = ["--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, ...o.flags];
-  let child: ChildProcess, watcher: ChildProcess | null = null;
+  let child: ChildProcess, callOff = () => {};
   if (o.background) {
     child = spawn("open", ["-g", "-n", "-a", o.binary.replace(/\/Contents\/MacOS\/[^/]+$/, ""), "--args", ...flags], { stdio: "ignore" });
-    watcher = spawn("/bin/sh", ["-c", 'trap "" HUP INT TERM; read -r line; pkill -9 -f -- "user-data-dir=$1"; sleep 1; rm -rf -- "$1"', "synergon-watcher", profile], { stdio: ["pipe", "ignore", "ignore"], detached: true });
-    watcher.unref(); (watcher.stdin as any)?.unref?.();
+    callOff = whenGone('pkill -9 -f -- "user-data-dir=$1"; sleep 1; rm -rf -- "$1"', profile);
   } else {
     child = spawn(o.binary, ["--remote-debugging-pipe", ...flags], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
     // held open and never used; an error on them is Chrome ending
@@ -79,7 +79,7 @@ export async function launchChrome(o: { binary: string; flags: string[]; prefix?
     if (process.platform === "win32") { child.kill("SIGKILL"); return; }
     try { process.kill(-child.pid, "SIGKILL"); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ESRCH") throw e; }
   };
-  const entry = { child, watcher, end: () => { open.delete(entry); try { kill(); } catch { /* leaving anyway */ } remove(profile); } };
+  const entry = { child, end: () => { open.delete(entry); try { kill(); } catch { /* leaving anyway */ } remove(profile); } };
   open.add(entry);
   const close = async () => {
     if (!open.has(entry)) return;
@@ -90,8 +90,7 @@ export async function launchChrome(o: { binary: string; flags: string[]; prefix?
     }
     kill();
     for (let i = 0; i < 20 && running() && !o.background; i++) await sleep(50);
-    open.delete(entry); remove(profile);
-    if (watcher) { watcher.stdin?.end(); }   // finds nothing left to end, and goes
+    open.delete(entry); remove(profile); callOff();
   };
 
   // A warm start takes well under a second; a cold start on a fresh CI runner can take several (a 5 s limit failed there
