@@ -53,7 +53,7 @@ try {
   // ---- once, and on need: the room as it opens
   const page = await open();
   assert.deepEqual(await held(page), ["operator-f 2", "operator-m 2"], "the packages held by four people, none of them whole");
-  const files = new Map<string, number>(); for (const u of await asked(page, /\/api\/library\/[0-9a-f]+\/(operator-[mf]|shared)\//)) files.set(u, (files.get(u) ?? 0) + 1);
+  const files = new Map<string, number>(); for (const u of await asked(page, /\/library\/[0-9a-f]+\/(operator-[mf]|shared)\//)) files.set(u, (files.get(u) ?? 0) + 1);
   assert(files.size > 50, `${files.size} files of two packages asked for`);
   assert(Math.max(...files.values()) <= 2, "a person's file was asked for more than twice (ahead, and by its loader): " + [...files].filter(([, n]) => n > 2).map(([u, n]) => n + " " + u).slice(0, 3).join(", "));
   // the whole textures' files, fetched ahead once the first full picture stood
@@ -87,8 +87,7 @@ try {
   await command("person.set", { person: "standing-2", tone: "dark" });
   await command("person.set", { person: "operator-b", tone: "medium" });
   await command("person.set", { person: "standing-1", sex: "female", tone: "medium" });
-  await command("person.set", { person: "standing-1", sex: "male", tone: "dark", body: undefined });
-  const options = await command("person.options", { person: "standing-1" }), preset = (options.presets ?? options.result?.presets ?? options.report?.presets ?? []).at(-1);
+  await command("person.set", { person: "standing-1", sex: "male", tone: "dark", preset: "Heavy (weight P99 at median stature)" });
   await command("person.add", { person: "clay", stand: { x: 1.5, y: 1.5, heading: 90 }, style: "clay", sex: "female" });
   await settled(page, 5);
   const after = await skins(page);
@@ -97,7 +96,6 @@ try {
   await close(page, A, "a1", 5);
   const a = await differ(page, "a0", "a1");
   assert(a.range > 100 && a.over8 < .01, `a close picture of Operator A changed while others changed: ${JSON.stringify(a)}`);
-  console.log(JSON.stringify({ preset, pop, a, held: await held(page) }));
 
   // ---- a fresh page of the same scene draws the same people, to the point and to the pixel
   const fresh = await open("&person_keep=1");
