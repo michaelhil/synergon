@@ -6,12 +6,13 @@ import { newRoom } from "../server/room-model.ts";
 import type { RoomCatalog } from "../shared/room.ts";
 import { personFiles, personPackageUrl, TRANSCODER } from "../viewer/src/room-person-prefetch.ts";
 
-/** Addresses in the order to fetch them, smallest first: the models with what the people's first picture needs, then the top
- *  parts of the people's textures. `files`: the library's files by address. Empty when the library cannot furnish the demo. */
+/** Addresses in the order to fetch them, smallest first: the models and what the people's first picture needs. Not the top parts of
+ *  the people's textures (about 6 MB): the scene page fetches those itself once its first full picture stands, or as soon as a person
+ *  is drawn large (viewer/src/room-people-detail.ts). `files`: the library's files by address. Empty when the library cannot furnish the demo. */
 export function demoFiles(catalog: RoomCatalog, files: ReadonlyMap<string, Uint8Array>): string[] {
   let scene;
   try { scene = newRoom("demo-files", "Demo", catalog, "demo").scene; } catch { return []; }
-  const first = new Set<string>(), later = new Set<string>(), byId = new Map(catalog.releases.map(r => [r.id, r]));
+  const first = new Set<string>(), byId = new Map(catalog.releases.map(r => [r.id, r]));
   for (const i of scene.instances) { const r = byId.get(i.release); if (r) { first.add(r.modelUrl); first.add(r.manifestUrl); } }
   for (const p of scene.people) {
     const release = byId.get(p.sit?.release ?? p.stand?.release ?? scene.instances.find(i => i.id === p.seat)?.release ?? "");
@@ -19,8 +20,8 @@ export function demoFiles(catalog: RoomCatalog, files: ReadonlyMap<string, Uint8
     const description = personPackageUrl(release, p, "http://demo/"), at = (f: string) => new URL(f, description).pathname, about = at("");
     const bytes = files.get(about); if (!bytes) continue;
     const wanted = personFiles(JSON.parse(new TextDecoder().decode(bytes)), p.state.tone);
-    first.add(about); for (const f of wanted.first) first.add(at(f)); for (const f of wanted.later) later.add(at(f));
+    first.add(about); for (const f of wanted.first) first.add(at(f));
   }
   const bySize = (s: Set<string>) => [...s].filter(u => files.has(u)).sort((a, b) => files.get(a)!.byteLength - files.get(b)!.byteLength);
-  return [TRANSCODER + "basis_transcoder.js", TRANSCODER + "basis_transcoder.wasm", ...bySize(first), ...bySize(later)];
+  return [TRANSCODER + "basis_transcoder.js", TRANSCODER + "basis_transcoder.wasm", ...bySize(first)];
 }

@@ -422,6 +422,7 @@ if (!fast) {
     ["game controller", "room-gamepad-check.ts"],
     ["live screen content", "room-live-content-check.ts"],
     ["several people", "room-people-check.ts"],
+    ["people's packages", "room-people-families-check.ts"],
     ["people in other browsers", "room-browsers-check.ts"],
     ["control-room demo", "room-control-room-check.ts"],
     ["people move", "room-people-motion-check.ts"],

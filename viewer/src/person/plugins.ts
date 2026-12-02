@@ -28,8 +28,8 @@ export interface FrameContext {
 export interface Plugin {
   name: string;
   init?(ctx: FrameContext): void | Promise<void>;
-  /** The package's textures were completed (Avatar.completeTextures): `load` now gives the whole textures. */
-  texturesComplete?(ctx: FrameContext): void | Promise<void>;
+  /** Textures were replaced by whole ones (Avatar.exchange): draw from the new ones. */
+  exchange?(ctx: FrameContext, swap: ReadonlyMap<THREE.Texture, THREE.Texture>): void;
   frame(ctx: FrameContext): void;
   late?(ctx: FrameContext): void;
   ownsPose?(ctx: FrameContext): boolean;

@@ -1,7 +1,7 @@
 // One person in the product viewer: an avatar package (work/avatar-lab/FORMAT.md v0.5, and the product packages of
 // assets/manikin/: meshopt geometry, KTX2 textures, meshopt shape files, tones) loaded, shaped, posed and dressed. Ported from
 // the lab's `Avatar` class (work/avatar-lab/viewer/src/main.ts), the code whose look the designer passed:
-//   loader (GLTFLoader with MeshoptDecoder and KTX2Loader) · CPU shape bake from the measurement controls · joint deltas and
+//   loader (family.ts: what all people of one package share) · CPU shape bake from the measurement controls · joint deltas and
 //   inverse bind matrices · dof poses · twist and corrective drivers, sign-safe (a joint quaternion with w < 0 is read as the
 //   same rotation) · eight influences per vertex · dual-quaternion skinning by the `_DQS` mask (shaders.ts) · styles (dressed,
 //   clay) · wardrobe with per-pixel body masks · tones · the seated-operator layer, the eyes and the cloth pose as plug-ins ·
@@ -9,12 +9,9 @@
 // Clips (ported 2026-11-25 on the coordinator's decision): loaded on demand, per-body takes preferred (`perBody`, by the baked
 // person the body matches), otherwise the base take with its root translation scaled by leg length; sampled at a time (stills)
 // or played (live views); the same sign-safe drivers run after them.
-// Left out of the port: the debug views (gltf, clay, wire, checker, skeleton, weights), the plain stool, the stand-in props,
-// several people at once.
+// Left out of the port: the debug views (gltf, clay, wire, checker, skeleton, weights), the plain stool, the stand-in props, and
+// since 2026-12-02 a garment in a GLB of its own (no package had one).
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
-import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import * as MAT from "./materials.ts";
 import { Contact, closestOnSegments, type Capsule } from "./contact.ts";
 import { newPersonUniforms, personDepthMaterial, CAPSULES, type PersonUniforms } from "./shaders.ts";
@@ -25,157 +22,16 @@ import { T3, type Plugin, type FrameContext } from "./plugins.ts";
 import type { RigBinding } from "./types.ts";
 import { deriveBodyFit, hasModel } from "./body-fit.ts";
 import { section } from "./params.ts";
-import { joinKtx2 } from "../../../shared/ktx2-levels.ts";
+import { Family, makeLoaders, named, swapSlots, type Member, type ShapeFile } from "./family.ts";
 
 const IDLE_FPS: number = section("runtime").idle_fps;
-const STYLE = section("materials").style, ANCH = section("anchors"), GROUND = section("ground"), HANDS = section("operator").hand, LOOK = section("look");
+const STYLE = section("materials").style, ANCH = section("anchors"), GROUND = section("ground"), HANDS = section("operator").hand;
 interface Dof { id: string; joint: string; axis: number[]; min: number; max: number; label?: string; group?: string }
 
-/** Every file of a person package, and the KTX2 transcoder, is fetched with the release's revision appended (`?v=`): the live site
- *  sends no-cache on pages and data only, so a browser that kept one release's textures or shape files would otherwise pair them
- *  with the next release's GLB. Set from version.json before the first load (index.ts); data: and blob: URLs are left alone. */
-let assetRevision = "";
-export function setAssetRevision(v: string | null | undefined) { assetRevision = v ? String(v) : ""; }
-export const withRevision = (url: string) => (!assetRevision || /^(data|blob):/i.test(url) || /[?&]v=/.test(url) ? url : url + (url.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(assetRevision));
-const manager = new THREE.LoadingManager(); manager.setURLModifier(withRevision);
-
-/** The KTX2 file each loaded texture came from, by its image source (GLTFLoader's clones share it): a texture whose file
- *  is a first part (manifest `progressive`) is completed by Avatar.completeTextures. */
-const fileOf = new WeakMap<object, string>();
-/** Material slots a glTF or tone texture can sit in. */
-const TEXTURE_SLOTS = ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap", "alphaMap", "clearcoatMap", "clearcoatRoughnessMap", "clearcoatNormalMap", "sheenColorMap", "sheenRoughnessMap", "specularIntensityMap", "specularColorMap", "transmissionMap", "thicknessMap", "anisotropyMap", "iridescenceMap"];
-const bare = (url: string) => url.replace(/[?&]v=[^&]*$/, "");
-/** Block formats WebGL takes only in whole 4 x 4 blocks at the largest level (BC1-BC3, BC7, RGTC). */
-const BLOCK_FORMATS = new Set<number>([THREE.RGB_S3TC_DXT1_Format, THREE.RGBA_S3TC_DXT1_Format, THREE.RGBA_S3TC_DXT3_Format, THREE.RGBA_S3TC_DXT5_Format,
-  THREE.RGBA_BPTC_Format, THREE.RGB_BPTC_SIGNED_Format, THREE.RGB_BPTC_UNSIGNED_Format, THREE.RED_RGTC1_Format, THREE.SIGNED_RED_RGTC1_Format, THREE.RED_GREEN_RGTC2_Format, THREE.SIGNED_RED_GREEN_RGTC2_Format]);
-/** A KTX2 loader that transcodes to plain RGBA only (made when first needed). */
-let plainLoader: KTX2Loader | null = null;
-class PartsLoader extends KTX2Loader {
-  load(url: string, onLoad?: (t: THREE.CompressedTexture) => void, onProgress?: (e: ProgressEvent) => void, onError?: (e: unknown) => void) {
-    super.load(url, (t: any) => { fileOf.set(t.source, bare(url)); onLoad?.(t); }, onProgress, onError);
-  }
-  /** Where a browser has neither ETC2 nor ASTC (Firefox on a Mac; desktops on Windows and Linux), Basis is transcoded to
-   *  BC1, BC3 or BC7, and WebGL refuses their largest level unless it is whole 4 x 4 blocks: the texture never completes and
-   *  samples black. Packages since 2026-11-29 have whole blocks only (tools/manikin-build/pack.ts blockAlign); a scene pinned
-   *  to an earlier build still names the two weave maps of 1024 x 1011 and 1024 x 1026 texels, which turned every garment's
-   *  normal inside out there. Such a texture is transcoded again to plain RGBA (larger on the GPU, drawn the same). */
-  async _createTexture(buffer: ArrayBuffer, config: object = {}): Promise<THREE.CompressedTexture> {
-    const dv = new DataView(buffer), w = buffer.byteLength >= 28 ? dv.getUint32(20, true) : 4, h = buffer.byteLength >= 28 ? dv.getUint32(24, true) : 4;
-    const copy = w % 4 || h % 4 ? buffer.slice(0) : null;      // the transcoder's worker takes the buffer itself
-    const t: THREE.CompressedTexture = await (KTX2Loader.prototype as any)._createTexture.call(this, buffer, config);
-    if (!copy || !BLOCK_FORMATS.has(t.format as number)) return t;
-    t.dispose();
-    if (!plainLoader) {
-      plainLoader = new KTX2Loader(manager).setTranscoderPath(this.transcoderPath).setWorkerLimit(1);
-      plainLoader.workerConfig = { astcSupported: false, astcHDRSupported: false, etc1Supported: false, etc2Supported: false, dxtSupported: false, bptcSupported: false, pvrtcSupported: false };
-    }
-    return (plainLoader as any)._createTexture(copy);
-  }
-}
-let ktx2: KTX2Loader | null = null;
-/** The loaders, made once per page: three's own decoders (the KTX2 transcoder is served at `transcoder`, the meshopt decoder is in this chunk). */
-export function makeLoaders(renderer: THREE.WebGLRenderer, transcoder: string) {
-  if (!ktx2) {      // geometry decoded off the main thread (GLTFLoader and loadBakes use the async decode)
-    // the decoder revokes its workers' script URL at once; Firefox fetches a worker's script from the main thread and keeps a
-    // revoked URL about 5 s, and a long shader build on Windows outlasted that: every worker failed silently and the people
-    // never appeared. The URL is kept (one small script).
-    const revoke = URL.revokeObjectURL;
-    URL.revokeObjectURL = () => {};
-    try { MeshoptDecoder.useWorkers(Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) >> 1))); } finally { URL.revokeObjectURL = revoke; }
-  }
-  ktx2 ??= new PartsLoader(manager).setTranscoderPath(transcoder).detectSupport(renderer);
-  const gltf = new GLTFLoader(manager); gltf.setMeshoptDecoder(MeshoptDecoder); gltf.setKTX2Loader(ktx2);
-  return { gltf, ktx2 };
-}
-
-/** Start the KTX2 transcoder's workers before the first texture needs them (each compiles the transcoder's WebAssembly,
- *  some hundred milliseconds), e.g. while the person's files are still downloading. Once per page. */
-let warmed = false;
-export function warmLoaders(renderer: THREE.WebGLRenderer, transcoder: string) {
-  if (warmed) return; warmed = true;
-  const { ktx2: loader } = makeLoaders(renderer, transcoder);
-  void loader.init().then(() => {
-    const pool = (loader as unknown as { workerPool?: { pool?: number; _initWorker?: (id: number) => void } }).workerPool;
-    for (let i = 0; i < (pool?.pool ?? 0); i++) pool?._initWorker?.(i);
-  }).catch(() => {});
-}
-
-/** Eight influences per vertex (lab dqs.ts loadSecondInfluences): a package keeps a complete four-influence set in JOINTS_0 /
- *  WEIGHTS_0 and may add the full eight as a separate whole set in _JOINTS8_0/1, _WEIGHTS8_0/1; then the person is skinned with
- *  that set INSTEAD of set 0. Every other skinned mesh gets a zero second weight set (a missing attribute reads 1 in WebGL). */
-/** Where a mesh is a crease, 0 to 1 per vertex (designer, REVIEW-11: shading in the person's own creases; [look]): the vertices
- *  welded by position (seams), then how far each one's neighbours stand above its tangent plane, per edge length (a concave fold, an
- *  eye socket, between the fingers: positive), averaged over cavity_smooth passes so it shades a band, times cavity_gain. On the rest
- *  shape once per geometry: a fold is where it is whatever the body's size. */
-export function cavityOf(g: THREE.BufferGeometry): Float32Array {
-  const P = g.attributes.position, n = P.count, I = g.index, out = new Float32Array(n);
-  // weld by position rounded to 0.01 mm: an open-addressing table of the rounded coordinates, each group named after its
-  // first vertex (numbered in vertex order, as the map of string keys this replaces numbered them)
-  const K = new Int32Array(n * 3), X = new Float64Array(n * 3);
-  for (let v = 0; v < n; v++) { const x = P.getX(v), y = P.getY(v), z = P.getZ(v); X[3 * v] = x; X[3 * v + 1] = y; X[3 * v + 2] = z; K[3 * v] = Math.round(x * 1e5); K[3 * v + 1] = Math.round(y * 1e5); K[3 * v + 2] = Math.round(z * 1e5); }
-  let size = 1; while (size < 2 * n) size <<= 1;
-  const table = new Int32Array(size).fill(-1), mask = size - 1, rep = new Int32Array(n);
-  for (let v = 0; v < n; v++) {
-    const a = K[3 * v], b = K[3 * v + 1], c = K[3 * v + 2];
-    let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791)) & mask;
-    for (;;) { const u = table[h]; if (u < 0) { table[h] = v; rep[v] = v; break; } if (K[3 * u] === a && K[3 * u + 1] === b && K[3 * u + 2] === c) { rep[v] = u; break; } h = (h + 1) & mask; }
-  }
-  const wid = new Int32Array(n), first: number[] = [];
-  for (let v = 0; v < n; v++) wid[v] = rep[v] === v ? (first.push(v), first.length - 1) : wid[rep[v]];
-  const W = first.length, pos = new Float64Array(W * 3);
-  for (let i = 0; i < W; i++) { const v = first[i]; pos[3 * i] = X[3 * v]; pos[3 * i + 1] = X[3 * v + 1]; pos[3 * i + 2] = X[3 * v + 2]; }
-  const nrm = new Float64Array(W * 3), sum = new Float64Array(W * 3), cnt = new Float64Array(W), el = new Float64Array(W), nt = I ? I.count : n;
-  const edges = new Int32Array(nt * 2); let ne = 0;
-  const half = (p: number, q: number) => { sum[3 * p] += pos[3 * q]; sum[3 * p + 1] += pos[3 * q + 1]; sum[3 * p + 2] += pos[3 * q + 2]; cnt[p]++; el[p] += Math.hypot(pos[3 * q] - pos[3 * p], pos[3 * q + 1] - pos[3 * p + 1], pos[3 * q + 2] - pos[3 * p + 2]); };
-  const edge = (i: number, j: number) => { edges[ne++] = i; edges[ne++] = j; half(i, j); half(j, i); };
-  for (let t = 0; t < nt; t += 3) {
-    const a = wid[I ? I.getX(t) : t], b = wid[I ? I.getX(t + 1) : t + 1], c = wid[I ? I.getX(t + 2) : t + 2]; if (a === b || b === c || a === c) continue;
-    const ux = pos[3 * b] - pos[3 * a], uy = pos[3 * b + 1] - pos[3 * a + 1], uz = pos[3 * b + 2] - pos[3 * a + 2], vx = pos[3 * c] - pos[3 * a], vy = pos[3 * c + 1] - pos[3 * a + 1], vz = pos[3 * c + 2] - pos[3 * a + 2];
-    const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
-    nrm[3 * a] += fx; nrm[3 * a + 1] += fy; nrm[3 * a + 2] += fz; nrm[3 * b] += fx; nrm[3 * b + 1] += fy; nrm[3 * b + 2] += fz; nrm[3 * c] += fx; nrm[3 * c + 1] += fy; nrm[3 * c + 2] += fz;
-    edge(a, b); edge(b, c); edge(c, a);
-  }
-  let c = new Float64Array(W);
-  for (let i = 0; i < W; i++) { if (!cnt[i]) continue; const L = Math.hypot(nrm[3 * i], nrm[3 * i + 1], nrm[3 * i + 2]) || 1, e = el[i] / cnt[i] || 1;
-    c[i] = ((sum[3 * i] / cnt[i] - pos[3 * i]) * nrm[3 * i] + (sum[3 * i + 1] / cnt[i] - pos[3 * i + 1]) * nrm[3 * i + 1] + (sum[3 * i + 2] / cnt[i] - pos[3 * i + 2]) * nrm[3 * i + 2]) / L / e; }
-  for (let it = 0; it < LOOK.cavity_smooth; it++) { const acc = new Float64Array(W), k = new Float64Array(W);
-    for (let e = 0; e < ne; e += 2) { const i = edges[e], j = edges[e + 1]; acc[i] += c[j]; k[i]++; acc[j] += c[i]; k[j]++; }
-    const nx = new Float64Array(W); for (let i = 0; i < W; i++) nx[i] = k[i] ? 0.5 * c[i] + 0.5 * acc[i] / k[i] : c[i]; c = nx; }
-  for (let v = 0; v < n; v++) out[v] = Math.min(1, Math.max(0, c[wid[v]] * LOOK.cavity_gain));
-  return out;
-}
-const zeroWeights = new Map<number, THREE.BufferAttribute>();
-const zeros = (c: number) => { let z = zeroWeights.get(c); if (!z) { z = new THREE.BufferAttribute(new Uint8Array(c * 4), 4, true); zeroWeights.set(c, z); } return z; };
-async function secondInfluences(gltf: any, meshes: THREE.SkinnedMesh[]) {
-  for (const me of meshes) {
-    const g = me.geometry; if (g.userData.set4) continue;
-    g.userData.set4 = { skinIndex: g.attributes.skinIndex, skinWeight: g.attributes.skinWeight, skinWeight1: zeros(g.attributes.position.count) };
-    const A = g.attributes as any;
-    if (A._joints8_0 && A._joints8_1 && A._weights8_0 && A._weights8_1) g.userData.set8 = { skinIndex: A._joints8_0, skinWeight: A._weights8_0, skinIndex1: A._joints8_1, skinWeight1: A._weights8_1 };
-    else {
-      const a = gltf?.parser.associations.get(me), prim = a && gltf.parser.json.meshes[a.meshes]?.primitives[a.primitives ?? 0], j = prim?.attributes.JOINTS_1, w = prim?.attributes.WEIGHTS_1;
-      if (j !== undefined && w !== undefined) {
-        const w1: THREE.BufferAttribute = await gltf.parser.getDependency("accessor", w), w0 = (g.attributes.skinWeight as THREE.BufferAttribute).clone();
-        for (let i = 0; i < w0.count; i++) { const s1 = w1.getX(i) + w1.getY(i) + w1.getZ(i) + w1.getW(i), k = Math.max(0, 1 - s1); w0.setXYZW(i, w0.getX(i) * k, w0.getY(i) * k, w0.getZ(i) * k, w0.getW(i) * k); }
-        g.userData.set8 = { skinIndex: g.attributes.skinIndex, skinWeight: w0, skinIndex1: await gltf.parser.getDependency("accessor", j), skinWeight1: w1 };
-      }
-    }
-    // the joint indices as floats: the package stores them as plain bytes, which Direct3D (Windows browsers) cannot feed to the
-    // shader's float input, so the browser built a second copy of every person program at its first draw, seconds each
-    const floats = new Map<THREE.BufferAttribute, THREE.BufferAttribute>();
-    const asFloat = (a: THREE.BufferAttribute) => { if (!a || a.normalized || a.array instanceof Float32Array) return a;
-      let f = floats.get(a); if (!f) { const n = a.count, w = a.itemSize, il = (a as any).isInterleavedBufferAttribute;
-        let out: Float32Array; if (!il) out = Float32Array.from(a.array as ArrayLike<number>); else { out = new Float32Array(n * w); for (let i = 0; i < n; i++) for (let k = 0; k < w; k++) out[i * w + k] = a.getComponent(i, k); }
-        f = new THREE.Float32BufferAttribute(out, w); floats.set(a, f); } return f; };
-    for (const s of [g.userData.set4, g.userData.set8]) if (s) for (const k of ["skinIndex", "skinIndex1"]) if (s[k]) s[k] = asFloat(s[k]);
-    const set = g.userData.set8 ?? g.userData.set4;
-    for (const [k, v] of Object.entries(set)) g.setAttribute(k, v as THREE.BufferAttribute);
-    if (!set.skinIndex1) g.deleteAttribute("skinIndex1");
-  }
-}
-
-export class Avatar {
-  manifest: any; base = ""; root!: THREE.Object3D; holder = new THREE.Group(); meshes: THREE.SkinnedMesh[] = []; skeletons: THREE.Skeleton[] = []; bones = new Map<string, THREE.Bone>();
+export class Avatar implements Member {
+  /** The package, shared with everybody drawn from it. */
+  family!: Family;
+  manifest: any; root!: THREE.Object3D; holder = new THREE.Group(); meshes: THREE.SkinnedMesh[] = []; skeletons: THREE.Skeleton[] = []; bones = new Map<string, THREE.Bone>();
   restQ = new Map<string, THREE.Quaternion>(); baseLocalP = new Map<string, THREE.Vector3>(); baseWorldP = new Map<string, THREE.Vector3>(); restWorldQ = new Map<string, THREE.Quaternion>();
   nowWorldP = new Map<string, THREE.Vector3>(); nowLocalP = new Map<string, THREE.Vector3>();
   shape: Record<string, number> = {}; weights: Record<string, number> = {}; measures: Record<string, number> = {};
@@ -191,97 +47,31 @@ export class Avatar {
   /** Where a standing person's eyes look (package frame; Stander), or null: the eyes plug-in fixates it while the seated
    *  layer is off. */
   gaze: [number, number, number] | null = null; bakeMs = 0; swapMs = 0; unknownDrivers: string[] = [];
-  private gltfLoader!: GLTFLoader;
-  /** Textures by URL, shared by every person drawn with the same renderer (several people of one package upload, transcode
-   *  and hold each texture once); `loaded` the ones that have arrived. */
-  private shared: SharedTextures; private texCache: Map<string, Promise<THREE.Texture>>; private loaded: Map<string, THREE.Texture>;
-  constructor(private renderer: THREE.WebGLRenderer, private transcoder: string) {
-    this.holder.name = "person"; this.holder.userData.notInIds = true;
-    let sh = SHARED.get(renderer); if (!sh) SHARED.set(renderer, sh = { cache: new Map(), loaded: new Map(), users: 0 });
-    this.shared = sh; sh.users++; this.texCache = sh.cache; this.loaded = sh.loaded;
-  }
+  constructor(private renderer: THREE.WebGLRenderer, private transcoder: string) { this.holder.name = "person"; this.holder.userData.notInIds = true; }
 
-  /** A side file of the package, relative to its manifest: KTX2 through the KTX2 loader, PNG or JPEG through the image loader. */
-  load = (path: string): Promise<THREE.Texture> => {
-    const url = new URL(path, new URL(this.base, location.href)).href;
-    let p = this.texCache.get(url);
-    if (!p) { p = !/\.ktx2(\?|$)/i.test(url) ? new THREE.TextureLoader(manager).loadAsync(url) : this.complete && this.tops.has(url) ? this.whole(url) : makeLoaders(this.renderer, this.transcoder).ktx2.loadAsync(url); this.texCache.set(url, p); void p.then((t) => { if (this.texCache.get(url) === p) this.loaded.set(url, t); }, () => {}); }
-    return p;
-  };
-  // ---- textures in two parts (asset contract 14.6): drawn first from the smaller levels, then completed
-  /** Absolute URL of each first part -> its top part (the manifest's `progressive.top`). */
-  tops = new Map<string, string>();
-  /** True once every texture is whole (and from then on textures load whole). */
-  complete = false;
-  private completing: Promise<void> | null = null;
-  /** One KTX2 texture whole: its first and top parts fetched (the first from the cache), joined to the original file, transcoded. */
-  private whole(url: string): Promise<THREE.Texture> {
-    const get = (u: string) => fetch(withRevision(u)).then((r) => { if (!r.ok) throw new Error(`${u} answered ${r.status}`); return r.arrayBuffer(); });
-    return Promise.all([get(url), get(this.tops.get(url)!)]).then(([a, b]) => {
-      const file = joinKtx2(new Uint8Array(a), new Uint8Array(b));
-      return new Promise<THREE.Texture>((res, rej) => makeLoaders(this.renderer, this.transcoder).ktx2.parse(file.buffer as ArrayBuffer, (t: any) => res(t), rej));      // not recorded in fileOf: it is whole
-    });
+  /** A side file of the package, relative to its manifest (Family.load). */
+  load = (path: string): Promise<THREE.Texture> => this.family.load(path);
+  /** True once everything the package's people draw is whole (asset contract 14.6: textures in two parts). */
+  get complete() { return this.family.complete; }
+  /** The whole textures in place of the first parts, for everybody drawn from this package (Family.completeTextures). */
+  completeTextures(): Promise<void> { return this.family.completeTextures(); }
+  /** Textures were replaced by whole ones: every material, uniform and plug-in of this person draws from them. The materials stay
+   *  what they are, so nothing is compiled or set up again; the picture is the one a package with whole textures gives. */
+  exchange(swap: ReadonlyMap<THREE.Texture, THREE.Texture>) {
+    const value = (u: any) => { const n = u && swap.get(u.value); if (n) u.value = n; };
+    for (const me of this.meshes) {
+      const src: any = me.userData.src, look: any = me.userData.look;
+      for (const h of new Set([me.material, src, src?.userData.toneOrig, look, me.customDepthMaterial, ...Object.values(me.userData.cut ?? {})])) swapSlots(h, swap);
+      value(look?.userData.labDetail); value(look?.userData.labEye?.labEyeMap);
+    }
+    if (this.manifest) for (const pl of this.plugins) pl.exchange?.(this.context(pl, 0), swap);
   }
-  /** Every texture drawn from a first part replaced by the whole texture, with the same settings (a clone that takes the
-   *  whole texture's image and levels), and the materials built again from them, as a tone switch does. The picture is then
-   *  the one a package with whole textures gives. Resolves at once for a package without parts; safe to call again. */
-  completeTextures(): Promise<void> {
-    if (this.complete || !this.tops.size) { this.complete = true; return Promise.resolve(); }
-    return this.completing ??= (async () => {
-      const partOf = (t: any): string | null => { const u = t?.isTexture ? fileOf.get(t.source) : undefined; return u && this.tops.has(u) ? u : null; };
-      const whole = new Map<string, THREE.Texture>(), made = new Map<THREE.Texture, THREE.Texture>(), old = new Set<THREE.Texture>();
-      // a tone or a garment may load while the whole textures arrive: look again until nothing drawn is a first part
-      for (let round = 0; round < 8; round++) {
-        await Promise.all([...this.texCache.values()].map((p) => p.catch(() => null)));
-        const holders: Record<string, any>[] = [];
-        for (const me of this.meshes) { const src: any = me.userData.src; if (!src) continue; holders.push(src); if (src.userData.toneOrig) holders.push(src.userData.toneOrig); }
-        const parts = new Set<string>();
-        for (const h of holders) for (const k of TEXTURE_SLOTS) { const u = partOf(h[k]); if (u) parts.add(u); }
-        for (const t of this.loaded.values()) { const u = partOf(t); if (u) parts.add(u); }
-        const missing = [...parts].filter((u) => !whole.has(u));
-        if (missing.length) { await Promise.all(missing.map(async (u) => whole.set(u, await this.whole(u)))); continue; }
-        const swap = (t: any): THREE.Texture => {
-          const u = partOf(t); if (!u) return t;
-          let n = made.get(t);
-          if (!n) { const w: any = whole.get(u)!; n = t.clone() as THREE.Texture; (n as any).source = w.source; (n as any).mipmaps = w.mipmaps; n.format = w.format; n.type = w.type; n.needsUpdate = true; made.set(t, n); old.add(t); }
-          return n!;
-        };
-        for (const h of holders) for (const k of TEXTURE_SLOTS) if (h[k]) h[k] = swap(h[k]);
-        for (const [u, t] of this.loaded) if (partOf(t)) { const n = swap(t); this.loaded.set(u, n); this.texCache.set(u, Promise.resolve(n)); }
-        this.complete = true;
-        this.buildMaterials(); await this.refreshWardrobe();
-        for (const pl of this.plugins) await pl.texturesComplete?.(this.context(pl, 0));
-        if (this.ready) this.update(0);       // the plug-ins patch the new materials in their frame hooks (the trousers' posed folds), as after a tone switch
-        break;
-      }
-      if (this.shared.users <= 1) for (const t of old) t.dispose();      // another person may still draw from a first part
-    })();
-  }
-  /** Side files asked for at the start of loadPackage (shape files, pose list). */
-  private early = new Map<string, Promise<ArrayBuffer>>();
   async loadPackage(url: string) {
-    this.base = url.slice(0, url.lastIndexOf("/") + 1);
-    const r = await fetch(withRevision(url)); if (!r.ok) throw new Error(`the person's package answered ${r.status} (${url})`);
-    this.manifest = await r.json();
-    const m = this.manifest;
-    for (const [first, top] of Object.entries<string>(m.progressive?.top ?? {})) this.tops.set(new URL(first, new URL(this.base, location.href)).href, new URL(top, new URL(this.base, location.href)).href);
-    this.gltfLoader = makeLoaders(this.renderer, this.transcoder).gltf;
-    // the shape files and the pose list asked for now, beside the GLB, and read when their turn comes
-    const early = (file: string) => { const p = fetch(withRevision(this.base + file)).then((r) => { if (!r.ok) throw new Error(`${file} answered ${r.status}`); return r.arrayBuffer(); }); p.catch(() => {}); return p; };
-    for (const b of [m.shape?.bake ?? []].flat()) if (b?.file) this.early.set(b.file, early(b.file));
-    if (m.posesFile && !m.poses) this.early.set(m.posesFile, early(m.posesFile));
-    await MeshoptDecoder.ready;
-    const gltf = await this.gltfLoader.loadAsync(this.base + m.glb);
+    this.family = await Family.join(this.renderer, this.transcoder, url, this);
+    const m = this.manifest = this.family.manifest, model = this.family.copy();
     // the rest pose is captured in the package's own frame (the holder is placed in the rig only afterwards)
-    this.root = gltf.scene; this.root.updateMatrixWorld(true);
-    this.root.traverse((o: any) => {
-      if (o.isMesh) { o.castShadow = !(o.material?.transparent || o.material?.transmission > 0 || /^(cornea|lens)/i.test(o.material?.name ?? "") || /^(eyeball|eye_wetline|clay_eyeball|lashes)/i.test(o.name ?? ""));      // clear shells and the eyeballs cast no shadow; the alpha-blended lash cards neither (a solid quad in the map)
-        o.receiveShadow = true; o.frustumCulled = false; }
-      if (o.isSkinnedMesh) { this.meshes.push(o); if (!this.skeletons.includes(o.skeleton)) this.skeletons.push(o.skeleton); }
-    });
+    this.root = model.root; this.meshes = model.meshes; this.skeletons = model.skeletons;
     for (const s of this.skeletons) for (const b of s.bones) this.bones.set(b.name, b);
-    await secondInfluences(gltf, this.meshes);
-    this.buildContactMasks();
     const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
     for (const [n, b] of this.bones) {
       b.matrixWorld.decompose(p, q, sc);
@@ -291,16 +81,11 @@ export class Avatar {
     this.rootBone = [...this.bones.values()].find((b) => !(b.parent as any)?.isBone)!;
     this.holder.add(this.root);
     for (const me of this.meshes) me.customDepthMaterial = personDepthMaterial(this.U);
-    for (const me of this.meshes) if (!me.geometry.attributes._cavity) me.geometry.setAttribute("_cavity", new THREE.BufferAttribute(cavityOf(me.geometry), 1));   // shading in its own creases (shaders.ts)
     for (const c of m.shape.controls) this.shape[c.id] = c.default ?? 0;
-    await this.loadBakes();
     this.dofs = m.dofs ?? [];
     for (const d of this.dofs) { this.dofById.set(d.id, d); this.dofValues[d.id] = 0; if (!this.dofsByJoint.has(d.joint)) this.dofsByJoint.set(d.joint, []); this.dofsByJoint.get(d.joint)!.push(d); }
     const unknown = [...new Set((m.drivers ?? []).map((d: any) => d.type).filter((t: string) => !["twist", "morph", "morphPose"].includes(t)))];
     if (unknown.length) { this.unknownDrivers = unknown as string[]; console.warn(`package ${m.name}: driver type(s) not implemented and ignored: ${unknown.join(", ")}`); }
-    if (m.posesFile && !m.poses) { const pb = await (this.early.get(m.posesFile) ?? Promise.reject()).catch(() => null); if (pb) m.poses = JSON.parse(new TextDecoder().decode(pb)); }
-    this.early.clear();
-    m.poses ??= [{ name: "Rest", dofs: {} }];
     this.applyShape();
     // styles and wardrobe; a package without them still gets "dressed" and "clay"
     m.styles ??= { dressed: { label: "Dressed" }, clay: { label: "Clay figure", wardrobe: false, show: this.meshes.filter((me) => me.userData.cls === "skin").map((me) => me.name), material: { color: STYLE.color, roughness: STYLE.roughness } } };
@@ -331,17 +116,6 @@ export class Avatar {
       if (overlap > 0 && dist > 1e-5) c.self.copy(v).multiplyScalar(Math.min(overlap, K.flatten_max) * (c.def.flatten ?? K.flatten) / dist); }
     return [...made.values()];
   }
-  /** Until the meshes carry `_CONTACT`: the masks from skin weights, as the manifest's `contact.masksFromWeights` says. */
-  buildContactMasks() {
-    const M = this.manifest.contact?.masksFromWeights; if (!M) return;
-    for (const me of this.meshes) { const g = me.geometry; if (g.getAttribute("_contact") && !g.userData.contactFromWeights) continue;
-      const set = g.userData.set8 ?? g.userData.set4 ?? { skinIndex: g.attributes.skinIndex, skinWeight: g.attributes.skinWeight }, n = g.attributes.position.count, out = new Float32Array(n * 4);
-      const table = ["x", "y", "z"].map((ch) => me.skeleton.bones.map((b) => M[ch]?.[b.name] ?? 0));
-      for (const [ji, wi] of [[set.skinIndex, set.skinWeight], [set.skinIndex1, set.skinWeight1]]) { if (!ji || !wi) continue;
-        for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const w = wi.getComponent(i, k); if (!w) continue; const j = ji.getComponent(i, k); for (let c = 0; c < 3; c++) out[i * 4 + c] += w * table[c][j]; } }
-      for (let i = 0; i < out.length; i++) out[i] = Math.min(1, out[i]);
-      g.setAttribute("_contact", new THREE.BufferAttribute(out, 4)); g.userData.contactFromWeights = true; }
-  }
   context(p: Plugin, dt: number): FrameContext {
     let st = this.pluginState.get(p.name); if (!st) { st = { ...(p.state ?? {}) }; this.pluginState.set(p.name, st); }
     return { THREE: T3, dt, manifest: this.manifest, bones: this.bones, rootBone: this.rootBone, root: this.root, restQ: this.restQ, restWorldP: this.nowWorldP, restWorldP0: this.baseWorldP, dofValues: this.dofValues, mode: this.mode, clip: this.clipName, time: this.action ? this.action.time : this.time, legScale: this.legScale,
@@ -349,39 +123,15 @@ export class Avatar {
   }
   state(name: string) { return this.context(this.plugins.find((p) => p.name === name)!, 0).state; }
   // ---- shape baked on the CPU (FORMAT.md 2d): positions and normals of the listed meshes are rewritten when a control moves.
-  // Files: the lab's raw layout (float32 base[N*3], then int16 targets[K][N*3]) or MP's meshopt encoding of the same numbers.
-  private bakes: { N: number; names: string[]; scales: number[]; base: Float32Array; deltas: Int16Array; work: Float32Array; nrm: Float32Array; meshes: { me: THREE.SkinnedMesh; src: ArrayLike<number> | null }[] }[] = [];
-  meshNamed(n: string) { return this.meshes.filter((me) => me.name === n || me.name.replace(/_\d+$/, "") === n); }
-  async loadBakes() {
-    for (const b of [this.manifest.shape.bake ?? []].flat()) {
-      const buf = await (this.early.get(b.file) ?? fetch(withRevision(this.base + b.file)).then((r) => { if (!r.ok) throw new Error(`shape file ${b.file} answered ${r.status}`); return r.arrayBuffer(); })), N = b.vertices, K = b.targets.length;
-      let base: Float32Array, deltas: Int16Array;
-      if (b.encoding === "meshopt") {
-        const D: any = MeshoptDecoder, src = (v: any) => new Uint8Array(buf, v.byteOffset, v.byteLength);
-        const [B, T]: Uint8Array[] = await Promise.all([D.decodeGltfBufferAsync(N, 12, src(b.base), "ATTRIBUTES"), D.decodeGltfBufferAsync(K * N, 8, src(b.deltas), "ATTRIBUTES")]);
-        base = new Float32Array(B!.buffer, B!.byteOffset, N * 3).slice(); const t4 = new Int16Array(T!.buffer, T!.byteOffset, K * N * 4);
-        deltas = new Int16Array(K * N * 3); for (let i = 0, j = 0; i < K * N; i++, j += 4) { deltas[i * 3] = t4[j]; deltas[i * 3 + 1] = t4[j + 1]; deltas[i * 3 + 2] = t4[j + 2]; }
-      } else {
-        if (buf.byteLength < N * 12 + K * N * 6) throw new Error(`${b.file}: too short for ${N} vertices and ${K} targets`);
-        base = new Float32Array(buf, 0, N * 3).slice(); deltas = new Int16Array(buf.slice(N * 12, N * 12 + K * N * 6));
-      }
-      if (b.frame === "blender") {            // +x left, -y forward, +z up  ->  +x left, +y up, +z forward
-        for (let i = 0; i < N * 3; i += 3) { const y = base[i + 1]; base[i + 1] = base[i + 2]; base[i + 2] = -y; }
-        for (let i = 0; i < K * N * 3; i += 3) { const y = deltas[i + 1]; deltas[i + 1] = deltas[i + 2]; deltas[i + 2] = -y === 32768 ? 32767 : -y; }
-      }
-      const o = b.offset ?? [0, 0, 0]; for (let i = 0; i < N * 3; i += 3) { base[i] += o[0]; base[i + 1] += o[1]; base[i + 2] += o[2]; }
-      const meshes = (b.meshes ?? ["body"]).flatMap((n: string) => this.meshNamed(n)).map((me: THREE.SkinnedMesh) => { const a = me.geometry.getAttribute("_src"); if (!a && me.geometry.attributes.position.count !== N) throw new Error(`mesh ${me.name}: no _SRC attribute and its vertex count is not ${N}`); return { me, src: a ? (a.array as ArrayLike<number>) : null }; });
-      for (const { me, src } of meshes) { const c = me.geometry.attributes.position.count, bb = new Float32Array(c * 3); for (let v = 0; v < c; v++) { const s = (src ? src[v] : v) * 3; bb[v * 3] = base[s]; bb[v * 3 + 1] = base[s + 1]; bb[v * 3 + 2] = base[s + 2]; } me.geometry.userData.bakeBase = bb; }   // rest positions of the base shape (eyes.ts finds its lid vertices by them)
-      this.bakes.push({ N, names: b.targets, scales: b.targetScale ?? b.targets.map(() => 1), base, deltas, work: new Float32Array(N * 3), nrm: new Float32Array(N * 3), meshes });
-    }
-  }
-  applyBakes(w: Record<string, number>) {
-    const t0 = performance.now();
-    for (const b of this.bakes) {
-      const P = b.work, n3 = b.N * 3; P.set(b.base);
+  // The files are the family's (Family.readShape); the result is written into this person's own positions and normals.
+  meshNamed(n: string) { return this.meshes.filter((me) => named(me, n)); }
+  applyBakes(shapes: ShapeFile[], w: Record<string, number>) {
+    const t0 = performance.now(), lids = this.family.lids();
+    for (const b of shapes) {
+      const P = b.work, n3 = b.vertices * 3; P.set(b.base);
       b.names.forEach((name, k) => { const f = (w[name] ?? 0) * b.scales[k] / 32767; if (!f) return; const d = b.deltas, off = k * n3; for (let i = 0; i < n3; i++) P[i] += f * d[off + i]; });
-      for (const { me, src } of b.meshes) {
-        const g = me.geometry, pos = g.attributes.position as THREE.BufferAttribute, nor = g.attributes.normal as THREE.BufferAttribute, pa = pos.array as Float32Array, na = nor.array as Float32Array, idx = g.index!.array, S = (v: number) => (src ? src[v] : v) * 3, Nn = b.nrm;
+      for (const { mesh, src } of b.meshes) {
+        const me = this.meshes[mesh], g = me.geometry, pos = g.attributes.position as THREE.BufferAttribute, nor = g.attributes.normal as THREE.BufferAttribute, pa = pos.array as Float32Array, na = nor.array as Float32Array, idx = g.index!.array, S = (v: number) => (src ? src[v] : v) * 3, Nn = b.normals;
         for (let v = 0; v < pos.count; v++) { const s = S(v); pa[v * 3] = P[s]; pa[v * 3 + 1] = P[s + 1]; pa[v * 3 + 2] = P[s + 2]; }
         // normals on the source topology (area-weighted), so vertices split at UV seams share one normal
         Nn.fill(0);
@@ -390,14 +140,14 @@ export class Avatar {
           Nn[a] += nx; Nn[a + 1] += ny; Nn[a + 2] += nz; Nn[bb] += nx; Nn[bb + 1] += ny; Nn[bb + 2] += nz; Nn[c] += nx; Nn[c + 1] += ny; Nn[c + 2] += nz; }
         for (let v = 0; v < pos.count; v++) { const s = S(v), l = Math.hypot(Nn[s], Nn[s + 1], Nn[s + 2]) || 1; na[v * 3] = Nn[s] / l; na[v * 3 + 1] = Nn[s + 1] / l; na[v * 3 + 2] = Nn[s + 2] / l; }
         pos.needsUpdate = true; nor.needsUpdate = true;
-        g.userData.bake = { version: (g.userData.bake?.version ?? 0) + 1, position: pa.slice() };     // for the eye module's lid lift
+        if (lids.has(me.name)) g.userData.bake = { version: (g.userData.bake?.version ?? 0) + 1, position: pa.slice() };     // for the eye module's lid lift
       }
     }
     this.bakeMs = performance.now() - t0;
   }
   // ---- styles, wardrobe, tones
   worn: Record<string, { garment: string | null; colourway: string | null }> = {}; style = ""; tone = ""; styleMat: THREE.MeshPhysicalMaterial | null = null;
-  maskU = { value: MAT.NO_MASK as THREE.Texture }; private maskKey = ""; private sideLoaded = new Set<string>();
+  maskU = { value: MAT.NO_MASK as THREE.Texture }; private maskKey = "";
   get slots(): any[] { return this.manifest.wardrobe?.slots ?? []; }
   get hasMasks() { return this.slots.some((s) => s.garments.some((g: any) => g.bodyMask)); }
   /** `sel`: { slot: garmentId | null | "none" | { garment, colourway } }, or the id of one of the manifest's outfits. */
@@ -431,7 +181,7 @@ export class Avatar {
     for (const [key, file] of Object.entries<string>(t.textures ?? {})) {
       const [mat, slot] = [key.slice(0, key.lastIndexOf(".")), key.slice(key.lastIndexOf(".") + 1)], tex = await this.load(file), prop = SLOT[slot];
       if (!prop) throw new Error(`tone ${id}: unknown texture slot '${slot}'`);
-      tex.flipY = false; tex.colorSpace = prop === "map" || prop === "emissiveMap" ? THREE.SRGBColorSpace : THREE.NoColorSpace; tex.needsUpdate = true;
+      MAT.settle(tex, { flipY: false, colorSpace: prop === "map" || prop === "emissiveMap" ? THREE.SRGBColorSpace : THREE.NoColorSpace });
       for (const me of this.meshes) { const src: any = me.userData.src; if (src?.name !== mat) continue; src[prop] = tex; if (prop === "roughnessMap") { src.metalnessMap = tex; if (src.userData.toneOrig.aoMap) src.aoMap = tex; } mats.add(mat); }   // ORM: roughness and metalness, and occlusion where the default tone has an occlusion map (not on the skin: the lab drew it without)
     }
     this.toneMaterials = t.materials ?? {};
@@ -446,7 +196,6 @@ export class Avatar {
     const hidden = new Set<THREE.Object3D>(), masks: string[] = [], glob = (p: string, n: string) => new RegExp("^" + p.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "(_\\d+)?$").test(n);
     for (const slot of this.slots) for (const g of slot.garments) {
       const w = this.worn[slot.id], on = dressed && w?.garment === g.id;
-      if (on && g.source && !this.sideLoaded.has(g.source)) await this.loadSide(g.source);
       if (!on) for (const n of g.meshes ?? []) for (const me of this.meshNamed(n)) hidden.add(me);
     }
     for (const slot of this.slots) for (const g of slot.garments) {
@@ -465,38 +214,9 @@ export class Avatar {
     for (const me of this.meshes) me.userData.hidden = hidden.has(me);
     this.styleMat = st.material ? MAT.styleMaterial(st.material, this.U) : null;
     const key = masks.join("|");
-    if (key !== this.maskKey) { this.maskKey = key; if (this.maskU.value !== MAT.NO_MASK) this.maskU.value.dispose(); this.maskU.value = await this.combineMasks(masks); }
+    if (key !== this.maskKey) { this.maskKey = key; this.maskU.value = await this.family.mask(masks); }
     this.applyView();
     this.swapMs = performance.now() - t0;
-  }
-  /** Images of body masks, combined (lighter wins) into one texture in the body's UV space. */
-  private async combineMasks(paths: string[]): Promise<THREE.Texture> {
-    if (!paths.length) return MAT.NO_MASK;
-    // fetched (the prefetch has them in the cache) and decoded off the main thread: as <img> loads they waited up to 0.4 s
-    // behind the texture downloads, the browser holding images back while other requests run
-    const imgs = await Promise.all(paths.map(async (p) => {
-      const r = await fetch(withRevision(this.base + p)); if (!r.ok) throw new Error("mask not found: " + p);
-      return createImageBitmap(await r.blob());
-    }));
-    const n = Math.min(STYLE.mask_size, Math.max(...imgs.map((i) => i.width))), c = document.createElement("canvas"); c.width = c.height = n;
-    const x = c.getContext("2d")!; x.fillStyle = "#000"; x.fillRect(0, 0, n, n); x.globalCompositeOperation = "lighten";
-    for (const i of imgs) { x.drawImage(i, 0, 0, n, n); i.close(); }
-    const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = STYLE.mask_anisotropy; t.needsUpdate = true;
-    return t;
-  }
-  /** A garment kept in its own small GLB (same joint names): loaded on first use and bound to this person's skeleton. */
-  async loadSide(source: string) {
-    const g: any = await this.gltfLoader.loadAsync(this.base + source), main = this.skeletons[0], index = new Map(main.bones.map((b, i) => [b.name, i])), add: THREE.SkinnedMesh[] = [];
-    g.scene.updateMatrixWorld(true); g.scene.traverse((o: any) => { if (o.isSkinnedMesh) add.push(o); });
-    for (const me of add) {
-      const map = me.skeleton.bones.map((b) => index.get(b.name) ?? 0);
-      await secondInfluences(g, [me]);
-      const si = me.geometry.attributes.skinIndex as THREE.BufferAttribute;      // after: secondInfluences gives it as floats
-      if (!map.every((v, i) => v === i)) for (const si2 of new Set<THREE.BufferAttribute>([si, me.geometry.userData.set8?.skinIndex, me.geometry.userData.set8?.skinIndex1])) if (si2) { for (let i = 0; i < si2.count; i++) for (let k = 0; k < 4; k++) si2.setComponent(i, k, map[si2.getComponent(i, k)]); si2.needsUpdate = true; }
-      this.root.add(me); me.bind(main, me.bindMatrix); me.castShadow = true; me.receiveShadow = true; me.frustumCulled = false; me.customDepthMaterial = personDepthMaterial(this.U); this.meshes.push(me);
-    }
-    this.sideLoaded.add(source);
-    this.buildMaterials(add); this.applyShape(); this.buildContactMasks();
   }
   buildMaterials(only?: THREE.SkinnedMesh[]) {
     const mm = { ...(this.manifest.materials ?? {}), ...this.toneMaterials }, masked = this.hasMasks;
@@ -548,7 +268,7 @@ export class Avatar {
   applyShape() {
     const w = this.weights = this.shapeWeights(), sh = this.manifest.shape;
     for (const me of this.meshes) if (me.morphTargetDictionary) for (const [t, v] of Object.entries(w)) { const i = me.morphTargetDictionary[t]; if (i !== undefined) me.morphTargetInfluences![i] = v; }
-    if (this.bakes.length) this.applyBakes(w);
+    if (this.family.shapes.length) this.applyBakes(this.family.shapes, w);
     // the skeleton follows: new rest position of every joint, its local translation and its inverse bind matrix
     const jd = sh.jointDeltas ?? {};
     for (const [n, b0] of this.baseWorldP) {
@@ -625,7 +345,7 @@ export class Avatar {
     const own = c.perBody?.[this.person], key = own ? name + "@" + this.person : name;
     if (!this.clips.has(key)) {
       const source = own ?? c.source; if (!source || source === "glb") throw new Error("no file for clip " + name);
-      const g = await this.gltfLoader.loadAsync(new URL(source, new URL(this.base, location.href)).href); const clip = g.animations[0]; clip.name = key; this.clips.set(key, clip);
+      const g = await makeLoaders(this.renderer, this.transcoder).gltf.loadAsync(new URL(source, new URL(this.family.base, location.href)).href); const clip = g.animations[0]; clip.name = key; this.clips.set(key, clip);
       if (token !== this.clipToken) return false;
     }
     this.mixer ??= new THREE.AnimationMixer(this.root);
@@ -821,11 +541,13 @@ export class Avatar {
     }
     return Promise.all(jobs);
   }
-  dispose() { if (!this.disposed) { this.disposed = true; this.shared.users--; } this.holder.removeFromParent(); this.contact.dispose(); this.root.traverse((o: any) => { if (o.isMesh) { o.geometry.dispose(); } }); }
+  dispose() {
+    if (this.disposed) return; this.disposed = true;
+    this.holder.removeFromParent(); this.contact.dispose();
+    for (const s of this.skeletons) s.dispose();
+    this.family?.leave(this, this.meshes.map((me) => me.geometry));
+  }
 }
-
-interface SharedTextures { cache: Map<string, Promise<THREE.Texture>>; loaded: Map<string, THREE.Texture>; users: number }
-const SHARED = new WeakMap<THREE.WebGLRenderer, SharedTextures>();
 
 /** The seated-operator layer as a plug-in (lab operator.ts seatedOperator.frame): builds the solver for the current body shape,
  *  matches the body to a baked person's fit, sets the targets (the rig binding's over the stand-in's), solves the script at the

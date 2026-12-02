@@ -15,7 +15,7 @@ const root = mkdtempSync(join(tmpdir(), "synergon-public-")), release = join(roo
 type Pin = { id: string; digest: string };
 let pins: Pin[] = [], people = "";   // people: the digest the person packages are served under
 /** Where a file of an edition is served, below /api/library/. */
-const address = (digest: string, name: string) => name.startsWith("manikin/") ? people + "/" + name.slice(8) : digest + "/" + name;
+const address = (digest: string, name: string) => name.startsWith("manikin/") && !name.startsWith("manikin/params/") ? people + "/" + name.slice(8) : digest + "/" + name;
 beforeAll(async () => {
   mkdirSync(join(release, "server"), { recursive: true });
   const built = Bun.spawnSync([process.execPath, "build", join(import.meta.dir, "room-public.ts"), "--target", "bun", "--outfile", join(release, "server", "server.js")]);

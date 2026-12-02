@@ -11,6 +11,13 @@ import { personShader, type PersonUniforms } from "./shaders.ts";
 
 const M = section("materials"), SK = M.skin, DT = M.detail, EY = M.eye, ES = M.eye_shader, LA = M.lashes, HA = M.hair, CL = M.cloth, LE = M.leather;
 type Loader = (url: string) => Promise<THREE.Texture>;
+/** A texture with the settings its use asks for, and sent to the graphics chip again only if they were others: people share it. */
+export function settle<T extends THREE.Texture>(t: T, want: Partial<Pick<THREE.Texture, "flipY" | "colorSpace" | "wrapS" | "wrapT" | "anisotropy">>): T {
+  let changed = false;
+  for (const [k, v] of Object.entries(want)) if ((t as any)[k] !== v) { (t as any)[k] = v; changed = true; }
+  if (changed) t.needsUpdate = true;
+  return t;
+}
 
 // ---- procedural detail normal maps (until the assets bring their own) --------------------------------
 function normalFromHeight(n: number, h: (x: number, y: number) => number, strength: number): THREE.Texture {
@@ -87,10 +94,11 @@ function withUv(sh: any) {
 }
 /** Tiling detail normal on top of whatever normal the material already has (folds from the asset, weave from here): its own
  *  UV scale (repeats per unit of UV0) and strength. `opts.detail` names a built-in pattern, `opts.detailNormal` a tiling image. */
-function addDetail(opts: any, load: Loader, fallback: "weave" | "leather", scale: number, strength: number): ((sh: any) => void) | null {
+function addDetail(m: THREE.Material, opts: any, load: Loader, fallback: "weave" | "leather", scale: number, strength: number): ((sh: any) => void) | null {
   if (opts.detail === "none") return null;
   const u = { labDetail: { value: opts.detailNormal ? FLAT_NORMAL : detailNormal(opts.detail ?? fallback) as THREE.Texture }, labDetailScale: { value: opts.detailScale ?? scale }, labDetailStrength: { value: opts.detailStrength ?? strength } };
-  if (opts.detailNormal) void load(opts.detailNormal).then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = DT.anisotropy; t.needsUpdate = true; u.labDetail.value = t; });
+  if (opts.detailNormal) void load(opts.detailNormal).then((t) => { u.labDetail.value = settle(t, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: DT.anisotropy }); });
+  m.userData.labDetail = u.labDetail;      // a whole texture takes the place of its first part there too (Avatar.exchange)
   return (sh: any) => {
     Object.assign(sh.uniforms, u); withUv(sh);
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D labDetail; uniform float labDetailScale; uniform float labDetailStrength;")
@@ -105,7 +113,14 @@ function addDetail(opts: any, load: Loader, fallback: "weave" | "leather", scale
 	}`);
   };
 }
-function tiled(t: THREE.Texture, rep: number) { const c = t.clone(); c.repeat.set(rep, rep); c.needsUpdate = true; return c; }
+const repeats = new Map<string, THREE.Texture>();
+/** A pattern repeated over the surface, one texture per pattern and number of repeats (a clone for every material of every person
+ *  sent the pattern to the graphics chip again). */
+function tiled(kind: "skin" | "leather", rep: number) {
+  const key = kind + rep; let c = repeats.get(key);
+  if (!c) { repeats.set(key, c = detailNormal(kind).clone()); c.repeat.set(rep, rep); c.needsUpdate = true; }
+  return c;
+}
 const maskVertex = (sh: any) => sh.vertexShader.replace("#include <common>", "#include <common>\nuniform sampler2D labMask; uniform float labMaskPush;")
   .replace("vLabUv = uv;", "vLabUv = uv;\n\ttransformed -= normal * ( labMaskPush * texture2D( labMask, uv ).r );");
 const maskFragment = (sh: any) => sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D labMask;")
@@ -129,9 +144,9 @@ export function skin(src: any, opts: any, load: Loader): THREE.MeshPhysicalMater
   // the thin oily coat, per material from the manifest (a darker tone carries a lower, rougher coat): clearcoat, clearcoatRoughness, clearcoatMap
   m.clearcoat = opts.clearcoat ?? SK.clearcoat; m.clearcoatRoughness = opts.clearcoatRoughness ?? SK.clearcoat_roughness;
   if (src.clearcoatMap) m.clearcoatMap = src.clearcoatMap; if (src.clearcoatRoughnessMap) m.clearcoatRoughnessMap = src.clearcoatRoughnessMap;
-  if (opts.clearcoatMap) void load(opts.clearcoatMap).then((t) => { t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.needsUpdate = true; m.clearcoatMap = t; m.needsUpdate = true; });
+  if (opts.clearcoatMap) void load(opts.clearcoatMap).then((t) => { m.clearcoatMap = settle(t, { colorSpace: THREE.NoColorSpace, flipY: false }); m.needsUpdate = true; });
   m.sheen = SK.sheen[0]; m.sheenRoughness = SK.sheen[1]; m.sheenColor = new THREE.Color().fromArray(SK.sheen_color);
-  if (!m.normalMap) { m.normalMap = tiled(detailNormal("skin"), opts.microTiling ?? SK.micro_tiling); const ms = opts.microStrength ?? SK.micro_strength; m.normalScale.set(ms, ms); }
+  if (!m.normalMap) { m.normalMap = tiled("skin", opts.microTiling ?? SK.micro_tiling); const ms = opts.microStrength ?? SK.micro_strength; m.normalScale.set(ms, ms); }
   // the body under cloth: `opts.mask` holds the combined mask of the worn garments (body UV0 space, white = hidden). The skin is cut
   // there with an anti-aliased edge (alpha-to-coverage) and pushed inward a little so it cannot z-fight the cloth.
   const mask = opts.mask as { value: THREE.Texture } | undefined;
@@ -290,21 +305,21 @@ export function cloth(src: any, opts: any, load: Loader): THREE.MeshPhysicalMate
     const s = new THREE.MeshStandardMaterial(); copyMaps(s, src);
     s.roughness = src.roughnessMap ? src.roughness : CL.roughness;
     if (s.alphaTest > 0) { s.alphaToCoverage = true; s.transparent = false; }
-    const d = addDetail(opts, load, "weave", opts.tiling ?? CL.detail[0], CL.detail[1]);
+    const d = addDetail(s, opts, load, "weave", opts.tiling ?? CL.detail[0], CL.detail[1]);
     if (d) { s.onBeforeCompile = d; s.customProgramCacheKey = () => "lab-cloth-detail-lite"; }
     return s;
   }
   const m = new THREE.MeshPhysicalMaterial(); copyMaps(m, src);
   m.roughness = src.roughnessMap ? src.roughness : CL.roughness; m.sheen = CL.sheen[0]; m.sheenRoughness = CL.sheen[1]; m.sheenColor = m.color.clone().lerp(new THREE.Color(1, 1, 1), CL.sheen_tint[0]).multiplyScalar(CL.sheen_tint[1]); m.specularIntensity = CL.specular;
   if (m.alphaTest > 0) { m.alphaToCoverage = true; m.transparent = false; }      // a garment cut per pixel (alphaMode MASK): anti-aliased hem
-  const detail = addDetail(opts, load, "weave", opts.tiling ?? CL.detail[0], CL.detail[1]);
+  const detail = addDetail(m, opts, load, "weave", opts.tiling ?? CL.detail[0], CL.detail[1]);
   if (detail) { m.onBeforeCompile = detail; m.customProgramCacheKey = () => "lab-cloth-detail"; }
   return m;
 }
 export function leather(src: any, opts: any = {}): THREE.MeshPhysicalMaterial {
   const m = new THREE.MeshPhysicalMaterial(); copyMaps(m, src);
   m.roughness = src.roughnessMap ? src.roughness : LE.roughness; m.clearcoat = LE.clearcoat[0]; m.clearcoatRoughness = LE.clearcoat[1]; m.specularIntensity = LE.specular;
-  if (!m.normalMap) { m.normalMap = tiled(detailNormal("leather"), opts.tiling ?? LE.detail[0]); m.normalScale.set(LE.detail[1], LE.detail[1]); }
+  if (!m.normalMap) { m.normalMap = tiled("leather", opts.tiling ?? LE.detail[0]); m.normalScale.set(LE.detail[1], LE.detail[1]); }
   return m;
 }
 export function rubber(src: any): THREE.MeshPhysicalMaterial { const m = new THREE.MeshPhysicalMaterial(); copyMaps(m, src); m.roughness = M.rubber.roughness; m.specularIntensity = M.rubber.specular; return m; }

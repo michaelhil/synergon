@@ -2,7 +2,7 @@
 title: The person in the viewer
 tldr: The designer-passed manikin runs in the product viewer as its own script, after the rig is ready; in a room the operator is drawn first from half-size textures and completed a quarter of a second later (cold 2.6 → 1.8 s at 48 Mbit/s). Its shader changes are confined to its materials; it idles at 30 frames a second only in a live view.
 status: draft
-updated: 2026-11-29
+updated: 2026-12-02
 tags: [viewer, manikin, implementation, rendering, performance]
 ---
 
@@ -226,8 +226,13 @@ work and waiting came before the operator was seated.
 | Shaders | the contact's sink pass, the shadow-map pass and the drawn materials start building in the background (KHR_parallel_shader_compile) when the operator is placed, while the seated pose is solved; before, the first frames waited for the driver 40 to 140 ms each | `Avatar.prewarm`, `Contact.prewarm` |
 | CPU at load | the skin's pore normal map by a grid search (83 → 24 ms) and the crease weights without string keys (`cavityOf`); both give exactly the earlier values (`cells.test.ts`, `cavity.test.ts`) | `materials.ts`, `avatar.ts` |
 
-`data-operator-detail` on the room's stage is `first` while the operator is drawn from the first parts and `full` once
-whole; `tools/startup-measure.ts` reports the second as `full`. The standalone viewer (`person/index.ts`) completes the
+**Since 2026-12-02** a package is loaded once for all its people, the room replaces the first parts only when a person is drawn large, and their top
+parts are fetched when the page is idle ([what the people share, textures on need](several-people.md#what-the-people-share)). The
+loading code named in the table lies in `viewer/src/person/family.ts` now (`Family.completeTextures`, `Family.mask`, `cavityOf`). The measurements below are of
+2026-11-29.
+
+`data-operator-detail` on the room's stage was `first` while the operator was drawn from the first parts and `full` once
+whole ([what it says now](several-people.md#textures-on-need)); `tools/startup-measure.ts` reports the second as `full`. The standalone viewer (`person/index.ts`) completes the
 textures before it shows the person, so scripts, the packet tool and saved pictures see the whole textures only.
 
 Measured on the M2 (headed Chrome, 1600 × 1000, DPR 2) against a local server compressing as production does, throttled to
