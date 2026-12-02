@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, statSync, mkdtempSync, symlinkSync, writeFil
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { verifySite, routeProbe, rollbackRefusal, FIRST_ROLLOUT, HEALTH_MS } from "../deploy.ts";
+import { verifySite, routeProbe, switchBackRefusal, FIRST_ROLLOUT, HEALTH_MS } from "../deploy.ts";
 import { READS, currentVersion } from "../version.ts";
 import { serveFolder } from "../dist.ts";
 
@@ -36,7 +36,7 @@ function fakeApi(status: () => number, revision: () => string, workspaces = true
   } });
 }
 async function run(name: string, site: { origin: string }, v: any) {
-  const cfg = { host: "unused", remoteRoot: "/srv/synergon", publicUrl: `${site.origin}/`, keepReleases: 5 };
+  const cfg = { host: "unused", remoteRoot: "/srv/synergon", publicUrl: `${site.origin}/` };
   // the wait for a server that never answers is 20 s on the live site and 5 s here: cases 4 and 5 wait it out (debt report T-13)
   const t = performance.now(), checks = await verifySite(cfg, { version: v, glb, wikiPages }, WAIT_MS);
   const secs = (performance.now() - t) / 1000;
@@ -93,7 +93,7 @@ writeFileSync(join(oldDist, "version.json"), JSON.stringify(noServer, null, 1) +
   const s = serveFolder(dist, "/", { api: `http://127.0.0.1:${port}` });
   const r = await run("4. route without a running service (502)", s, version);
   const h = r.get("server: api/health");
-  expect("health check fails (so the deploy rolls back)", h?.ok === false && h.required, h?.detail);
+  expect("health check fails (so the deploy switches back)", h?.ok === false && h.required, h?.detail);
   expect("after the whole wait, which is 20 s on the live site", HEALTH_MS === 20_000 && r.secs >= WAIT_MS / 1000 - 1 && r.secs < WAIT_MS / 1000 + 10, `${r.secs} s`);
   expect("says 502", /HTTP 502 after 5 s/.test(h?.detail ?? ""), h?.detail);
   s.server.stop(true);
@@ -143,7 +143,7 @@ writeFileSync(join(oldDist, "version.json"), JSON.stringify(noServer, null, 1) +
   expect("no removed address is asked", !asked.some((a) => a.includes("/api/room") || ["/api/live", "/api/command", "/api/mcp"].some((p) => a.endsWith(" " + p))), asked.join(", "));
   s.server.stop(true); api.stop(true); inner.stop(true);
 }
-// 9. a rollback target from before the scene API (another server.format): its health alone is checked
+// 9. a release from before the scene API, returned to after a failed deploy (another server.format): its health alone is checked
 {
   const older = { ...version, server: { format: "synergon-scene/1" } }, olderDist = mkdtempSync(join(tmpdir(), "deploy-checks-older-"));
   for (const f of readdirSync(dist)) if (f !== "version.json") symlinkSync(join(dist, f), join(olderDist, f));
@@ -156,27 +156,16 @@ writeFileSync(join(oldDist, "version.json"), JSON.stringify(noServer, null, 1) +
   expect("all required checks pass", r.failed.length === 0, r.failed.map((c) => c.what + ": " + c.detail).join("; "));
   s.server.stop(true); api.stop(true); rmSync(olderDist, { recursive: true, force: true });
 }
-// 10. the rollback rule for scene fields: never back to a release that cannot read what the live one reads
+// 10. the way back of a failed deploy: never to a release that cannot read what the failed one may have written
 {
-  console.log("10. rollback and the scene fields a release reads (version.json reads)");
-  const server = { format: version.server.format }, before = { server }, reader = { server, reads: ["content"] };
-  const reads = currentVersion().reads;
-  expect("a version.json made now reads content", JSON.stringify(reads) === JSON.stringify(READS) && reads.includes("content"), JSON.stringify(reads));
-  const why = rollbackRefusal(reader, before, "live-a", "older-b");
-  expect("refused from a release that reads content to one without reads", !!why && why.includes("content") && why.includes("older-b"), String(why));
-  expect("refused when the target reads less", !!rollbackRefusal({ server, reads: ["content", "next"] }, reader, "l", "t")?.includes("next"));
-  expect("allowed between releases that read the same", rollbackRefusal(reader, { server, reads: ["content"] }, "l", "t") === null);
-  expect("allowed to a release that reads more", rollbackRefusal(reader, { server, reads: ["content", "next"] }, "l", "t") === null);
-  expect("allowed between releases without reads", rollbackRefusal(before, { server }, "l", "t") === null);
-  const wr = (reads: string[], writes?: string[]) => ({ server, reads, ...(writes ? { writes } : {}) });
-  expect("what a release only reads does not hold it back (the reader ships first)", rollbackRefusal(wr(["content", "scene-3"], ["content"]), wr(["content"]), "l", "t") === null);
-  expect("what it writes does", /writes scene-3 into stored data and t cannot read it/.test(rollbackRefusal(wr(["content", "scene-3"], ["content", "scene-3"]), wr(["content"], ["content"]), "l", "t") ?? ""));
-  expect("back to the release that only reads it is allowed", rollbackRefusal(wr(["content", "scene-3"], ["content", "scene-3"]), wr(["content", "scene-3"], ["content"]), "l", "t") === null);
-  expect("a release from before writes is taken to write all it reads", !!rollbackRefusal(wr(["content", "next"]), wr(["content"]), "l", "t"));
-  expect("a release reads all it writes", currentVersion().writes.every((w) => READS.includes(w)), JSON.stringify(currentVersion().writes));
-  expect("the automatic switch-back asks the same about data", !!rollbackRefusal(wr(["content"], ["content"]), wr([]), "l", "t", "/srv/synergon", true));
-  expect("but may return to a release without a server", rollbackRefusal(wr(["content"], ["content"]), { reads: ["content"] }, "l", "t", "/srv/synergon", true) === null);
-  expect("the server rule still holds", /has a server and t has none/.test(rollbackRefusal(reader, { reads: ["content"] }, "l", "t") ?? ""));
+  console.log("10. switching back and what a release reads and writes (version.json)");
+  const reads = currentVersion().reads, r = (reads: string[], writes?: string[]) => ({ reads, ...(writes ? { writes } : {}) });
+  expect("a version.json made now reads content, and all it writes", JSON.stringify(reads) === JSON.stringify(READS) && reads.includes("content") && currentVersion().writes.every((w) => READS.includes(w)), JSON.stringify(currentVersion()));
+  const why = switchBackRefusal(r(["content", "scene-3"], ["content", "scene-3"]), r(["content"], ["content"]), "new-a", "older-b");
+  expect("refused when it may have written what the other does not read, by name", !!why && /new-a writes scene-3 into stored data and older-b cannot read it/.test(why), String(why));
+  expect("what it only reads does not hold it back (the reader ships first)", switchBackRefusal(r(["content", "scene-3"], ["content"]), r(["content"]), "n", "t") === null);
+  expect("allowed between releases that read the same, and to one that reads more", switchBackRefusal(r(["content"]), r(["content"]), "n", "t") === null && switchBackRefusal(r(["content"]), r(["content", "next"]), "n", "t") === null);
+  expect("a release from before writes is taken to write all it reads", !!switchBackRefusal(r(["content", "next"]), r(["content"]), "n", "t"));
 }
 // 11. live screen content: a release that reads content carries the frame-src meta tag of server/live-apps.json
 {

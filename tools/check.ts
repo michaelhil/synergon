@@ -418,7 +418,7 @@ if (!fast) {
     await v.close();
   } catch (e: any) { report(false, "person", String(e.message)); }
   if (!own) {
-  // the deploy's live-site checks and its rollback, against local stand-ins of the site (about 60 s), on the dist/ built above
+  // the deploy's live-site checks and its switch back, against local stand-ins of the site (about 60 s), on the dist/ built above
   if (complete && !distBuilt) report("warn", "deploy checks", "skipped: the distribution could not be built (see dist above)");
   else if (!existsSync(join(ROOT, "dist", "version.json"))) report("warn", "deploy checks", "skipped: no dist/ (a run with --build builds none)");
   // (a run with --build uses the dist/ it finds; one from before the frame-policy settings changed carries the old meta tag, which
@@ -426,7 +426,7 @@ if (!fast) {
   else if (!distBuilt && !readFileSync(join(ROOT, "dist", "index.html"), "utf8").includes((await import("../server/live-apps.ts")).frameSrcMeta())) report("warn", "deploy checks", "skipped: dist/ is older than server/live-apps.json (run bun run dist first)");
   else for (const [name, cmd, summary] of [
     ["deploy checks", ["bun", join(ROOT, "tools", "deploy-tests", "deploy-checks.ts")], /deploy checks test: .*/],
-    ["deploy rollback", ["bash", join(ROOT, "tools", "deploy-tests", "rollback.test.sh")], /rollback test: .*/],
+    ["deploy switch back", ["bash", join(ROOT, "tools", "deploy-tests", "switch-back.test.sh")], /switch back test: .*/],
   ] as [string, string[], RegExp][]) {
     const r = await runTool(cmd, { limitMs: TOOL_MS });
     report(r.ok, name, (summary.exec(r.out)?.[0] ?? "no summary") + " (tools/deploy-tests/, local stand-ins, no SSH)", r.ok ? [] : why(r, r.out.split("\n").filter((l) => l.includes("FAIL"))));

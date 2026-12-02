@@ -19,7 +19,7 @@ export async function verifyRoomRestart(out: string, start: typeof startBuiltSer
     const version = JSON.parse(readFileSync(join(out, "version.json"), "utf8"));
     const proxy = serveFolder(out, "/", {api:server.origin});
     try {
-      const checks = await verifySite({host:"loopback",publicUrl:proxy.origin + "/",remoteRoot:"/unused",keepReleases:5}, {
+      const checks = await verifySite({host:"loopback",publicUrl:proxy.origin + "/",remoteRoot:"/unused"}, {
         version, glb:{path:"asset/" + version.model.asset + ".glb",bytes:version.model.bytes,sha256:version.model.sha256},wikiPages:["README.html"],
       });
       const failed = checks.filter(c=>c.required && !c.ok);
