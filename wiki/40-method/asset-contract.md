@@ -2,7 +2,7 @@
 title: The asset contract
 tldr: What an asset must satisfy - units, axes, names, parameter records, spec, component modules, materials, GLB, description file, posing and budgets for the rig; and, in section 14, for a character asset (the manikin) - axes, joint names, skins, shape files, compression, budgets and credits.
 status: living
-updated: 2026-12-01
+updated: 2026-12-02
 tags: [contract, format, glb, manifest, parameters]
 ---
 
@@ -520,8 +520,9 @@ the last step of `pack.ts`; the layout in `shared/ktx2-levels.ts`):
 First and top part joined (`joinKtx2`) are the original KTX2 file byte for byte; the packer checks this for every file. The
 manifest's `progressive` block lists the GLB's image files (`images`, so a loader can ask for them before the GLB has
 arrived) and each split file's top part (`top`). A reader that ignores the block (any glTF reader, the GLB alone) gets
-half-size textures. The room viewer draws the operator from the first parts and then replaces every texture by the whole
-one (`Avatar.completeTextures`); from then on the picture is the one whole textures give, to the pixel. Only BasisLZ and
+half-size textures. The room viewer draws people from the first parts and replaces every texture of a package by the whole
+one when somebody is drawn large ([textures on need](../50-implementation/several-people.md#textures-on-need), `Family.completeTextures`); from
+then on the picture is the one whole textures give, to the pixel. Only BasisLZ and
 Zstandard files of one layer and face are split (their levels need no alignment); PNG masks and covers stay whole.
 
 ### 14.7 Compression
