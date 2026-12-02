@@ -106,14 +106,14 @@ Settings, in `deploy.config.json` (committed):
   "host": "synergon-deploy",
   "remoteRoot": "/srv/synergon",
   "publicUrl": "https://synergon.mightwork.ai/",
-  "keepReleases": 15
+  "keepReleases": 5
 }
 ```
 
-`keepReleases` is 15 during the campaign of December 2026 (5 before): six releases went out on 2 December alone, and with 5 the
-release from before a wave would be deleted within a day. A release is about 77 MB in 520 files, so the server needs about
-1.2 GB for 15 and the one being uploaded, about 0.8 GB more than before. The site's scenes are refused new writes when their disk
-has less than 5 % or 200 MB free: look at `df -h /srv /var/lib` on the host (host check H11) before the first deploy with 15.
+`keepReleases` is 5. A release is about 77 MB in 520 files. The campaign of December 2026 wanted 15 (six releases went out on
+2 December alone, and with 5 the release from before a wave is gone within a day), but the deploy key cannot read the host's free
+space and the site refuses new edits when its disk has less than 5 % or 200 MB free. Raise it only after looking at
+`df -h /srv /var/lib` on the host (host check H11): 15 need about 0.8 GB more.
 
 `host` is an SSH alias from the deploying person's `~/.ssh/config`; no address, user name or key is
 stored in the repository.
