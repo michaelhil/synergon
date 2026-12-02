@@ -7,7 +7,8 @@ import type { RoomCatalog } from "../shared/room.ts";
 import { personFiles, personPackageUrl, TRANSCODER } from "../viewer/src/room-person-prefetch.ts";
 
 /** Addresses in the order to fetch them, smallest first: the models with what the people's first picture needs, then the top
- *  parts of the people's textures. `files`: the library's files by address. Empty when the library cannot furnish the demo. */
+ *  parts of the people's textures, which the scene page fetches itself once its first full picture stands (or as soon as a person
+ *  is drawn large: viewer/src/room-people-detail.ts). `files`: the library's files by address. Empty when the library cannot furnish the demo. */
 export function demoFiles(catalog: RoomCatalog, files: ReadonlyMap<string, Uint8Array>): string[] {
   let scene;
   try { scene = newRoom("demo-files", "Demo", catalog, "demo").scene; } catch { return []; }
