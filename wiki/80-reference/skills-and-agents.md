@@ -16,7 +16,6 @@ tags: [skill, agents, reference, process]
 - It becomes **1.0** only when a fresh agent, given only the Skill and the project template, builds a second, different object, scored against the owner's tape values kept sealed until the dimension table is frozen ([I-05](../60-lessons/ideas.md#i-05)).
 - **Refinement rule:** after each asset, sort lessons into universal, asset-type and asset-specific. A lesson enters the core only after it has appeared in two different assets, or when it repairs a broken invariant.
 - A second Skill, **`operating-synergon` (v0)**, came with [platform step 1](../30-plan/platform-plan.md): it tells Claude Code how to work the shared scene with `bun run rig` (look up, act as a named request, verify, report, undo), which words to use for estimates, when to ask, and to run nothing but `bun run rig` against a remote server ([below](#the-operating-skill-operating-synergon)).
-- A **settings file for the public sandbox**, `tools/claude-sandbox-settings.json`, is prepared but not active: the owner decides whether to use it.
 
 Requirements: [R-34](../10-request/requirements.md), [R-35](../10-request/requirements.md);
 feature [SF-22](../10-request/requirements.md). Decisions: [D-15](../20-decisions/decision-log.md#d-15),

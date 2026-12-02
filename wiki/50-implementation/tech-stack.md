@@ -12,7 +12,7 @@ tags: [stack, implementation, dependencies, repository, server]
 
 - **Bun** runs everything written in TypeScript (generator, tools, tests) and bundles the viewer. **three.js** is the one library in the browser and also the generator's math and file writer. **Python 3** reads the model file independently, with its standard library only.
 - **Six direct npm packages**, versions pinned exactly; fifteen installed in all (66 MB). Licences: MIT and Apache-2.0. Only three.js ships to the browser (viewer script 732,720 bytes on 2026-11-24, with the live client; 726 kB before).
-- **The server (platform step 1, 2026-11-24)** is `server/server.ts` on `Bun.serve`, with the command layer in `shared/commands/` (its own small schema validator) and no new package: commands come in as JSON over HTTP POST, changes go out as server-sent events ([D-39](../20-decisions/decision-log.md#d-39)). `bun run dist` bundles it into one file for Bun; on the host it runs on Bun 1.4.0 installed from the official zip with a pinned SHA-256 ([the server and its host setup](server-and-host-setup.md)).
+- **The server** is `server/room-public.ts` (public) and `tools/room-serve.ts` (local) around one scene API on `Bun.serve`, with no npm package: commands come in as JSON over HTTP POST or MCP, changes go out as server-sent events ([D-39](../20-decisions/decision-log.md#d-39)). `bun run dist` bundles it into one file for Bun; on the host it runs on Bun 1.4.0.
 - Renders and page tests use a **headless Chromium** already in the machine's Playwright cache (build 1248), driven directly over the DevTools protocol; no Playwright package.
 - The **measurement** used numpy, Pillow, OpenCV, SciPy and pycolmap in a throwaway Python environment outside the repository. The values it produced live in the parameter files; the scripts do not.
 - **Not used, on purpose:** Blender, automatic photogrammetry, segmentation models, a CAD kernel, a UI framework. Reasons and the tests behind them are in [Options considered](../20-decisions/options-considered.md).
@@ -62,27 +62,20 @@ re-run.
 Fifteen packages are installed in all; `node_modules` is 66 MB. The nine pulled-in packages come only
 from the two type-definition packages; none of them reaches the browser or the model file.
 
-**What reaches the browser:** one bundled script (`viewer.js`, 732,720 bytes on 2026-11-24: three.js,
-about 660 kB of it, plus the project's own viewer and shared code, including the live client), one
-stylesheet (16 kB), one HTML page, the model file (0.72 MB) and its description file (0.22 MB). No CDN, no
-web font, no analytics. The viewer acceptance check T10 counts every script the default page loads
-against 800 kB in all and requires the page to be ready within 1 s ([D-43](../20-decisions/decision-log.md#d-43)).
-The live client does not import the command layer, to keep the script small; it speaks the wire format
-directly.
+**What reaches the browser:** the project's own scripts with three.js, split so that the homepage loads none of the 3D code, two
+stylesheets, the model files of the scene's assets and the person packages. No CDN, no web font, no analytics.
 
-## The server side (platform step 1)
+## The server side
 
 | Part | What | Where |
 |---|---|---|
-| HTTP server | `Bun.serve`: `GET api/health`, `GET api/commands`, `POST api/command` (JSON, header `X-Synergon: 1`), `GET api/live` (server-sent events: session, snapshot or the missed changes, heartbeat every 15 s); the guards of the open server in deployed mode only | `server/server.ts`, `server/limits.ts` |
-| Command layer | a registry of commands (`scene.summary`, `scene.find`, `pose.set`, `history.undo`, `measure.distance`, and the view commands `view.set`, `view.show`, `view.select`); the scene document (pose, last 200 changes, per-joint stale check, undo by entry or group); a validator of about 80 lines for the part of JSON Schema it needs, written for it instead of a package | `shared/commands/` |
-| Words | the plain-language names of parts and adjustments, moved from `viewer/src/words.ts` to `shared/words.ts` so the viewer, the commands and the command line say the same thing | `shared/words.ts` |
-| Kinematics | reads the GLB's node tree and poses it; used by `measure.distance` on the server | `shared/kinematics.ts` |
-| Live client | the viewer's side of the live channel and its reconnect rules | `viewer/src/live.ts`, `viewer/src/live-connection.ts` |
-| Command line | `bun run rig <command> '<json>'`, `bun run rig list`, `--server`, `--viewer`, `--group` | `tools/rig.ts` |
-| Bundle | `bun run dist` writes `dist/server/server.js` (65,471 bytes on 2026-11-24) and refuses code from outside `server/` and `shared/` or any import Bun does not provide | `tools/dist.ts` |
-
-Nothing here added an npm package: `package.json` gained only the `rig` script.
+| Scene API | projects, scenes, commands, MCP, live events, the viewers' reports | `server/room-api.ts`, `room-model.ts`, `project-store.ts` |
+| Public server | the scene API behind the proxy, with rates, limits, streams and the release switch | `server/room-public.ts`, `limits.ts`, `http-guards.ts` |
+| Commands | the argument schemas (`schema.ts`: a validator of about 80 lines for the part of JSON Schema they need) and the commands of scenes, projects and assessments | `shared/*-commands.ts` |
+| People | a person's look and body, the three solves on the server, what a person reaches | `shared/person*.ts` |
+| Kinematics | reads the GLB's node tree and poses it | `shared/kinematics.ts` |
+| Live client | the scene page's side of the live channel and its reconnect rules | `viewer/src/room-app.ts`, `live-connection.ts` |
+| Command line | `bun run rig <command> '<json>' --scene <link>` | `tools/room-cli.ts` |
 
 ## Repository layout
 
@@ -93,11 +86,10 @@ Nothing here added an npm package: `package.json` gained only the `rig` script.
 | `assets/rig-b/src/` | one module per group (`platform.ts`, `seat.ts`, `pods.ts`, `stand.ts`, `pedals.ts`) and group helpers in `lib/` | yes |
 | `assets/rig-b/build/` | the built model file and description file | no (rebuilt in 0.2 s) |
 | `generator/` | parameter loader, expression evaluator, geometry kit and faceted cage, assembler, GLB writer, materials, generated screen images, build command, kit tests, developer note | yes |
-| `shared/` | code used by the generator, the viewer and the server: the pose function, the description-file types, math, the plain-language words (`words.ts`, moved from the viewer in step 1), the node-tree kinematics (`kinematics.ts`) | yes |
-| `shared/commands/` | the command layer (step 1): schema validator, registry, scene document, the commands, their unit tests | yes |
-| `server/` | the Synergon server (step 1): `server.ts`, `limits.ts`, the integration test `server.test.ts` | yes |
-| `viewer/` | the viewer page: `index.html`, `viewer.css`, `src/*.ts` (since step 1 also `live.ts` and `live-connection.ts` with its test) | yes |
-| `tools/` | check, render driver, local static server (with the server mounted under `/api/` since step 1), bundler, distribution, deploy, wiki, timeline, version, viewer acceptance script, the Python model reader, the contact-sheet page; new in step 1: `rig.ts` (the command line), `live-accept.ts` (two browsers and the command line on one server), `live-idle-test.ts` (the live channel idle through Caddy), `banned.ts` (the banned names, shared by the check and `rig`), `claude-sandbox-settings.json` (a prepared Claude Code setting for work against the public sandbox, not active) | yes (`tools/.venv/` excluded) |
+| `shared/` | code used by the generator, the viewer and the server: the pose function, the description-file types, math, plain-language words, kinematics, the command schemas, rooms, cabling, people | yes |
+| `server/` | the scene server and its tests | yes |
+| `viewer/` | the product's page (`room.html`, `room.css`, `src/room-*.ts`), the homepage, the people (`src/person/`) and the asset renderer's page (`index.html`, `src/app.ts`, `src/engine.ts`) | yes |
+| `tools/` | check, render driver, the two local servers, bundler, distribution, deploy, wiki, timeline, version, the browser checks, the Python model reader, the contact-sheet page | yes |
 | `tools/deploy-tests/` | tests of the deploy and the host setup against local stand-ins: the setup script's harness (with the fixture of the site file live before the setup), the deploy's live checks and its switch back, idle test, stream load (host check H14) | yes |
 | `wiki/` | this wiki, with its images under `wiki/img/` (masked photos and renders only) | yes |
 | `.claude/skills/`, `.claude/agents/` | the Agent Skills (modelling, and since step 1 `operating-synergon`) and the three agent definitions ([Skills and agents](../80-reference/skills-and-agents.md)) | yes |

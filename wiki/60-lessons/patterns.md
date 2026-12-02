@@ -96,7 +96,7 @@ tags: [lessons, patterns, process, review, measurement, agents]
 - **When.** Someone says an interface is too complicated, and before anyone starts changing it.
 - **How.** Two independent reviewers with different lenses (here: an interaction designer making an inventory and a heuristic evaluation; a first-time user walking through twelve tasks with real pointer input). Both must count and measure. Both end with acceptance tests that a script can run. A third agent implements in a copy of the application, turns the acceptance tests into a script, and the copy replaces the original only when the script passes.
 - **Cost here.** Reviews 15.0 and 16.6 minutes; implementer 61.9 minutes; 1.10 M tokens together.
-- **Found here.** 103 controls reduced to 16; picture share 58 % to 82.8 %; 53 of 53 acceptance checks; the agents' address interface unchanged pixel for pixel in 14 parameter sets ([viewer](../50-implementation/viewer.md)).
+- **Found here.** 103 controls reduced to 16; picture share 58 % to 82.8 %; 53 of 53 acceptance checks; the agents' address interface unchanged pixel for pixel in 14 parameter sets (viewer).
 
 ---
 

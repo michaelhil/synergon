@@ -10,10 +10,10 @@ tags: [results, images, gallery]
 
 ## TL;DR
 
-- About a hundred pictures in the order the work happened: source photos, trials, blockout, round 1, review 1, round 2, review 2, round 3, the final model, model against photos, viewer.
-- **Photographs** appear only as masked copies (people and names blurred, metadata removed). Every other picture is a **render of the model**, made by the same viewer page a person uses.
+- About a hundred pictures in the order the work happened: source photos, trials, blockout, round 1, review 1, round 2, review 2, round 3, the final model, model against photos, the lighting.
+- **Photographs** appear only as masked copies (people and names blurred, metadata removed). Every other picture is a **render of the model**, made by the [asset renderer](../50-implementation/asset-renderer.md).
 - Captions say what to look at and what the picture shows or fails to show. Left and right always mean the operator's.
-- For the story behind the rounds read [modelling rounds](../50-implementation/modeling-rounds.md); for the asset itself the [model card](rig-b-model-card.md); for the viewer the [viewer page](../50-implementation/viewer.md).
+- For the story behind the rounds read [modelling rounds](../50-implementation/modeling-rounds.md); for the asset itself the [model card](rig-b-model-card.md).
 
 Where a picture is a sheet of several views, the caption names the views from left to right, top to
 bottom. Build fingerprints (for example `0b6d8248b63f`, the final build) are printed in the footer of
@@ -318,43 +318,7 @@ a good fit there proves little about depth ([F-07](../60-lessons/failures-and-fi
 ![Photo 2515 and the model side by side](../img/matched/rig-c1-photo-2515-side-by-side.jpg) ![Photo 2520 and the model side by side](../img/matched/rig-c2-photo-2520-side-by-side.jpg)
 *Masked photo and render side by side for Rigs C1 and C2.*
 
-## 11. The viewer, before and after the redesign
-
-### Before
-
-![The first viewer on the blockout](../img/viewer/viewer-v1-on-blockout.jpg)
-*The first viewer, on the blockout: a long checklist of parts on the left, view buttons and 24 joint sliders on the right, the model in the middle 58 % of the window.*
-
-![The first viewer on the round-2 model](../img/viewer/viewer-before-default.jpg) ![The first viewer with the monitor surface selected](../img/viewer/viewer-before-monitor-selected.jpg)
-*The first viewer on the round-2 model, as it opened, and with the monitor's active area selected: the details appear at the bottom left, far from the sliders on the right; locked seat sliders show padlocks. The owner called it "overcomplicated".*
-
-### After
-
-![The redesigned viewer as it opens](../img/viewer/viewer-after-default.jpg)
-*The redesigned viewer: six group rows, four buttons at the top right, a hint line at the bottom; the model takes 82.8 % of the window.*
-
-![The monitor selected, with its card](../img/viewer/viewer-after-monitor-card.jpg)
-*The monitor selected: its card has Hide, Show only this, Zoom to, one height slider and one pad for turn and tilt; the strip at the top offers "Back to as photographed".*
-
-![The seat moved within its assumed ranges, with the amber notice](../img/viewer/viewer-after-seat-assumed-notice.jpg)
-*The seat moved 5 cm back and reclined to 20°: every seat slider carries an "assumed range" tag, the card explains why, and an amber notice stays on the picture.*
-
-![The right joystick dragged in the picture](../img/viewer/viewer-after-joystick-dragged.jpg)
-*The right joystick dragged in the picture: the pad shows 1° left and 7.5° forward.*
-
-![Only the seat shown](../img/viewer/viewer-after-show-only-seat.jpg)
-*"Show only this" on the seat: all 9 seat parts stay, 37 parts are hidden, "Show all" brings them back.*
-
-![The operator's-eye view in the viewer](../img/viewer/viewer-after-operators-eye.jpg)
-*The operator's-eye view: the camera on the median eye point, looking at the monitor's camera-tile test picture.*
-
-![Parts coloured by how sure the sizes are](../img/viewer/viewer-after-how-sure.jpg)
-*"How sure are we?": 0 parts measured on the rig, 2 from the maker's drawing, 19 measured in photos, 25 estimated; a part takes the colour of its least certain size.*
-
-![The phone layout with the monitor's card as a bottom sheet](../img/viewer/viewer-after-phone-monitor-sheet.jpg)
-*At 390 px wide: the model fills the screen, the parts list becomes a drawer and the monitor's card a bottom sheet.*
-
-### Lighting
+## 11. The lighting of the renders
 
 ![The rig with the earlier lighting](../img/viewer/exposure-before.jpg) ![The rig with the corrected lighting](../img/viewer/exposure-after.jpg)
 *Before and after the exposure correction, same view: lit whites came down from 244–249 to 221–231 of 255, so the shell's facets and the columns' roundness show.*

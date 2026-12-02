@@ -1,6 +1,6 @@
 ---
 title: Checks
-tldr: Every automatic check of the asset and the platform, C-01 to C-109, with what each verifies, the real failure it exists to catch and its result. bun run check had 29 checks on 2026-11-24 and has grown since (person, manikin, room browser checks, viewing check, control-room demo); plus the distribution build (2), the viewer page (53), the host's load test, what is not checked and how to add a check.
+tldr: Every automatic check of the asset and the platform, C-01 to C-115, with what each verifies, the real failure it exists to catch and its result. 
 status: living
 updated: 2026-12-02
 tags: [checks, quality, method, viewer]
@@ -10,22 +10,19 @@ tags: [checks, quality, method, viewer]
 
 ## TL;DR
 
-- `bun run check` runs 29 checks and exits non-zero if one fails: the 20 checks of the asset (about 4 s), 8 added by [platform step 1](../30-plan/platform-plan.md) for the command layer, the server, the live page and the deploy (C-75 to C-82), and 1 by agent interface v2 for the generated agent documents (C-84). The full run now takes about 105 s, most of it the deploy tests. On 2026-11-24 all pass, with one standing warning (11 parameters read by nothing).
+- `bun run check` runs every check and exits non-zero if one fails: the checks of the asset and of every further asset, the unit and server tests, the wiki lint, the distribution, the deploy tests and the browser checks of the scene page. What a run takes: [the gate](#the-gate-around-the-checks-2026-12-02).
 - The checks read the built GLB through an **independent reader** written in Python that shares no code with the generator. A writer checked only by its own reader hides its own mistakes.
 - Each check exists because of a real failure or a named risk. The coverage check exists because an early trial silently lacked the whole left armrest pod and joystick.
-- `bun tools/ui-accept.ts` drives the viewer page like a person (real pointer, wheel and key events) through 53 checks in about 2 min. All pass. Since step 1 the load check (T10) counts every script of the default page against 800 kB in all ([D-43](../20-decisions/decision-log.md#d-43)).
-- `bun tools/live-accept.ts` drives the shared scene in two real browsers and the command line (14 steps, about 12 s; also part of the full check as C-82). The host's load test `tools/deploy-tests/stream-load.ts` is run by hand on the production host (host check H14).
-- **Since then** the run has grown with the person, the manikin packages, the room's browser checks, the viewing check and, on 2026-12-01, the control-room demo: ids now run to C-104 (C-101 to C-104 [below](#the-control-room-demo-and-rooms-of-any-outline-2026-12-01)). The counts in the first bullet are those of 2026-11-24.
+- The host's load test `tools/deploy-tests/stream-load.ts` is run by hand on the production host (host check H14).
+- The ids between 21 and 75, and 82, 84 and 86, checked the single-station viewer; they were deleted with it on 2026-12-02 and are not given again.
 - **2026-12-02: the gate.** One check at a time on a Mac, limits that are safety nets, a receipt that a release asks for ([the gate](#the-gate-around-the-checks-2026-12-02)).
 - **Not checked by any script:** parts cutting into each other, parts that tear when moved, agreement with the photos, and whether sizes are true. An independent reviewer and a tape cover those.
 
 Ids `C-01 …` are stable; refer to them from other pages. Commands and options are in the
 [tool reference](../80-reference/tools.md). Terms are in the [glossary](../00-overview/glossary.md).
 
-<!-- UPDATE after the final modelling round: the "Result" columns and the counts quoted in them -->
-Results of C-01 to C-74 below are **as of round 2** (build `c32727406a5c…`, run on 2026-11-23 on one Apple M2
-machine), except T10 (C-31), which is as of 2026-11-24. The platform's checks (C-75 to C-84) and the totals are
-**as of 2026-11-24**, on the branches `platform-step1-main` and `agent-v2` (build `0b6d8248…`, same machine).
+Results of C-01 to C-20 below are **as of round 2** (build `c32727406a5c…`, run on 2026-11-23 on one Apple M2 machine); the
+platform's checks (C-75 to C-83) are as of 2026-11-24.
 
 ## How a check run behaves
 
@@ -35,7 +32,7 @@ machine), except T10 (C-31), which is as of 2026-11-24. The platform's checks (C
   parameters or building stops the run, because nothing after it would mean anything.
 - `ok`, `warn` and `FAIL` lines; only `FAIL` changes the exit code. When everything passes, 18
   lines are printed: C-19 and C-20 print only when they fail.
-- `--fast` skips the checks that need the headless browser or `dist/`: C-17 to C-20, C-80 to C-82, C-115 and the room's
+- `--fast` skips the checks that need the headless browser or `dist/`: C-17 to C-20, C-80, C-81, C-115 and the room's
   browser checks. The fast set still runs the setup script's harness (C-79, about 9 s).
 - **A whole run builds `dist/` itself** (C-115) before the name scan and the deploy tests (C-80, C-81), which until
   2026-12-02 ran on whatever `dist/` the last release had left, or not at all in a clean worktree. A run with `--build` or
@@ -90,62 +87,24 @@ let a broken file pass in seven different ways (release review of the campaign).
 
 ### Checks added by platform step 1
 
-Step 1 ([platform plan](../30-plan/platform-plan.md)) added the command layer, the server, the viewer as a
-live client and the deployed service. Their checks run in the same `bun run check`; results of 2026-11-24.
+Step 1 ([platform plan](../30-plan/platform-plan.md)) added the server, the live client and the deployed service; since
+2026-12-02 these lines test the scene server and the code it shares.
 
 | Id | Name as printed | Verifies, and how | The failure it exists to catch | Result |
 |---|---|---|---|---|
-| C-75 | commands | `bun test shared/commands`: argument checking and the shape of errors; `pose.set` units for all 20 joints; limits, including a three-angle mount; assumed adjustments refused unless asked for; the stale check per joint; undo by version and by request ([D-40](../20-decisions/decision-log.md#d-40)); the history cap of 200; a rebuilt asset; `scene.find` ranking; `measure.distance` against an independent 4 × 4 matrix computation from the model file | A command that moves the wrong joint, takes degrees for metres, or lets an old edit overwrite a newer one | ok, 26 pass |
-| C-76 | server | `bun test server`: two live clients over real HTTP (a change on one appears on the other; stale refusal with the reason; undo by request; resume after a dropped stream; a server process killed and restarted with both clients catching up); view commands only to the addressed browser; the deployed guards (body size, streams per visitor, per network block and in all, edit rate, nearly full disk) and none locally; author ids made by the server ([D-41](../20-decisions/decision-log.md#d-41)); the Host check; the release watch; and since the host's load test, the byte budget of a live stream: a stream ends after its budget, the page comes back with `since=` and gets only what it missed, and the ended stream's place still counts until its connection is gone ([D-46](../20-decisions/decision-log.md#d-46)) | Two browsers that disagree; a server restart that loses changes; one visitor filling the server; a stranger's stalled streams filling the host's network memory | ok, 19 pass |
-| C-77 | live client | `bun test viewer/src`: the page's reconnect rules with a stand-in EventSource and clock, after Leitbild's reconnect cases: backoff 1, 2, 4 … 30 s; one resync after a reconnect; a visible page or the network coming back tries at once; nothing reconnects after `disconnect()`; and one case of our own: the server's `end` event (a stream's byte budget) reconnects at once | The part of a live system that takes longest to get right (Leitbild's reconnect took eight months) | ok, 6 pass |
-| C-78 | server options | `server/server.ts` passes `development: false` to `Bun.serve` | Error pages that show the server's code to visitors | ok |
+| C-75 | shared | `bun test shared`: a person's look, body, presets and postures with their refusals; the argument schemas; posed frames of every node against an independent computation; the cabling layer (C-112) | a command that takes what it should refuse; a distance measured from a wrong frame | ok |
+| C-76 | server | `bun test server`: scenes and projects over HTTP and MCP, undo, packages, housekeeping, live content, cabling, the viewing check; `person-report.test.ts` (what people reach, with the figures of the old command); the public server as a process: `room-public.test.ts` (creation through every door, reads charged as reads, stream budget, library, damaged files, one server per data folder) and `public-guards.test.ts` (host, origin, header, content type, batches, prototype names, ids that reach the disk, body size and time, streams and edits per visitor, block and in all, heartbeat, disk, the release switch) | a guard of the public site that nothing tests: until 2026-12-02 most of these were tested only on the retired server | ok |
+| C-77 | viewer | `bun test viewer/src`: the page's reconnect rules with a stand-in EventSource and clock, after Leitbild's reconnect cases: backoff 1, 2, 4 … 30 s; one resync after a reconnect; a visible page or the network coming back tries at once; nothing reconnects after `disconnect()`; and one case of our own: the server's `end` event (a stream's byte budget) reconnects at once | The part of a live system that takes longest to get right (Leitbild's reconnect took eight months) | ok, 6 pass |
+| C-78 | server options | `server/room-public.ts` passes `development: false` to `Bun.serve` | Error pages that show the server's code to visitors | ok |
 | C-79 | setup script | `bash tools/deploy-tests/setup-server.test.sh`: the real `deploy/setup-server.sh` against a stand-in host folder (check, apply, a second apply that changes nothing, undo, probe; failed validation, failed reload, another site answering differently, a checksum mismatch, three machine types; a hang-up, a closed output and a broken pipe right after the Caddy reload each put the old site file back) | A setup that breaks the host's other sites or leaves Caddy half-changed. The harness itself had a bug found on 2026-11-24: it took the site file "live before the setup" from the last commit (`git show HEAD:…`), so after any commit containing the new Caddy file 22 of its cases failed, which would have stopped the first automatic deploy. It now reads the fixture `tools/deploy-tests/fixtures/mightwork-apex.before-setup.caddy` (the file live today, SHA-256 `60efbcdb…`). A second harness bug stopped the first automatic deploy of step 1: it used `stat -f` and `sed -i ''`, which exist only on macOS, so 11 cases failed on the Ubuntu runner; it now uses forms that work with both, and prints the end of a failed run's output below the failure | ok, 74 passed, 0 failed |
 | C-80 | deploy checks | `bun tools/deploy-tests/deploy-checks.ts`: the live-site checks of `tools/deploy.ts` against local stand-ins of the site built from `dist/`: a release without a server; the route probe before the switch; an old revision, then the new one; a 502 for the whole wait (20 s on the live site, 5 s here since 2026-12-02); a wrong revision; `server/server.js` served | A deploy that switches to a release whose server never comes up, or that publishes the server's code | ok, 16 passed, 0 failed |
 | C-81 | deploy switch back | `bash tools/deploy-tests/switch-back.test.sh`: whole publishes with a stand-in `ssh` on a local folder: a good release (every other release folder deleted, its receipt not uploaded), one that fails its checks (switched back, nothing deleted; or not switched back when it may have written data the previous release cannot read), and a first release with a server switched back all the same. Until 2026-12-02 also `--rollback`, which is gone | A failed deploy that stays live, or goes back onto data the old release cannot read; release folders piling up | ok, 12 passed, 0 failed |
-| C-82 | live viewer | `bun tools/live-accept.ts`: two headless browsers and the real command line on one local server with an empty temporary scene (steps listed in the [tool reference](../80-reference/tools.md#the-shared-scene-commands-and-tests)) | Everything above working in a real page: a slider move, a command, Undo on the activity line, a stale refusal, a link preview, view routing, a forged author id, a server restart, the network coming back, and the page without a server | ok, 14 of 14 steps |
-
-Agent interface v2 ([D-47](../20-decisions/decision-log.md#d-47)) added to the same run: the intent commands'
-unit tests in C-75 (`shared/commands/intent.test.ts`: plain-word targets and the ambiguity rule, amounts with units and
-directions, `adjust`, `undo`, `state`, `measure`, `look`, every joint with its meaning, the MCP instructions within
-4,096 characters), the MCP endpoint's tests in C-76 (`server/mcp.test.ts`: initialize, the five tools, a call that
-reaches the live channel, refusals as tool errors, `look` to every local page or to the remembered code, a picture
-sent back, the picture endpoint's checks, foreign origins, the deployed edit limits for tool calls; and `server/trace.test.ts`: a record per request over MCP and the command line with its times, the live event, `api/trace`, and on the public sandbox no text a caller wrote), and one new check:
-
-| Id | Name as printed | Verifies, and how | The failure it exists to catch | Result |
-|---|---|---|---|---|
-| C-84 | agent docs | `bun tools/agent-docs.ts --check`: the Skill's `reference.md` and the wiki page [agent interface](../80-reference/agent-interface.md) equal what the registry and the catalogue generate | documentation for agents that no longer says what the server does | ok |
 
 ### Checks added for the person (manikin v1, 2026-11-25)
-
-The person in the viewer ([the person in the viewer](../50-implementation/person-in-viewer.md)) added two checks to the same run and
-changed three. The browser checks of the rig (C-17 to C-20) now open the page with `person=0`, so the rig's budgets stay the rig's.
 
 | Id | Name as printed | Verifies, and how | The failure it exists to catch | Result |
 |---|---|---|---|---|
 | C-85 | run-time parameters | Every record of `assets/manikin/params/runtime*.toml` has value, unit, range, class, tier and evidence (and a basis for "assumed"); `shared/runtime-params.ts`. The viewer's bundle refuses an incomplete record too | a number in the person code without a source, or a typo that reads nothing | ok, 445 + 10 records |
-| C-86 | person | The default person loads, is shown and seated; frame time at 1600 × 1000 while it idles (shadow map redrawn every frame); warns above 1000/55 ms | a person that fails to load, or one that makes the page too slow | ok, 15.4 ms (0.4 ms of it the pose), 153 draw calls |
-
-In `ui-accept`: T10 counts only the scripts loaded before the page is ready (748 kB); **T10b** (new) checks the loading line, the person
-shown within 6 s of the rig (0.63 s) and its scripts ≤ 450 kB (415 kB: the person chunk, 357 kB with the person panel since phase 4,
-and three's KTX2 transcoder, 58 kB; the limit was 400 kB before the panel); T44 runs with `person=off`; **T44b** (new) checks that the person
-idles at most 30 frames a second in a live view (30.0) and that a still view draws nothing and repeats its picture exactly. 55 of 55 pass.
-After MPK's full packet (2026-11-25): **T10h** stands the dressed and the clay figure in A_POSE, the relaxed stand and the standing idle
-take, beside the platform and on the deck, and takes the lowest point of every visible mesh against the floor under the spot (0.0 mm;
-the joint rule alone left A_POSE 7.6 to 8.4 mm under); **T10j** (new) seats the median man, M50_HEAVY and M95H and measures, on the GPU
-as drawn (`viewer.person.shells()`), how deep skin lies inside each pod's inner side before and after the contact (12.5 to 0.7 mm and
-9.5 to 2.5 mm; limit 3 mm). After the designer's REVIEW-11: **T10i** measures against the handle's measured cross-section and also wants each index
-finger's skin within 3 mm of the handle (0 to 0.9 mm); **T10k** (new) switches tones and sex and wants each tone's own iris on the eyes; **T10l** (new) wants nothing of the
-person nearer the eyes than 0.15 m in the operator's own view (651 mm; 65 mm with the own face drawn).
-Phase 4 added **T60 to T67** for [the person panel](../50-implementation/person-panel.md#checks):
-- a click on the person, and the rig picked as before
-- clay figure and back
-- a preset, a slider drag and Undo
-- the credits
-- keyboard and screen-reader names
-- the phone-width sheet
-- a package that fails to load
-
-Every page now waits for the person before its test starts. `find` avoids pixels where the person is in front of a part. T46 measures the rig's frame rate with `person=off`; **T46p** measures it at 1600 × 1000 with the person shown, next to the load average (a warning, not a failure, below 55 fps on a loaded machine; 61 and 60 fps at load 4.4 on 8 cores). 65 of 65 passed when T46p was added.
 
 The manikin packages (committed binaries built on a Mac, [asset contract](asset-contract.md#14-character-assets-the-manikin) section 14)
 add seven checks, all in `tools/manikin-check.ts`, called by the same run. They are exempt from C-03 (determinism): instead of a second
@@ -192,8 +151,7 @@ The [control-room demo](../50-implementation/control-room-demo.md) and
 test and one browser check (released 2026-12-01). C-102 runs in `server` (C-76, `bun test server`), C-103 in
 `kit tests` (C-02, `bun test generator`), C-104 in the full run only. C-101 runs in `server` too: the
 test file lies in `server/` (`server/room-shape.test.ts`) although it tests `shared/room-shape.ts`, because
-`bun run check` runs the tests of `shared/commands`, `server`, `viewer/src` and `generator` and not those directly
-under `shared/` (so `shared/room-cabling.test.ts` is outside the full run: an older gap, left as found). The three new assets
+it was written when the run left out the tests directly under `shared/`. The three new assets
 (`video-wall`, `supervisor-desk`, `task-chair`) are checked like every asset (`bun run check --asset <id>`). Results are
 as the coordinator's final check of the branch reports them; this page does not restate them.
 
@@ -203,10 +161,6 @@ as the coordinator's final check of the branch reports them; this page does not 
 | C-102 | `server`: `control-room.test.ts`, 12 tests | The demo's room (eight walls, the double door in the middle of the rear wall, no window; it stores, parses and transfers); every object at its hour of the supervisor's clock; everything inside the walls and no two pieces of furniture sharing floor; the people, who sits and who stands (seven, three of them in task chairs: [below](#a-person-seated-in-a-task-chair-2026-12-01)); the cabling (a spine and two branches, every device fed, every installed cable told its trays); the viewing check answering for both seats; the small room still made by the template `small`; `room.set` with outlines and its refusals | a demo that no longer matches the owner's approved layout; furniture through a wall or through each other; a person standing outside the room; the small room lost; an invalid outline accepted |
 | C-103 | `kit tests`: `generator/ports.test.ts`, one new test | A spec's own material that names a built-in picture with `screen` becomes a lit screen; an unknown name stops the build | an asset silently built with a blank or a wrong screen picture |
 | C-104 | `control-room demo` (`tools/room-control-room-check.ts`, headless Chromium) | The demo opened in the page: every person drawn (seven), the standing ones with their soles on the floor and no skin inside an asset's part; eight walls in the 3D view, those toward the camera cut away; 2 of 4 lamps with a shadow of their own; in the plan nine wall parts, the double door and no window; in the room panel the doorway on its wall and no Window section; a wider room scales the outline; no error or warning on the page | the texture-unit warning of [F-35](../60-lessons/failures-and-fixes.md#f-35) coming back; a wall drawn in front of the camera; a person sunk into the floor or standing in a desk; a panel that offers a window the room does not have |
-
-Two older checks changed with step 1: `bun run render` and `ui-accept` start the server with an **empty
-temporary scene**, so no pose of the shared Playground can reach a published picture, and `ui-accept` empties it
-again before every page.
 
 ### A person seated in a task chair (2026-12-01)
 
@@ -225,13 +179,13 @@ Also changed: `server/assess-check.test.ts` (the public cap of six seats; the go
 ### The game controller (2026-12-02)
 
 The [game controller](../50-implementation/room-layout.md#game-controller) added one line to the full run, `game controller`
-(`tools/room-gamepad-check.ts`, the demo scene in headless Chromium, about 18 s), and tests to the `live client` line
+(`tools/room-gamepad-check.ts`, the demo scene in headless Chromium, about 18 s), and tests to the `viewer` line
 (`bun test viewer/src`).
 
 | Id | Where | Verifies, and how | The failure it exists to catch | Result |
 |---|---|---|---|---|
 | C-108 | `game controller` | A simulated Xbox controller in the standard layout (the page's `navigator.getGamepads` replaced): the connect note; at rest it is read every frame and the 3D view draws nothing; the right stick turns about the view centre at the same distance and, down, looks from higher up; the left stick moves the centre forward over the floor at its height with the camera; the triggers zoom in and out; D-pad up raises the centre; Y fits the room (zoom 1); RB shows *Front · south*, LB *Overview*; X opens the operator's eye, where the stick looks right and up and the trigger narrows the view, Y looks ahead (yaw 0, pitch 0, 62°) and B leaves it; the View button opens the plan (the 2D/3D toggle follows), where the stick moves east and north and the trigger zooms about the middle, and returns to 3D; Menu opens Settings at *Controls and shortcuts* and closes it; behind the reset dialog nothing moves; the disconnect note; a pad outside the standard layout named in a notice and not read; with no pad the page asks for no frames | a stick or button that does nothing or the wrong thing; a reversed direction; a controller moving the view behind a dialog; a page that keeps reading or drawing with nothing to do. Broken on purpose once (no move over the floor): red with "the left stick did not move the view" | ok |
-| C-109 | `live client`: `gamepad.test.ts` | The round dead zone (drift inside it asks for nothing), full deflection 1 with the direction kept, the squared response; triggers; one pad read in the standard layout; the left trigger zooming out and both cancelling; a controller listed twice (Safari) read once and the stronger of two pads winning; a pad outside the standard layout counted, not read | a worn stick drifting the view; a duplicate listing doubling speeds; a non-standard pad's buttons misread | ok, 7 tests |
+| C-109 | `viewer`: `gamepad.test.ts` | The round dead zone (drift inside it asks for nothing), full deflection 1 with the direction kept, the squared response; triggers; one pad read in the standard layout; the left trigger zooming out and both cancelling; a controller listed twice (Safari) read once and the stronger of two pads winning; a pad outside the standard layout counted, not read | a worn stick drifting the view; a duplicate listing doubling speeds; a non-standard pad's buttons misread | ok, 7 tests |
 
 ### Moving people (2026-12-02)
 
@@ -244,7 +198,7 @@ because they compare an operator's pixels exactly (`room component controls`) or
 
 ### The scene page's edit path, its reconnect and the homepage (2026-12-02)
 
-Three browser checks for the full run and three unit tests in the `live client` line ([what an edit and a drag
+Three browser checks for the full run and three unit tests in the `viewer` line ([what an edit and a drag
 do](../50-implementation/room-layout.md#what-an-edit-and-a-drag-do), [when the connection drops](../50-implementation/room-layout.md#when-the-connection-drops),
 [the homepage](../50-implementation/timeline-and-performance.md#the-homepage-fetches-the-demo-ahead-2026-12-02)).
 
@@ -261,78 +215,7 @@ do](../50-implementation/room-layout.md#what-an-edit-and-a-drag-do), [when the c
 | Id | Verifies, and how | The failure it exists to catch | Result |
 |---|---|---|---|
 | C-21 | Refuses a partial build or one with missing components. Then serves `dist/` at the site root and loads it once in headless Chromium: no request outside the site, no request mentioning `private` or `work/`, no console error, more than zero triangles drawn | The viewer is deployed under a sub-path, so one absolute URL breaks it. The local server also serves private photo cameras; a deployed copy must never ask for them | ok: 5 files, 1.68 MB; 5 requests; 28,106 triangles drawn (the model's 28,042 plus the 64 of the ground disc) (round 2) |
-| C-83 | Since step 1: bundles `server/server.ts` into `dist/server/server.js` and refuses a bundle that takes code from anywhere but `server/` and `shared/` or imports anything Bun does not provide itself. The verify step then starts the built server (local mode, free port, empty temporary data folder) and answers `/api/*` from it as Caddy does: `api/health` must report the release's revision and scene format, `api/live` must deliver a `snapshot` within 5 s, and `server/server.js`, `server/` and `server` must answer 404 | The viewer asks `api/health` on a release with a server, so a verify without one would fail on its own request; viewer code or an npm package slipping into the server; the server's code being served | ok (2026-11-24): server bundle 65,471 bytes from 10 modules; health and live channel answered through `/Synergon/api/`; `server/` refused; 155 requests answered, 0 failed |
-
-## Checks of the viewer page (`bun tools/ui-accept.ts`)
-
-The script opens a fresh page per test at 1440 × 900 (some also at 1024 × 768 and 390 × 800) and
-acts through the browser's own input events. It reads joint limits from the manifest, so it does
-not break when the model is rebuilt. Each check came from one of the two interface reviews; "before"
-is what the reviews measured on the first viewer. All 53 pass (113.9 s in round 2; 115.6 s on 2026-11-24 with the
-live client, which the page loads but which stays quiet until something changes).
-
-Moving the platform onto `main` without the manikin changed **no** check of this script: the manikin's commit
-never touched `tools/ui-accept.ts`, and only the comment explaining T10's budget was reworded.
-
-| Id | Script id | Verifies | Before the redesign | Result |
-|---|---|---|---|---|
-| C-22 | T01 | Controls visible on the default page ≤ 20 | 103 | 16 |
-| C-23 | T02 | Words on screen by default ≤ 60 | 396 | 41 |
-| C-24 | T03 | No jargon on the default page (node ids, "triangles", "revolute", "locked", "datum" and 20 more patterns) | — | 0 |
-| C-25 | T04 | No slider, disabled control or padlock on the default page | 24 sliders, 6 dead | 0 / 0 / 0 |
-| C-26 | T05 | Share of the window given to the 3D view: ≥ 80 % at 1440, ≥ 70 % at 1024, ≥ 55 % and ≥ 360 px wide at 390 | 58 % / 41 % / 0 % | 82.8 % / 78.1 % / 100 % |
-| C-27 | T06 | Parts list: ≤ 8 rows, no scrolling | — | 6 rows |
-| C-28 | T07 | A hint line names rotate and zoom, disappears after the first drag, and is absent with `ui=0` | none | pass |
-| C-29 | T08 | No pointer target smaller than 24 × 24 px | 65 | 0 |
-| C-30 | T09 | The cursor over the 3D view is not the default arrow | — | grab |
-| C-31 | T10 | Page ready ≤ 1 s; every script the default page loads ≤ 800 kB in all (was `viewer.js` ≤ 760 kB until step 1; [D-43](../20-decisions/decision-log.md#d-43)) | 687 kB script | 2026-11-24: 210 ms; 1.70 MB in 9 requests; 1 script, 733 kB |
-| C-32 | T11 | No row label is cut off | — | 0 |
-| C-33 | T12 | Hide the monitor: click it, "Hide" (≤ 2 actions), and bring it back (≤ 3); no monitor pixel left | 4 actions with a trap | 2 and 3 |
-| C-34 | T12b | Hide the touchscreen the same way | — | 2 actions |
-| C-35 | T13 | Hide a whole group with one click on its eye | — | 1 click, 8 items |
-| C-36 | T14 | "Show all" is on screen whenever something is hidden | — | pass |
-| C-37 | T14b | With everything hidden, a message and "Show all" remain | — | pass |
-| C-38 | T15 | A click on a screen picks the monitor or touchscreen, never its picture surface | — | pass |
-| C-39 | T16 | Show only the seat: click it, "Show only this" (2 actions), all seat parts and nothing else | 4–6 actions, one mesh left | 2 actions, 9 of 9 |
-| C-40 | T17 | Esc and a click on empty space clear the selection; a second click on the part does not | — | pass |
-| C-41 | T18 | Keys H (hide), I (show only), A (show all), F (frame) | — | pass |
-| C-42 | T19 | Double-click a part zooms to it (target within 0.1 m of its centre) | not available | 0.005 m |
-| C-43 | T20 | The active view button stays readable under the pointer | — | pass |
-| C-44 | T22 | Three drags of 300 px turn the view fully; the wheel alone zooms to the right joystick in ≤ 15 notches without panning | 35–40 notches plus a hidden right-drag | 360°; 6 notches |
-| C-45 | T23 | Operator's-eye view: reachable; a drag looks around in place (eye moves < 2 cm) | eye moved 26 cm | 2 clicks; 0.3 cm |
-| C-46 | T24 | The monitor's card holds only the monitor's adjustments: one slider and one two-way pad, no jargon | 24 sliders in one global list | 1 slider + 1 pad |
-| C-47 | T25 | Lower and tilt the monitor in ≤ 3 actions, right direction first time | 7 actions | 3 actions |
-| C-48 | T26 | "As photographed" returns an adjustment in one click | hidden double-click per slider | pass |
-| C-49 | T27 | One "Reset all" returns view, hidden parts, colours, selection and adjustments to a fresh load | 10 actions, inexact | pass (the message says "differs: camera" for a difference below 1e-6 m; cosmetic) |
-| C-50 | T28 | Armrest pad back, and right joystick forward, in ≤ 2 actions each | 4 actions | 2 and 2 |
-| C-51 | T29 | "How sure are we?": plain legend with a count of parts per class, ≤ 2 actions | — | 2 clicks |
-| C-52 | T30 | "Copy link" reproduces the view: same hidden set and selection, camera within 1 cm and 1°, adjustments within 1e-3 | impossible | 0.06 cm, 0.01° |
-| C-53 | T30b | "Save picture" gives the 3D view without panels, with a band carrying the assumed-range sentence when it applies | — | 1192 × 934 px |
-| C-54 | T31 | Slide the seat back 5 cm and recline it to 20° in ≤ 3 actions, within 0.5 cm and 1° | impossible (locked) | 3 actions |
-| C-55 | T32 | No disabled control and no padlock in any card (every row, unit and part selected in turn); ≤ 9 sliders in a card | 6 dead sliders | 0; at most 5 |
-| C-56 | T33 | The seat's card: five working sliders, each tagged "assumed range", with the caution sentence | — | pass |
-| C-57 | T34 | While an assumed adjustment is in use, an amber notice stays on the picture whatever is selected | — | pass |
-| C-58 | T34-1024 | The same notice is visible over the 3D view at 1024 × 768 | — | pass |
-| C-59 | T34-390 | … and at 390 × 800 | — | pass |
-| C-60 | T35 | "Back to as photographed" on the notice resets the assumed adjustments only | — | pass |
-| C-61 | T36 | The seat's sliders stop exactly at the manifest's limits | — | −0.1 … 0.1 m; 0 … 0.610865 rad |
-| C-62 | T37 | For scripts nothing changed: `setJoint` on a locked joint throws without `force`; `pose=` moves it and shows the notice; six joints remain locked and assumed in the manifest; `state().assumed_in_use` names them | — | pass |
-| C-63 | T38 | Drag the selected monitor in the picture: height changes, tilt and turn do not, the camera does not move, limits hold | not available | pass |
-| C-64 | T39 | Drag the selected seat cushion (slide) and then its headrest (recline); camera still | not available | pass |
-| C-65 | T40 | Drag a joystick grip: it deflects in the pointer's direction and stops at ±20° | not available | pass |
-| C-66 | T41 | Drag the selected armrest pad; stops at its limit | not available | pass |
-| C-67 | T42 | Dragging an unselected part or empty space still rotates the view and changes no adjustment | — | pass |
-| C-68 | T44 | An idle page draws nothing (0 frames in 2 s; main thread < 2 % busy) | 120 frames, 7–8 % busy | 0 frames, 0.11 % |
-| C-69 | T45 | Pointing at parts does not redraw shadows | draw calls doubled on every hover change | 68 at rest, 68 pointing, 133 when a part moves |
-| C-70 | T46 | ≥ 55 fps while something changes every frame at 1440 × 900 | — | 61 fps still; 61 fps with outline, moving joint and shadows |
-| C-71 | T49 | The machine interface gives the same pictures and state as the previous viewer for 14 parameter sets (needs `--baseline <url>`) | — | **skipped**: no baseline given; a skip is reported as a pass |
-| C-72 | T50 | No page error or warning during the whole run | — | 0 |
-| C-73 | T52 | Phone-width window: model first, parts list as a drawer, card as a bottom sheet ≤ 47 % of the height, no sideways overflow | the 3D view had 0 % of the window | pass |
-| C-74 | T53 | Exposure: lit white not clipped (95th percentile ≤ 235 of 255), shaded white at least 35 lower, blacks between 22 and 110 and apart from each other | whites at 244–249, form lost | lit white 223–231, shaded 164, 0 % clipped |
-
-The script's own ids (T01 …) have gaps because some review items were merged or dropped. The
-implementer reported C-71 as passing against the previous viewer when it was last run with a
-baseline (*not re-run for this page*).
+| C-83 | Bundles `server/room-public.ts` into `dist/server/server.js` and refuses a bundle that takes code from anywhere but `server/` and `shared/` or imports anything Bun does not provide itself. The verify step then starts the built server (local mode, free port, empty temporary data folder) and answers `/api/*` from it as Caddy does: `api/health` must report the release's revision and scene format, `api/live` must deliver a `snapshot` within 5 s, and `server/server.js`, `server/` and `server` must answer 404 | The viewer asks `api/health` on a release with a server, so a verify without one would fail on its own request; viewer code or an npm package slipping into the server; the server's code being served | ok (2026-11-24): server bundle 65,471 bytes from 10 modules; health and live channel answered through `/Synergon/api/`; `server/` refused; 155 requests answered, 0 failed |
 
 ## The host's load test (host check H14)
 
@@ -365,7 +248,7 @@ Knowing the holes matters as much as knowing the checks.
 | Agreement with the photos, as numbers | no held-out landmark table exists | outline overlays through the solved cameras, judged by eye |
 | Sizes being true | photos cannot verify depth along the rear view ([Measuring from photos](measuring-from-photos.md)) | nothing: a tape |
 | A `photo` value changed without a new measurement | — | the evidence text, read by a person |
-| `evidence: assumed` implies `locked: true` | true in the data | C-62 counts six such joints; the spec loader does not enforce it |
+| `evidence: assumed` implies `locked: true` | true in the data | the spec loader does not enforce it |
 | Pivots inside the geometry of their hub | — | the reviewer |
 
 The plan called for the first two as scripted checks (solid and collision tests in Python). They
@@ -387,7 +270,4 @@ To `bun run check` (`tools/check.ts`):
    message (the infrastructure agent did this with a zero-height cylinder and a misspelt key).
 6. Add a row here with the next free id (`C-116`), and say what it exists to catch.
 
-To the viewer acceptance script (`tools/ui-accept.ts`): add
-`await test("T54", "name", async () => { const s = await open(1440, 900); … record("T54", "name", pass, value, limit); await close(s); })`.
-Use the `Session` helpers (`find(id)` gives a pixel on a visible part, `click`, `drag`, `wheel`,
-`key`, `slide`), read limits with `defs(s)`, and never hard-code a number of the model.
+To the scene page: a script `tools/room-*-check.ts` like the others, added to the list in the last block of `tools/check.ts`.

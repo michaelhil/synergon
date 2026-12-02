@@ -33,7 +33,7 @@ the packet, or runs the reviewer as a general agent under the same instructions 
 
 ## The observation kit
 
-All views come from the same viewer the person uses, driven headless, so agents and people
+All views come from the asset renderer (`viewer/index.html`), driven headless, so agents and people
 judge the same renderer.
 
 | View | Command | Use it to see |
@@ -47,7 +47,6 @@ judge the same renderer.
 | Joint-limit poses | add `--pose J_x:<value>[,J_y:<value>]` | every unlocked joint at lower and upper limit: tears, parts leaving their carrier, parts passing through neighbours |
 | By data source | `--mode class` | which parts rest on measured, vendor, photo, assumed or invented values |
 | Reference frames | viewer parameter `frames=1` | where the frames sit and which way they point |
-| Viewer page | `--set ui` | the page as a user first sees it |
 
 Rules for looking:
 

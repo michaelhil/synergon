@@ -332,7 +332,7 @@ IDs are stable. Check names refer to the list printed by `bun run check` (see [.
 - **What happened.** The owner: "it is overcomplicated and takes a lot of time". Two independent reviewers measured it: 103 controls on screen (157 pointer targets), 24 sliders in one global list, the 3D view 58 % of a 1440 × 900 window (41 % at 1024 × 768), node IDs and jargon visible, a click on a screen selected only its picture surface, "Isolate" on the seat left one mesh, zooming to a joystick took 35–40 wheel notches, no reset, no way to share a view.
 - **Found by.** The owner; quantified by two reviewers with different lenses.
 - **Cause.** The viewer had been built as the agents' inspection bench and handed to people unchanged.
-- **Fix.** Redesign by a separate implementer in a copy of the viewer: 16 controls by default, the 3D view 82.8 % of the window, one card for the selected part holding only its own adjustments, one two-axis pad where a part has two rotations, dragging the selected part moves it, the state in the address so a link reproduces the view. 53 of 53 acceptance checks pass. Details in [viewer](../50-implementation/viewer.md).
+- **Fix.** Redesign by a separate implementer in a copy of the viewer: 16 controls by default, the 3D view 82.8 % of the window, one card for the selected part holding only its own adjustments, one two-axis pad where a part has two rotations, dragging the selected part moves it, the state in the address so a link reproduces the view. 53 of 53 acceptance checks pass. Details in viewer.
 - **Guard.** `bun tools/ui-accept.ts` re-runs the 53 checks with real pointer events.
 - **Status.** Fixed. *Tested* by script; no person other than the owner has used it.
 

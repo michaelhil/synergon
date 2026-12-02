@@ -16,7 +16,7 @@ tags: [viewer, manikin, implementation, rendering, performance]
 - **Drawing:** the page still draws only on change. The person breathes, shifts and blinks only while shown in a live view, at most 30 frames a second; a still view (`ui=0`, scripts, the render tool) draws nothing and its pictures repeat exactly (test T44b).
 - **Cost:** about 10 to 15 ms a frame at 1600 × 1000 on the M2 with the person idling (the rig alone 3 to 4 ms); its pose takes 0.4 ms of that, the rest is the GPU (skinning in the colour and shadow passes, the soft-shadow filter).
 - **Several people** (2026-11-29): a room draws every person of its scene, seated or standing, with the standing solver; [several people in a scene](several-people.md).
-- **Not yet:** ambient occlusion on the person, the eye light, the designer's look in the product scene (phase 5). The person's controls and its credits line are [the person panel](person-panel.md) (phase 4).
+- **Not yet:** ambient occlusion on the person, the eye light, the designer's look in the product scene (phase 5). The scene viewer's operator controls and credits are on [several people](several-people.md).
 
 ## Where it lives
 
@@ -33,8 +33,8 @@ tags: [viewer, manikin, implementation, rendering, performance]
 | `types.ts` | the interface with the rig binding | new |
 | `rig-binding.ts` | targets, placement and contact planes from the rig's own points | MV-rig's |
 
-`main.ts` imports `person/index.ts` only after the page is ready; `tools/bundle.ts` splits the build into `viewer.js`, the chunk it shares with
-the person code (three.js and the engine) and the person chunk. `tools/serve.ts` and `tools/dist.ts` serve `assets/manikin/` at
+`person/index.ts` is the entry for a single person in the [asset renderer](asset-renderer.md) (`?person=1`), which the people's review
+packets use; scenes draw people through `viewer/src/room-person-renderer.ts` and the same `avatar.ts`. `tools/serve.ts` serves `assets/manikin/` at
 `asset/manikin/` and three's KTX2 transcoder at `libs/basis/`; `version.json` names the default package when the release carries it.
 
 ## What was ported, and what was left out
@@ -208,7 +208,7 @@ The shared scene's target IDs go to the same binding and solver run by the serve
 
 The pointing hand uses the package's index-point pose. For a touch, the spine can lean forward while the pelvis and untargeted feet keep their operating placement. The arm searches different elbow positions and approaches while respecting the wrist limit and checking its forearm, palm and fingers against posed rigid bounds. The touchscreen has a face-aligned bound so a valid touch can reach the glass. When the target remains outside a clear reach, the hand stops short or goes back to its grip. These checks approximate the drawn skin and rig geometry.
 
-The P5 woman, P50 man and P95 man were rendered from the right side and their own eyes for touchscreen pointing, touchscreen touch and soundbar pointing. The 18 local pictures are under `work/renders/aims/`. [The person’s commands](person-commands.md#seated-targets).
+The P5 woman, P50 man and P95 man were rendered from the right side and their own eyes for touchscreen pointing, touchscreen touch and soundbar pointing. The 18 local pictures are under `work/renders/aims/`. [what a person reaches](person-report.md).
 
 ## Startup in the room: the operator first from its smaller texture levels (2026-11-29)
 
@@ -263,7 +263,6 @@ in the background (27–40 ms, also on main).
 - The fixed relaxed stand uses the seat location and can pass through the chair. Named targets apply to the seated operating pose.
 - The designer has not seen the person in the product scene: the lights, the tone curve and the exposure are the rig's, not the lab's.
 - No ambient occlusion on the person; folds and contact lines are flatter than in the lab.
-- Done in phase 4 ([the person panel](person-panel.md)): the credits line for the CC-BY garments is on the page and in saved pictures. Clicking the person selects it and opens its panel.
 - Dark facets at the hip in close seated views: the trousers' waistband passes through the shirt (it goes when the trousers are hidden and
   stays with the contact, the body and the lighting changed), so it is the garments' layering at seated hip flexion in the package, not
   the port and not the lighting; to be confirmed in the lab at the same pose.

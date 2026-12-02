@@ -166,7 +166,7 @@ bun run render --set sheet|ortho|ids|groups|matched|focus|view|ui|selftest|all [
     [--mode ids|class] [--build <name>] [--out <dir>] [--frames] [--plain] \
     [--camera x,y,z,tx,ty,tz,fov]              # with --set view: one free view
 bun tools/clearance.ts --asset <id> [--solve <joint>]   # sampled sweep of the joint limits
-bun run serve [--port <n>] [--build <name>]   # the viewer, locally
+bun tools/serve.ts [--port <n>] [--build <name>] [--asset <id>]   # the asset renderer, by hand
 bun run dist [--out <dir>] [--no-verify]          # self-contained deployable folder
 bash .claude/skills/modeling-3d-assets-from-references/scripts/check-vocabulary.sh
 ```

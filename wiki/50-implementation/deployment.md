@@ -19,8 +19,7 @@ tags: [deployment, implementation, wiki, viewer, server]
 - **Order of the first rollout:** the host's setup (`deploy/setup-server.sh --apply`) must run **before** the first release reaches `main`; the deploy refuses otherwise. **Status on 2026-11-25: prepared, not yet run.** The files, the setup script and its tests are in the repository; the owner approves the commands as one batch ([order and status](server-and-host-setup.md#order-of-the-first-rollout)).
 - **The address.** Synergon is served at `synergon.mightwork.ai` (the viewer at `/`, the wiki at `/wiki/`, the server at `/api/`). The bare domain `mightwork.ai` serves nothing: it answers 404 for every address.
 
-The script is `tools/deploy.ts`, its settings `deploy.config.json`; how the viewer itself works is on the
-[viewer page](viewer.md), the checks it runs are on the [checks page](../40-method/checks.md).
+The script is `tools/deploy.ts`, its settings `deploy.config.json`; the checks it runs are on the [checks page](../40-method/checks.md).
 
 <a id="public-rooms-and-existing-station-workspaces"></a>
 
@@ -53,7 +52,7 @@ imports and customer requirements stay in their own local installation.
 
 ## What is published
 
-`bun run dist` builds the room and station browser bundles, the station model, the declared room
+`bun run dist` builds the browser bundle, the first station's model (the deploy's own file check), the declared room
 editions and their file inventories, the public screening source and the wiki. The backend entry
 `server/room-public.ts` builds to `dist/server/server.js`. The release stores its catalog and evaluator
 source under `dist/server/`, which Caddy refuses to serve. `version.json` records the revision,

@@ -44,8 +44,8 @@ commands are on the page [the server and its host setup](../50-implementation/se
 | 2 | `setup-server.sh --apply` on the host (the Caddy route and its 404 rule first, then the service), `--probe` (host check H7), the load test (H14) | agents, with the owner's yes | **done** 2026-11-24. The unit's file rules were made generic afterwards; it was installed and probed again (passed) before step 3 |
 | 3 | Merge `platform-step1-main` to `main` and push; the automatic deploy puts the first release with the server live and requires its health check | agents, with the owner's yes | **done** 2026-11-24. The first push was refused by the deploy's own check on the runner (two faults that only show on a fresh Linux checkout; nothing was uploaded); the second (`ff90f30`) deployed, and `api/health` reports that revision |
 | 4 | `setup-server.sh --check` again on the host (H8, H12) | agents | **done** 2026-11-24: the server's code answers 404 in seven spellings; the unit's exposure score is 1.4 with its limits in effect; the service is active |
-| 5 | `bun tools/live-idle-test.ts --url <public site address>` (10 minutes idle through Caddy, then one change and its undo) | agents | started after the deploy on 2026-11-24; its result is recorded in the [log](../log.md) |
-| 6 | The two-browser acceptance on the live site (`bun tools/live-site-check.ts <public site address>`) | agents | **done** 2026-11-24: all nine lines ok, and the public scene left as it was found |
+| 5 | A quiet-stream test (10 minutes idle through Caddy, then one change and its undo) | agents | started after the deploy on 2026-11-24; its result is recorded in the [log](../log.md) |
+| 6 | The two-browser acceptance on the live site | agents | **done** 2026-11-24: all nine lines ok, and the public scene left as it was found |
 | 7 | The owner tries it: "lower the monitor 3 cm and show me the operator's view", watched on mightwork.ai, then undone | owner (about 15 minutes) | to do |
 | 8 | Re-forecast steps 2–5 with the real hours of step 1 | agents | to do |
 
@@ -54,16 +54,12 @@ deployed. What remains:
 
 | # | Step | Who | Status |
 |---|---|---|---|
-| 1 | Sign in the Claude Code command line on this machine once (`claude`, then `/login`), so the benchmark can start headless runs | owner | to do |
-| 2 | `bun tools/agent-eval.ts --baseline-dir <checkout of 8898e66>`: the ten requests with the step-1 interface and with v2; record the numbers on the [platform plan](../30-plan/platform-plan.md#step-15-agent-interface-v2-2026-11-24) | agents | waiting for 1 |
-| 3 | The owner tries it in a new Claude Code session in this repository: approve the two MCP servers once, then "make the backrest straight", "show me the operator's view" (with the browser's code) | owner | to do |
+| 1 | The owner tries it with an agent on a scene of the site: "make the backrest straight" | owner | to do |
 
 Also waiting for the owner:
 
 - **GitHub settings** (security review): move the secret `DEPLOY_SSH_KEY` into the environment
   `production`, limited to `main`, and protect `main`.
-- **Decision 5 of the plan**: whether to use the prepared, restricted Claude Code setting
-  (`tools/claude-sandbox-settings.json`) for work against the public sandbox.
 - **The manikin**: it stays off the public site until the owner approves the new one
   ([D-44](../20-decisions/decision-log.md#d-44)); its branch then moves onto `main` after the platform,
   and the manikin's own wiki pass follows.

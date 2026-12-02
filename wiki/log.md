@@ -84,7 +84,7 @@ own build folder ([D-26](20-decisions/decision-log.md#d-26)).
 **Before 19:21** — The owner: "in review, look at the UI. it is overcomplicated and takes a lot of
 time", asking for independent interface reviews and simpler controls for a single component
 ([R-68](10-request/requirements.md)). Two independent interface reviews ran from about 19:21 to 19:37.
-[Viewer](50-implementation/viewer.md).
+Viewer.
 
 **Before 19:35** — The owner: "why cant i adjust the seat? the lock is confusing for users unless there
 is a way to unlock" ([R-69](10-request/requirements.md), [F-25](60-lessons/failures-and-fixes.md#f-25)).
@@ -109,7 +109,7 @@ monitor, pedals clear of the frame, three eye points, matte materials. 28,042 tr
 **20:40–20:42** — Viewer redesign finished: 16 controls instead of 103, the model 82.8 % of the window,
 a card per selected part, exposure corrected (lit whites 244–249 → 221–231 of 255). The coordinator
 ran the 53 acceptance checks (all passed), checked the page by hand and swapped the new viewer in.
-[Viewer](50-implementation/viewer.md).
+Viewer.
 
 **20:43–21:01** — Independent review, round 2, by a fresh reviewer: **accepted after the listed fixes**:
 41 accepted, 5 with minor fixes, 0 rejected; round-1 findings 24 closed, 3 partly, 1 open (the owner's
@@ -200,7 +200,7 @@ manikin branch: the command layer, the server with its live channel, the viewer 
 `bun run rig`, the operating Skill, the host's unit, Caddy route and setup script, and the deploy and
 dist checks. A security review (four must-fix findings, eleven should-fix) and the monitor's checkpoint
 review (the local server's Host check moved to cover every path) were answered before the merge.
-[Viewer](50-implementation/viewer.md#the-shared-scene-platform-step-1),
+Viewer,
 [deployment](50-implementation/deployment.md), [checks](40-method/checks.md).
 
 **Time not recorded** — On the host, the setup script's read-only check found port 4180 taken: the
@@ -281,7 +281,7 @@ the page's `look` and pictures, `.mcp.json`, the Skill v2, `tools/agent-docs.ts`
 through MCP against a local server with a real page: one `look {"view": "operator", "picture": true}` came
 back with a 41 kB picture of the operator's view. The benchmark could not run: the Claude Code command line on
 this machine is not signed in. [Platform plan](30-plan/platform-plan.md#step-15-agent-interface-v2-2026-11-24),
-[agent interface](80-reference/agent-interface.md).
+agent interface.
 
 **Later** — An independent security review of the v2 diff (before any push): one must-fix, JSON-RPC
 batches (a 60 kB request of 1,276 `tools/list` calls answered with 8.5 MB, counted as one request), and
@@ -324,7 +324,7 @@ camera now sits on the current median eye point and aims at the current screen, 
 moves while the view is on. Checked in headless Chromium: as photographed exactly on `D_eye_median`, with the seat
 10 cm forward and 4 cm up 10 and 4 cm off it, following +5 cm of slide and −2 cm of height, unmoved by the monitor;
 53 of 53 viewer checks. Still open: the eye points do not follow the backrest's recline
-([viewer](50-implementation/viewer.md#known-rough-edges)). Also seen: view commands go only to the browser whose code
+(viewer). Also seen: view commands go only to the browser whose code
 they name, so the owner's own browser does not follow an agent's `look` unless the agent has its code.
 
 **About 20:40** — The owner asked to position the camera anywhere, including "show me at eye height of a 180cm
@@ -385,7 +385,7 @@ tall heavy man's hips meet the armrest pods; all grips within reach; the monitor
 into `viewer/src/person/` (loader, shape bake, drivers, dual-quaternion skinning, eyes, cloth pose, seat contact on the real cushion's
 profile, styles, wardrobe, tones, the seated-operator solver), loaded as its own script after the rig is ready; every shader change
 confined to the person's materials (the rig's 16 standard pictures identical to `main`'s, 0 px); idle motion only in a live view at 30
-frames a second; 445 run-time numbers in `assets/manikin/params/runtime-person.toml`; new checks C-85, C-86, T10b, T44b.
+frames a second; 445 run-time numbers in `assets/manikin/params/runtime-person.toml`; new checks C-85, the `person` check, T10b, T44b.
 [The person in the viewer](50-implementation/person-in-viewer.md).
 
 **10:40** — Manikin v1, packing (MP): the designer-passed packages brought from the lab into `assets/manikin/`, compressed:
@@ -421,7 +421,7 @@ demand (relaxed stand, walk); place, anchor, pick, definition and a change event
 - **look's eye.** With a person seated, the operator's view and a stature use the person's solved eye (`eye_point`, carried in `D_eye_median`'s frame on the page). The stature ratio is the fallback.
 - **Tests.** New tests in `shared/commands/person.test.ts`, `server/server.test.ts` and `server/mcp.test.ts`. `tools/live-accept.ts` step 10 compares the server's eye with the page's drawn eye (3 mm). Six person cases were added to the agent benchmark.
 
-[The person's commands](50-implementation/person-commands.md).
+The person's commands.
 
 **Time not recorded (2026-11-25, later)** — Manikin v1, phase 5 (MPK): `tools/person-packet.ts` renders the designer's shot list in
 the product viewer with the real rig and the product's light (one frozen viewer build per run, no shared scene), the same ids, persons,
@@ -451,7 +451,7 @@ contact's sink map. Packets in the main checkout's `work/manikin-v1-packets/` (n
 - **Undo.** Since MC's change, a change and its undo cancel each other in the scene, so Undo after Undo is plain `history.undo`.
 - **Presets.** Agreed through the coordinator: they are the package's own, with exact values, in the panel and in the commands.
 
-[The person panel](50-implementation/person-panel.md).
+The person panel.
 
 **12:50** — Manikin v1, rig binding (MV-rig): clearances for every body. A preset or slider body that is not a baked
 person had no collision capsules; `tools/person-capsules.ts` now fits the lab's own capsule measurement on the clay
@@ -504,30 +504,30 @@ seen by the person's materials only (`viewer.person.look(on)`). Re-rendered: `wo
 - **Pick.** After `viewer.person.set` the person's skeleton stands in its rest pose until the next drawn frame, for 20 to 40 ms, and live.ts re-applies the shared person about 150 ms after the page is ready. A pick or `anchor` in that gap finds a standing person, so the test clicked above the seated head. The panel now draws that frame before it picks.
 - **Records.** Two quick changes in a row could have the second refused as stale, because the page's first change had not yet come back over the live channel. The panel now records its changes one at a time, each based on its own last recorded version too.
 
-[The person panel](50-implementation/person-panel.md).
+The person panel.
 
 ## 2026-11-25 (later)
 
 **Time not recorded** — The project is named Synergon: a new name, a subdomain of its own (`synergon.mightwork.ai`, live from the first Synergon release) and the wiki at `synergon.mightwork.ai/wiki`. Every current file, address, format identifier and setting was renamed; the old modelling "workspace" is now a "build folder", and "workspace" means the shared, public workspaces being built. [D-56](20-decisions/decision-log.md#d-56).
 
-**Time not recorded** — Workspaces, built and tested on this machine, not yet on the public site ([D-57](20-decisions/decision-log.md#d-57)). The server keeps many shared scenes instead of one: an index in `workspaces.sqlite` and one folder per workspace, each with its own history, undo, live view, activity line, Follow, consent and agent address; a deleted one is moved aside, never removed by the server; idle ones are dropped from memory after 10 minutes; creation is rate-limited on the public site ([workspaces on the server](50-implementation/workspaces.md)). The page: a landing at `/` that loads no 3D code, the viewer at `/workspaces/<id>` with a workspace menu in its top bar, and a Manage page ([the viewer](50-implementation/viewer.md#workspaces-on-the-page)). An independent design review ruled the first landing "a form, not a product"; it now opens with a sentence on what Synergon is for and a still picture of the rig with the seated person. The deploy's live check now lists the workspaces and opens one workspace's live stream; the rollback test's stand-in server answers both.
+**Time not recorded** — Workspaces, built and tested on this machine, not yet on the public site ([D-57](20-decisions/decision-log.md#d-57)). The server keeps many shared scenes instead of one: an index in `workspaces.sqlite` and one folder per workspace, each with its own history, undo, live view, activity line, Follow, consent and agent address; a deleted one is moved aside, never removed by the server; idle ones are dropped from memory after 10 minutes; creation is rate-limited on the public site (workspaces on the server). The page: a landing at `/` that loads no 3D code, the viewer at `/workspaces/<id>` with a workspace menu in its top bar, and a Manage page (the viewer). An independent design review ruled the first landing "a form, not a product"; it now opens with a sentence on what Synergon is for and a still picture of the rig with the seated person. The deploy's live check now lists the workspaces and opens one workspace's live stream; the rollback test's stand-in server answers both.
 
 **Time not recorded (evening)** — Synergon is live at <https://synergon.mightwork.ai/>, with the wiki at `/wiki/`, workspaces and the manikin. The move ran as one batch on the owner's yes. GitHub's runner checked the branch first (a new check-only workflow, `check.yml`) and found three things the development machine did not: the live test ran past its time limit while each page loaded the person in software rendering, the build's own browser check read the landing before its list had come, and two time limits were tight. On the host: the new account, gate, service (port 4191), Caddy site and certificate, with the host-only setting that hides the other applications' settings. The earlier shared scene was converted (version 51, 51 changes, the default person added) and placed as the workspace "Playground" (`/workspaces/a850cb15-6246-4ce4-b8e5-7055d4650ab2`) before the first release: `998bd07` from this machine, then `2f12241` from GitHub once `main` took the branch. On the live site the two-browser check and the ten-minute idle test passed; the check first found that the command line got no workspace (Bun does not pass on a variable set after the start), a timing race in reading the activity line, and a page statement on what is stored that still said "only the pose" and "no names" (it now names the workspace's name and the person). Then the earlier address was retired: everything of the old layout archived on the owner's machine, `mightwork.ai` answering 404 for every address, the old service, deploy account, gate, folders, setting and test files removed from the host, the old GitHub secret deleted, the environment `production` limited to `main`, and the repository renamed `michaelhil/synergon`. [Deployment](50-implementation/deployment.md), [D-56](20-decisions/decision-log.md#d-56), [D-57](20-decisions/decision-log.md#d-57).
 
 
-**Time not recorded** — Added seated gaze, pointing, touch, resting hands and named foot positions on the `person-aims` branch. Existing workspaces retain their format. The shared solver follows the moved rig, and the command reports gaze alignment and gaps when the hand falls short. The three body presets were rendered from the right side of the rig and from the operator's eye. [D-58](20-decisions/decision-log.md#d-58), [the person's commands](50-implementation/person-commands.md#seated-targets).
+**Time not recorded** — Added seated gaze, pointing, touch, resting hands and named foot positions on the `person-aims` branch. Existing workspaces retain their format. The shared solver follows the moved rig, and the command reports gaze alignment and gaps when the hand falls short. The three body presets were rendered from the right side of the rig and from the operator's eye. [D-58](20-decisions/decision-log.md#d-58), the person's commands.
 
-**Time not recorded** — Reworked the viewer around direct selection. The left panel holds the workspace selector, Components, controls for the selected component or person, and utility icons. Components starts closed. The panel snaps shut when dragged left and reopens when a component or person is selected in the view. The same panel is a drawer on narrow screens. Camera presets, the operator’s eye and reset sit over the lower-right corner. The cards focus on adjustments and can pop out over the view on desktop. The eyes in Components handle visibility, and the rig’s keyboard shortcuts and double-click still work. Agent connection and request tools live under Settings. [The viewer](50-implementation/viewer.md), [the person panel](50-implementation/person-panel.md).
+**Time not recorded** — Reworked the viewer around direct selection. The left panel holds the workspace selector, Components, controls for the selected component or person, and utility icons. Components starts closed. The panel snaps shut when dragged left and reopens when a component or person is selected in the view. The same panel is a drawer on narrow screens. Camera presets, the operator’s eye and reset sit over the lower-right corner. The cards focus on adjustments and can pop out over the view on desktop. The eyes in Components handle visibility, and the rig’s keyboard shortcuts and double-click still work. Agent connection and request tools live under Settings. The viewer, the person panel.
 
-**Time not recorded** — Component clicks open movable controls when the workspace panel is closed. Shift-click opens another controls card. Routine activity and request history open from Trace in the workspace footer. [The viewer](50-implementation/viewer.md).
+**Time not recorded** — Component clicks open movable controls when the workspace panel is closed. Shift-click opens another controls card. Routine activity and request history open from Trace in the workspace footer. The viewer.
 
-**Time not recorded** — Overlapping controls cards retain their order as focus moves and cards close. On phones, shared-scene prompts keep their full width and floating cards open below them. [The viewer](50-implementation/viewer.md).
+**Time not recorded** — Overlapping controls cards retain their order as focus moves and cards close. On phones, shared-scene prompts keep their full width and floating cards open below them. The viewer.
 
 ## 2026-11-26
 
 **00:38** — The homepage now identifies the shared operator station and links directly to the agent guide and workspace directory before JavaScript runs. Agents can start with the homepage alone, resolve a workspace by name and discover its controls over HTTP. A fresh agent starting at an isolated homepage asked which of three workspaces to use, then set the operator’s grip and gaze and measured the distance to the screen. [Remote commands](80-reference/remote-commands.md).
 
-**00:48** — A second homepage-only trial found “Michael”, set a female avatar and verified her gaze at the small screen. Asking for her own left foot exposed an erroneous foot-to-pedal match. Target resolution now distinguishes a component's name from its association tags. The agent guide explains shared and per-viewer state and links to the data model and eligible [seated targets](50-implementation/person-commands.md#seated-targets).
+**00:48** — A second homepage-only trial found “Michael”, set a female avatar and verified her gaze at the small screen. Asking for her own left foot exposed an erroneous foot-to-pedal match. Target resolution now distinguishes a component's name from its association tags. The agent guide explains shared and per-viewer state and links to the data model and eligible seated targets.
 
 **06:55** — The homepage and agent guide describe Synergon’s purpose as the layout, design and evaluation of work environments and identify the remote operator’s station as its first example. [Product overview](00-overview/summary.md).
 

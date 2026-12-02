@@ -44,7 +44,7 @@ Numbers on this page come from the final build of 2026-11-23 (`bun run build`, d
   point, joint and screen surface has a stable name a program can find.
 - Ask the right questions: every value says how it is known, so the model doubles as a list of what to
   measure ([measurement results](../50-implementation/measurement-results.md#the-most-useful-tape-measurements)).
-- Show people the rig in a browser ([viewer](../50-implementation/viewer.md)).
+- Show people the rig in a browser, placed in a scene ([scene editor](../50-implementation/room-layout.md)).
 
 **Not intended:** photorealism, fine detail (no screws, cables, stitching, logos or text, by decision
 [D-16](../20-decisions/decision-log.md#d-16) and [D-27](../20-decisions/decision-log.md#d-27)), the room,

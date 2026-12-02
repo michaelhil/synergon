@@ -111,6 +111,8 @@ POST /api/scenes/{scene}/command
 - A positive clearance is a gap, a negative one an overlap with the part's box (an upper bound). A forearm lying on a
   worktop is a contact, not a clash.
 - At a station the figures are for the operating posture; for a library posture the first note says so.
+- The rig's numbers for the three presets, where each comes from and how the server gets there:
+  [what a person reaches and has room for](../50-implementation/person-report.md).
 - Point estimates at the modelled sizes, not an assessment. The screens of a person in a chair or at a station against
   the guidelines: [the viewing check](#viewing-check).
 
