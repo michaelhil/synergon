@@ -8,7 +8,7 @@
 // the new one, and a build goes receipt first. What is not finished is tried again every ten minutes and after every start.
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
-import { currentBuild, ROOM_SCHEMA_V1, type RoomCatalog } from "../shared/room.ts";
+import { currentBuild, type RoomCatalog } from "../shared/room.ts";
 import { sync } from "./durable.ts";
 import { LIMITS } from "./limits.ts";
 import type { ProjectStore } from "./project-store.ts";
@@ -32,14 +32,13 @@ const files = (dir: string, skip: (path: string) => boolean): string[] => readdi
   return skip(path) ? [] : e.isDirectory() ? files(path, skip) : e.isFile() ? [path] : [];
 });
 
-/** Does a stored scene or named version name an older build of an edition that has a current one, or an older scene format? */
+/** Does a stored scene or named version name an older build of an edition that has a current one? */
 async function outdated(dataDir: string, catalog: RoomCatalog, stopped: () => boolean): Promise<boolean> {
   for (const path of files(join(dataDir, "projects"), () => false)) {
     if (!/[\\/](scenes|versions)[\\/][^\\/]+\.json$/.test(path)) continue;
     await pause();
     if (stopped()) return false;
     const text = existsSync(path) ? readFileSync(path, "utf8") : "";
-    if (text.includes(ROOM_SCHEMA_V1)) return true;
     for (const [pin] of text.matchAll(/[a-z0-9][a-z0-9._-]*@[A-Za-z0-9._-]+#[0-9a-f]{64}/g)) { const now = currentBuild(catalog, pin); if (now && now.id !== pin) return true; }
   }
   return false;

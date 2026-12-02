@@ -3,7 +3,7 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, op
 import { dirname, join, relative, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { PROJECT_FORMAT, type ProjectDependency, type ProjectDetail, type ProjectSnapshot, type ProjectSummary, type NamedVersion, type ReleaseFiles, type ReleaseMode, type SceneLocation, type WorkspaceSummary, type WorkspaceTree } from "../shared/project.ts";
-import { migrateScene, ROOM_SCHEMA, sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
+import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
 import { currentBuilds, moveScene } from "./room-builds.ts";
 import { keepDemoRuns, newRoom, parseRoom, RoomError, storedRecord, type RoomRecord, type RoomTemplate } from "./room-model.ts";
 import type { LiveApps } from "../shared/room-content.ts";
@@ -278,8 +278,7 @@ export class ProjectStore {
    *  refuses, so that nothing is left out of a copy in silence. */
   private readableScenes(p:Location) {return p.workspaces.flatMap(ws=>this.readable(p,ws)??[]);}
   private versions(p:Location):NamedVersion[] {
-    // a version saved before several people (scene format /1) is read in the current format
-    return fileIds(join(p.dir,"versions")).map(v=>{ const raw=JSON.parse(load(join(p.dir,"versions",v+".json"))); return raw?.scene ? {...raw,scene:migrateScene(raw.scene)} : raw; });
+    return fileIds(join(p.dir,"versions")).map(v=>JSON.parse(load(join(p.dir,"versions",v+".json"))));
   }
   private attachment(p:Location) {
     const path=join(p.dir,"assessment.json");
@@ -321,7 +320,7 @@ export class ProjectStore {
   }
   /** Called with everything the store writes, until the returned function is called. */
   watch(look:(text:string)=>void) { watchers.add(look); return ()=>{watchers.delete(look);}; }
-  /** Every stored scene and named version, each with the step that brings it to the current format and the current builds. */
+  /** Every stored scene and named version, each with the step that brings it to the current builds. */
   renewals():{scene?:string;renew:(look?:boolean)=>{state:"same"|"moved"|"stays"|"unreadable"|"open";limited:number}}[] {
     return [...this.index.values()].flatMap(p=>[
       ...p.workspaces.map(ws=>({scene:ws,renew:(look?:boolean)=>this.renewScene(ws,look)})),
@@ -332,37 +331,31 @@ export class ProjectStore {
   private renewScene(ws:string,look=false) {
     const p=this.owner(ws), stored=p && this.readable(p,ws);
     if(!p || !stored) return {state:"unreadable" as const,limited:0};
-    const path=join(p.dir,"scenes",ws+".json"), put=(record:RoomRecord)=>atom(path,storedText({...stored,sourceRevision:record.scene.version},storedRecord(record).text));
-    const oldFormat=()=>JSON.parse(load(path)).record.scene.schema!==ROOM_SCHEMA;
-    if(look && oldFormat()) return {state:"open" as const,limited:0};
     try {
       const {record,limited}=currentBuilds(stored.record,this.catalog);
-      if(record!==stored.record && look) return {state:"open" as const,limited:0};
-      if(record!==stored.record) { put(record); return {state:"moved" as const,limited}; }
+      if(record===stored.record) return {state:"same" as const,limited:0};
+      if(look) return {state:"open" as const,limited:0};
+      atom(join(p.dir,"scenes",ws+".json"),storedText({...stored,sourceRevision:record.scene.version},storedRecord(record).text));
+      return {state:"moved" as const,limited};
     } catch(e) {
       if(!(e instanceof RoomError)) throw e;
       this.note("builds",ws,e);
-      if(oldFormat()) put(stored.record);
       return {state:"stays" as const,limited:0};
     }
-    // a scene of the old format is read in the current one; here it is also written in it
-    if(oldFormat()) { put(stored.record); return {state:"moved" as const,limited:0}; }
-    return {state:"same" as const,limited:0};
   }
   private renewVersion(p:Location, v:string) {
     const path=join(p.dir,"versions",v+".json");
     if(!existsSync(path)) return {state:"same" as const,limited:0};
     let raw; try { raw=JSON.parse(load(path)); } catch { return {state:"unreadable" as const,limited:0}; }
     if(!object(raw) || !object(raw.scene)) return {state:"unreadable" as const,limited:0};
-    const old=raw.scene.schema!==ROOM_SCHEMA, scene=migrateScene(raw.scene) as unknown as RoomScene;
     try {
-      const {scene:moved,limited}=moveScene(scene,this.catalog);
-      if(old || moved!==scene) write(path,{...raw,scene:moved});
-      return {state:old || moved!==scene?"moved" as const:"same" as const,limited};
+      const scene=raw.scene as unknown as RoomScene, {scene:moved,limited}=moveScene(scene,this.catalog);
+      if(moved===scene) return {state:"same" as const,limited};
+      write(path,{...raw,scene:moved});
+      return {state:"moved" as const,limited};
     } catch(e) {
       if(!(e instanceof RoomError)) throw e;
       this.note("builds",v,e);
-      if(old) write(path,{...raw,scene});
       return {state:"stays" as const,limited:0};
     }
   }

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Manifest } from "../shared/manifest.ts";
-import { currentBuild, ROOM_SCHEMA_V1, sceneReleases, type RoomInstance, type RoomScene } from "../shared/room.ts";
+import { currentBuild, sceneReleases, type RoomInstance, type RoomScene } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
 import { currentBuilds, moveScene } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
@@ -194,25 +194,21 @@ describe("a round of housekeeping", () => {
     const s = await installation(); s.age(s.scene);
     const live = await s.api().fetch(new Request("http://localhost/api/scenes/" + s.scene + "/live")), reader = live.body!.getReader();
     await reader.read();
+    const text = readFileSync(s.file(s.scene), "utf8");
     expect(await s.api().tidy()).toMatchObject({ moved: 0, open: 1, deleted: 1, kept: 1, done: false });
+    expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
     expect(s.archived(s.rig.digest)).toBe(true);
     await reader.cancel();
     expect(await s.api().tidy()).toMatchObject({ moved: 1, open: 0, deleted: 1, kept: 0, done: true });
     s.close();
   }, 60_000);
-  test("an open scene that is current already holds nothing up; one that would be written does, and is not written", async () => {
-    const s = await installation(), live = async () => { const r = (await s.api().fetch(new Request("http://localhost/api/scenes/" + s.scene + "/live"))).body!.getReader(); await r.read(); return r; };
-    let reader = await live(), text = readFileSync(s.file(s.scene), "utf8");
+  test("an open scene that is current already holds nothing up", async () => {
+    const s = await installation(), text = readFileSync(s.file(s.scene), "utf8");
+    const reader = (await s.api().fetch(new Request("http://localhost/api/scenes/" + s.scene + "/live"))).body!.getReader();
+    await reader.read();
     expect(await s.api().tidy()).toMatchObject({ moved: 0, stay: 0, open: 0, done: true });
     expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
     await reader.cancel();
-    // on current builds, but stored in the old format: still something to write
-    const d = JSON.parse(text); d.record.scene.schema = ROOM_SCHEMA_V1; text = JSON.stringify(d); writeFileSync(s.file(s.scene), text);
-    reader = await live();
-    expect(await s.api().tidy()).toMatchObject({ moved: 0, open: 1, done: false });
-    expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
-    await reader.cancel();
-    expect(await s.api().tidy()).toMatchObject({ moved: 1, open: 0, done: true });
     s.close();
   }, 60_000);
   test("a saved assessment is never changed: its scene moves, its build stays, and it replays to the same report", async () => {
@@ -249,20 +245,17 @@ describe("a round of housekeeping", () => {
     expect(await s.api().tidy()).toMatchObject({ moved: 2, stay: 0, kept: 0, done: true });
     s.close();
   }, 120_000);
-  test("a scene that cannot move keeps its build and is counted, its neighbours move; a scene of the old format is written in the current one", async () => {
+  test("a scene that cannot move keeps its build and is counted, its neighbours move", async () => {
     const s = await installation(), second = (await s.project("project.scene", { project: s.made.project, template: "demo" })).scene as string;
     s.age(second); const scene = s.age(s.scene);
     // an adjustment that the current build does not have
     const d = JSON.parse(readFileSync(s.file(s.scene), "utf8")); d.record.scene.instances.find((i: RoomInstance) => i.id === "station-a").pose.J_gone = 0.1; writeFileSync(s.file(s.scene), JSON.stringify(d));
-    const third = (await s.project("project.scene", { project: s.made.project })).scene as string, t = JSON.parse(readFileSync(s.file(third), "utf8"));
-    const { people: _, ...rest } = t.record.scene; writeFileSync(s.file(third), JSON.stringify({ ...t, record: { ...t.record, scene: { ...rest, schema: "synergon-room/1", person: null } } }));
     const kept = readFileSync(s.file(s.scene), "utf8");
-    expect(await s.api().tidy()).toMatchObject({ moved: 2, stay: 1, deleted: 1, kept: 1, done: true });
+    expect(await s.api().tidy()).toMatchObject({ moved: 1, stay: 1, deleted: 1, kept: 1, done: true });
     expect(readFileSync(s.file(s.scene), "utf8")).toBe(kept);
     expect(sceneReleases(await s.get("scenes/" + s.scene + "/state"))).toContain(s.rig.pin);
     expect(sceneReleases(scene)).toContain(s.rig.pin);
     expect(sceneReleases(await s.get("scenes/" + second + "/state"))).not.toContain(s.rig.pin);
-    expect(readFileSync(s.file(third), "utf8")).toContain('"synergon-room/2"');
     s.close();
   }, 60_000);
   test("a build that is named by a write during the search for names is not deleted", async () => {

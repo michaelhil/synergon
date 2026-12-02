@@ -7,7 +7,7 @@ import { doorClearance, footprint } from "../shared/room-geometry.ts";
 import { insideRoom, openingProblem, openingSpan, outlineProblem, scaleOutline } from "../shared/room-shape.ts";
 import { operatorFields,type OperatorPatch } from "../shared/room-person.ts";
 import { roomCommands } from "../shared/room-commands.ts";
-import { currentBuild, ROOM_SCHEMA, ROOM_SCHEMA_V1, ROOM_PEOPLE_MAX, PERSON_ID, STANDING, SEATED, migrateScene, migratePerson, seatedAt, roomPoint, effectiveLighting, DEFAULT_LIGHTING, LIGHTING_LIMITS,
+import { currentBuild, ROOM_SCHEMA, ROOM_PEOPLE_MAX, PERSON_ID, STANDING, SEATED, seatedAt, roomPoint, effectiveLighting, DEFAULT_LIGHTING, LIGHTING_LIMITS,
   type RoomLighting, type RoomCatalog, type RoomDimensions, type RoomInstance, type RoomPerson, type RoomPoint, type RoomPort, type RoomRef, type RoomRelease, type RoomScene,
   type RoomTarget, type SitAims, type StandAims, type StandHand, type StandPoints, type StandSpot } from "../shared/room.ts";
 import { sitAround, type SitSource } from "../shared/room-sit.ts";
@@ -242,15 +242,8 @@ function validHistoryEntry(entry: Change, version: number): boolean {
 const knownKey = (key: string) => ["room", "lighting", "content", "poses", layerKey(CABLING)].includes(key) || key.startsWith("instance/") || key.startsWith("person/");
 const layerKey = (layer: string) => "layer/" + layer;
 
-/** A stored record of format /1 (one `person`) as format /2 (`people`): the scene and its history (key `person` becomes
- *  `person/operator`, its prior state migrated the same way). */
-function migrateRecord(r: RoomRecord): RoomRecord {
-  if ((r?.scene as unknown as { schema?: string })?.schema !== ROOM_SCHEMA_V1) return r;
-  const history = Array.isArray(r.history) ? r.history.map(e => e?.key === "person" ? { ...e, key: personKey("operator"), before: e.before === null ? null : migratePerson(e.before as never) } : e) : r.history;
-  return { ...r, scene: migrateScene(r.scene as unknown as Record<string, unknown>) as unknown as RoomScene, history };
-}
 export function parseRoom(text: string): RoomRecord {
-  const r: RoomRecord = migrateRecord(JSON.parse(text));
+  const r: RoomRecord = JSON.parse(text);
   if (r?.scene?.schema !== ROOM_SCHEMA) throw new RoomError("unsupported_format", "Unsupported stored scene format. Expected " + ROOM_SCHEMA + ".", "Open a room created with this installation's room editor.");
   const d = r.scene;
   const malformed = () => new RoomError("invalid_scene", "The stored room or its history is incomplete.", "Recover a complete copy of this scene.");

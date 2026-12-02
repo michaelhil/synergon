@@ -10,7 +10,7 @@ import {
   type ReleaseFiles,
   type ReleaseMode,
 } from "../shared/project.ts";
-import { ROOM_SCHEMA, ROOM_SCHEMA_V1, ROOM_PEOPLE_MAX, PERSON_ID, migrateScene, sceneReleases, type RoomCatalog, type RoomLighting, type RoomScene } from "../shared/room.ts";
+import { ROOM_SCHEMA, ROOM_PEOPLE_MAX, PERSON_ID, sceneReleases, type RoomCatalog, type RoomLighting, type RoomScene } from "../shared/room.ts";
 import { contentShapeOk } from "../shared/room-content.ts";
 import { validateInstance, validatePeople, validateLighting, parseRoom } from "./room-model.ts";
 import { cleanName, isId } from "./names.ts";
@@ -62,13 +62,8 @@ function array(value: unknown, max: number, desc: string): unknown[] {
 const SCENE_FIELDS = ["schema", "id", "name", "version", "room", "instances", "people"];
 /** Optional scene fields this release reads. A field outside both lists comes from a newer release. */
 const SCENE_OPTIONAL = ["lighting", "content", "layers"];
-/** A scene of the project file, checked; a scene of format /1 (one `person`) is migrated to /2 (`people`) first. */
-export function sceneShape(given: unknown): RoomScene {
-  if (object(given) && given.schema === ROOM_SCHEMA_V1) {
-    fields(given, ["schema", "id", "name", "version", "room", "instances", "person", ...SCENE_OPTIONAL], ["schema", "id", "name", "version", "room", "instances", "person"]);
-    given = migrateScene(given);
-  }
-  const x = given;
+/** A scene of the project file, checked. */
+export function sceneShape(x: unknown): RoomScene {
   const newer = object(x) ? Object.keys(x).filter((k) => !SCENE_FIELDS.includes(k) && !SCENE_OPTIONAL.includes(k)) : [];
   if (newer.length)
     throw new ProjectError(

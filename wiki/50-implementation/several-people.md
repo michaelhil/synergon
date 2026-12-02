@@ -54,10 +54,9 @@ tags: [manikin, viewer, commands, scene-format, performance]
   target is `{instance, member}` (an `S_` screen means its centre) or `{person}` (that person's eyes in its pose without
   aims). An aim at an asset or person the scene no longer has waits (the person looks ahead, the hand rests) and comes back
   with Undo, as a removed asset's screen content does.
-- **Migration.** Every way in reads format /1 and migrates it: stored scenes and their history (`server/room-model.ts`
-  `parseRoom`: the person becomes `{id: "operator", label: "Operator", seat: host}`, history entries under the key `person`
-  become `person/operator`, so they still undo), project folders' named versions, and imported project files
-  (`server/project-package.ts` `sceneShape`). Writing is always /2.
+- **One format.** Only `synergon-room/2` is read, from storage, named versions and project files. Scenes of format /1 (one
+  `person`) were converted on every way in until 2026-12-02, and the stored ones were written as /2 by that day's housekeeping;
+  an exported project file with such a scene needs a release before that day.
 - **Honest refusal.** An installation from before several people refuses a /2 scene: a stored one as `unsupported_format`,
   an imported one as `newer_format` (the field `people` is one it does not know). The project file format stays
   `synergon-project/1`; the scenes inside carry their own schema.
