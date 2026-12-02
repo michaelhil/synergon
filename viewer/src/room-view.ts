@@ -169,8 +169,23 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
         if (seated.sit) fig.avatar?.previewSit(model,posed,sitAroundOf(seated,posed),dragged); else fig.avatar?.previewPose(model,posed,seated,dragged);
       }
     }
+    clearTimeout(restTimer);
+    if (posePreview && previewed.size) restTimer=window.setTimeout(poseAtRest,REST_MS);
     if (previewOnly && mode==="3d") { if (posePreview) orbit?.invalidateDrag(); else orbit?.invalidate(); }
     else paint(posePreview ? "drag" : "scene");
+  }
+  /** The steps of a drag keep the map of how deep the person sinks into the seat, which is right for the cushion and wrong for the
+   *  pods beside the legs once the seat slides (trousers with holes, seen 2026-12-02). So a drag that rests poses the person once
+   *  more, with the map drawn anew: shortly before the orbit view draws the sharp picture (RoomOrbit.settleMs, 160 ms). */
+  const REST_MS=110;
+  let restTimer=0;
+  function poseAtRest() {
+    const item=posePreview && scene?.instances.find(i=>i.id===posePreview!.instance), model=item && models.get(item.id);
+    const seated=item && scene && seatedAt(scene,item.id), fig=seated && figures.get(seated.id);
+    if (!item || !model || !seated || !fig || fig.loading || mode!=="3d" || disposed) return;
+    const posed=applyPose(model,item);
+    if (seated.sit) fig.avatar?.previewSit(model,posed,sitAroundOf(seated,posed)); else fig.avatar?.previewPose(model,posed,seated);
+    orbit?.invalidateLook();
   }
   function schedulePose() {
     if (!poseFrame && !disposed) poseFrame=requestAnimationFrame(()=>{poseFrame=0;paintPoses(true);});
@@ -626,7 +641,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     setViewer(token:string){live.setViewer(token);},
     dispose() {
       if (disposed) return;
-      disposed=true;cancelAnimationFrame(poseFrame); peopleEpoch++; observer.disconnect(); plan.cancel(); for (const f of figures.values()) f.avatar?.dispose(); figures.clear(); live.dispose();
+      disposed=true;cancelAnimationFrame(poseFrame);clearTimeout(restTimer); peopleEpoch++; observer.disconnect(); plan.cancel(); for (const f of figures.values()) f.avatar?.dispose(); figures.clear(); live.dispose();
       for (const model of models.values()) model.dispose();
       motion?.dispose(); assessLayer?.dispose(); orbit?.dispose();
       for (const asset of assets.values()) disposeRoomAsset(asset);

@@ -3,9 +3,9 @@
 //   kept panel     after every kind of edit by another client the panel, whose parts are kept until what they show changes, is
 //                  the same as one built anew (nothing selected, an occupied station, a task chair, a standing person); and an
 //                  unrelated edit leaves its nodes standing
-//   dragging       a joint of an occupied station: the page never waits for a read-back from the graphics chip, draws at the
-//                  moving camera's pixel ratio and sharp again when the pointer rests and after the release; the person follows;
-//                  after the release the seat's sink map is drawn anew; Escape brings back exactly the figure of before
+//   dragging       a joint of an occupied station: the steps do not wait for read-backs from the graphics chip and are drawn at
+//                  the moving camera's pixel ratio; the person follows; when the pointer rests and after the release the picture
+//                  is sharp and the seat's sink map drawn anew; Escape brings back exactly the figure of before
 //   shaders        with something selected, edits of other objects build no shader program
 //   shadow maps    selecting, colours, labels and the grid keep them; moving an object redraws them
 //   labels         no name tag is written while labels are hidden
@@ -132,13 +132,19 @@ try {
   const slider = await page.evaluate(`(() => { const r = document.querySelector('.rm-joint-controls input[type=range]'); r.scrollIntoView({ block: 'center' }); const b = r.getBoundingClientRect(), f = (r.value - r.min) / (r.max - r.min); return { x: b.left + 8 + (b.width - 16) * f, y: b.top + b.height / 2, to: f < .5 ? 1 : -1, w: b.width }; })()`);
   assert.equal(await canvas(page), 2, "the still picture has the screen's pixels");
   const before = await body(), start = await counts(page), version = (await read()).version;
-  const drag = async () => { await mouse(page, "mousePressed", slider.x, slider.y); for (let k = 1; k <= 40; k++) { await mouse(page, "mouseMoved", slider.x + slider.to * slider.w * .25 * k / 40, slider.y); await Bun.sleep(16); } };
+  // what the page has done by the last step but two, read in one call
+  let dragged!: Awaited<ReturnType<typeof counts>> & { ratio: number };
+  const drag = async () => { await mouse(page, "mousePressed", slider.x, slider.y); for (let k = 1; k <= 40; k++) { await mouse(page, "mouseMoved", slider.x + slider.to * slider.w * .25 * k / 40, slider.y); await Bun.sleep(16);
+    if (k === 38) dragged = await page.evaluate("(() => { const c = document.querySelector('.rv-orbit canvas'); return { ...window.__synergonView.counts(), ...window.__gl, ratio: c.width / c.clientWidth }; })()"); } };
   await drag();
-  assert.equal(await canvas(page), 1, "a drag is drawn at the moving camera's pixel ratio");
-  const dragged = await counts(page);
-  assert(dragged.renders - start.renders > 10, "the drag was drawn"); assert.equal(dragged.waits, start.waits, "a step of the drag waited for the graphics chip"); assert.equal(dragged.programs, start.programs, "the drag built shader programs");
+  assert.equal(dragged.ratio, 1, "a drag is drawn at the moving camera's pixel ratio");
+  assert(dragged.renders - start.renders > 10, "the drag was drawn"); assert.equal(dragged.programs, start.programs, "the drag built shader programs");
+  // (each step waited four times or more; a machine so slow that the drag rests between two steps may wait for one of them)
+  assert(dragged.waits - start.waits < 12, `the drag's steps waited for the graphics chip ${dragged.waits - start.waits} times`);
   assert.notEqual(await body(), before, "the person follows the seat");
   await until(page, "a sharp picture while the pointer rests", "(() => { const c = document.querySelector('.rv-orbit canvas'); return c.width / c.clientWidth === 2; })()", 5000);
+  await until(page, "the sink map drawn anew while the pointer rests", `window.__gl.waits > ${dragged.waits}`, 5000);
+  const firstDrag = { renders: dragged.renders - start.renders, waits: dragged.waits - start.waits };
   // Escape: the figure of before, exactly
   await page.call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await page.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
@@ -165,7 +171,7 @@ try {
   await until(page, "the picture at the first screen's ratio", "(() => { const c = document.querySelector('.rv-orbit canvas'); return c.width / c.clientWidth === 2; })()", 5000);
 
   assert.deepEqual(page.errors.filter(e => !/favicon|ERR_|net::/i.test(e)).slice(0, 3), [], "the page logged errors or warnings");
-  console.log(`edit and drag path: ${compared} kept panels the same as built anew; a drag of ${dragged.renders - start.renders} drawings without one wait for the graphics chip or one new shader, sharp when it rests; shadow maps kept for selection, labels, grid and colours; no name tags while hidden; the pixel ratio follows the screen`);
+  console.log(`edit and drag path: ${compared} kept panels the same as built anew; a drag of ${firstDrag.renders} drawings with ${firstDrag.waits} waits for the graphics chip and no new shader, sharp and with its sink map when it rests; shadow maps kept for selection, labels, grid and colours; no name tags while hidden; the pixel ratio follows the screen`);
 } finally {
   await browser.close(); service.close(); rmSync(temp, { recursive: true, force: true });
 }

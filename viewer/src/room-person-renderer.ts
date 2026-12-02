@@ -189,14 +189,14 @@ export class RoomAvatar {
     this.eyes = e ? [e.x, -e.z, e.y] as RoomPoint : null;
   }
   /** The same while a joint of the chair is being dragged (its swivel, height or recline); `dragged`: a step of the drag
-   *  (false: back to the joint as saved). */
+   *  (false: the drag rests, or is over and the joint is back as saved). */
   previewSit(chair: PlacedAsset, instance: RoomInstance, around: ChairAround, dragged = false) {
     const av = this.avatar;
     if (av?.binding && av.holder.parent === chair.modelFrame) { this.hold(); this.keepingSink(av, dragged, () => this.bindChair(av, chair, instance, around)); }
   }
-  /** A step of a drag keeps the map of how deep the body sinks into the seat (contact.ts): it lies in the cushion's own frame,
-   *  which moves with the body, and drawing it again makes the page wait for the graphics chip (78 to 114 ms a step, measured
-   *  2026-12-02). Every pose that is not a step of a drag draws it again. */
+  /** A step of a drag keeps the map of how deep the body sinks into the seat (contact.ts): drawing it again makes the page wait
+   *  for the graphics chip (78 to 114 ms a step, measured 2026-12-02). Every other pose draws it again, also the one a drag gets
+   *  when it rests (room-view.ts poseAtRest). */
   private keepingSink(av: Avatar, keep: boolean, pose: () => void) {
     av.contact.keepSink = keep;
     try { pose(); } finally { av.contact.keepSink = false; }
