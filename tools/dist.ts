@@ -12,6 +12,7 @@ import { spawnSync } from "node:child_process";
 import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { ROOT, timeline } from "./timeline.ts";
+import { whenGone } from "./lifeline.ts";
 import { buildWiki, lintWiki } from "./wiki.ts";
 import { buildRoomRelease, verifyDisposableRoom } from "./room-dist.ts";
 import { currentVersion } from "./version.ts";
@@ -28,7 +29,8 @@ export function serveFolder(dir: string, base = "/", opts: { api?: string; idleT
   // with a server behind it, a quiet live stream must outlast the heartbeat: the server's own idle timeout (server/limits.ts), not Bun's 10 s
   const server = Bun.serve({ port: 0, hostname: "127.0.0.1", ...(opts.idleTimeout !== undefined ? { idleTimeout: opts.idleTimeout } : {}), async fetch(req, srv) {
     const url = new URL(req.url), path = decodeURIComponent(url.pathname), probe = req.headers.has("x-synergon-probe");
-    const answer = (status: number, body: BodyInit | null, headers: Record<string, string> = {}) => { log.push({ path, status, probe }); return new Response(body, { status, headers }); };
+    // noindex as Caddy sends it: without it the deploy's checks of a stand-in waited out three tries each time (3 s of every verify)
+    const answer = (status: number, body: BodyInit | null, headers: Record<string, string> = {}) => { log.push({ path, status, probe }); return new Response(body, { status, headers: { "x-robots-tag": "noindex, nofollow", ...headers } }); };
     if (path + "/" === base) return answer(301, null, { location: base });
     if (!path.startsWith(base)) return answer(404, "outside the sub-path");
     const rest = path.slice(base.length);
@@ -89,10 +91,12 @@ export async function startBuiltServer(out: string, options: { data?: string; mo
   const free = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() }), port = free.port; free.stop(true);
   const data = options.data ?? mkdtempSync(join(tmpdir(), "synergon-dist-data-"));
   const proc = Bun.spawn([process.execPath, join(out, "server", "server.js"), "--mode", options.mode ?? "local", "--port", String(port), "--host", "127.0.0.1", "--data", data], { cwd: tmpdir(), stdout: "pipe", stderr: "pipe" });
+  // a script that started it and never called stop(), or was killed, does not leave it behind
+  const callOff = whenGone(`kill -9 "$1"; [ -z "$2" ] || { sleep 1; rm -rf -- "$2"; }`, String(proc.pid), options.data ? "" : data);
   let said = "";
   const collect = async (s: ReadableStream<Uint8Array>, onText?: (t: string) => void) => { const d = new TextDecoder(), r = s.getReader(); for (;;) { const { done, value } = await r.read(); if (done) return; const t = d.decode(value, { stream: true }); said += t; onText?.(t); } };
   const stop = async () => {
-    proc.kill(); await proc.exited;
+    proc.kill(); await proc.exited; callOff();
     if (!options.data) rmSync(data, { recursive: true, force: true });
   };
   const listening = await new Promise<number>((resolve, reject) => {

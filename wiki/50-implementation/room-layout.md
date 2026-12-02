@@ -96,7 +96,7 @@ The homepage links to `/llms.txt`, the guide written for AI agents acting on the
 | Run one operation | POST `/api/scenes/{id}/command` with JSON, `X-Synergon: 1`, `id`, `args` and optional `expectedVersion` |
 | Read what the screens show and what each viewer reports | GET `/api/scenes/{id}/content` (= `content.list`) |
 | Subscribe or reconnect | GET `/api/scenes/{id}/live` for authoritative scene snapshots |
-| Use MCP | JSON-RPC at `/api/scenes/{id}/mcp`; set `SYNERGON_SCENE_MCP` to that full address for the repository configuration |
+| Use MCP | JSON-RPC at `/api/scenes/{id}/mcp`. Every scene has its own address, so the repository names none: `.mcp.json` is empty, and you add the scene you work on ([how](../80-reference/skills-and-agents.md#mcp-in-claude-code)) |
 | Create workspaces, projects and scenes | POST `/api/projects/command` ([remote commands](../80-reference/remote-commands.md#create-and-rename)) |
 | Use the command line | `bun run rig discover '{"query":"monitor"}' --scene <scene link>` |
 

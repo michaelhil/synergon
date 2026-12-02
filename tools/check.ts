@@ -3,7 +3,12 @@
 // independent reader, names, coverage, left/right, geometry, validator, motion, poses, budget, banned words, literals, and the
 // two browser checks). The platform's checks (server, commands, person, deploy, live viewer) belong to the default run.
 // Runs every check of the build brief (section 10) and exits non-zero if one fails.
-// --fast skips the checks that need the headless browser (projection self-test, frame rate, the live viewer).
+// --fast skips the checks that need the headless browser (projection self-test, frame rate, the live viewer) and dist/.
+// --no-wait: say who runs a check on this Mac and exit (75) instead of waiting for it.
+//
+// Around the checks (tools/gate.ts): one check at a time on this Mac; `caffeinate -i` while it runs; every tool has a time limit
+// that is a safety net and says what hung; a whole run builds dist/ first and checks that one; and it leaves a receipt in
+// work/check-receipts/ (files, versions, every result and its time, power, sleeps), without which `bun run deploy` releases nothing.
 import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -16,6 +21,8 @@ import { loadSpec, NAME_PATTERN } from "../generator/assemble.ts";
 import { poseFromRest, type JointValue, type Trs } from "../shared/pose.ts";
 import { matFromQuat } from "../shared/math.ts";
 import type { Manifest } from "../shared/manifest.ts";
+import { distDigest, endTools, holdLock, powerSource, runTool, sleepsSince, stayAwake, versions, workingTree, writeReceipt, type CheckReceipt, type Ran } from "./gate.ts";
+import { findChrome } from "./render.ts";
 process.env.SYNERGON_DEMO_CONTENT ??= "off"; // demo scenes on this tool's throwaway servers start no real app runs
 
 const args = process.argv.slice(2), opt = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
@@ -24,26 +31,69 @@ const fast = args.includes("--fast"), buildFolder = opt("--build") ?? process.en
 const nested = args.includes("--nested");
 const BUDGET = { triangles: 150000, bytes: 4_000_000, primitives: 80, fps: 55 };   // the toolkit's defaults; a spec's [budget] replaces them for its asset
 const t0 = performance.now();
-let failures = 0, warnings = 0;
+let failures = 0, warnings = 0, lastReport = performance.now(), lock: Awaited<ReturnType<typeof holdLock>> | null = null;
+const results: CheckReceipt["checks"] = [];
 const report = (ok: boolean | "warn", name: string, summary: string, details: string[] = []) => {
   if (ok === false) failures++; if (ok === "warn") warnings++;
+  results.push({ name, result: ok === true ? "ok" : ok === "warn" ? "warn" : "FAIL", summary, seconds: Math.round((performance.now() - lastReport) / 10) / 100 }); lastReport = performance.now();
+  lock?.note(`after '${name}'`);
   console.log(`${ok === true ? "ok  " : ok === "warn" ? "warn" : "FAIL"} ${name}: ${summary}`);
   for (const d of details.slice(0, 15)) console.log("       " + d);
   if (details.length > 15) console.log(`       … and ${details.length - 15} more`);
 };
+/** Time limits: safety nets at several times the usual duration, never speed limits (the Mac may be busy). A single test: its own
+ *  limit where the code gives one, else a minute instead of Bun's 5 s. */
+const TEST_MS = 60_000, TOOL_MS = 600_000, BROWSER_MS = process.env.CI ? 1_080_000 : 600_000;
+const bunTest = (...paths: string[]) => runTool(["bun", "test", `--timeout=${TEST_MS}`, ...paths], { limitMs: TOOL_MS });
+const lines = (r: Ran) => r.out.split("\n").filter((l) => l.trim());
+/** What to print for a tool that failed: what hung first, if anything did. */
+const why = (r: Ran, rest: string[]) => [...(r.hung ? [r.hung] : []), ...rest];
+
+// ---- 0. the run itself (an asset's part of the gate, --nested, belongs to the run that started it) ------------------------------
+const complete = !fast && !own && !buildFolder && !nested;
+let receipt: CheckReceipt | null = null;
+if (!nested) {
+  try { lock = await holdLock({ command: `bun run check ${args.filter((a) => a !== "--no-wait").join(" ")}`.trim(), waitMs: args.includes("--no-wait") ? 0 : undefined }); }
+  catch (e: any) { console.error(e.message); process.exit(75); }
+  stayAwake();
+  const power = powerSource(), started = Date.now();
+  let chrome: string | null = null; try { chrome = findChrome(); } catch { /* the browser checks will say so */ }
+  receipt = { format: 1, result: "aborted", complete, commit: spawnSync("git", ["-C", ROOT, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).stdout?.trim() || null, tree: workingTree(), treeAtEnd: null,
+    command: ["check", ...args].join(" "), started: new Date(started).toISOString(), finished: "", seconds: 0, versions: versions(chrome), power: { start: power, end: "" }, sleeps: [], timingsVoid: false, checks: results, dist: null };
+  console.log(`check of ${receipt.commit ?? "no commit"}, tree ${receipt.tree?.slice(0, 12) ?? "none"}; ${power}; ${receipt.versions.chrome}`);
+  lastReport = performance.now();
+}
+/** Ends the run: the sleeps, the receipt, the last line. */
+function finish(result?: "aborted"): never {
+  const seconds = (performance.now() - t0) / 1000;
+  if (receipt) {
+    const r = receipt, end = Date.now(); receipt = null;
+    r.sleeps = sleepsSince(Date.parse(r.started)); r.timingsVoid = r.sleeps.length > 0; r.power.end = powerSource();
+    if (r.sleeps.length) report("warn", "sleep", `the Mac slept ${r.sleeps.length} time(s) during this run: every time in it is void, and a time limit may have failed for that alone`, r.sleeps.map((s) => `${s.from} to ${s.until}: ${s.why}`));
+    if (r.power.start !== r.power.end) console.log(`power: ${r.power.start} at the start, ${r.power.end} at the end`);
+    r.treeAtEnd = workingTree(); r.result = result ?? (failures ? "failed" : "passed"); r.finished = new Date(end).toISOString(); r.seconds = Math.round((end - Date.parse(r.started)) / 100) / 10;
+    if (r.treeAtEnd !== r.tree) console.log("files changed while the check ran: its receipt is not good for a release");
+    console.log(`receipt: ${relative(ROOT, writeReceipt(r))}`);
+  }
+  console.log(`${result ? "CHECK STOPPED" : failures ? "CHECK FAILED" : "all checks passed"}: ${failures} failure(s), ${warnings} warning(s), ${seconds.toFixed(1)} s`);
+  timeline(failures || result ? "check failed" : "check", seconds, `${failures} failures, ${warnings} warnings${fast ? ", fast" : ""}${buildFolder ? `, build folder ${buildFolder}` : ""}${own ? `, asset ${asset}` : ""}${result ? ", stopped" : ""}`);
+  process.exit(failures || result ? 1 : 0);
+}
+for (const [s, n] of [["SIGHUP", 1], ["SIGINT", 2], ["SIGTERM", 15]] as const) process.on(s, () => { endTools(); console.log(`stopped by ${s}`); process.exitCode = 128 + n; finish("aborted"); });
+process.on("uncaughtException", (e) => { endTools(); console.error(e); report(false, "check", String(e?.message ?? e)); finish("aborted"); });
+process.on("unhandledRejection", (e: any) => { endTools(); console.error(e); report(false, "check", String(e?.message ?? e)); finish("aborted"); });
+
 const glob = (pattern: string) => new RegExp("^" + pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$");
 
 // ---- 1. type check ---------------------------------------------------------------------------------
 if (!nested) {
-  const r = spawnSync(join(ROOT, "node_modules", ".bin", "tsc"), ["--noEmit", "-p", ROOT], { encoding: "utf8" });
-  const lines = (r.stdout + r.stderr).split("\n").filter((l) => l.trim());
-  report(r.status === 0, "types", r.status === 0 ? "tsc --noEmit clean (generator, shared, server, viewer, tools, asset sources)" : `${lines.filter((l) => l.includes("error TS")).length} type error(s)`, r.status === 0 ? [] : lines);
+  const r = await runTool([join(ROOT, "node_modules", ".bin", "tsc"), "--noEmit", "-p", ROOT], { limitMs: TOOL_MS });
+  report(r.ok, "types", r.ok ? "tsc --noEmit clean (generator, shared, server, viewer, tools, asset sources)" : `${lines(r).filter((l) => l.includes("error TS")).length} type error(s)`, r.ok ? [] : why(r, lines(r)));
 }
 
 if (!nested) {
-  const r = spawnSync("bun", ["test", join(ROOT, "generator")], { encoding: "utf8", cwd: ROOT });
-  const out = (r.stdout + r.stderr).split("\n").filter((l) => l.trim());
-  report(r.status === 0, "kit tests", r.status === 0 ? (out.find((l) => /^\s*\d+ pass\b/.test(l)) ?? "").trim() + " (known-answer tests of the geometry kit, expressions and pose function)" : "bun test generator failed", r.status === 0 ? [] : out.filter((l) => /fail|error|expect/i.test(l)));
+  const r = await bunTest(join(ROOT, "generator")), out = lines(r);
+  report(r.ok, "kit tests", r.ok ? (out.find((l) => /^\s*\d+ pass\b/.test(l)) ?? "").trim() + " (known-answer tests of the geometry kit, expressions and pose function)" : "bun test generator failed", r.ok ? [] : why(r, out.filter((l) => /fail|error|expect/i.test(l))));
 }
 
 // the server must never show error pages with code to visitors (R3b F4; security review S10)
@@ -55,9 +105,8 @@ if (!own) {
 }
 // the setup script's harness (deploy/setup-server.sh against a stand-in host; about 9 s, no root, no network)
 if (!own) {
-  const r = spawnSync("bash", [join(ROOT, "tools", "deploy-tests", "setup-server.test.sh")], { encoding: "utf8", cwd: ROOT });
-  const lines = (r.stdout + r.stderr).split("\n").filter((l) => l.trim());
-  report(r.status === 0, "setup script", (lines.find((l) => /^setup-server.sh test: \d+ passed/.test(l)) ?? "no summary").replace(/ \(logs in .*\)$/, "") + " (check, apply, undo, probe, restore after a hang-up or a closed output)", r.status === 0 ? [] : lines.filter((l) => l.includes("FAIL") || l.includes("log> ")));
+  const r = await runTool(["bash", join(ROOT, "tools", "deploy-tests", "setup-server.test.sh")], { limitMs: TOOL_MS }), out = lines(r);
+  report(r.ok, "setup script", (out.find((l) => /^setup-server.sh test: \d+ passed/.test(l)) ?? "no summary").replace(/ \(logs in .*\)$/, "") + " (check, apply, undo, probe, restore after a hang-up or a closed output)", r.ok ? [] : why(r, out.filter((l) => l.includes("FAIL") || l.includes("log> "))));
 }
 
 // ---- 2. parameters, spec, build (a failure here stops the run) -------------------------------------
@@ -66,7 +115,7 @@ const spec = loadSpec(join(ROOT, "assets", asset, "spec"));
 Object.assign(BUDGET, spec.budget ?? {});
 try {
   const res = await build({ asset, buildFolder, quiet: true });
-  if (!res.ok) { report(false, "build", "component errors", res.messages); process.exit(1); }
+  if (!res.ok) { report(false, "build", "component errors", res.messages); finish("aborted"); }
   manifest = res.manifest; glbPath = res.glbPath; sha = res.sha256;
   const cc = manifest.parameter_class_counts;
   report(true, "parameters", `${Object.keys(manifest.parameters).length} complete records (${Object.entries(cc).map(([k, n]) => `${k} ${n}`).join(", ")})`);
@@ -74,19 +123,20 @@ try {
   if (warn.length) report("warn", "parameters", `${warn.length} warning(s)`, warn.map((w) => w.slice(9)));
   if (manifest.parameters_unused.length) report("warn", "parameters", `${manifest.parameters_unused.length} record(s) read by nothing`, [manifest.parameters_unused.join(", ")]);
   report(true, "build", `${res.seconds.toFixed(2)} s`);
-} catch (e: any) { report(false, "parameters / build", String(e.message).split("\n")[0], String(e.message).split("\n").slice(1)); process.exit(1); }
+} catch (e: any) { report(false, "parameters / build", String(e.message).split("\n")[0], String(e.message).split("\n").slice(1)); finish("aborted"); }
 
 // ---- 2b. command layer and server (step 1 of the platform): unit tests, then the integration test over real HTTP.
 // After the build on purpose: these tests read the built asset (assets/<asset>/build/), which a fresh checkout does not
 // have (the first automatic deploy with them failed for that reason, 2026-11-24).
 if (!own) for (const [name, dir, what] of [
   ["commands", "shared/commands", "validation, units, limits, per-joint stale check, undo, history cap, rebuilt asset, scene.find, measure.distance; intent commands: plain-word targets, amounts, adjust, undo, state, measure, look, MCP instructions"],
+  ["cabling", "shared/room-cabling.test.ts", "routes, lengths, tray fill and labels of the cabling layer, from its records"],
+  ["tools", `tools/gate.test.ts tools/serve-port.test.ts${fast ? "" : " tools/browser-lifeline.test.ts"}`, `the gate itself: lock, time limits, sleeps, receipt, the rule for going back a release; one server per port${fast ? "" : "; no Chrome outlives its tool"}`],
   ["server", "server", "two live clients over HTTP, stale refusal, undo by group, resume, restart, view routing, deployed guards, author ids, Host check; MCP endpoint, look and pictures"],
   ["live client", "viewer/src", "reconnect rules: backoff, one resync, wakes, no reconnect after disconnect (Leitbild's cases); the person's crease weights and pore pattern equal their reference implementations"],
 ] as const) {
-  const r = spawnSync("bun", ["test", join(ROOT, dir)], { encoding: "utf8", cwd: ROOT });
-  const out = (r.stdout + r.stderr).split("\n").filter((l) => l.trim());
-  report(r.status === 0, name, r.status === 0 ? `${(out.find((l) => /^\s*\d+ pass\b/.test(l)) ?? "").trim()} (${what})` : `bun test ${dir} failed`, r.status === 0 ? [] : out.filter((l) => /\(fail\)|error|expect/i.test(l)));
+  const r = await bunTest(...dir.split(" ").map((d) => join(ROOT, d))), out = lines(r);
+  report(r.ok, name, r.ok ? `${(out.find((l) => /^\s*\d+ pass\b/.test(l)) ?? "").trim()} (${what})` : `bun test ${dir} failed`, r.ok ? [] : why(r, out.filter((l) => /\(fail\)|error|expect/i.test(l))));
 }
 
 // ---- 3. determinism: a second build in a separate process must give the same bytes -------------------
@@ -111,7 +161,7 @@ const posesFile = join(tmpdir(), `synergon-poses-${process.pid}.json`);
 writeFileSync(posesFile, JSON.stringify(testPoses));
 const py = spawnSync("python3", ["-I", join(ROOT, "tools", "glb_inspect.py"), glbPath, "--poses", posesFile], { encoding: "utf8", maxBuffer: 1 << 28 });
 rmSync(posesFile, { force: true });
-if (py.status !== 0) { report(false, "independent reader", "tools/glb_inspect.py could not read the GLB", [py.stderr.trim()]); process.exit(1); }
+if (py.status !== 0) { report(false, "independent reader", "tools/glb_inspect.py could not read the GLB", [py.stderr.trim()]); finish("aborted"); }
 const glb = JSON.parse(py.stdout) as { bytes: number; root: string; root_rotation: number[]; totals: Record<string, number>; counts: Record<string, number>; nodes: { name: string; parent: string | null; extras: any; origin: number[]; mesh?: any }[]; joints: { name: string; joint: any; moved: string[]; rest: number[][]; posed?: { value: JointValue; matrix: number[][] }[] }[] };
 const node = new Map(glb.nodes.map((n) => [n.name, n]));
 report(true, "independent reader", `${glb.counts.nodes} nodes, ${glb.counts.meshes} meshes, ${glb.totals.triangles} triangles re-read by tools/glb_inspect.py (Python, no shared code)`);
@@ -250,6 +300,23 @@ if (spec.clearance) {
   report(!problems.length, "budget", `${t.triangles} / ${BUDGET.triangles} triangles, ${t.primitives} / ${BUDGET.primitives} draw primitives, ${(manifest.glb.bytes / 1e6).toFixed(2)} / ${BUDGET.bytes / 1e6} MB; heaviest: ${top}`, problems);
 }
 
+// ---- 12b. wiki lint: broken links, missing images, pages outside the index (GitHub's workflow says the check runs it) ----------------
+if (!own) {
+  const lint = (await import("./wiki.ts")).lintWiki(), { formatFinding } = await import("./wiki.ts");
+  report(!lint.errors, "wiki lint", lint.summary, lint.findings.filter((f) => f.level === "error").map(formatFinding));
+}
+
+// ---- 12c. the distribution of these very files, built and opened in Chromium (tools/dist.ts). Before the name scan, which reads it,
+// and before the deploy checks, which used to run on whatever dist/ the last release had left (release review, 2026-12-02). --------
+let distBuilt = false;
+if (complete) {
+  const r = await runTool(["bun", join(ROOT, "tools", "dist.ts")], { limitMs: TOOL_MS }), out = lines(r);
+  const version = r.ok ? JSON.parse(readFileSync(join(ROOT, "dist", "version.json"), "utf8")) : null;
+  distBuilt = r.ok;
+  if (receipt && version) receipt.dist = { revision: version.revision, built: version.built, digest: distDigest(join(ROOT, "dist"))! };
+  report(r.ok, "dist", r.ok ? `${out.find((l) => l.startsWith("dist: "))?.slice(6) ?? "built"}; ${out.find((l) => l.startsWith("verify from"))?.slice(0, 60) ?? "not verified"}…` : "bun run dist failed", r.ok ? [] : why(r, out.filter((l) => /FAILED|error/i.test(l))));
+}
+
 // ---- 13. banned words ------------------------------------------------------------------------------
 if (!nested) {
   // The words are stored encoded so that this file does not contain them. More can be added, one per
@@ -257,12 +324,15 @@ if (!nested) {
   const { NEVER: anywhere, VENDORS: vendors, ALLOWED, extraWords } = await import("./banned.ts");   // rig maker, customer: never; device makers: only in parameter evidence
   const extra = extraWords(ROOT);
   const skip = new Set(["private", "work", "node_modules", ".git", ".venv", ".claude"]);
+  // .claude/ holds committed agents and Skills, and also a person's own settings and worktrees: only what git would commit is scanned
+  const committed = spawnSync("git", ["-C", ROOT, "ls-files", "-co", "--exclude-standard", "--", ".claude"], { encoding: "utf8" }), agentFiles = (committed.status === 0 ? committed.stdout : "").split("\n").filter(Boolean);
   const hits: string[] = []; let files = 0;
   const allowed = ALLOWED;
-  const walk = (dir: string) => {
-    for (const f of readdirSync(dir)) {
-      if (skip.has(f)) continue;
-      const p = join(dir, f), rel = relative(ROOT, p), st = statSync(p);
+  const walk = (dir: string, names = readdirSync(dir).filter((f) => !skip.has(f))) => {
+    for (const name of names) {
+      const p = join(dir, name), rel = relative(ROOT, p), f = rel.split("/").at(-1)!;
+      if (!existsSync(p)) continue;   // deleted and not committed yet
+      const st = statSync(p);
       // Binary files (images, the model, fonts) are scanned for the never-allowed words only: short
       // device-maker words such as a three-letter one turn up by chance in compressed bytes (a false
       // positive found on two wiki images on 2026-11-23). Text files get the full scan.
@@ -274,13 +344,13 @@ if (!nested) {
         const evidenceOk = /^assets\/[^/]+\/params\/.*\.toml$/.test(rel) || rel.endsWith(".manifest.json");
         if (!evidenceOk) for (const w of vendors) if (new RegExp(`\\b${w}\\b`).test(low)) hits.push(`${where}: device maker name #${vendors.indexOf(w) + 1} outside a parameter evidence field`);
       };
-      scan(f, `${rel} (file name)`);
+      scan(names === agentFiles ? rel : f, `${rel} (file name)`);
       if (st.isDirectory()) walk(p);
       else if (st.size < 30_000_000) { files++; scan(readFileSync(p).toString("latin1"), rel, binary); }
     }
   };
-  walk(ROOT);
-  report(!hits.length, "banned words", hits.length ? `${hits.length} hit(s)` : `${files} files outside private/ and work/ scanned, none found`, hits);
+  walk(ROOT); walk(ROOT, agentFiles);
+  report(!hits.length, "banned words", hits.length ? `${hits.length} hit(s)` : `${files} files outside private/ and work/ scanned (${agentFiles.length} of .claude/${distBuilt ? ", the new dist/ too" : ""}), none found`, hits);
 }
 
 // ---- 13b. the person's run-time numbers: every record of assets/manikin/params/runtime*.toml complete -----------------------
@@ -348,21 +418,19 @@ if (!fast) {
     await v.close();
   } catch (e: any) { report(false, "person", String(e.message)); }
   if (!own) {
-  // the deploy's live-site checks and its rollback, against local stand-ins of the site (need dist/; about 90 s)
-  // A dist/ built before the frame-policy settings changed carries the old meta tag, and the stand-ins would refuse it
-  // for a reason that says nothing about the deploy script: skip with a note until `bun run dist` has run again.
-  const distIndex = join(ROOT, "dist", "index.html");
-  const staleDist = existsSync(distIndex) && !readFileSync(distIndex, "utf8").includes((await import("../server/live-apps.ts")).frameSrcMeta());
-  if (staleDist) report("warn", "deploy checks", "skipped: dist/ is older than server/live-apps.json (run bun run dist first)");
-  else if (existsSync(join(ROOT, "dist", "version.json"))) for (const [name, cmd, summary] of [
+  // the deploy's live-site checks and its rollback, against local stand-ins of the site (about 60 s), on the dist/ built above
+  if (complete && !distBuilt) report("warn", "deploy checks", "skipped: the distribution could not be built (see dist above)");
+  else if (!existsSync(join(ROOT, "dist", "version.json"))) report("warn", "deploy checks", "skipped: no dist/ (a run with --build builds none)");
+  // (a run with --build uses the dist/ it finds; one from before the frame-policy settings changed carries the old meta tag, which
+  // the stand-ins refuse for a reason that says nothing about the deploy script)
+  else if (!distBuilt && !readFileSync(join(ROOT, "dist", "index.html"), "utf8").includes((await import("../server/live-apps.ts")).frameSrcMeta())) report("warn", "deploy checks", "skipped: dist/ is older than server/live-apps.json (run bun run dist first)");
+  else for (const [name, cmd, summary] of [
     ["deploy checks", ["bun", join(ROOT, "tools", "deploy-tests", "deploy-checks.ts")], /deploy checks test: .*/],
     ["deploy rollback", ["bash", join(ROOT, "tools", "deploy-tests", "rollback.test.sh")], /rollback test: .*/],
   ] as [string, string[], RegExp][]) {
-    const r = spawnSync(cmd[0], cmd.slice(1), { encoding: "utf8", cwd: ROOT, timeout: 300_000 });
-    const out = r.stdout + r.stderr;
-    report(r.status === 0, name, (summary.exec(out)?.[0] ?? "no summary") + " (tools/deploy-tests/, local stand-ins, no SSH)", r.status === 0 ? [] : out.split("\n").filter((l) => l.includes("FAIL")));
+    const r = await runTool(cmd, { limitMs: TOOL_MS });
+    report(r.ok, name, (summary.exec(r.out)?.[0] ?? "no summary") + " (tools/deploy-tests/, local stand-ins, no SSH)", r.ok ? [] : why(r, r.out.split("\n").filter((l) => l.includes("FAIL"))));
   }
-  else report("warn", "deploy checks", "skipped: no dist/ (run bun run dist first)");
   for (const [name, script] of [
     ["room component controls", "room-component-controls-check.ts"],
     ["room workspace tools", "room-workspace-tools-check.ts"],
@@ -373,29 +441,23 @@ if (!fast) {
     ["control-room demo", "room-control-room-check.ts"],
     ["people move", "room-people-motion-check.ts"],
   ]) {
-    // on a CI runner the live content check spends minutes waiting out shader builds in software WebGL (F-33): 8 to
-    // 15 min in a local reproduction of the runner
-    const run = spawnSync("bun", [join(ROOT,"tools",script)], {encoding:"utf8",cwd:ROOT,timeout:process.env.CI ? 1_080_000 : 120_000});
-    const log=(run.stdout + run.stderr).trim().split("\n");
-    report(run.status===0,name,run.status===0 ? log.at(-1) ?? name : "Browser acceptance failed",run.status===0 ? [] : log.slice(-18));
+    // each takes 10 to 90 s alone on an M2; on a CI runner the live content check spends minutes waiting out shader builds in
+    // software WebGL (F-33): 8 to 15 min in a local reproduction of the runner
+    const r = await runTool(["bun", join(ROOT, "tools", script)], { limitMs: BROWSER_MS }), log = r.out.trim().split("\n");
+    report(r.ok, name, r.ok ? log.at(-1) ?? name : "Browser acceptance failed", r.ok ? [] : why(r, log.slice(-15)));
   }
-  // the shared scene in two real browsers (tools/live-accept.ts, about 10 s)
-  // 180 s here; 360 s on a CI runner, where software rendering made the 14 steps take 165 s (GitHub, 2026-11-25)
-  const r = spawnSync("bun", [join(ROOT, "tools", "live-accept.ts")], { encoding: "utf8", cwd: ROOT, timeout: process.env.CI ? 360_000 : 180_000 });
-  const lines = (r.stdout + r.stderr).split("\n").filter((l) => l.trim());
-  report(r.status === 0, "live viewer", `${lines.filter((l) => l.startsWith("ok ")).length} of ${lines.filter((l) => /^(ok |FAIL)/.test(l)).length} steps (two browsers and the command line on one local server: changes both ways, activity line and its Undo, stale refusal, link preview, view routing, no server)`, r.status === 0 ? [] : lines.filter((l) => l.startsWith("FAIL") || /error/i.test(l)));
+  // the shared scene in two real browsers (tools/live-accept.ts, about 10 s; 165 s in software rendering on GitHub, 2026-11-25)
+  const r = await runTool(["bun", join(ROOT, "tools", "live-accept.ts")], { limitMs: BROWSER_MS }), out = lines(r);
+  report(r.ok, "live viewer", `${out.filter((l) => l.startsWith("ok ")).length} of ${out.filter((l) => /^(ok |FAIL)/.test(l)).length} steps (two browsers and the command line on one local server: changes both ways, activity line and its Undo, stale refusal, link preview, view routing, no server)`, r.ok ? [] : why(r, out.filter((l) => l.startsWith("FAIL") || /error/i.test(l))));
   }
 }
 
 // ---- 16. every further asset (assets/<id>/spec/rig.toml): its own checks, as part of the default gate ---------------------
 if (!own && !buildFolder) for (const id of readdirSync(join(ROOT, "assets")).sort()) {
   if (id === asset || !existsSync(join(ROOT, "assets", id, "spec", "rig.toml"))) continue;
-  const r = spawnSync("bun", [join(ROOT, "tools", "check.ts"), "--asset", id, "--nested", ...(fast ? ["--fast"] : [])], { encoding: "utf8", cwd: ROOT, timeout: 300_000 });
-  const lines = (r.stdout + r.stderr).split("\n").filter((l) => l.trim()), last = lines.at(-1) ?? "no output";
-  report(r.status === 0, `asset ${id}`, last.replace(/^(all checks passed|CHECK FAILED): /, "") + ` (bun run check --asset ${id})`, r.status === 0 ? lines.filter((l) => l.startsWith("warn")) : lines.filter((l) => l.startsWith("FAIL") || l.startsWith("       ")));
+  // the longest, the task chair's clearance, takes a minute on a busy Mac
+  const r = await runTool(["bun", join(ROOT, "tools", "check.ts"), "--asset", id, "--nested", ...(fast ? ["--fast"] : [])], { limitMs: TOOL_MS }), out = lines(r), last = out.at(-1) ?? "no output";
+  report(r.ok, `asset ${id}`, last.replace(/^(all checks passed|CHECK FAILED): /, "") + ` (bun run check --asset ${id})`, r.ok ? out.filter((l) => l.startsWith("warn")) : why(r, out.filter((l) => l.startsWith("FAIL") || l.startsWith("       "))));
 }
 
-const seconds = (performance.now() - t0) / 1000;
-console.log(`${failures ? "CHECK FAILED" : "all checks passed"}: ${failures} failure(s), ${warnings} warning(s), ${seconds.toFixed(1)} s`);
-timeline(failures ? "check failed" : "check", seconds, `${failures} failures, ${warnings} warnings${fast ? ", fast" : ""}${buildFolder ? `, build folder ${buildFolder}` : ""}${own ? `, asset ${asset}` : ""}`);
-process.exit(failures ? 1 : 0);
+finish();

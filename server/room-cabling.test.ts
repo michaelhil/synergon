@@ -1,7 +1,7 @@
 // The cabling layer's commands on the real library: the furnished demo's cabling, layer.list, layer.connect, layer.set,
 // undo, cables waiting for a removed asset, refusals, MCP tools, transfer and the lenient read.
-import { beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRoomLibrary } from "./room-library.ts";
@@ -10,8 +10,12 @@ import { sceneShape } from "./project-package.ts";
 import { roomToolList } from "../shared/room-commands.ts";
 import type { RoomCatalog } from "../shared/room.ts";
 
+// a build folder inside a folder of the test's own: the library keeps earlier editions in library-archive/ beside the build folder,
+// which was the Mac's temp folder itself here, shared by every checkout (56 editions, 845 MB on 2026-12-02; T-01)
+const dir = mkdtempSync(join(tmpdir(), "room-cabling-"));
 let catalog: RoomCatalog;
-beforeAll(async () => { catalog = (await loadRoomLibrary(mkdtempSync(join(tmpdir(), "room-cabling-")))).catalog; }, 120_000);
+beforeAll(async () => { catalog = (await loadRoomLibrary(join(dir, "build"))).catalog; }, 120_000);
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const demo = () => newRoom("00000000-0000-4000-8000-0000000000c1", "Demo", catalog, "small");
 function run(record: RoomRecord, id: string, args: object = {}) {
   const r = roomCommand(record, catalog, { id, args });

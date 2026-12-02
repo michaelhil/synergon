@@ -10,7 +10,7 @@ import { sceneShape } from "./project-package.ts";
 import { ROOM_SCHEMA, ROOM_SCHEMA_V1, type RoomCatalog } from "../shared/room.ts";
 
 let tmp = "", catalog: RoomCatalog;
-beforeAll(async () => { tmp = mkdtempSync(join(tmpdir(), "room-people-")); catalog = (await loadRoomLibrary(tmp)).catalog; }, 120_000);
+beforeAll(async () => { tmp = mkdtempSync(join(tmpdir(), "room-people-")); catalog = (await loadRoomLibrary(join(tmp, "build"))).catalog; }, 120_000);   // not the folder itself: library-archive/ lies beside the build folder (T-01)
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 const session = (record: RoomRecord) => {
   let current = record;

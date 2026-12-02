@@ -106,9 +106,14 @@ Settings, in `deploy.config.json` (committed):
   "host": "synergon-deploy",
   "remoteRoot": "/srv/synergon",
   "publicUrl": "https://synergon.mightwork.ai/",
-  "keepReleases": 5
+  "keepReleases": 15
 }
 ```
+
+`keepReleases` is 15 during the campaign of December 2026 (5 before): six releases went out on 2 December alone, and with 5 the
+release from before a wave would be deleted within a day. A release is about 77 MB in 520 files, so the server needs about
+1.2 GB for 15 and the one being uploaded, about 0.8 GB more than before. The site's scenes are refused new writes when their disk
+has less than 5 % or 200 MB free: look at `df -h /srv /var/lib` on the host (host check H11) before the first deploy with 15.
 
 `host` is an SSH alias from the deploying person's `~/.ssh/config`; no address, user name or key is
 stored in the repository.
@@ -116,17 +121,26 @@ stored in the repository.
 1. **Refuse early** (all reasons are listed at once):
    - the git working tree must be clean; a folder that is not a git repository yet counts as not clean
      (override: `--allow-dirty`);
-   - `bun run wiki lint` must report no error (override: `--allow-lint`);
-   - `bun run check` must pass (no override).
-2. **Build locally**, stopping at the first failure; nothing has touched the server yet:
+   - `bun run wiki lint` must report no error (override: `--allow-lint`).
+2. **Build, then check, locally**, stopping at the first failure; nothing has touched the server yet:
 
    ```sh
    bun run build               # the model: 0.2 s
    bun run render --set wiki   # the wiki's images: 10 s (--no-images skips it)
    bun run wiki index          # the generated index: 0.01 s
    bun run wiki build          # the wiki site: 0.15 s
-   bun run dist                # dist/, tested from /: 1.5 s
+   bun run check               # every check; builds dist/ and checks that one (about 9 min)
    ```
+
+   Nothing is built after the checks: what goes up is the `dist/` that `bun run check` built and tested (until 2026-12-02 it was
+   built afterwards, and the deploy tests ran on the one before). The release stands on the run's **receipt**
+   ([the gate](../40-method/checks.md#the-gate-around-the-checks-2026-12-02)): a whole run on exactly these files, every check
+   passed, no file changed while it ran, and `dist/` still the same to the byte. The last run counts; an earlier failure on the
+   same files is printed and kept in the deploy receipt, because it points at a check that fails now and then.
+
+   **`--force-check "<name>,<name>"`** releases although checks failed. It must name exactly the failed ones, as the refusal
+   prints them, and it is written into `dist/deploy-receipt.json`, the timeline and the last lines of the command. Say in
+   [the log](../log.md) why. There is no way past a missing receipt, an unfinished run or a changed `dist/`: run the check.
 
    If these steps changed a committed file (a regenerated image, the index), the site would not match
    the commit, and the deployment stops with the list of files: commit them and run it again.
@@ -160,18 +174,23 @@ stored in the repository.
    `api/health` must report the deployed revision within 20 s, asked every second (a 404, or a 502 or
    another revision after 20 s, is a failure). Each check is tried three times a second apart. If one
    fails, the link goes back to the previous release, that release is checked, and the command ends with
-   an error; the failed release stays on the server to be looked at. Three more things are reported as
+   an error; the failed release stays on the server to be looked at. The link does **not** go back when the failed release may
+   have written data that the previous one cannot read ([rolling back](#rolling-back)): it stays live, and the command says so
+   and what to do. Whether there is a way back is asked, and printed, before the switch. Three more things are reported as
    warnings only: `/wiki` redirects to `/wiki/`, the address of a workspace (`/workspaces/<id>`) gives the viewer page, and
    the `X-Robots-Tag: noindex` header is sent.
-7. **Tidy up** (only after the checks passed): release folders beyond the five newest are deleted, never
+7. **Tidy up** (only after the checks passed): release folders beyond the `keepReleases` newest are deleted, never
    the live one or the one before it.
 8. **Report**: a summary on the screen and `dist/deploy-receipt.json` with the release, the previous
-   release, the version, every remote command, every check and the server's state.
+   release, the version, every remote command, every check and the server's state, and what the check's receipt said. The file stays on this
+   machine: until 2026-12-02 a `--prepared` release carried the dry run's copy to the site (`/deploy-receipt.json`: the host's
+   SSH alias, the folder names and the remote commands; no key and no address).
 
 `bun run deploy --dry-run` runs steps 1 and 2 for real and prints the probe of step 3 and the commands
 and checks of steps 4 to 7 without running them. **`bun run deploy --prepared`** (new in step 1) runs
 only steps 3 to 8, and refuses unless the working tree is clean and `dist/version.json` says it was built
-from that same commit without uncommitted changes (what a dry run of the clean commit leaves behind);
+from that same commit without uncommitted changes (what a dry run of the clean commit leaves behind), and the check's receipt
+says that this very `dist/` passed;
 GitHub Actions uses the pair so that the deploy key is on disk only for the network part. Measured on 2026-11-23 on the build machine (one Apple M2): a dry run takes about 17 s, of
 which the documentation images take 10 s, `check` 4.5 s and `dist` with its browser test 1.5 s. The same
 pipeline was run end to end against a stand-in server on the build machine (a local folder reached
@@ -201,14 +220,18 @@ ssh synergon-deploy 'ln -sfn /srv/synergon/releases/<release> /srv/synergon/curr
   pattern) and **refuses** when the live one has a `server` entry and the target has none: once the host
   runs the server, the site does not go back to a release without it (the service would have no
   `server/server.js` to start and would fail every 2 s). The gate on the server did not change for this.
-- It also **refuses** when the live release's `version.json` `reads` names a scene field that the target's
-  does not (`reads` lists the scene fields a release can open that an older one may not; `["content"]`, what
-  the flat screens show, since 2026-11-28). A scene saved under the live release could otherwise stop opening
+- It also **refuses** when the live release's `version.json` `writes` names something that the target's `reads` does not.
+  `reads` lists what a release can open in stored data that an older one may not: a scene field (`content`, what the flat
+  screens show, since 2026-11-28; `layers`, since 2026-11-30), and from now on also a file format, a kind of history entry or a
+  kind of library edition (names such as `scene-3`). `writes` (since 2026-12-02) lists what it may put there; a release without
+  it is taken to write all it reads. A new name goes out in two releases, the reader first ([D-61](../20-decisions/decision-log.md#d-61);
+  `tools/version.ts`): the first can always be taken back, the second can go back to the first. A scene saved under the live release could otherwise stop opening
   after the switch. Releases before that date have no `reads`, so the site does not go back past it with
   `--rollback`; deploy a fixed release instead. `tools/deploy-tests/deploy-checks.ts` tests the rule.
-- The automatic switch-back after a failed deploy is not subject to these rules: it always returns to the
-  release that was live just before, so it cannot cross it, and it must work when the very first release
-  with a server fails its checks.
+- The automatic switch-back after a failed deploy asks the second rule too, since 2026-12-02 (before, it went back blindly): a
+  release that has been live for half a minute may have written something. It does not ask the first: the release it returns to
+  was live just before, and it must work when the very first release with a server fails its checks.
+  `tools/deploy-tests/rollback.test.sh` publishes failing releases to a stand-in server to prove each case.
 - After any switch the service exits by itself (it watches where `current` points, every 2 s) and
   systemd starts it again from the release now live.
 - A rollback by hand with the `ln`/`mv` line above bypasses the refusal; use it only to go to a release
