@@ -1257,6 +1257,21 @@ fps, orbiting 43 → 36 fps, CPU with a still camera 51 → 119 % of one core, m
 and the limits in [live screen content](50-implementation/live-screen-content.md#the-demo-starts-with-content),
 [workspaces, projects and scenes](50-implementation/workspaces-projects-scenes.md), the agent guide.
 
+## 2026-12-02 · Released: the demo's stations all show Leitbild
+
+Released on the owner's "Yes, release it" (previous entry). Release **20261202T092723Z-be2081d** (the one before is
+20261201T225239Z-c26036a, to which `bun run deploy --rollback` switches back).
+
+How: the commit be2081d on top of 8db043a; `bun run deploy --dry-run` (all checks passed, 0 failures, 2 warnings: the
+rig's 13 and the desk's 4 parameter records read by nothing; 495 s); pushed to `origin/main`;
+`bun run deploy --prepared` (17 s; every live check passed, nothing rolled back).
+
+Seen on the public site (*tested*, once, headless Chrome as a visitor): a new demo (`demo.open`) has 16 shows, 13 of
+them in one Leitbild source; the open page held 16 frames, and after a minute every one of the 16 screens reported
+`showing` (operator desk B's five, both rigs' touchscreens, desk A's five, the wall, the freestanding display and the
+two Fieldwork cameras). The only page messages were the IFE homepage's own video network probes, as before. Not
+checked: an iPad or a slower laptop with 16 frames.
+
 ## 2026-12-02 · A game controller steers the views
 
 The owner asked to control Synergon's 3D views with an Xbox controller on Windows and Mac. The scene view now reads game
