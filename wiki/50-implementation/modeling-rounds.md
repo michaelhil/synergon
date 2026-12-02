@@ -165,7 +165,7 @@ exposure to the viewer's implementer. Round 2 took 13.2, 14.2 and 14.5 minutes (
 | P2–P6 | six thinner pleats; E-stop head 37 mm; flat-topped pad; two-socket touchscreen arm with visible balls; 24-sided plate | closed |
 | T1, T3 | platform band 0.105 m (re-measured through the cameras); monitor rim 1.5 mm | closed |
 | T2 | soundbar re-seated | partly (24 of 118 vertices of its feet still up to 8 mm inside the shelf; not visible) |
-| R1 | viewer exposure and tone curve retuned by the interface implementer (see [Viewer](viewer.md#the-exposure-correction)) | closed |
+| R1 | viewer exposure and tone curve retuned by the interface implementer (see [Viewer](asset-renderer.md#the-exposure-correction)) | closed |
 | R2, R3 | matte plastics (roughness 0.5 → 0.82), anti-glare screens (0.15 → 0.6) | closed |
 | R4 | leather lighter and satin; plastic and rubber darker | partly (leather distinct; plastic, rubber and deck now too dark: new finding N3) |
 | E1–E5 | joystick bases 2,012 → 924 each; monitor arm 1,936 → 844; handles 472 → 136; hub covers 880 → 336; pedals 828 → 532 | closed |

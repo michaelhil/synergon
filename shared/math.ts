@@ -13,7 +13,6 @@ export const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2
 export const len = (a: Vec3) => Math.hypot(a[0], a[1], a[2]);
 export const norm = (a: Vec3): Vec3 => { const l = len(a); return l > 0 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 0]; };
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-export const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
 export const identity = (): Mat4 => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
@@ -28,7 +27,6 @@ export function matMul(a: Mat4, b: Mat4): Mat4 {
 }
 
 export const translation = (t: Vec3): Mat4 => [1, 0, 0, t[0], 0, 1, 0, t[1], 0, 0, 1, t[2], 0, 0, 0, 1];
-export const scaling = (s: Vec3): Mat4 => [s[0], 0, 0, 0, 0, s[1], 0, 0, 0, 0, s[2], 0, 0, 0, 0, 1];
 
 /** Rotation about a unit axis by angle (radians), right-hand rule. */
 export function rotationAxis(axis: Vec3, angle: number): Mat4 {

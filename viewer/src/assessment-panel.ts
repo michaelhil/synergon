@@ -6,7 +6,7 @@ import { createViewingCheck,type FindingSelection } from "./assess-view.ts";
 import { h,link } from "./dom.ts";
 import { action,field,section,select } from "./room-controls.ts";
 import type { RoomMeasurement } from "./room-view.ts";
-import { API,PUBLIC_ROOM } from "./room-paths.ts";
+import { PUBLIC_ROOM } from "./room-paths.ts";
 
 interface PanelOptions {
   workspaceId:string;apiRoot:string;getScene:()=>RoomScene;showMeasurement:(value:RoomMeasurement|null)=>void;
@@ -49,10 +49,9 @@ export function createAssessmentPanel({apiRoot,getScene,showMeasurement,stage,sh
   const run=action("Run assessment",()=>void perform(runAssessment),"check","rm-primary rm-wide");
   work.append(field("Save run as",name),onSite,evidence,run,status);
   // The viewing check (model only) stands above the screening, which keeps its content under a heading of its own.
-  // Both appear only on a server that knows assessment.check; on an older one the tab is as it was.
-  const screening=h("h2","rm-heading as-group","Screening (needs site evidence)");screening.hidden=true;
+  const screening=h("h2","rm-heading as-group","Screening (needs site evidence)");
   // A selected finding goes to the room through showFinding; with none selected the screening's own measurement shows again.
-  const viewing=createViewingCheck({apiRoot,commandsUrl:API+"/commands",getScene,stage,available:yes=>{screening.hidden=!yes;},
+  const viewing=createViewingCheck({apiRoot,getScene,stage,
     select:(chosen,shown)=>{showFinding(chosen,shown);if(!chosen)selection();}});
   root.append(viewing.node,screening,settingsPane,section("Run assessment",work),stale,results,savedPane);
   let info:ProfileInfo|null=null,reply:RunReply|null=null,picked=0,busy=false,active=false,started=false,displayedRevision=-1;

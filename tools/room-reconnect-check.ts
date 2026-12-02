@@ -37,7 +37,7 @@ function passOn(body: ReadableStream<Uint8Array>, change: (bytes: Uint8Array) =>
   });
 }
 /** What the stand-in does: which release it hides from the catalogue, what it adds to the events, and what it saw. */
-let hidden = "", undoable: unknown, down = 0;
+let hidden = "", undoable: boolean | undefined, down = 0;
 const asked: string[] = [];
 const proxy = Bun.serve({ port: 0, hostname: "127.0.0.1", reusePort: false, idleTimeout: 0, async fetch(req) {
   const u = new URL(req.url), body = req.method === "POST" ? await req.text() : undefined;
@@ -51,11 +51,11 @@ const proxy = Bun.serve({ port: 0, hostname: "127.0.0.1", reusePort: false, idle
   const out = new Headers(r.headers); for (const h of ["content-encoding", "content-length", "transfer-encoding"]) out.delete(h);
   if (u.pathname === "/api/catalog" && hidden) { const c = await r.json() as any; return Response.json({ releases: c.releases.filter((x: any) => x.id !== hidden) }); }
   if (!u.pathname.endsWith("/live")) return new Response(r.body, { status: r.status, headers: out });
-  // each snapshot event with the `undoable` this check wants, or without one, as an older server sends it
+  // each snapshot event with the `undoable` this check wants, or the server's own
   const text = new TextDecoder(), enc = new TextEncoder(); let rest = "";
   return new Response(passOn(r.body!, bytes => {
     const blocks = (rest + text.decode(bytes, { stream: true })).split("\n\n"); rest = blocks.pop()!;
-    return enc.encode(blocks.map(block => block.replace(/(event: snapshot\ndata: )(.*)/, (_, head, data) => head + JSON.stringify({ ...JSON.parse(data), undoable })) + "\n\n").join(""));
+    return enc.encode(blocks.map(block => block.replace(/(event: snapshot\ndata: )(.*)/, (_, head, data) => head + JSON.stringify({ ...JSON.parse(data), ...(undoable === undefined ? {} : { undoable }) })) + "\n\n").join(""));
   }), { status: r.status, headers: out });
 } });
 const site = `http://127.0.0.1:${proxy.port}`;
@@ -145,7 +145,6 @@ try {
   const item = (await state()).instances.find((i: any) => i.id === "display-a");
   await revision(await edit("instances.move", { instance: "display-a", x: item.x + .1 }));
   await page.waitFor("!document.querySelector('[title=\"Undo latest change\"]').disabled", "Undo offered");
-  assert(asked.includes("POST command state"), "an older server is asked what can be undone");
 
   // the server stops; the web server answers 502; somebody edits while the page is cut off
   const old = service; service = null; old.close();
@@ -165,16 +164,16 @@ try {
   await shown("newer");
   assert.match(await page.evaluate("document.querySelector('.rm-object-list').innerText"), /Newer display/);
 
-  // a server whose events say whether something can be undone is not asked again (the stream is opened anew for it)
-  undoable = [];
+  // the events say whether something can be undone; nothing is asked for it (the stream is opened anew for it)
+  undoable = false;
   const second = service; service = null; second.close(); await says("Reconnecting"); service = await start();
   await says("Live", 32_000);
   asked.length = 0;
   let v = await edit("instances.move", { instance: "display-a", x: item.x + .3 }); await revision(v);
-  assert.equal(await undo(), true, "undoable []: Undo is not offered");
-  undoable = [v];
+  assert.equal(await undo(), true, "undoable false: Undo is not offered");
+  undoable = true;
   v = await edit("instances.move", { instance: "display-a", x: item.x + .4 }); await revision(v);
-  assert.equal(await undo(), false, "undoable [version]: Undo is offered");
+  assert.equal(await undo(), false, "undoable true: Undo is offered");
   // the page's own edit: one command, its scene comes over the stream
   await page.evaluate("document.querySelector('[title=\"Undo latest change\"]').click()"); await revision(v + 1);
   await Bun.sleep(700);

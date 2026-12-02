@@ -289,20 +289,6 @@ try {
   await wait(page, "!document.querySelector('.rv-stage').dataset.people?.split(' ').includes('visitor')");
   await Bun.sleep(300);
   assert.equal(await page.evaluate("window.__styles"), 0, "style tokens read while nothing of the check is shown");
-  // a server that does not list the command (an older release after a rollback): no section, the tab as it was
-  const older = await browser.page("about:blank");
-  await older.call("Page.addScriptToEvaluateOnNewDocument", { source: `{ const real = window.fetch; window.fetch = async (input, init) => { const answer = await real(input, init);
-    if (!String(input).endsWith("/api/commands")) return answer;
-    const list = await answer.json(); list.commands = list.commands.filter(c => c.id !== "assessment.check");
-    return new Response(JSON.stringify(list), { headers: { "content-type": "application/json" } }); }; }` });
-  await older.call("Page.navigate", { url: site + "/workspaces/" + scene });
-  await wait(older, "[...document.querySelectorAll('.rm-tabs button')].some(b => b.textContent === 'Assessment')");
-  await older.evaluate("[...document.querySelectorAll('.rm-tabs button')].find(b => b.textContent === 'Assessment').click()");
-  await wait(older, "[...document.querySelectorAll('button')].some(b => b.textContent === 'Run assessment') && document.querySelector('select[aria-label=\"Rule profile\"]')", 30_000);
-  await wait(older, "document.querySelector('.as-root').dataset.command === 'absent'", 10_000);
-  assert.deepEqual(await older.evaluate("[document.querySelector('.as-root').hidden, document.querySelector('.as-group').hidden, [...document.querySelectorAll('.rm-assessment h2')].filter(h => h.offsetParent).map(h => h.textContent)]"),
-    [true, true, ["Assessment settings", "Run assessment"]], "without the command the tab shows the screening alone");
-  assert.deepEqual(older.errors.filter((e) => !/favicon|ERR_|net::/i.test(e)), [], "page errors without the command");
   // a server newer than the page: a reply of another schema gives one plain sentence and draws nothing; a finding of the
   // right schema without what the figure reads gives one sentence too, leaves no half-built card and throws nothing
   const newer = await browser.page("about:blank");

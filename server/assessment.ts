@@ -3,7 +3,7 @@ import { createHash,randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { assessmentCommands,evidenceSchema,settingsFields } from "../shared/assessment-commands.ts";
-import { check, type Schema } from "../shared/commands/schema.ts";
+import { check, type Schema } from "../shared/schema.ts";
 import { bindScene,EVALUATOR,evaluateFinding,initialSettings,profiles,
   type AssessmentAttachment,type AssessmentReport,type Binding,type Evidence,type ProfileInfo,type Rule,type RunInputs,type SavedRun,type Settings } from "../shared/assessment.ts";
 import type { RoomCatalog,RoomScene } from "../shared/room.ts";

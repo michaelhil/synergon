@@ -102,7 +102,7 @@ decision (`D-`). How each piece is known is said where it matters: *tested* (run
 
 | ID | Verdict | Evidence |
 |---|---|---|
-| [R-36](../10-request/requirements.md#r-36) | met | Static three.js page; 53 of 53 acceptance checks (one a skip); 60 fps ([viewer](../50-implementation/viewer.md)) |
+| [R-36](../10-request/requirements.md#r-36) | met | Static three.js page; 53 of 53 acceptance checks (one a skip); 60 fps (viewer) |
 | [R-37](../10-request/requirements.md#r-37) | met | Checked; practices reused, code not ([D-20](../20-decisions/decision-log.md#d-20)) |
 
 ### H. Project set-up
@@ -133,7 +133,7 @@ decision (`D-`). How each piece is known is said where it matters: *tested* (run
 | [R-49](../10-request/requirements.md#r-49) | partly | The deck width (1.5 m) is the scale of the whole model; the other two figures and the deck length conflict with the photos and are recorded but not modelled; the room figures served only as a check ([D-24](../20-decisions/decision-log.md#d-24), [model card](rig-b-model-card.md#the-owners-three-figures-against-the-photos)) |
 | [R-50](../10-request/requirements.md#r-50) | met | Photos → cameras and dimension table → blockout → three modelling rounds with two reviews → viewer → wiki, in one run ([pipeline](../40-method/pipeline.md)) |
 | [R-51](../10-request/requirements.md#r-51) | met | Rotate, zoom, pan in the viewer, *tested* by acceptance checks T19 and T22; quality accepted by the round-2 reviewer; the coordinator's notes record a hand check of the final build in a browser (local server, 1440 × 900: loads, orbit and zoom, hide a group, drag the right joystick). Final verification of the published build: see [pending items](#pending-items) |
-| [R-52](../10-request/requirements.md#r-52) | met | Every part and group can be hidden, shown alone and shown again (acceptance checks T12–T16, T18; [gallery](gallery.md#after)) |
+| [R-52](../10-request/requirements.md#r-52) | met | Every part and group can be hidden, shown alone and shown again (acceptance checks T12–T16, T18; gallery) |
 | [R-53](../10-request/requirements.md#r-53) | met | Checks on every build; round 1 failed review, causes found (wrong kind of shape, rigid parts, exposure, triangle distribution), process and briefs changed, round 2 passed ([F-18](../60-lessons/failures-and-fixes.md#f-18) to [F-22](../60-lessons/failures-and-fixes.md#f-22)) |
 | [R-54](../10-request/requirements.md#r-54) | met | Two fresh reviewers; round 1 rejected 8 of 45 parts as toy-grade; round 2 accepted after three fixes ([modelling rounds](../50-implementation/modeling-rounds.md)) |
 | [R-55](../10-request/requirements.md#r-55) | partly | Credible: yes, by the reviewers' judgment. Usable for evaluation: not yet, because sizes are untaped and seat adjustments assumed ([model card, not qualified for](rig-b-model-card.md#not-qualified-for)). Usable for training: the asset is ready to bind, the simulator is not built |
@@ -164,7 +164,7 @@ decision (`D-`). How each piece is known is said where it matters: *tested* (run
 |---|---|---|
 | [R-66](../10-request/requirements.md#r-66) | met | A first name chosen by the owner ([D-23](../20-decisions/decision-log.md#d-23)); replaced by Synergon on 2026-11-25 ([D-56](../20-decisions/decision-log.md#d-56)) |
 | [R-67](../10-request/requirements.md#r-67) | met | Viewer in TypeScript, pose code shared with the generator ([D-29](../20-decisions/decision-log.md#d-29)); type check C-01 on every run |
-| [R-68](../10-request/requirements.md#r-68) | met | Two independent UX reviews, a separate implementer; 103 controls → 16, model 58 % → 82.8 % of the window, one card per part ([viewer](../50-implementation/viewer.md#the-redesign)) |
+| [R-68](../10-request/requirements.md#r-68) | met | Two independent UX reviews, a separate implementer; 103 controls → 16, model 58 % → 82.8 % of the window, one card per part (viewer) |
 | [R-69](../10-request/requirements.md#r-69) | met | Seat adjustments usable, tagged "assumed range", with a notice and a way back; no lock ([D-31](../20-decisions/decision-log.md#d-31), acceptance checks T31–T37) |
 
 ### N. The new name and workspaces
@@ -172,7 +172,7 @@ decision (`D-`). How each piece is known is said where it matters: *tested* (run
 | ID | Verdict | Evidence |
 |---|---|---|
 | [R-70](../10-request/requirements.md#r-70) | met | Every current file renamed, and `bun run check` scans for the first name so it cannot come back ([D-56](../20-decisions/decision-log.md#d-56)); live at synergon.mightwork.ai since 2026-11-25; the earlier address answers 404 and its service, account and folders are removed from the host (archived on the owner's machine first); the repository is `michaelhil/synergon`. Left: the local folder names on the owner's machine, renamed after the session that made the move |
-| [R-71](../10-request/requirements.md#r-71) | met | Live since 2026-11-25 ([D-57](../20-decisions/decision-log.md#d-57), [workspaces on the server](../50-implementation/workspaces.md), [the viewer's pages](../50-implementation/viewer.md#workspaces-on-the-page)) |
+| [R-71](../10-request/requirements.md#r-71) | met | Live since 2026-11-25 ([D-57](../20-decisions/decision-log.md#d-57), workspaces on the server, the viewer's pages) |
 
 ### Tally
 
@@ -217,7 +217,7 @@ The 25 system features are what the system must contain ([requirements](../10-re
 | [SF-15](../10-request/requirements.md#sf-15) | met | C-08: 69 tree nodes present, 0 omitted |
 | [SF-16](../10-request/requirements.md#sf-16) | met | Used by the modellers in rounds 1–3 ([modelling rounds](../50-implementation/modeling-rounds.md)) |
 | [SF-17](../10-request/requirements.md#sf-17) | met | Two reviews by fresh agents with their own renders and readers; not tested with planted errors |
-| [SF-18](../10-request/requirements.md#sf-18) | met | [Viewer](../50-implementation/viewer.md); exposure corrected after review |
+| [SF-18](../10-request/requirements.md#sf-18) | met | Viewer; exposure corrected after review |
 | [SF-19](../10-request/requirements.md#sf-19) | met | Acceptance checks T12–T18 |
 | [SF-20](../10-request/requirements.md#sf-20) | met | Cards generated from the joints; assumed adjustments usable and marked |
 | [SF-21](../10-request/requirements.md#sf-21) | met | 28,070 / 150,000 triangles, 0.72 / 4 MB, 67 / 80 primitives, build 0.2 s (C-14) |

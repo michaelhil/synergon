@@ -26,8 +26,8 @@ interface Receipt<T> { ok: boolean; version: number; recorded: number | null; re
 interface Distance { metres: number; from: RoomRef & { point: RoomPoint }; to: RoomRef & { point: RoomPoint } }
 interface Span { metres: number; edges: [string, string] }
 interface Clearance extends Span { opening: Span }
-/** A scene of the live stream. `undoable` (a newer server): whether something can be undone, without asking. */
-type Snapshot = RoomScene & { undoable?: unknown };
+/** A scene of the live stream. `undoable`: whether something can be undone. */
+type Snapshot = RoomScene & { undoable?: boolean };
 /** A release's kind in words (the library, the object list). */
 const kindLabel = (r: RoomRelease) => r.kind === 'station' ? 'Operator station' : r.kind === 'desk' ? (r.asset === 'operator-desk' ? 'Operator desk' : 'Desk') : r.kind === 'equipment' ? 'Cabling equipment' : r.kind === 'furniture' ? 'Furniture' : 'Display';
 const shortRelease = (release: RoomRelease) => release.label + ' · v' + release.version + (release.retained ? ' (earlier build)' : '');
@@ -67,11 +67,7 @@ function startButton(label: string, ...beside: Node[]) {
 }
 export async function startRoomApp() {
   document.body.className = 'room-app'; document.documentElement.classList.remove('page');
-  // Earlier public links: /workspaces/room/{id} is now /workspaces/{id}; the retired directory went to the homepage.
-  let path = location.pathname.replace(/\/+$/, '');
-  const earlier = /^\/workspaces\/room(\/.*)?$/.exec(path);
-  if (earlier) { path = '/workspaces' + (earlier[1] ?? ''); history.replaceState(history.state, '', path + location.search + location.hash); }
-  if (path === '/workspaces' && new URLSearchParams(location.search).has('list')) { location.replace('/'); return; }
+  const path = location.pathname.replace(/\/+$/, '');
   const id = path.startsWith('/workspaces/') ? decodeURIComponent(path.slice('/workspaces/'.length)) : '';
   document.body.replaceChildren(h('main', 'rm-loading', brand(), h('p', null, 'Opening your scene…')));
   try {
@@ -116,9 +112,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   let mode: 'plan' | '3d' = 'plan', measurementToken = 0, chosenRelease = releases.find(r => !r.retained)?.id ?? '', newLabel = '';
   /** Which apps, views and screens live content offers (they come after the page). */
   let listShape = '';
-  let undoable = scene.version > 0, undoToken = 0, addId = '';
-  /** The version the Undo button was last set for. */
-  let undoAt = -1;
+  let undoable = scene.version > 0, addId = '';
   /** The scene's version when the panel was last brought up to date: what its controls show, and so what their edits build on
    *  (a part of the panel kept since an earlier version shows the same as one built now). An edit of someone else in between
    *  is then refused by the server, as before. */
@@ -462,7 +456,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   async function reached(version: number) {
     if (version > scene.version && channel.state().connected)
       await new Promise<void>(done => { const go = () => { if (scene.version >= version) end(); }, end = () => { clearTimeout(timer); waiting.delete(go); done(); }, timer = setTimeout(end, 400); waiting.add(go); });
-    if (version > scene.version) await receive(await request<RoomScene>(api + '/state'));
+    if (version > scene.version) await receive({ ...await request<RoomScene>(api + '/state'), undoable: true });   // an edit of this page brought it there
   }
   /** A scene from the server. After a release of the server it can hold an asset this page's catalogue does not know yet. */
   async function receive(next: Snapshot) {
@@ -484,7 +478,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   function accept({ undoable: can, ...next }: Snapshot) {
     if (next.id !== scene.id || next.version < scene.version) return;
     // at the same revision too: the first event of a stream says it for the scene the page opened with
-    if (next.version === scene.version && (can !== undefined || undoAt !== scene.version)) void updateUndo(can);
+    if (next.version === scene.version) updateUndo(can);
     // A rename and live lighting values (a simulation's) keep the revision: take the name and the lighting only.
     if (next.version === scene.version) {
       if (next.name !== scene.name) { scene = { ...scene, name: next.name }; selector.scene(next.name); document.title = next.name + ' · Synergon'; }
@@ -511,21 +505,13 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       });
     }
     if (docked && !hasInspector(scene.instances.find(i=>i.id===docked!.instance),docked.part)) docked=null;
-    view.setScene(scene, releases); view.select(selected, member || undefined); afterTyping(scroll,renderPanel); workspaceTools.refresh(); void updateUndo(can);
+    view.setScene(scene, releases); view.select(selected, member || undefined); afterTyping(scroll,renderPanel); workspaceTools.refresh(); updateUndo(can);
     for (const go of [...waiting]) go();
   }
-  /** Undo is offered while something can be undone: as the event said, else (an older server) asked for. */
-  async function updateUndo(can?: unknown) {
-    const n = ++undoToken, v = undoAt = scene.version;
-    if (!v) { undo.disabled = true; return; }
-    if (can !== undefined) { undoable = Array.isArray(can) ? can.length > 0 : !!can; undo.disabled = !undoable; return; }
-    try {
-      const r = await command<{ undoable: number[] }>('state', {});
-      if (n === undoToken && r.version === scene.version) { undoable = r.result.undoable.length > 0; undo.disabled = !undoable; }
-    } catch { /* undo remains available if the server is reconnecting */ }
-  }
+  /** Undo is offered while something can be undone: every event of the stream says it. */
+  function updateUndo(can = undoable) { undoable = can; undo.disabled = !undoable || !scene.version; }
   // The token of a stream the server ended at its byte budget, given back once: it shows that this page has read everything, so
-  // the old stream's place among the visitor's streams is free at once. (An older server ends a stream without one.)
+  // the old stream's place among the visitor's streams is free at once.
   let resume = '';
   const channel = createConnection({
     url: () => { const token = resume; resume = ''; return api + '/live' + (token && '?resume=' + encodeURIComponent(token)); },

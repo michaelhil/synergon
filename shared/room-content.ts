@@ -2,7 +2,7 @@
 // `lighting`). Lenient scene, strict commands: a malformed stored block only makes its screens wait
 // (`contentShapeOk`); a command's block is checked strictly (`validateContent`). Everything here is pure and runs
 // unchanged in the server and the viewer.
-import { Refusal } from "./commands/schema.ts";
+import { Refusal } from "./schema.ts";
 
 /** The feature's constants, in one place for the server (the viewer's own are at the top of its frame layer). */
 export const LIVE = {

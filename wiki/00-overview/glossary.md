@@ -30,9 +30,9 @@ tags: [overview, glossary, reference]
 | Assembly | A node of the tree that groups parts and has no shape of its own (for example the seat assembly) | [decomposition](../40-method/decomposition.md) |
 | Asset | The deliverable 3D object: a model file (GLB) plus its description file, built from parameter files and code | [pipeline](../40-method/pipeline.md) |
 | Asset contract | The written specification every asset must meet: units, axes, names, parameter records, joints, reference frames, file conventions, budgets | [asset contract](../40-method/asset-contract.md) |
-| Asset definition and instance | A definition describes reusable rig geometry and capabilities. An instance is one placement in a workspace. Each current workspace has one implicit rig instance. | [Remote command design](../50-implementation/remote-command-design.md#data-model-and-evolution) |
+| Asset definition and instance | A definition describes reusable rig geometry and capabilities. An instance is one placement in a scene. | [scene editor](../50-implementation/room-layout.md) |
 | Assumed | A size class: a value chosen without a measurement (by eye from a photo, or taken from another rig of the same product). Carries a range where possible | [filling gaps](../40-method/filling-gaps.md) |
-| Assumed adjustment, assumed range | A movement no photo shows (for example the seat's slide). It is in the model and usable in the viewer, tagged "assumed range" with a notice; the description file records it as assumed | [viewer](../50-implementation/viewer.md) |
+| Assumed adjustment, assumed range | A movement no photo shows (for example the seat's slide). The scene viewer marks such a control as assumed, commands need `allowAssumed`; the description file records it as assumed | [scene editor](../50-implementation/room-layout.md) |
 | Ball joint | A joint that turns about three axes, given as roll, pitch and yaw (the touchscreen arm) | [decomposition](../40-method/decomposition.md) |
 | Basis | For assumed or photo values: how exactly the value was obtained (two-view, single-view, by eye, cross-instance) | [filling gaps](../40-method/filling-gaps.md) |
 | Bellows | The pleated rubber boot round the base of a joystick | [modelling rounds](../50-implementation/modeling-rounds.md) |
@@ -72,7 +72,7 @@ tags: [overview, glossary, reference]
 | Emergency stop (E-stop) | The red mushroom button on the right pod | |
 | Evidence (text) | The sentence in each parameter record saying where the value comes from | [filling gaps](../40-method/filling-gaps.md) |
 | Expected-motion table | A list in the spec of which nodes each joint must move. A check poses every joint and compares | [checks](../40-method/checks.md#c-12) |
-| Exposure, tone curve | How bright the rendered picture is and how bright colours are compressed so that whites do not clip | [viewer](../50-implementation/viewer.md#the-exposure-correction) |
+| Exposure, tone curve | How bright the rendered picture is and how bright colours are compressed so that whites do not clip | [asset renderer](../50-implementation/asset-renderer.md#the-exposure-correction) |
 | Eye point | A reference frame where an operator's eyes would be: three of them (small woman, median adult, tall man), derived from the seat reference | [measurement results](../50-implementation/measurement-results.md#the-owners-three-figures) |
 | Focal length | The camera setting that decides how wide the picture is; in pixels here (about 1515 px in the working frame) | [measuring from photos](../40-method/measuring-from-photos.md) |
 | Furniture (kind of asset) | An asset with no seat for a person, no screen and no desk surface, such as the task chair. The other kinds are station, display, desk and equipment | [the control-room demo](../50-implementation/control-room-demo.md#the-task-chair) |
@@ -95,7 +95,7 @@ tags: [overview, glossary, reference]
 | Left/right check | A check that every left part has a right counterpart (unless marked single) and that the two mirror each other | [checks](../40-method/checks.md#c-09) |
 | Limits, neutral | The lowest and highest values a joint may take, and the value it has as photographed | [asset contract](../40-method/asset-contract.md) |
 | Live screen content | A live web page shown on a flat screen of the 3D scene instead of its built-in picture: an app's view or any allowed page. Stored in the scene; every open viewer follows changes at once | [live screen content](../50-implementation/live-screen-content.md) |
-| Locked | A joint the description file marks as not to be moved without saying so explicitly; used for assumed adjustments. People can still move them in the viewer, with a notice | [viewer](../50-implementation/viewer.md) |
+| Locked | A joint the description file marks as not to be moved without saying so explicitly; used for assumed adjustments. A scene command moves it with `allowAssumed` | [remote commands](../80-reference/remote-commands.md) |
 | Loft | A kit operation that skins a surface through a series of cross-sections; used for cushions, grips and columns | |
 | Look sample | In the plan: one finished component shown to the owner before the rest is shaped. Not done as a gate in this run | [deviations](../30-plan/deviations.md) |
 | Matched view, photo-matched | The model rendered through a photo's solved camera, so that it can be compared with the photo; also with outlines drawn on the (masked) photo | [patterns](../60-lessons/patterns.md#p-12) |
@@ -107,7 +107,7 @@ tags: [overview, glossary, reference]
 | Mount frame | Where and how a part sits on its parent, written in the spec as small formulas over parameters | [decomposition](../40-method/decomposition.md) |
 | Node | One named element of the model's tree: a component (`C_`), joint frame (`J_`), reference frame (`D_`) or surface (`S_`) | [asset contract](../40-method/asset-contract.md#3-names) |
 | Omitted list | The list of components deliberately not built, each with a reason; printed on every contact sheet. Empty for Rig B | [checks](../40-method/checks.md#c-08) |
-| Operator's eye | A view from the median eye point, as the operator would see the station | [viewer](../50-implementation/viewer.md) |
+| Operator's eye | A view from the median eye point, as the operator would see the station | [scene editor](../50-implementation/room-layout.md) |
 | Outline (of a room) | The room's corners, listed counter-clockwise, when the room is not a rectangle. Its walls are numbered from 0 in that order; width and depth are the outline's box | [scene editor](../50-implementation/room-layout.md#rooms-of-any-outline) |
 | Parameter record | One number (or list) with its value, unit, range, class, basis, tier and evidence, in `assets/rig-b/params/*.toml` | [filling gaps](../40-method/filling-gaps.md) |
 | Parametric | Built from named numbers that can be changed, so the model can be rebuilt with new sizes without touching the code | [requirements](../10-request/requirements.md) |
@@ -116,7 +116,7 @@ tags: [overview, glossary, reference]
 | Planted error | A deliberate mistake of known size put into a model to test whether a reviewer finds it. Planned, not done | [ideas](../60-lessons/ideas.md#i-01) |
 | Playbook | Part of the Skill holding knowledge for one type of object (here seated stations), as opposed to universal rules | [skills and agents](../80-reference/skills-and-agents.md) |
 | Pod | One of the two armrest units beside the seat: a white shell, a black top plate with a joystick and buttons, and an armrest pad. They move with the seat | [decomposition](../40-method/decomposition.md) |
-| Pose, pose function | A set of joint values; the one shared piece of code (`shared/pose.ts`) that turns a joint value into a movement, used by both generator and viewer | [viewer](../50-implementation/viewer.md#from-javascript-to-typescript-with-one-pose-function) |
+| Pose, pose function | A set of joint values; the one shared piece of code (`shared/pose.ts`) that turns a joint value into a movement, used by both generator and viewer | [asset renderer](../50-implementation/asset-renderer.md#one-pose-function) |
 | Progressive discovery | Look up only the capabilities and targets needed for a task. | [Remote commands](../80-reference/remote-commands.md#discover-only-what-the-task-needs) |
 | Project | The middle level: a named set of scenes with its record, named versions and saved assessments, which can be exported to another installation | [portable projects](../50-implementation/portable-projects.md) |
 | Provenance | Where a value comes from; recorded as class, basis and evidence | [filling gaps](../40-method/filling-gaps.md) |
@@ -152,6 +152,6 @@ tags: [overview, glossary, reference]
 | Two-view | A basis: a point triangulated from two photos whose sight lines meet within a few pixels; the most reliable photo measurement | [filling gaps](../40-method/filling-gaps.md) |
 | Use (a live screen) | Operating the page on a screen: double-click it or press *Use*; the view turns to the screen and clicks, drags and keys go to the page until *Done*. Never saved, never seen by others | [live screen content](../50-implementation/live-screen-content.md) |
 | Vendor | A class: a value from a maker's published data (monitor size, pedal pitch) | [filling gaps](../40-method/filling-gaps.md) |
-| Viewer | The web page that shows the model to people and makes every render for the agents | [viewer](../50-implementation/viewer.md) |
+| Viewer, asset renderer | The viewer is the page that shows a scene to people; the asset renderer is the tool page that makes every render of a single asset | [scene editor](../50-implementation/room-layout.md), [asset renderer](../50-implementation/asset-renderer.md) |
 | Viewer report (seen) | What an open browser says each live screen shows (a closed state such as showing or awaiting_click, with the run and view). Agents read it in `content.list` to check a change; it is a report, not proof | [live screen content](../50-implementation/live-screen-content.md) |
 | Workspace | The top level of the hierarchy Workspace → Project → Scene: a named collection of projects. (Before 2026-11-27 the word meant one shared scene; that product is retired.) | [workspaces, projects and scenes](../50-implementation/workspaces-projects-scenes.md) |

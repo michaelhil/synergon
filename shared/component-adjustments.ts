@@ -1,5 +1,5 @@
 // Relate picked surfaces to the joints that users can actually operate. A surface inherits its
-// housing. Functional units (e.g. a joystick base and lever) use the same grouping as the station viewer.
+// housing. Functional units (e.g. a joystick base and lever) are grouped by shared/words.ts UNITS.
 import type { Manifest } from "./manifest.ts";
 import { UNITS, WHOLE_ROWS } from "./words.ts";
 

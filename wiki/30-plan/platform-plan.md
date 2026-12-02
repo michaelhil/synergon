@@ -22,7 +22,7 @@ tags: [plan, platform, agents, server, process]
 The first plan, for the model itself, is [the approved plan](approved-plan.md). This page is the second
 plan, for the platform built around the model, written for the wiki: shorter than the original and in
 plain words. The original (with its expert reports and reviews) is kept in the project's working files.
-How step 1 was built is on the pages for the [viewer](../50-implementation/viewer.md),
+How step 1 was built is on the pages for the viewer,
 [deployment](../50-implementation/deployment.md), the [checks](../40-method/checks.md) and the
 [tools](../80-reference/tools.md).
 
@@ -107,7 +107,7 @@ the load test H14); the merge to `main` deployed the same evening, and the two-b
 | Commands | eight: `scene.summary`, `scene.find`, `pose.set`, `history.undo`, `measure.distance` (a point estimate between reference frames), and `view.set`, `view.show`, `view.select` for one browser named by its session code; checked by the server against their schemas |
 | Scene document | the pose of the rig and its last 200 changes, each with a server-made author label and the request's group; stored as `doc.json` |
 | Server | `server/server.ts`: health, catalogue, commands, a live event stream with heartbeat and resume ([D-39](../20-decisions/decision-log.md#d-39)); the same program locally (inside `bun run serve`) and on the host |
-| Viewer | a live client for every pose change: one line saying who changed what with its Undo, the session code and a statement about the sandbox under More; a link with a different pose opens as a preview with Apply ([viewer](../50-implementation/viewer.md)) |
+| Viewer | a live client for every pose change: one line saying who changed what with its Undo, the session code and a statement about the sandbox under More; a link with a different pose opens as a preview with Apply (viewer) |
 | Command line | `bun run rig <command> '<json>'` with `--server`, `--viewer`, `--group`, `--expected-version` ([tools](../80-reference/tools.md)) |
 | Skill | the operating Skill v0, `.claude/skills/operating-synergon/` ([skills and agents](../80-reference/skills-and-agents.md)) |
 | Host | a hardened unit, a Caddy route, a setup script with `--check`, `--apply`, `--probe`, `--undo` and fourteen host checks ([the server and its host setup](../50-implementation/server-and-host-setup.md)); deploy and dist checks for the server |
@@ -145,7 +145,7 @@ deployed at once ([D-47](../20-decisions/decision-log.md#d-47)).
 | Intent commands | `adjust`, `look`, `measure`, `undo`, `state` in `shared/commands/intent.ts`: plain-word targets with an ambiguity rule, amounts with units and directions, relative changes worked out on the server, server-made request names, replies that are their own check ([D-48](../20-decisions/decision-log.md#d-48)); assumed adjustments moved and marked ([D-49](../20-decisions/decision-log.md#d-49)) |
 | MCP | `POST api/mcp` in the server, tools only, the same locally and deployed; `.mcp.json` with Synergon and `synergon-public`, loaded from the first turn; the instructions carry the rules and the catalogue ([D-50](../20-decisions/decision-log.md#d-50)) |
 | Eyes | `look {picture: true}`: the page sends back a JPEG of its view (at most 60 kB); views without a code go to every local page ([D-51](../20-decisions/decision-log.md#d-51)) |
-| Generated documents | the Skill's `reference.md` and the wiki page [agent interface](../80-reference/agent-interface.md), from the registry and the catalogue; `bun run check` fails when they are out of date |
+| Generated documents | the Skill's `reference.md` and the wiki page agent interface, from the registry and the catalogue; `bun run check` fails when they are out of date |
 | Skill | `operating-synergon` v2: the tools, how to report, the honesty words, when to ask; 147 lines became about 80 |
 | Benchmark | `bun tools/agent-eval.ts`: ten owner requests, each given to a fresh headless Claude Code against a temporary scene with one page open, scored from the scene (pose, view, asked or not, words), with tool calls, time and cost; the step-1 interface as the baseline |
 

@@ -19,8 +19,7 @@ tags: [deployment, implementation, wiki, viewer, server]
 - **Order of the first rollout:** the host's setup (`deploy/setup-server.sh --apply`) must run **before** the first release reaches `main`; the deploy refuses otherwise. **Status on 2026-11-25: prepared, not yet run.** The files, the setup script and its tests are in the repository; the owner approves the commands as one batch ([order and status](server-and-host-setup.md#order-of-the-first-rollout)).
 - **The address.** Synergon is served at `synergon.mightwork.ai` (the viewer at `/`, the wiki at `/wiki/`, the server at `/api/`). The bare domain `mightwork.ai` serves nothing: it answers 404 for every address.
 
-The script is `tools/deploy.ts`, its settings `deploy.config.json`; how the viewer itself works is on the
-[viewer page](viewer.md), the checks it runs are on the [checks page](../40-method/checks.md).
+The script is `tools/deploy.ts`, its settings `deploy.config.json`; the checks it runs are on the [checks page](../40-method/checks.md).
 
 <a id="public-rooms-and-existing-station-workspaces"></a>
 
@@ -53,7 +52,7 @@ imports and customer requirements stay in their own local installation.
 
 ## What is published
 
-`bun run dist` builds the room and station browser bundles, the station model, the declared room
+`bun run dist` builds the browser bundle, the first station's model (the deploy's own file check), the declared room
 editions and their file inventories, the public screening source and the wiki. The backend entry
 `server/room-public.ts` builds to `dist/server/server.js`. The release stores its catalog and evaluator
 source under `dist/server/`, which Caddy refuses to serve. `version.json` records the revision,
@@ -207,9 +206,10 @@ the project folders from before the first such move, `before-<time>/` in the dat
 
 **When it does not go back by itself.** The failed release's `version.json` `writes` names something that the previous one's
 `reads` does not: a scene saved in between could not be opened there. The deploy says so before the switch, and the failed
-release stays live; deploy a fixed one. `reads` lists what a release can open in stored data that an older one may not (a scene
-field, a file format, a kind of history entry or of library edition), `writes` what it may put there; a release without `writes`
-is taken to write all it reads. A new name goes out in two releases, the reader first
+release stays live; deploy a fixed one. `reads` lists what a release can open in stored data that the one before could not (a
+scene field, a file format, a kind of history entry or of library edition), `writes` what it may put there. Both are empty
+since 2026-12-02 (`content` and `layers` went: every release that can still be live reads them). A new name goes out in two
+releases, the reader first
 ([D-61](../20-decisions/decision-log.md#d-61); `tools/version.ts`). `tools/deploy-tests/deploy-checks.ts` tests the rule, and
 `tools/deploy-tests/switch-back.test.sh` publishes good and failing releases to a stand-in server.
 
@@ -221,7 +221,7 @@ release now live.
 Since release B of [live screen content](live-screen-content.md) (2026-11-28):
 
 - **The frame policy.** `bun run dist` inserts, right after `<head>` of the release's `index.html`, `<meta http-equiv="Content-Security-Policy" content="frame-src …">` with the app origins and public sites of `server/live-apps.json` (sorted). It sets nothing else: no `default-src`, no `child-src`, so workers, `blob:` and three.js are unaffected. The distribution's own check asserts the tag and that there is no other policy. The local server sends `frame-src https: http://127.0.0.1:* http://localhost:*` as a header on its pages instead.
-- **A live check.** For a release whose `version.json` `reads` has `content`, the deploy checks that the homepage (and `workspaces/deploy-check` when that page answers 200) carries exactly the tag of the repository's `live-apps.json`. The dry run lists it among its "would check" lines.
+- **A live check.** The deploy checks that the homepage (and `workspaces/deploy-check` when that page answers 200) carries exactly the tag of the repository's `live-apps.json`. The dry run lists it among its "would check" lines.
 - **No outbound requests.** The public server may not open any connection to another host (its service already blocks it); `server/no-outbound.test.ts` fails on any network call in the server's code. App item lists are configuration, refreshed by hand with `bun run live-apps refresh <app>` and committed.
 - **Switching back.** `reads` and `writes` keep a failed deploy from going back to a release that cannot open what it stored ([going back](#going-back)).
 

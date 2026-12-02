@@ -104,7 +104,7 @@ describe("the demo: a control room", () => {
     const { scene } = demo(), src = { asset: (i: RoomInstance) => catalog.asset!(i) };
     for (const [id, desk, eyeUp] of [["supervisor", "supervisor-desk", 1.33], ["operator-c", "desk-b", 1.17], ["operator-d", "desk-a", 1.27]] as const) {
       const p = scene.people.find(q => q.id === id)!, chair = scene.instances.find(i => i.id === p.seat)!;
-      const around = sitAround(scene, src, chair, p.sit!.aims), r = catalog.chairReport!(chair, p.sit!.release, p.state, around) as any;
+      const around = sitAround(scene, src, chair, p.sit!.aims), r = catalog.chairSeat!(chair, p.sit!.release, p.state, around).report as any;
       expect([id, r.notes]).toEqual([id, []]);
       expect([id, r.contact.desk, r.hands.left.on, r.hands.right.on]).toEqual([id, desk, id === "operator-d" ? "lap" : desk + "/D_keyboard", desk + "/D_keyboard"]);
       for (const side of ["left", "right"]) {
@@ -195,7 +195,7 @@ describe("the demo: a control room", () => {
     expect(refused(record, "instances.remove", { instance: "chair-b" })).toMatch(/occupied|sits/);
     call("instances.move", { instance: "chair-b", x: 9.0, y: 4.2 });
     const p = record.scene.people.find(q => q.id === added.id)!, chair = record.scene.instances.find(i => i.id === "chair-b")!;
-    const r = catalog.chairReport!(chair, p.sit!.release, p.state, sitAround(record.scene, { asset: i => catalog.asset!(i) }, chair, p.sit!.aims)) as any;
+    const r = catalog.chairSeat!(chair, p.sit!.release, p.state, sitAround(record.scene, { asset: i => catalog.asset!(i) }, chair, p.sit!.aims)).report as any;
     expect([r.contact.desk, r.hands.left.on, r.hands.right.on, r.gaze.at]).toEqual([null, "D_armrest_L", "D_armrest_R", "straight ahead"]);
     // the scene stores, parses and transfers with its people on chairs
     expect(parseRoom(JSON.stringify(record)).scene.people).toEqual(record.scene.people);

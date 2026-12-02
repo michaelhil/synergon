@@ -1,5 +1,4 @@
-// Request guards shared by the public scene server and the internal station harness: who a visitor is and how often
-// they may act.
+// Request guards: who a visitor is and how often they may act, and the host names a local server answers to.
 export const LOCAL_HOSTS = /^(127\.0\.0\.1|localhost|\[::1\]|[a-z0-9.-]+\.localhost)(:\d+)?$/i;
 const isLoopback = (a: string) => a === "::1" || a.startsWith("127.") || a.startsWith("::ffff:127.");
 /** The visitor a request counts against: the address Caddy passes on (only when the request comes from

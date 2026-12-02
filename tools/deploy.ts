@@ -167,9 +167,8 @@ export async function verifySite(cfg: Config, expect: { version: any; glb: { pat
     return /<html/i.test(body) ? true : "the answer is not an HTML page";
   });
   await html("viewer page", u);
-  // live screen content: a release that reads `content` limits what its frames may load with the meta tag made from
-  // server/live-apps.json, on the homepage and on a scene's page alike, and with no other policy
-  if (Array.isArray(expect.version.reads) && expect.version.reads.includes("content")) await attempt("frame-src meta tag of server/live-apps.json (homepage and workspaces/<id>)", u, true, async () => {
+  // live screen content: a release limits what its frames may load with the meta tag made from server/live-apps.json, on the homepage and on a scene's page alike, and with no other policy
+  await attempt("frame-src meta tag of server/live-apps.json (homepage and workspaces/<id>)", u, true, async () => {
     for (const p of ["", "workspaces/deploy-check"]) {
       const r = await get(u + p + bust), body = await r.text();
       if (p && r.status !== 200) continue;   // a scene's page that is not the viewer page has its own (warning) check below
@@ -202,9 +201,8 @@ export async function verifySite(cfg: Config, expect: { version: any; glb: { pat
   if (expect.version.server) {
     const health = await serverHealth(u, expect.version.revision, healthMs);
     out.push(health);
-    // the scene API of this release (read only: the deploy never writes to the live site). A release from before it
-    // (one returned to whose version.json names another format) is checked by its health alone.
-    if (health.ok && expect.version.server.format === ROOM_FORMAT) out.push(...(await sceneChecks(u, expect.version.server)));
+    // the scene API of this release (read only: the deploy never writes to the live site)
+    if (health.ok) out.push(...(await sceneChecks(u, expect.version.server)));
   }
   // server behaviour the site relies on; reported, but not a reason to roll back
   const base = u.replace(/\/$/, "");
@@ -328,7 +326,7 @@ const failedRequired = (checks: Check[]) => checks.filter((c) => !c.ok && c.requ
 function printPlannedChecks(cfg: Config, glbPath: string, pages: string[], source: string, server: { revision: string } | null) {
   const u = cfg.publicUrl;
   for (const [what, url] of [["200, HTML", u], [`equals ${source}`, u + "version.json"], [`size and SHA-256 given in ${source}`, u + glbPath], ["200, HTML", u + "wiki/"], ...pages.map((p) => ["200, HTML", u + "wiki/" + p]), ["anything but 200 (the server's code is never served)", u + "server/server.js"], ["anything but 200 (also without the file name)", u + "server/"], ["anything but 200 (also without the slash)", u + "server"]]) say(`  would check: GET ${url}  → ${what}`);
-  say(`  would check: GET ${u} and ${u}workspaces/deploy-check  → exactly the meta tag ${frameSrcMeta()} (for a release whose version.json reads content)`);
+  say(`  would check: GET ${u} and ${u}workspaces/deploy-check  → exactly the meta tag ${frameSrcMeta()} `);
   if (server) say(`  would check: GET ${u}api/health  → revision ${server.revision} within 20 s, asked every second (404 at once, or 502 or another revision after 20 s: a failure)`);
   if (server) {
     for (const [what, url] of [[`format ${ROOM_FORMAT}`, u + "api/health"], ["the shared workspace alone", u + "api/workspaces"], ["its projects, at least one scene", u + "api/workspaces/<shared id>"],
@@ -343,10 +341,10 @@ function printPlannedChecks(cfg: Config, glbPath: string, pages: string[], sourc
 // ------------------------------------------------------------------------------------------------ the way back of a failed deploy
 /** Why the site must not go back from a release that failed its checks to the one before it (both version.json contents), or null:
  *  what was saved in between may hold something the older one cannot read, and a scene would no longer open, or the server not
- *  start. A release from before `writes` is taken to write all it reads. The server itself changes nothing that is stored in its
+ *  start.  The server itself changes nothing that is stored in its
  *  first ten minutes (server/housekeeping.ts), so the question is only about what people saved. */
-export function switchBackRefusal(failed: { reads?: unknown; writes?: unknown }, target: { reads?: unknown }, failedName: string, targetName: string): string | null {
-  const list = (x: unknown) => Array.isArray(x) ? x.map(String) : [], has = list(target.reads), lacks = list(failed.writes ?? failed.reads).filter((f) => !has.includes(f));
+export function switchBackRefusal(failed: { writes?: unknown }, target: { reads?: unknown }, failedName: string, targetName: string): string | null {
+  const list = (x: unknown) => Array.isArray(x) ? x.map(String) : [], has = list(target.reads), lacks = list(failed.writes).filter((f) => !has.includes(f));
   return lacks.length ? `refusing to switch back: the new release ${failedName} writes ${lacks.join(", ")} into stored data and ${targetName} cannot read ${lacks.length > 1 ? "them" : "it"} (writes and reads in their version.json), so scenes saved since might not open there. Deploy a fixed release instead.` : null;
 }
 

@@ -29,8 +29,7 @@ const apps = [{ id: "fake", label: "Fake", origin: provider.url.origin, items: [
   { id: "broken", label: "Broken item", page: "/refused?run={run}&item={item}&view={view}", views: [{ id: "map", label: "Map" }] },
   { id: "pictures", label: "Picture item", page: "/pictures?run={run}&item={item}&view={view}", views: [...views, { id: "card", label: "Colour card" }] },
 ] }];
-// serveRoom's `apps` option belongs to the server package; older servers ignore it
-const service = await (serveRoom as (o: object) => ReturnType<typeof serveRoom>)({ port: 0, dataDir: temp, apps, example: "small" });
+const service = await serveRoom({ port: 0, dataDir: temp, apps, example: "small" });
 const site = service.url.origin;
 const browsers = [await Browser.launch(), await Browser.launch()];
 let failures = 0;
@@ -151,7 +150,6 @@ async function holesDrawn(p: Page, keys: string[]) {
   await until(p, `(() => { const d = window.__synergonLive(); return ${JSON.stringify(keys)}.some(k => d[k]?.hole); })()`, 10_000);
   await frames(p);
 }
-const using = (p: Page) => p.evaluate("document.querySelector('.rv-stage').dataset.liveUse || null") as Promise<string | null>;
 const loads = async (p: Page) => Object.values(await debug(p)).reduce((n, e) => n + e.loads, 0);
 
 try {

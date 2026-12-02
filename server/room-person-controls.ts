@@ -1,8 +1,8 @@
-import { applySet,packageOf,resolvePosture } from "../shared/commands/person.ts";
-import { PRESETS } from "../shared/commands/person-words.ts";
-import { Refusal } from "../shared/commands/schema.ts";
-import type { PersonState } from "../shared/commands/doc.ts";
-import type { AssetInfo } from "../shared/commands/registry.ts";
+import { applySet,packageOf,resolvePosture } from "../shared/person.ts";
+import { PRESETS } from "../shared/person-state.ts";
+import { Refusal } from "../shared/schema.ts";
+import type { PersonState } from "../shared/person-state.ts";
+import type { AssetInfo } from "../shared/asset-info.ts";
 import type { OperatorOptions,OperatorPatch } from "../shared/room-person.ts";
 
 function support(asset:AssetInfo) {
@@ -12,7 +12,7 @@ function support(asset:AssetInfo) {
 export function configureOperator(asset:AssetInfo,prior:PersonState,patch:OperatorPatch):PersonState {
   const people=support(asset);
   const {posture,...appearance}=patch;
-  const {next}=applySet(people,prior,appearance);
+  const next=applySet(people,prior,appearance);
   next.posture=resolvePosture(people,next,posture??prior.posture);
   if(posture!==undefined) delete next.aims;
   return next;

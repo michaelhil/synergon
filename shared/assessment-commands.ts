@@ -1,4 +1,4 @@
-import type { Schema } from "./commands/schema.ts";
+import type { Schema } from "./schema.ts";
 
 const text: Schema = { type: "string", pattern: "\\S", maxLength: 512 };
 const mode = (...values: string[]): Schema => ({ type: "string", enum: values });

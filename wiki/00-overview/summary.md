@@ -66,18 +66,16 @@ a private GitHub repository and deployment to the owner's server. The owner's wo
 ![Masked photo 2530, the model through the same solved camera, and the model's outlines on the photo](../img/matched/rig-b-photo-2530-strip.jpg)
 *Left: photo 2530 (rear right), masked. Middle: the model rendered through the camera solved for that photo. Right: the model's outlines on the photo. Layout and proportions agree within a few centimetres sideways; depth along this line of sight cannot be checked from this photo.*
 
-![The browser viewer with the monitor selected and its card open](../img/viewer/viewer-after-monitor-card.jpg)
-*The viewer: six group rows, the selected monitor's card with one height slider and one pad for turn and tilt, and a strip offering the way back to the photographed state.*
-
 | Deliverable | What it is | Where |
 |---|---|---|
 | The asset | one model file (GLB) and one description file (JSON) with the component tree, joints and their limits, reference frames, and every parameter with its source, class and range | built from `assets/rig-b/`; [asset contract](../40-method/asset-contract.md) |
 | The source | 305 parameter records, a spec of the tree, one code module per component group; a real measurement replaces an estimate with no code change | `assets/rig-b/params/`, `spec/`, `src/` |
-| The viewer | a static web page; the same page makes every image the agents judge | [viewer](../50-implementation/viewer.md) |
-| The checks | 20 checks on every build, 53 acceptance checks of the viewer page | [checks](../40-method/checks.md) |
+| The scene viewer | scenes in 3D and as a plan, edited by people and agents together | [scene editor](../50-implementation/room-layout.md) |
+| The asset renderer | the page and tools that make every image of a single asset the agents judge | [asset renderer](../50-implementation/asset-renderer.md) |
+| The checks | checks on every build, unit and server tests, browser checks of the scene page | [checks](../40-method/checks.md) |
 | The method | measuring from photos, filling gaps honestly, decomposition, the agent process | [pipeline](../40-method/pipeline.md) |
 | The Skill | `modeling-3d-assets-from-references` 0.1.0 and three agent definitions | [skills and agents](../80-reference/skills-and-agents.md) |
-| The platform, step 1 | commands, a server with a live channel and undo, the viewer as a live client, `bun run rig`, the operating Skill, the host's service and setup script | [platform plan](../30-plan/platform-plan.md), [deployment](../50-implementation/deployment.md) |
+| The platform, step 1 | commands, a server with a live channel and undo, the operating Skill, the host's service and setup script (the single-station viewer it was built with was deleted on 2026-12-02) | [platform plan](../30-plan/platform-plan.md), [deployment](../50-implementation/deployment.md) |
 | Live screen content | web pages and app views (Leitbild) on the scene's flat screens, operable with *Use*, configured by people and agents with the `content.*` commands | [live screen content](../50-implementation/live-screen-content.md) |
 | The control-room demo (live since 2026-12-01) | a furnished concept control room in a room of eight walls; rooms of any outline; three concept assets | [the control-room demo](../50-implementation/control-room-demo.md) |
 | This wiki | request, decisions, plan, method, implementation, lessons, results, reference | [index](../index.md) |
@@ -87,7 +85,7 @@ a private GitHub repository and deployment to the owner's server. The owner's wo
 | Question | Answer | How it is known |
 |---|---|---|
 | Is the model credible to someone who knows the rig? | **Yes.** Round 2: "the model is no longer a toy in any view"; 41 accepted, 5 accepted with minor fixes, 0 rejected; the three required fixes were made in round 3 and spot-checked | *judgment* of two independent reviewer agents (round 1 rejected 8 of 45 parts) and of the coordinator; no person has judged it yet |
-| Is it modular? | **Yes.** 53 named nodes for parts and assemblies, in five groups; any part or group can be hidden, shown alone or addressed by name | *tested*: coverage and naming checks, viewer acceptance checks |
+| Is it modular? | **Yes.** 53 named nodes for parts and assemblies, in five groups; any part or group can be hidden, shown alone or addressed by name | *tested*: coverage and naming checks, the browser checks |
 | Is it parametric? | **Yes.** Every size is a parameter record; the build refuses a record without source, class, range and evidence; a value in `measured.toml` overrides an estimate without code changes | *tested* |
 | Is it articulated? | **Yes.** 20 joints: seat (5), armrests (2), joysticks (4), touchscreen (2), monitor (3), pedals (3), pedal tray (1); each moves exactly the parts it should, and nothing tears or collides at the limits | *tested* (motion check) and *judgment* of the round-2 reviewer with its own collision scripts |
 | Can it be viewed in a browser? | **Yes**, at 60 fps on the build machine, with a link that reproduces any view | *tested* on one Apple M2, headless; other devices *not verified* |
@@ -111,7 +109,6 @@ The numbers below are those of the final, published build (SHA-256 `0b6d8248b63f
 | Photo measurements | 118 dimension records: 26 two-view, 60 single-view, 20 assumed, 7 recorded gaps, 3 owner, 2 vendor | [measurement results](../50-implementation/measurement-results.md) |
 | Build time | 0.19 s median (full build) | [timeline and performance](../50-implementation/timeline-and-performance.md#tool-performance) |
 | All checks | 4.2 s median, 20 checks | same |
-| Viewer | 16 controls by default; model 82.8 % of the window; 53 acceptance checks pass; ready in 0.2 s locally; 60 fps | [viewer](../50-implementation/viewer.md) |
 | Planning | 16 agents, 336 agent-minutes, 4.48 M tokens, about 3.5 h elapsed | [timeline and performance](../50-implementation/timeline-and-performance.md#every-agent-run) |
 | Implementation to the reviewed model | 14 agent runs (11 agents), 402 agent-minutes, 4.93 M tokens, 2 h 46 min elapsed | same |
 | Round 3 and the second documentation pass | 4 agent runs (after a usage-limit interruption stopped seven agents), 96 agent-minutes, 1.67 M tokens | same |
@@ -126,7 +123,7 @@ All figures come from one Apple M2 machine and one run of the project on 2026-11
 | What was asked, in the owner's words | [The owner's requests](../10-request/original-request.md), [Requirements](../10-request/requirements.md) |
 | Why it was done this way | [Decision log](../20-decisions/decision-log.md), [Options considered](../20-decisions/options-considered.md), [Approved plan](../30-plan/approved-plan.md), [Deviations](../30-plan/deviations.md), [Platform plan](../30-plan/platform-plan.md) |
 | How an asset is made | [Pipeline](../40-method/pipeline.md), [Measuring from photos](../40-method/measuring-from-photos.md), [Filling gaps](../40-method/filling-gaps.md), [Decomposition](../40-method/decomposition.md), [Asset contract](../40-method/asset-contract.md), [Agent process](../40-method/agent-process.md), [Checks](../40-method/checks.md) |
-| What happened and how long it took | [Modelling rounds](../50-implementation/modeling-rounds.md), [Measurement results](../50-implementation/measurement-results.md), [Viewer](../50-implementation/viewer.md), [Timeline and performance](../50-implementation/timeline-and-performance.md), [Tech stack](../50-implementation/tech-stack.md), [Deployment](../50-implementation/deployment.md), [The server and its host setup](../50-implementation/server-and-host-setup.md), [Project log](../log.md) |
+| What happened and how long it took | [Modelling rounds](../50-implementation/modeling-rounds.md), [Measurement results](../50-implementation/measurement-results.md), [Timeline and performance](../50-implementation/timeline-and-performance.md), [Tech stack](../50-implementation/tech-stack.md), [Deployment](../50-implementation/deployment.md), [The server and its host setup](../50-implementation/server-and-host-setup.md), [Project log](../log.md) |
 | What was learned | [Lessons learned](../60-lessons/lessons-learned.md), [Failures and fixes](../60-lessons/failures-and-fixes.md), [Patterns](../60-lessons/patterns.md), [Ideas](../60-lessons/ideas.md) |
 | The result and its critique | [Model card](../70-results/rig-b-model-card.md), [Goal assessment](../70-results/goal-assessment.md) |
 | What to do next | [Next steps](../90-next/next-steps.md); the most useful single action is a tape measurement of the ten values listed in [measurement results](../50-implementation/measurement-results.md#the-most-useful-tape-measurements) |
@@ -139,7 +136,6 @@ As of 2026-11-25 (the model's rows unchanged since 2026-11-23, about 22:00 local
 | Item | Status |
 |---|---|
 | Model | round 3 done: the three fixes required by the round-2 reviewer and a joint-limit bug; all checks pass; spot-checked by the coordinator |
-| Viewer | redesigned, 53 of 53 acceptance checks (one of them a skip; see [viewer](../50-implementation/viewer.md#the-redesign)) |
 | Wiki | 39 pages on the platform branch (37 published on main); lint clean; published with the viewer. On 2026-12-01: 69 pages and the generated index, lint without errors |
 | Skill | version 0.1.0; not yet tested on a second object |
 | Tape measurements, seat make and model, which adjustments exist | requested, not received |

@@ -1,5 +1,5 @@
 // The person on the server (manikin v1, phase 3): the same body and the same seated solve the page draws, without a
-// browser, so that person.report and look's eye can be answered by the server alone.
+// browser, so that person.measure, person.report and the viewing check can be answered by the server alone.
 //
 //   readPackage(manifest, glb, poses)   one person package (assets/manikin/<id>/): its manifest, and its skeleton read from
 //                                       the GLB's JSON chunk (node names, parents, rest translations and rotations; the
@@ -17,7 +17,7 @@
 // gaze over time; a few millimetres) and by the mesh-level contact the browser does (the sink map; not used for numbers).
 // Postures other than the operating one are dof poses and clips applied in the browser; the server answers for the
 // operating posture only and says so.
-import { Operator, defaultTargets, adoptHandPoses, SCRIPTS, solveStill, FIT_KEY_TOLERANCE, type Rest, type Controls, type Targets, type V3 } from "../viewer/src/person/operator.ts";
+import { Operator, defaultTargets, adoptHandPoses, SCRIPTS, solveStill, FIT_KEY_TOLERANCE, type Rest, type Controls, type Targets } from "../viewer/src/person/operator.ts";
 import { rigBinding, rigViewFromNodes, pkgToModel, modelAimReport, type FullRigBinding } from "../viewer/src/person/rig-binding.ts";
 import { chairBinding, type ChairBinding, type ChairAround } from "../viewer/src/person/chair-binding.ts";
 import { section } from "../viewer/src/person/params.ts";
@@ -27,7 +27,7 @@ import { worldFrames, type KNode } from "./kinematics.ts";
 import { composeTrs, invertTrs, type JointValue, type Trs } from "./pose.ts";
 import { quatRotate, type Quat, type Vec3 } from "./math.ts";
 import type { Manifest } from "./manifest.ts";
-import type { PersonState } from "./commands/doc.ts";
+import type { PersonState } from "./person-state.ts";
 
 export const QUERIES = stripRuntime(rawQueries).queries as { sight: { normal_line_down: number; cone_vertical_half: number; cone_horizontal_half: number }; head: { radius_share_of_length: number }; solve: { cache_entries: number } };
 const RT = section("runtime"), ANCH = section("anchors");
@@ -120,7 +120,6 @@ export interface Seated {
   /** how the pose was found */
   pose: string;
 }
-const v3 = (a: number[]): V3 => [a[0], a[1], a[2]];
 /** The seated operator at the rig's pose (SI joint values): the binding, then the still the page shows. */
 export function seat(pkg: PersonPackage, body: Body, rig: RigInfo, pose: Record<string, JointValue>, aims?: PersonState["aims"]): Seated {
   adoptHandPoses(pkg.manifest);                                    // the package's hand poses (a module-level table of the solver)

@@ -3,7 +3,6 @@
 import type { JointKinematics, JointValue } from "./pose.ts";
 
 export type ParamClass = "measured" | "vendor" | "photo" | "assumed" | "invented";
-export const PARAM_CLASSES: ParamClass[] = ["measured", "vendor", "photo", "assumed", "invented"];
 export type ParamValue = number | ParamValue[];
 
 export interface ParamRecord {

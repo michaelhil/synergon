@@ -12,7 +12,7 @@
    loaded, at low priority, so that Open demo finds them in the cache. */
 (()=>{const m=/^\/workspaces\/([^/]+)\/?$/.exec(location.pathname),pre=(document.currentScript?.dataset.preload??"").split(" ").filter(Boolean);
 const add=rel=>{for(const href of pre){const l=document.createElement("link");l.rel=rel;l.href=href;document.head.append(l);}};
-if(location.pathname==="/")addEventListener("load",()=>setTimeout(()=>add("prefetch"),300),{once:true});if(!m||m[1]==="room")return;add("modulepreload");let id;try{id=encodeURIComponent(decodeURIComponent(m[1]));}catch{return;}
+if(location.pathname==="/")addEventListener("load",()=>setTimeout(()=>add("prefetch"),300),{once:true});if(!m)return;add("modulepreload");let id;try{id=encodeURIComponent(decodeURIComponent(m[1]));}catch{return;}
 const e=window.__synergonEarly=new Map(),s="/api/scenes/"+id;for(const u of[s+"/state",s+"/meta",s+"/content","/api/catalog","/api/health"]){const r=fetch(u,{cache:"no-store"});r.catch(()=>{});e.set(u,r);}})();</script>
   <style>
     .room-home{margin:0;background:#f3f4f0;color:#243338;font:16px/1.5 system-ui,sans-serif;min-height:100svh}

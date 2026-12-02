@@ -1,9 +1,8 @@
-// Identifiers and display names shared by the scene store and the internal station harness.
+// Identifiers and display names of the scene store.
 import { LIMITS } from "./limits.ts";
 
-export const ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-export const isWorkspaceId = (s: unknown): s is string => typeof s === "string" && s.length === 36 && ID_PATTERN.test(s);
-export const isId = isWorkspaceId;
+const ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export const isId = (s: unknown): s is string => typeof s === "string" && s.length === 36 && ID_PATTERN.test(s);
 
 export class NameError extends Error {}
 /** Controls (Cc), line and paragraph separators, and the invisible direction marks that could make a name read differently from what it is. */

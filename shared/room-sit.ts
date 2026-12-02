@@ -11,7 +11,7 @@ import { stripRuntime } from "./runtime-params.ts";
 import type { ChairAround, ChairDesk, ChairHandAim, AroundFrame } from "../viewer/src/person/chair-binding.ts";
 import type { Manifest } from "./manifest.ts";
 import { worldFrames, type KNode } from "./kinematics.ts";
-import { composeTrs, invertTrs, type Trs } from "./pose.ts";
+import { composeTrs, invertTrs } from "./pose.ts";
 import { quatRotate, type Vec3 } from "./math.ts";
 import { roomPoint, roomVector, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRef, type RoomScene, type RoomTarget } from "./room.ts";
 
@@ -24,7 +24,7 @@ export interface SitSource {
   /** another person's eyes in the room (a gaze target), when they are known */
   eyes?(person: string): RoomPoint | undefined;
 }
-const sub = (a: number[], b: number[]): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a: number[], b: number[]): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const X: Vec3 = [1, 0, 0], Y: Vec3 = [0, 1, 0], Z: Vec3 = [0, 0, 1];
 
 /** A placed asset's posed frames, and how its model frame lies in another instance's model frame. */
@@ -121,6 +121,3 @@ export function sitAround(scene: Pick<RoomScene, "instances">, src: SitSource, c
   if (l || r) out.hands = { ...(l ? { l } : {}), ...(r ? { r } : {}) };
   return out;
 }
-
-/** The eyes of a person on a chair from the chair's frame (ChairBinding place, model frame from the anchor) into the room. */
-export const chairPointInRoom = (chair: RoomInstance, fromAnchor: RoomPoint): RoomPoint => roomPoint(chair, fromAnchor);

@@ -38,6 +38,11 @@ export const LIMITS = {
   /** ... and 60 a second in all: the dearest of them (layer.list) costs 5.9 ms on a hostile scene (data review 4.9), so about
    *  a third of the one thread at worst. */
   postReadsPerSecondTotal: 60,
+  /** People in person.report, on the public site: each is one solve, 1 to 17 ms when it is not in memory (the demo's seven: 52 ms,
+   *  measured on an M2, 2026-12-02), where the dearest other read costs 6. So a minute of one visitor is at most 2 s of the one
+   *  thread and of everyone 16 s; asking for the whole demo 17 times a minute is still fine. */
+  reportedPeoplePerMinutePerVisitor: 120,
+  reportedPeoplePerMinuteTotal: 960,
   /** Every post, before its body is read and its kind is known: 60 a second per network block (ten edits, and five open pages
    *  that each ask once after every one of them) and 200 in all; each also counts as one of the 600 queries a minute above. */
   postsPerSecondPerBlock: 60,
@@ -49,19 +54,12 @@ export const LIMITS = {
   libraryFilesPerMinutePerBlock: 7_200,
   /** Security review S7: ... and makes at most 10 edits a second. */
   editsPerSecondPerBlock: 10,
-  /** Security review S3 (R3b): answers "no viewer with that code" per visitor and minute before view commands are refused. */
-  unknownSessionsPerMinutePerVisitor: 5,
   /** Security review S2: a request body must arrive within this time. */
   bodyTimeoutMs: 10_000,
-  /** Security review S5: doc.json is written at most this often (a change is written at once when the last write is older;
-   *  a stop by systemd or a release switch writes what is pending; a crash can lose the last fraction of a second). */
-  saveEveryMs: 250,
   /** PLAN-v7 D1 "Disk": refuse writes when the data disk is nearly full: less than 5 % ... */
   diskMinFreeFraction: 0.05,
   /** ... or less than 200 MB free (step-1 design). */
   diskMinFreeBytes: 200 * 1024 * 1024,
-  /** PLAN-v7 D1 / step-1 design: a stream more than this many entries behind gets a fresh snapshot (the history kept, doc.ts). */
-  snapshotBehind: 200,
   /** Step-1 design, release watch: how often the deployed server looks where `current` points (it exits when it moved). */
   releaseWatchMs: 2_000,
   /** Step-1 design, after a stream drops: the reconnect delay the browser is told (the `retry:` field of the live channel). */
@@ -77,23 +75,6 @@ export const LIMITS = {
   stopMs: 150,
   /** The pause between two stored scenes of the self-check after a start (5,000 scenes are then read in under two minutes). */
   selfCheckPauseMs: 20,
-  /** Agent interface v2: a picture a browser sends back for `look {picture: true}`, as JPEG, at most this large (under
-   *  Caddy's 64 KiB request limit for api/, so the host needs no change; the page lowers size and quality to fit) ... */
-  pictureBytes: 60 * 1024,
-  /** ... how long `look` waits for it before it answers without a picture ... */
-  pictureWaitMs: 8_000,
-  /** ... and how many pictures may be waited for at once, in all ... */
-  picturesPending: 20,
-  /** ... and per visitor (deployed; also at most one per browser), so that one stranger cannot hold every slot
-   *  (security review of agent interface v2, finding 4). */
-  picturesPerVisitor: 2,
-  /** Consent (agent interface v2): a view for no named browser, while no browser follows that caller, is put to every open
-   *  page as a question (allow, always, no); at most this many questions per caller and minute ... */
-  asksPerMinutePerCaller: 4,
-  /** ... and a picture asked for with such a view waits this long for the owner's answer. */
-  pictureAskWaitMs: 25_000,
-  /** Agent interface v2: MCP sessions remembered (the viewer code given to `look`); the least recently used is forgotten. */
-  mcpSessions: 500,
 
   /** A stored public scene itself, without its undo history: the history is bounded on its own (room-model.ts HISTORY_BYTES). */
   sceneBytes: 1024 * 1024,
@@ -112,20 +93,7 @@ export const LIMITS = {
    *  of a busy scene is about a gigabyte, which the data disk holds many times over. The owner raises it, or clears out, when
    *  the creation answers "full". */
   workspacesMax: 5_000,
-  /** The most workspaces held in memory at once (a document with its history, streams and trace is some hundreds of kB). The least
-   *  recently used workspace without an open stream is written and dropped when a new one is needed. The stream limit
-   *  (streamsTotal, 150) is lower, so a free place always exists. */
-  workspacesLoaded: 200,
-  /** A workspace with no open stream and no request for this long is written and dropped from memory (it costs disk only). */
-  workspaceIdleMs: 10 * 60_000,
-  /** How often the server looks for idle workspaces. */
-  workspaceSweepMs: 30_000,
   /** A name is 1 to 80 characters: long enough for a sentence, short enough for a title bar and a list on a phone. */
   workspaceNameChars: 80,
-  /** The body of a create or rename request is {name}: 80 characters, escaped at worst 6 bytes each, so 2 kB is more than enough. */
-  workspaceBodyBytes: 2 * 1024,
-  /** The list: 50 workspaces a page by default, never more than 100 (a page is small whatever the visitor asks). */
-  workspaceListDefault: 50,
-  workspaceListMax: 100,
 };
 export type Limits = typeof LIMITS;

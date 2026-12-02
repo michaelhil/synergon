@@ -143,31 +143,17 @@ writeFileSync(join(oldDist, "version.json"), JSON.stringify(noServer, null, 1) +
   expect("no removed address is asked", !asked.some((a) => a.includes("/api/room") || ["/api/live", "/api/command", "/api/mcp"].some((p) => a.endsWith(" " + p))), asked.join(", "));
   s.server.stop(true); api.stop(true); inner.stop(true);
 }
-// 9. a release from before the scene API, returned to after a failed deploy (another server.format): its health alone is checked
-{
-  const older = { ...version, server: { format: "synergon-scene/1" } }, olderDist = mkdtempSync(join(tmpdir(), "deploy-checks-older-"));
-  for (const f of readdirSync(dist)) if (f !== "version.json") symlinkSync(join(dist, f), join(olderDist, f));
-  writeFileSync(join(olderDist, "version.json"), JSON.stringify(older, null, 1) + "\n");
-  const api = fakeApi(() => 200, () => version.revision, false);
-  const s = serveFolder(olderDist, "/", { api: `http://127.0.0.1:${api.port}` });
-  const r = await run("9. an older release's server", s, older);
-  expect("health checked and ok", r.get("server: api/health reports revision")?.ok === true);
-  expect("no scene API check", !r.get("server: api/workspaces") && !r.get("server: installed public room editions"), r.checks.map((c) => c.what).join("; "));
-  expect("all required checks pass", r.failed.length === 0, r.failed.map((c) => c.what + ": " + c.detail).join("; "));
-  s.server.stop(true); api.stop(true); rmSync(olderDist, { recursive: true, force: true });
-}
 // 10. the way back of a failed deploy: never to a release that cannot read what the failed one may have written
 {
   console.log("10. switching back and what a release reads and writes (version.json)");
-  const reads = currentVersion().reads, r = (reads: string[], writes?: string[]) => ({ reads, ...(writes ? { writes } : {}) });
-  expect("a version.json made now reads content, and all it writes", JSON.stringify(reads) === JSON.stringify(READS) && reads.includes("content") && currentVersion().writes.every((w) => READS.includes(w)), JSON.stringify(currentVersion()));
+  const r = (reads: string[], writes: string[] = []) => ({ reads, writes });
+  expect("a version.json made now reads all it writes", JSON.stringify(currentVersion().reads) === JSON.stringify(READS) && currentVersion().writes.every((w) => READS.includes(w)), JSON.stringify(currentVersion()));
   const why = switchBackRefusal(r(["content", "scene-3"], ["content", "scene-3"]), r(["content"], ["content"]), "new-a", "older-b");
   expect("refused when it may have written what the other does not read, by name", !!why && /new-a writes scene-3 into stored data and older-b cannot read it/.test(why), String(why));
   expect("what it only reads does not hold it back (the reader ships first)", switchBackRefusal(r(["content", "scene-3"], ["content"]), r(["content"]), "n", "t") === null);
   expect("allowed between releases that read the same, and to one that reads more", switchBackRefusal(r(["content"]), r(["content"]), "n", "t") === null && switchBackRefusal(r(["content"]), r(["content", "next"]), "n", "t") === null);
-  expect("a release from before writes is taken to write all it reads", !!switchBackRefusal(r(["content", "next"]), r(["content"]), "n", "t"));
 }
-// 11. live screen content: a release that reads content carries the frame-src meta tag of server/live-apps.json
+// 11. live screen content: a release carries the frame-src meta tag of server/live-apps.json
 {
   const bare = mkdtempSync(join(tmpdir(), "deploy-checks-meta-"));
   for (const f of readdirSync(oldDist)) if (f !== "index.html") symlinkSync(join(oldDist, f), join(bare, f));
@@ -176,8 +162,6 @@ writeFileSync(join(oldDist, "version.json"), JSON.stringify(noServer, null, 1) +
   const r = await run("11. a page without the frame-src meta tag", s, noServer);
   const c = r.get("frame-src meta tag");
   expect("the meta tag check fails and is required", c?.ok === false && c.required, c?.detail);
-  const old = await run("   ... and a release that does not read content", s, { ...noServer, reads: [] });
-  expect("is not asked for it", !old.get("frame-src meta tag"), old.checks.map((x) => x.what).join("; "));
   const good = serveFolder(oldDist, "/"), ok = await run("   ... and the built page", good, noServer);
   expect("the built page passes", ok.get("frame-src meta tag")?.ok === true, ok.get("frame-src meta tag")?.detail);
   s.server.stop(true); good.server.stop(true); rmSync(bare, { recursive: true, force: true });

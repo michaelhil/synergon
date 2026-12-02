@@ -9,6 +9,7 @@ import { roomCommands } from "../shared/room-commands.ts";
 import { ROOM_SCHEMA, type RoomCatalog } from "../shared/room.ts";
 import { LIMITS } from "./limits.ts";
 import { NameError, isId } from "./names.ts";
+import { RateWindow } from "./http-guards.ts";
 import { RoomError, canUndo, parseRoom, roomCommand, type ContentCtx, type RoomRecord, type RoomWire, type SeenStore } from "./room-model.ts";
 import { LIVE, LIVE_PATTERNS, SEEN_STATES, type LiveApps, type SeenReport } from "../shared/room-content.ts";
 import { loadLiveApps } from "./live-apps.ts";
@@ -210,14 +211,23 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     if (hits.length >= 10) return false;
     hits.push(now); liveHits.set(id, hits); return true;
   };
+  // What people reach costs a solve for each of them: on the public site an allowance of its own, counted in people.
+  const reportedBy = new RateWindow(LIMITS.reportedPeoplePerMinutePerVisitor, 60_000), reportedAll = new RateWindow(LIMITS.reportedPeoplePerMinuteTotal, 60_000);
+  const mayReport = (scene: RoomRecord["scene"], args: unknown, visitor = "") => {
+    const named = obj(args) ? args.person : undefined, people = named === undefined ? scene.people.length : Array.isArray(named) ? named.length : 1;
+    reportedBy.sweep();
+    for (let n = 0; n < people; n++) if (!reportedBy.hit(visitor) || !reportedAll.hit("*"))
+      throw new RoomError("rate_limited", "The public site has worked out enough people's reports for this minute.", "Ask again in a minute, name one person, or use a local installation.");
+  };
   /** The content context of one request: the settings, public or local, Synergon's own origin, the scene's reports. */
   const contentCtx = (id: string, self: string): ContentCtx => ({ content: { apps, mode: publicMode ? "public" : "local", self },
     seen: seen.get(id) ?? new Map(), publicExample: publicMode && projects.location(id).workspace.id === DEFAULT_WORKSPACE });
-  const change = (id: string, wire: RoomWire, self: string) => {
+  const change = (id: string, wire: RoomWire, self: string, visitor?: string) => {
     const stored = installed(id), current = stored.record;   // read once: the edit below is written against it in the same step
     try {
       if (wire.id === "lighting.set" && obj(wire.args) && wire.args.live === true && !liveAllowed(id))
         throw new RoomError("rate_limited", "At most 10 live lighting values a second per scene.", "Send fewer updates, or combine them.");
+      if (publicMode && wire.id === "person.report") mayReport(current.scene, wire.args, visitor);
       const { record, result, recorded, live } = roomCommand(current, catalog, wire, viewersOf(id), contentCtx(id, self));
       const changed = recorded !== null || (live && record !== current);
       return { changed: changed ? projects.save(stored, record) : null, receipt: { ok: true, version: record.scene.version, recorded, result } };
@@ -257,7 +267,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
         }
       }
     }
-    const { changed, receipt } = change(id, wire, self);
+    const { changed, receipt } = change(id, wire, self, visitor);
     if (changed) publish(changed);
     return receipt;
   };

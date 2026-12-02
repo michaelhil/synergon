@@ -58,22 +58,13 @@ screws, cables, stitching, text). That was decided ([D-16](../20-decisions/decis
 | 9 | **Several provenance rules are conventions, not enforced** | Photo values need no machine-written record; rounding by class is not applied; unseen surfaces are not flagged; the "not assessable" rule has no code to enforce it yet ([filling gaps](../40-method/filling-gaps.md#what-keeps-invented-values-from-looking-measured)) | The honesty of the numbers depends partly on agents following written rules | Enforce them in the loader and in the assessment code when it is built |
 | 10 | **Re-adjustability not drilled** | The override by `measured.toml` was *tested* on a scratch copy; the three drills of the plan (enter a measured value, swap a device, change a range) were not run as drills, and the before-and-after report is not automated | Probably fine (round 2 changed many parameters without touching code), but not demonstrated as planned | [I-18](../60-lessons/ideas.md#i-18) |
 
-## The viewer
-
-The redesign cut the controls from 103 to 16 and passed 53 acceptance checks; its remaining rough
-edges, from the UX work and the viewer page ([known rough edges](../50-implementation/viewer.md#known-rough-edges)):
+## The renders
 
 | Rough edge | How known |
 |---|---|
 | Frame rate and exposure measured only in headless Chromium on one Apple M2, capped at 60 fps; weak GPUs and phones untested | *not verified* ([I-15](../60-lessons/ideas.md#i-15)) |
-| Touch input never driven; narrow layouts tested with mouse events | *not verified* |
-| The operator's-eye view needs two clicks (More, then Operator's eye); the first-time-user review asked for one | accepted deviation |
-| One of the 53 acceptance checks (comparison with the previous viewer) is a skip unless a second server is given; the comparison was made once by hand | *tested*, partly |
-| The acceptance script was written by the same agent that built the redesign, from the two reviews' checklists; the reviewers did not look at the result again | *judgment*: the checks measure what the reviewers proposed; the coordinator checked the page by hand, but no independent reviewer did |
 | A hard shadow edge from the seat back falls across the cushion (N7) | open |
-| No measuring tool that shows a distance with its range, although the plan promised one | [I-21](../60-lessons/ideas.md#i-21) |
-| Photo-matched views work only on the local server, because the camera file stays private | by design |
-| No recorded verdict from the owner on the redesigned viewer | *not verified* |
+| Photo-matched views work only where the private camera file is | by design |
 
 ## The documentation
 

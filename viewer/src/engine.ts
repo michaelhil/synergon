@@ -1,6 +1,5 @@
-// The 3D side of the rig viewer: renderer, scene, model loading, visibility, joints, cameras, the
-// highlight outline, and the programmatic interface (`window.viewer`, also driven by URL parameters).
-// It knows nothing about the page's panels; ui.ts and interact.ts listen to `on(...)` and call in.
+// The asset renderer: renderer, model loading, visibility, joints, cameras, and the programmatic interface (`window.viewer`, driven by
+// the render tools and, as the address's parameters, by app.ts, which lists them).
 //
 // Model frame (manifest, joints, cameras): metres, Z up, X forward, Y to the operator's left.
 // three.js world is Y up; the GLB root node carries the conversion (x, y, z) -> (x, z, -y).
@@ -13,28 +12,23 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { poseFromRest, limitViolation, type JointValue, type Trs } from '../../shared/pose.ts';
 import type { Manifest, ManifestComponent, ManifestJoint, PhotoCamera, Box } from '../../shared/manifest.ts';
-import { UNITS, WHOLE_ROWS, partName, rowName } from '../../shared/words.ts';
+import { UNITS } from '../../shared/words.ts';
 
 export type Opts = Record<string, unknown>;
-export interface JointState { def: ManifestJoint; obj: THREE.Object3D; rest: Trs; value: JointValue }
-export interface PartRow { id: string; name: string; parts: string[] }
-export type Change = 'visibility' | 'selection' | 'hover' | 'joints' | 'mode' | 'view' | 'camera' | 'stale';
+interface JointState { def: ManifestJoint; obj: THREE.Object3D; rest: Trs; value: JointValue }
+type Change = 'joints' | 'view';
 
 export const Q = new URLSearchParams(location.search);
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const el = (tag: string, cls?: string | null, text?: string) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-/** Every address is counted from the site root: the page lives at /workspaces/<id>, where a relative one would not find the model. */
 const fromRoot = (p: string) => (/^([a-z][a-z0-9+.-]*:|\/)/i.test(p) ? p : `/${p}`).replace(/\/+$/, '');
 const ASSET_DIR = fromRoot(Q.get('asset') ?? 'asset'), ASSET = Q.get('name') ?? 'rig-b';
-/** Extension points, so the engine need not know the modules that use them (live.ts, the shared scene):
- *  beforeApply and onApply run when `apply` starts and finishes resetting the page (with the URL options). */
+/** Extension points, so the engine need not know the person module (person/index.ts):
+ *  onApply runs when `apply` finishes resetting the page (with the URL options). */
 export const hooks = {
-  beforeApply: [] as ((o: Opts) => void)[],
   onApply: [] as ((o: Opts) => void)[],
   /** runs at the start of every drawn frame (the person module advances its pose here, person/index.ts) */
   beforeRender: [] as (() => void)[],
-  /** a click on the 3D view, asked before the rig is picked (`rig`: distance to the rig there, or Infinity): true takes it (person-panel.ts) */
-  click: [] as ((x: number, y: number, rig: number, additional: boolean) => boolean)[],
   /** the operator's eye when a person sits in the seat (person/index.ts): model frame, or null for the rig's own eye point */
   operatorGaze: [] as (() => number[] | null)[],
   operatorEye: [] as (() => number[] | null)[],
@@ -44,17 +38,17 @@ export const DEG = Math.PI / 180;
 export const m2w = (p: number[]) => new THREE.Vector3(p[0], p[2], -p[1]);          // model frame -> three world
 export const w2m = (v: THREE.Vector3): number[] => [v.x, -v.z, v.y];
 const STAGE_BOX: Box = { min: [-1.0, -1.0, -0.3], max: [1.0, 1.0, 1.6] }; // fixed framing for orthographic views (model frame)
-export const CLASS_COLORS: Record<string, string> = { measured: '#2e9e5b', vendor: '#2f7fd1', photo: '#e0a526', assumed: '#d9603b', invented: '#9a55c4', none: '#8a8f98' };
+const CLASS_COLORS: Record<string, string> = { measured: '#2e9e5b', vendor: '#2f7fd1', photo: '#e0a526', assumed: '#d9603b', invented: '#9a55c4', none: '#8a8f98' };
 const CLASS_TEXT: Record<string, string> = { measured: 'measured on the rig', vendor: 'vendor data', photo: 'estimated from photos', assumed: 'assumed', invented: 'invented (modelling device)' };
-export const VIEWS: Record<string, { label: string; hint: string; dir?: number[]; up?: number[]; special?: boolean; listed?: boolean }> = {
-  three_quarter: { label: 'Overview', hint: 'From behind the operator’s left shoulder', dir: [-0.74, -0.6, 0.44], listed: true },
-  front: { label: 'Front', hint: 'From the monitor end, looking at the operator', dir: [1, 0, 0], listed: true },
-  rear: { label: 'Back', hint: 'From behind the seat', dir: [-1, 0, 0], listed: true },
-  left: { label: 'Left', hint: 'From the operator’s left', dir: [0, 1, 0], listed: true },
-  right: { label: 'Right', hint: 'From the operator’s right', dir: [0, -1, 0], listed: true },
-  top: { label: 'Top', hint: 'From above, forward is up', dir: [0, 0, 1], up: [1, 0, 0], listed: true },
-  front_quarter: { label: 'Front corner', hint: 'From the front left corner', dir: [0.72, 0.62, 0.4] },
-  operator: { label: 'Operator’s eye', hint: 'What the operator sees; drag to look around, scroll to zoom', special: true, listed: true },
+const VIEWS: Record<string, { dir?: number[]; up?: number[]; special?: boolean }> = {
+  three_quarter: { dir: [-0.74, -0.6, 0.44] },
+  front: { dir: [1, 0, 0] },
+  rear: { dir: [-1, 0, 0] },
+  left: { dir: [0, 1, 0] },
+  right: { dir: [0, -1, 0] },
+  top: { dir: [0, 0, 1], up: [1, 0, 0] },
+  front_quarter: { dir: [0.72, 0.62, 0.4] },
+  operator: { special: true },
 };
 
 // --------------------------------------------------------------------------------------------- change notices
@@ -63,10 +57,9 @@ export const on = (fn: (c: Change) => void) => { listeners.push(fn); };
 const emit = (c: Change) => { for (const f of listeners) f(c); };
 
 // --------------------------------------------------------------------------------------------- renderer and scene
-let gesture = 0;                                                                                                           // a pointer or wheel gesture on the view is in progress (or still gliding out)
 let scheduled = false, needsRender = true, drawn = 0, fps = 0, lastDraw = 0, avgDt = 0;                                   // drawing on demand (see the end of the file)
-let anim: { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; start: number; ms: number } | null = null;   // camera glide in progress
-export const canvas = $<HTMLCanvasElement>('gl'), frameEl = $('frame'), stageEl = $('stage');
+const canvas = $<HTMLCanvasElement>('gl'), frameEl = $('frame');
+export const stageEl = $('stage');
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.setClearColor(0x000000, 0);
 // Lighting. Fully lit white parts should land around 200-225 of 255 (not clipped), white facets turned away from the key light
@@ -119,59 +112,40 @@ const ground = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.ShadowM
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
 scene.add(ground);
 
-export const persp = new THREE.PerspectiveCamera(35, 1, 0.05, 60);
+const persp = new THREE.PerspectiveCamera(35, 1, 0.05, 60);
 const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 60);
 const photoCam = new THREE.PerspectiveCamera(50, 1, 0.05, 60);
 let camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = persp;
 export const currentCamera = () => camera;
-export const controls = new OrbitControls(persp, canvas);
+const controls = new OrbitControls(persp, canvas);
 const LIMITS = { minDistance: 0.25, maxDistance: 9, minPolar: 0, maxPolar: Math.PI * 0.56, rotateSpeed: 1 };
 controls.enableDamping = true; controls.dampingFactor = 0.12;
 controls.minDistance = LIMITS.minDistance; controls.maxDistance = LIMITS.maxDistance; controls.maxPolarAngle = LIMITS.maxPolar;
 controls.minZoom = 0.4; controls.maxZoom = 12;
 controls.zoomToCursor = true; controls.zoomSpeed = 3;      // toward the pointer, about three times the stock step per wheel notch
-controls.addEventListener('start', () => {
-  if (camera.up.y !== 1) { camera.up.set(0, 1, 0); }
-  if (S.view === 'operator' && !S.look) enterLook();
-  gesture = 1;
-});
-controls.addEventListener('end', () => { gesture = 2; invalidate(); });      // a wheel step ends before the camera has moved: the next update still counts as the person's
+controls.addEventListener('start', () => { if (camera.up.y !== 1) camera.up.set(0, 1, 0); });
 controls.addEventListener('change', () => {
   const t = controls.target; t.x = THREE.MathUtils.clamp(t.x, -1.5, 1.5); t.y = THREE.MathUtils.clamp(t.y, -0.4, 2); t.z = THREE.MathUtils.clamp(t.z, -1.5, 1.5);
-  if (gesture && !anim && !S.userMoved) { S.userMoved = true; emit('view'); }     // the person moved the camera: it is no longer "the front view"
-  invalidate(); emit('camera');
+  invalidate();
 });
 
 // --------------------------------------------------------------------------------------------- state
 export const S = {
   manifest: null as unknown as Manifest, root: null as unknown as THREE.Object3D,
   objects: new Map<string, THREE.Object3D>(), meshes: [] as THREE.Mesh[], items: [] as ManifestComponent[], byId: new Map<string, ManifestComponent>(), children: new Map<string, string[]>(),
-  joints: new Map<string, JointState>(), hidden: new Set<string>(), mode: 'normal', wire: false, frames: false, hover: null as string | null, selected: null as string | null,
+  joints: new Map<string, JointState>(), hidden: new Set<string>(), mode: 'normal', wire: false, frames: false,
   cameras: null as Record<string, PhotoCamera> | null, photo: null as (PhotoCamera & { name: string }) | null, overlay: 'none', orthoHalf: 1, view: 'three_quarter' as string | null, aspect: null as number | null, hud: false, legend: false,
   shadowDirty: true, outlineDirty: false, helperList: null as THREE.Object3D[] | null,
   /** the operator's view at another sitting eye height (metres above the seat), or null for the median eye point */
   eyeHeight: null as number | null,
-  /** the operator's view from a given eye point (look with a person in the seat: the server's solved eye), kept in the median
-   *  eye point's own frame so that it rides with the seat as the eye points do; null: eyeHeight or the median eye point */
-  eyeLocal: null as number[] | null,
-  eyeTracksPerson: false,
-  eyeDirection: null as number[] | null,
-  /** the person has moved the camera since the last named view was set */
-  userMoved: false,
-  /** what the current named view was framed on (fit=), if anything */
-  fit: null as string[] | null,
-  /** operator's-eye view in look-around mode (head turns in place) */
-  look: false,
-  rows: [] as PartRow[], rowOf: new Map<string, string>(), unitOf: new Map<string, string>(), units: new Map<string, { id: string; name: string; parts: string[] }>(),
-  /** true while apply() is setting a requested state: nothing may then move the camera on its own */
-  applying: false,
-  maskOn: false, info: { triangles: 0, calls: 0 }, dev: false, stale: false,
+  units: new Map<string, { id: string; name: string; parts: string[] }>(),
+  info: { triangles: 0, calls: 0 },
 };
 // A component node can itself be the mesh and carry child components, so hiding must not use
 // Object3D.visible (that would hide the children too): hidden meshes get an invisible material instead.
 const HIDDEN = new THREE.MeshBasicMaterial({ visible: false });
-export const shown = (m: THREE.Mesh) => m.material !== HIDDEN;
-export const idColor = new Map<string, THREE.Color>();
+const shown = (m: THREE.Mesh) => m.material !== HIDDEN;
+const idColor = new Map<string, THREE.Color>();
 const matCache = new Map<string, THREE.Material>();
 export const status = (msg: string | null, error = false) => { const s = $('status'); s.hidden = !msg; s.textContent = msg ?? ''; s.classList.toggle('error', !!error); };
 
@@ -184,7 +158,7 @@ async function fetchAsset(base: string): Promise<{ manifest: Manifest; glb: Arra
   for (let attempt = 0; attempt < 5; attempt++) {
     if (attempt) await new Promise((r) => setTimeout(r, 150 * attempt));
     const mres = await fetch(`${base}.manifest.json`, { cache: 'no-store' });
-    if (!mres.ok) throw new Error(`Cannot load ${base}.manifest.json (${mres.status}). Run "bun run build" and open the viewer through "bun run serve".`);
+    if (!mres.ok) throw new Error(`Cannot load ${base}.manifest.json (${mres.status}). Run "bun run build" and open the page through "bun tools/serve.ts".`);
     let manifest: Manifest;
     try { manifest = await mres.json(); } catch { last = 'the description file was incomplete'; continue; }   // caught mid-write
     const gres = await fetch(`${base}.glb?v=${manifest.glb.sha256.slice(0, 12)}`, { cache: 'no-store' });
@@ -236,23 +210,14 @@ export async function load() {
   }
   const floor = manifest.datums.find((d) => d.id === 'D_floor');
   ground.position.y = floor ? floor.origin[2] - 0.0005 : manifest.totals.bbox.min[2];
-  S.dev = !!document.querySelector('meta[name=synergon-dev]');
-  if (S.dev) { // local dev server only; never requested by a deployed copy
-    try { const r = await fetch(CAMERAS_URL, { cache: 'no-store' }); if (r.ok) S.cameras = (await r.json()).cameras ?? null; } catch { /* photo cameras are optional */ }
-    // other people rebuild the model while this page is open: say so when the window is looked at again
-    const check = async () => {
-      if (document.hidden || S.stale) return;
-      try { const r = await fetch(`${base}.manifest.json`, { cache: 'no-store' }); const m = await r.json(); if (m?.glb?.sha256 && m.glb.sha256 !== manifest.glb.sha256) { S.stale = true; emit('stale'); } } catch { /* mid-write; the next look will tell */ }
-    };
-    window.addEventListener('focus', check); document.addEventListener('visibilitychange', check);
-  }
-  buildRows();
-  document.title = `${manifest.title} viewer`;
+  try { const r = await fetch(CAMERAS_URL, { cache: 'no-store' }); if (r.ok) S.cameras = (await r.json()).cameras ?? null; } catch { /* photo cameras are optional */ }
+  for (const u of UNITS) if (u.parts.every(hasMesh)) S.units.set(u.id, u);
+  document.title = manifest.title;
 }
 
-// --------------------------------------------------------------------------------------------- parts: rows, units, what a click picks
+// --------------------------------------------------------------------------------------------- what an id stands for
 const hasMesh = (id: string) => (S.byId.get(id)?.triangles ?? 0) > 0;
-/** ids covered by a tree row: itself if it has a mesh, plus (for assemblies and groups) its descendants in the same group */
+/** ids covered by a group or part: itself if it has a mesh, plus (for assemblies and groups) its descendants in the same group */
 function covered(id: string): string[] {
   if (S.manifest.groups.includes(id)) return S.items.filter((i) => i.group === id && i.triangles > 0).map((i) => i.id);
   const it = S.byId.get(id);
@@ -268,51 +233,13 @@ function covered(id: string): string[] {
 }
 const memberCache = new Map<string, string[]>();
 /** Everything with a shape that an id stands for: a group, an assembly, a unit (joystick, touchscreen) or one part with its screen surface. */
-export function members(id: string): string[] {
+function members(id: string): string[] {
   let m = memberCache.get(id);
   if (!m) { const u = S.units.get(id); m = u ? [...new Set(u.parts.flatMap(covered))] : covered(id); memberCache.set(id, m); }
   return m;
 }
-export const known = (id: string) => S.byId.has(id) || S.manifest.groups.includes(id) || S.units.has(id);
+const known = (id: string) => S.byId.has(id) || S.manifest.groups.includes(id) || S.units.has(id);
 function expand(list: string[]): string[] { return [...new Set(list.flatMap((x) => { const c = members(x); if (!c.length && !known(x)) throw new Error(`unknown component or group '${x}'`); return c; }))]; }
-/** The six-or-so rows of the parts list: one per group; a group made only of two or more assemblies gives one row per assembly. */
-function buildRows() {
-  const m = S.manifest;
-  for (const g of m.groups) {
-    const comps = m.components.filter((c) => c.group === g), inGroup = new Set(comps.map((c) => c.id));
-    const tops = comps.filter((c) => !c.parent || !inGroup.has(c.parent));
-    const ids = tops.length >= 2 && tops.every((t) => t.assembly) ? tops.map((t) => t.id) : [g];
-    for (const id of ids) {
-      const parts = covered(id).filter((x) => S.byId.get(x)!.kind === 'component');
-      if (!parts.length) continue;
-      const top = id === g ? (tops.length === 1 ? tops[0].label : g) : S.byId.get(id)!.label;
-      S.rows.push({ id, name: rowName(id, top), parts });
-      for (const p of parts) S.rowOf.set(p, id);
-    }
-  }
-  for (const u of UNITS) if (u.parts.every(hasMesh)) { S.units.set(u.id, u); for (const p of u.parts) S.unitOf.set(p, u.id); }
-}
-/** A screen surface belongs to its monitor or touchscreen: nobody hides only the picture. */
-export const partOf = (id: string) => { const it = S.byId.get(id); return it?.kind === 'surface' && it.parent ? it.parent : id; };
-/** What a first click on a part picks: its unit (joystick, touchscreen), its whole row (seat, platform, pedals) or the part itself. */
-export function firstPick(part: string): string {
-  const u = S.unitOf.get(part); if (u) return u;
-  const r = S.rowOf.get(part); return r && WHOLE_ROWS.includes(r) ? r : part;
-}
-export type SelKind = 'row' | 'unit' | 'part';
-export const kindOf = (id: string): SelKind => (S.rows.some((r) => r.id === id) ? 'row' : S.units.has(id) ? 'unit' : 'part');
-export function nameOf(id: string): string {
-  const row = S.rows.find((r) => r.id === id); if (row) return row.name;
-  const u = S.units.get(id); if (u) return u.name;
-  const it = S.byId.get(id); return it ? partName(it).full : id;
-}
-/** The thing an id belongs to, one level up (part -> unit -> row), or null for a row. */
-export function ownerOf(id: string): string | null {
-  const k = kindOf(id);
-  if (k === 'row') return null;
-  if (k === 'unit') return S.rowOf.get(S.units.get(id)!.parts[0]) ?? null;
-  return S.unitOf.get(id) ?? S.rowOf.get(id) ?? null;
-}
 
 // --------------------------------------------------------------------------------------------- materials, visibility
 function variant(mat: THREE.Material, kind: string, make: () => THREE.Material): THREE.Material {
@@ -325,8 +252,7 @@ function flat(kind: string, id: string, color: THREE.ColorRepresentation): THREE
   if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0 }));
   return matCache.get(k)!;
 }
-/** Materials follow the colour mode, wireframe and visibility only. Hover and selection are drawn as an
- *  outline on top (drawHighlight), so pointing at parts never touches materials or shadows. */
+/** Materials follow the colour mode, wireframe and visibility only. */
 function applyMaterials() {
   for (const m of S.meshes) {
     const id: string = m.userData.comp, it = S.byId.get(id);
@@ -340,36 +266,21 @@ function applyMaterials() {
     m.material = S.hidden.has(id) ? HIDDEN : mat;
   }
   S.shadowDirty = true; S.outlineDirty = true;
-  updateMask(); refreshLegend(); invalidate();
+  refreshLegend(); invalidate();
 }
-export function setVisible(list: string[], on: boolean) { for (const id of expand(list)) on ? S.hidden.delete(id) : S.hidden.add(id); applyMaterials(); emit('visibility'); }
-export function showOnly(list: string[]) { const keep = new Set(expand(list)); S.hidden = new Set(S.items.filter((i) => i.triangles > 0 && !keep.has(i.id)).map((i) => i.id)); applyMaterials(); emit('visibility'); }
-export function showAll() { S.hidden.clear(); applyMaterials(); emit('visibility'); }
-export function hideAll() { S.hidden = new Set(S.items.filter((i) => i.triangles > 0).map((i) => i.id)); applyMaterials(); emit('visibility'); }
-/** 'shown' | 'hidden' | 'mixed' for a row, unit or part */
-export function visibilityOf(id: string): 'shown' | 'hidden' | 'mixed' {
-  const ids = members(id), off = ids.filter((x) => S.hidden.has(x)).length;
-  return off === 0 ? 'shown' : off === ids.length ? 'hidden' : 'mixed';
-}
-
-// --------------------------------------------------------------------------------------------- hover and selection
-export function setHover(id: string | null) { if (S.hover === id) return; S.hover = id; updateMask(); invalidate(); emit('hover'); }
-/** Select a row, unit or part by id; null clears. */
-export function select(id: string | null) {
-  if (id !== null && !known(id)) throw new Error(`unknown component or group '${id}'`);
-  if (S.selected === id) return;
-  S.selected = id; updateMask(); invalidate(); emit('selection');
-}
+function hide(list: string[]) { for (const id of expand(list)) S.hidden.add(id); applyMaterials(); }
+function showOnly(list: string[]) { const keep = new Set(expand(list)); S.hidden = new Set(S.items.filter((i) => i.triangles > 0 && !keep.has(i.id)).map((i) => i.id)); applyMaterials(); }
 
 // --------------------------------------------------------------------------------------------- joints
 /** Pose one joint. Values are SI (radians, metres); ball joints take [roll, pitch, yaw]. Uses shared/pose.ts. */
-export function setJoint(id: string, value: JointValue, opts: { force?: boolean } = {}) {
+function setJoint(id: string, value: JointValue, opts: { force?: boolean } = {}) {
   const j = S.joints.get(id);
   if (!j) throw new Error(`unknown joint '${id}'`);
   if (j.def.locked && !opts.force) throw new Error(`joint '${id}' is locked (assumed; fixed at neutral)`);
   const bad = limitViolation(j.def, value);
   if (bad) throw new Error(`joint '${id}': ${bad}`);
-  poseJoint(j, value);
+  const { t, q } = poseFromRest(j.rest, j.def, value);
+  j.obj.position.fromArray(t); j.obj.quaternion.fromArray(q); j.value = value;
   S.shadowDirty = true; S.outlineDirty = true; followEye();
   invalidate(); emit('joints');
 }
@@ -384,11 +295,8 @@ function eyeAndScreenNow(): { e: number[]; t: number[] } {
   // another sitting eye height: the eye points of the three sizes lie on one line (the torso line), so a height between
   // or beyond them is found along it, from the description file's eye heights (seat.eye_height_median, _large)
   const hm = S.manifest.parameters['seat.eye_height_median']?.value, hl = S.manifest.parameters['seat.eye_height_large']?.value, large = at('D_eye_large');
-  const median = S.objects.get('D_eye_median');
   const personEye = hooks.operatorEye.map((f) => f()).find((x) => x) ?? null;
-  if (personEye && S.eyeTracksPerson) e = personEye;
-  else if (S.eyeLocal && median) e = w2m(median.localToWorld(new THREE.Vector3().fromArray(S.eyeLocal)));     // a given eye point (look with a person)
-  else if (personEye && S.eyeHeight === null) e = personEye;                                                                       // the eye of the person in the seat, as this page draws it
+  if (personEye && S.eyeHeight === null) e = personEye;          // the eye of the person in the seat, as this page draws it
   else if (S.eyeHeight !== null && typeof hm === 'number' && typeof hl === 'number' && hl !== hm && large) {
     const k = (S.eyeHeight - hm) / (hl - hm); e = e.map((x, i) => x + k * (large[i] - x));
   }
@@ -397,60 +305,25 @@ function eyeAndScreenNow(): { e: number[]; t: number[] } {
 }
 /** where the operator's-view camera last put the eye (three world), so that it can ride with it */
 let lastEye: THREE.Vector3 | null = null;
-/** In the operator's view the camera rides with the eye point: a seat change moves it, and the line of sight stays. */
-/** The operator's view rides with the eye point (exported for the person module: the eye moves when a person is seated or reshaped). */
+/** In the operator's view the camera rides with the eye point: a seat change moves it, and the line of sight stays (exported for the person module: the eye moves when a person is seated or reshaped). */
 export function refollowEye() { followEye(); invalidate(); }
 function followEye() {
   if (S.view !== 'operator' || !lastEye || camera !== persp || S.photo) return;
   const now = m2w(eyeAndScreenNow().e), d = now.clone().sub(lastEye);
-  const direction = !S.userMoved && !S.look ? operatorDirection() : null;
+  const direction = operatorDirection();
   if (!direction && d.lengthSq() < 1e-12) return;
   persp.position.add(d); controls.target.add(d); lastEye = now;
   if (direction) controls.target.copy(now).addScaledVector(m2w(direction).normalize(), LIMITS.minDistance * 1.2);
   controls.update();
 }
-/** Move a joint node without any notice or redraw (used for trial moves while a part is dragged). */
-export function poseJoint(j: JointState, value: JointValue) {
-  const { t, q } = poseFromRest(j.rest, j.def, value);
-  j.obj.position.fromArray(t); j.obj.quaternion.fromArray(q);
-  j.value = value;
-}
-export function resetJoints(only?: string[]) {
-  for (const [id, j] of S.joints) { if (only && !only.includes(id)) continue; j.obj.position.fromArray(j.rest.t); j.obj.quaternion.fromArray(j.rest.q); j.value = j.def.neutral; }
+function resetJoints() {
+  for (const j of S.joints.values()) { j.obj.position.fromArray(j.rest.t); j.obj.quaternion.fromArray(j.rest.q); j.value = j.def.neutral; }
   S.shadowDirty = true; S.outlineDirty = true; followEye(); invalidate(); emit('joints');
 }
 const same = (a: JointValue, b: JointValue) => (Array.isArray(a) ? a.every((x, i) => Math.abs(x - (b as number[])[i]) < 1e-6) : Math.abs(a - (b as number)) < 1e-6);
-/** joints that are away from their as-photographed value */
-export const movedJoints = () => [...S.joints].filter(([, j]) => !same(j.value, j.def.neutral)).map(([id]) => id);
-/** An adjustment nobody has seen in the photos: its existence and range are assumed. */
-export const isAssumed = (d: ManifestJoint) => d.evidence === 'assumed' || d.locked;
-export const assumedInUse = () => movedJoints().filter((id) => isAssumed(S.joints.get(id)!.def));
-/** One number of a joint (the joint itself, or angle `comp` of a three-angle mount), clamped to its limits. Works for assumed joints too. */
-export function setAdjustment(joint: string, comp: number | null, v: number) {
-  const j = S.joints.get(joint); if (!j) return;
-  const d = j.def;
-  if (comp === null) setJoint(joint, Math.min(d.upper, Math.max(d.lower, v)), { force: true });
-  else { const n = (d.neutral as number[])[comp], a = (j.value as number[]).slice(); a[comp] = Math.min(n + d.upper, Math.max(n + d.lower, v)); setJoint(joint, a, { force: true }); }
-}
-export const adjustmentValue = (joint: string, comp: number | null) => { const v = S.joints.get(joint)!.value; return comp === null ? (v as number) : (v as number[])[comp]; };
-export function adjustmentRange(joint: string, comp: number | null) {
-  const d = S.joints.get(joint)!.def, n = comp === null ? (d.neutral as number) : (d.neutral as number[])[comp];
-  return comp === null ? { lo: d.lower, hi: d.upper, neutral: n } : { lo: n + d.lower, hi: n + d.upper, neutral: n };
-}
-/** Joints that move a selection. A row or assembly: every joint inside it. A part: the joints that carry it, nearest first, inside its own group. */
-export function jointsFor(id: string): string[] {
-  const k = kindOf(id), out: string[] = [];
-  const add = (comp: string) => { for (const [jid, j] of S.joints) if (j.def.child === comp && !out.includes(jid)) out.push(jid); };
-  const forPart = (part: string) => { const g = S.byId.get(part)?.group; for (let p: string | null = part; p && S.byId.get(p)?.group === g; p = S.byId.get(p)?.parent ?? null) add(p); };
-  if (k === 'unit') for (const p of S.units.get(id)!.parts) forPart(p);
-  else if (k === 'row' || S.byId.get(id)?.assembly) {
-    const inside = new Set<string>();
-    if (S.manifest.groups.includes(id)) for (const c of S.manifest.components) { if (c.group === id) inside.add(c.id); }
-    else { const g = S.byId.get(id)!.group; const walk = (x: string) => { inside.add(x); for (const c of S.children.get(x) ?? []) if (S.byId.get(c)!.group === g) walk(c); }; walk(id); }
-    for (const [jid, j] of S.joints) if (inside.has(j.def.child)) out.push(jid);
-  } else forPart(id);
-  return out;
-}
+/** joints that are away from their as-photographed value; assumedInUse: those of them nobody has seen in the photos */
+const movedJoints = () => [...S.joints].filter(([, j]) => !same(j.value, j.def.neutral)).map(([id]) => id);
+const assumedInUse = () => movedJoints().filter((id) => { const d = S.joints.get(id)!.def; return d.evidence === 'assumed' || d.locked; });
 
 // --------------------------------------------------------------------------------------------- cameras and views
 export function frameSize() { return { w: frameEl.clientWidth || 1, h: frameEl.clientHeight || 1 }; }
@@ -471,42 +344,16 @@ function useCamera(cam: THREE.PerspectiveCamera | THREE.OrthographicCamera) {
   camera = cam; (controls as { object: THREE.Camera }).object = cam === photoCam ? persp : cam; controls.enabled = cam !== photoCam;
 }
 function leavePhoto() { if (S.photo) { S.photo = null; S.aspect = null; setOverlay('none'); layout(); } }
-/** Operator's eye, look-around mode: the head turns in place (the orbit point sits a centimetre in front of the eye) and the wheel changes the field of view instead of flying forward. */
-function enterLook() {
-  S.look = true;
-  const d = controls.target.clone().sub(persp.position).normalize();
-  controls.target.copy(persp.position).addScaledVector(d, 0.01);
-  controls.minDistance = controls.maxDistance = 0.01; controls.enablePan = false; controls.enableZoom = false;
-  controls.rotateSpeed = -0.3; controls.minPolarAngle = Math.PI * 0.2; controls.maxPolarAngle = Math.PI * 0.8;
-  controls.update();
-}
-function leaveLook() {
-  if (!S.look) return;
-  S.look = false;
-  controls.minDistance = LIMITS.minDistance; controls.maxDistance = LIMITS.maxDistance; controls.enablePan = true; controls.enableZoom = true;
-  controls.rotateSpeed = LIMITS.rotateSpeed; controls.minPolarAngle = LIMITS.minPolar; controls.maxPolarAngle = LIMITS.maxPolar;
-}
-/** In look-around mode: narrow or widen the field of view (the eye stays where it is). */
-export function lookZoom(factor: number) { persp.fov = THREE.MathUtils.clamp(persp.fov * factor, 20, 95); persp.updateProjectionMatrix(); invalidate(); emit('camera'); }
-function operatorDirection() {
-  if (!S.eyeTracksPerson) return S.eyeDirection;
-  if (hooks.operatorEye.some((f) => f())) return hooks.operatorGaze.map((f) => f()).find((x) => x) ?? null;
-  return S.eyeDirection;
-}
+function operatorDirection() { return S.eyeHeight === null && hooks.operatorEye.some((f) => f()) ? hooks.operatorGaze.map((f) => f()).find((x) => x) ?? null : null; }
 
-export function setView(name: string, opts: { ortho?: boolean; fit?: string[] | null; eye?: number | null; eyePoint?: number[] | null; eyeDirection?: number[] | null; followPerson?: boolean } = {}) {
+function setView(name: string, opts: { ortho?: boolean; fit?: string[] | null; eye?: number | null } = {}) {
   const v = VIEWS[name];
   if (!v) throw new Error(`unknown view '${name}' (${Object.keys(VIEWS).join(', ')})`);
-  leavePhoto(); leaveLook(); anim = null; gesture = 0;
-  S.view = name; S.userMoved = false; S.fit = opts.fit ?? null;
+  leavePhoto(); S.view = name;
   const wantOrtho = opts.ortho ?? (camera === ortho);
   const { w, h } = frameSize();
   if (v.special) { // operator's eye, where the eye point and the screen are now (they move with the seat and the monitor)
-    S.eyeHeight = opts.eye ?? null; S.eyeLocal = null;
-    S.eyeTracksPerson = opts.followPerson ?? (opts.eye == null && opts.eyePoint == null);
-    S.eyeDirection = opts.eyeDirection ?? null;
-    const median = S.objects.get('D_eye_median');
-    if (opts.eyePoint?.length === 3 && median) { S.root.updateMatrixWorld(true); S.eyeLocal = median.worldToLocal(m2w(opts.eyePoint)).toArray(); }
+    S.eyeHeight = opts.eye ?? null;
     const { e, t } = eyeAndScreenNow();
     lastEye = m2w(e);
     // the camera sits exactly on the eye point; the orbit point lies ahead of it on the line of sight, beyond the orbit control's minimum distance (which would otherwise push the camera back)
@@ -539,70 +386,10 @@ export function setView(name: string, opts: { ortho?: boolean; fit?: string[] | 
   }
   controls.target.copy(target); controls.update(); invalidate(); emit('view');
 }
-export function setExplicitCamera(a: number[]) {
-  leavePhoto(); leaveLook(); anim = null; gesture = 0; useCamera(persp);
+function setExplicitCamera(a: number[]) {
+  leavePhoto(); useCamera(persp);
   persp.fov = a[6] ?? 35; persp.up.set(0, 1, 0); persp.position.copy(m2w(a.slice(0, 3))); controls.target.copy(m2w(a.slice(3, 6)));
-  persp.updateProjectionMatrix(); controls.update(); S.view = null; S.userMoved = false; invalidate(); emit('view');
-}
-/** Where the listed parts are right now (joints as posed), in three world space. */
-export function liveBox(ids: string[]): THREE.Box3 {
-  scene.updateMatrixWorld();
-  const set = new Set(ids), box = new THREE.Box3(), tmp = new THREE.Box3();
-  for (const m of S.meshes) if (set.has(m.userData.comp)) { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); box.union(tmp.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld)); }
-  return box;
-}
-function flyTo(pos: THREE.Vector3, target: THREE.Vector3, ms = 320) {
-  anim = { p0: persp.position.clone(), t0: controls.target.clone(), p1: pos, t1: target, start: performance.now(), ms };
-  invalidate();
-}
-/** Glide the camera so the given rows / units / parts fill the view (the whole rig when the list is empty). `freeWidth` is the share of the view's width not covered by a panel. */
-export function zoomTo(ids: string[], freeWidth = 1) {
-  const parts = ids.length ? expand(ids) : S.items.filter((i) => i.triangles > 0).map((i) => i.id);
-  const box = liveBox(parts);
-  if (box.isEmpty()) return;
-  if (camera !== persp || S.look || S.view === 'operator') setView('three_quarter', { ortho: false });
-  const c = box.getCenter(new THREE.Vector3()), r = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.03);
-  const dir = persp.position.clone().sub(controls.target).normalize(), { w, h } = frameSize();
-  const vHalf = (persp.fov * DEG) / 2, hHalf = Math.atan(Math.tan(vHalf) * (w / h) * THREE.MathUtils.clamp(freeWidth, 0.4, 1));
-  const dist = THREE.MathUtils.clamp((r * 1.2) / Math.sin(Math.min(vHalf, hHalf)), LIMITS.minDistance * 1.5, LIMITS.maxDistance);
-  S.view = null; S.userMoved = true;
-  flyTo(c.clone().addScaledVector(dir, dist), c);
-  emit('view');
-}
-/** If the listed parts sit under a panel that covers the right `covered` pixels of the view, slide the camera sideways (no turn,
- *  no zoom) until they are in the middle of the free part. Does nothing when they are already clear of the panel. */
-export function clearOfPanel(ids: string[], covered: number) {
-  if (camera !== persp || S.look || S.view === 'operator' || S.photo || anim) return;
-  const box = liveBox(expand(ids)); if (box.isEmpty()) return;
-  const { w, h } = frameSize(), c = box.getCenter(new THREE.Vector3()), free = w - covered;
-  let x0 = Infinity, x1 = -Infinity;
-  for (const px of [box.min.x, box.max.x]) for (const py of [box.min.y, box.max.y]) for (const pz of [box.min.z, box.max.z]) {
-    const q = new THREE.Vector3(px, py, pz).project(persp); if (q.z > 1) return;        // partly behind the camera: leave the view alone
-    const x = ((q.x + 1) / 2) * w; x0 = Math.min(x0, x); x1 = Math.max(x1, x);
-  }
-  if (x1 <= free || x0 > w) return;
-  const shift = x1 - x0 <= free - 48 ? x1 - (free - 24) : (x0 + x1) / 2 - free / 2;     // just clear of the panel if it fits, else centred in the free part
-  const depth = c.clone().sub(persp.position).dot(persp.getWorldDirection(new THREE.Vector3()));
-  const metres = shift * ((2 * depth * Math.tan((persp.fov * DEG) / 2)) / h);
-  const side = new THREE.Vector3().setFromMatrixColumn(persp.matrixWorld, 0).multiplyScalar(metres);
-  S.userMoved = true;
-  flyTo(persp.position.clone().add(side), controls.target.clone().add(side), 260);
-  emit('view');
-}
-/** Move the camera toward or away from what it looks at by a factor (used when the 3D view changes height, so the picture keeps its size). */
-export function rescaleView(k: number) {
-  if (camera !== persp || S.look || S.view === 'operator' || S.photo || !isFinite(k) || k <= 0) return;
-  const d = persp.position.clone().sub(controls.target), len = THREE.MathUtils.clamp(d.length() * k, LIMITS.minDistance, LIMITS.maxDistance);
-  persp.position.copy(controls.target).add(d.setLength(len)); controls.update(); invalidate();
-}
-/** Glide back to the starting view. */
-export function goHome() {
-  if (camera !== persp || S.look || S.view === 'operator' || persp.up.y !== 1) { setView('three_quarter', { ortho: false }); return; }
-  const p = persp.position.clone(), t = controls.target.clone();
-  setView('three_quarter', { ortho: false });
-  const p1 = persp.position.clone(), t1 = controls.target.clone();
-  persp.position.copy(p); controls.target.copy(t); controls.update();
-  flyTo(p1, t1);
+  persp.updateProjectionMatrix(); controls.update(); S.view = null; invalidate(); emit('view');
 }
 /** Projection and pose from OpenCV-style intrinsics/extrinsics: x_cam = R · X_model + t, pixels of the upright image. */
 function configurePhotoCamera(cam: THREE.PerspectiveCamera, c: PhotoCamera, near = 0.05, far = 60) {
@@ -625,11 +412,10 @@ function projectNumeric(c: PhotoCamera, X: number[]) {
   const x = [0, 1, 2].map((i) => c.R[i][0] * X[0] + c.R[i][1] * X[1] + c.R[i][2] * X[2] + c.t[i]);
   return { u: (c.fx * x[0]) / x[2] + c.cx, v: (c.fy * x[1]) / x[2] + c.cy, depth: x[2] };
 }
-export async function setPhotoCamera(name: string, overlay?: string) {
+async function setPhotoCamera(name: string, overlay?: string) {
   const c = S.cameras?.[name];
   if (!c) throw new Error(S.cameras ? `no camera '${name}' in ${CAMERAS_URL} (${Object.keys(S.cameras).join(', ')})` : `${CAMERAS_URL} is not available`);
-  leaveLook(); anim = null;
-  S.photo = { name, ...c }; S.aspect = c.width / c.height; S.view = null; S.userMoved = false;
+  S.photo = { name, ...c }; S.aspect = c.width / c.height; S.view = null;
   configurePhotoCamera(photoCam, c);
   useCamera(photoCam); layout();
   const img = $<HTMLImageElement>('photo');
@@ -640,7 +426,7 @@ export async function setPhotoCamera(name: string, overlay?: string) {
   }
   setOverlay(overlay ?? S.overlay);
 }
-export function setOverlay(mode: string) {
+function setOverlay(mode: string) {
   if (!['none', 'photo', 'blend', 'outline'].includes(mode)) throw new Error(`unknown overlay '${mode}'`);
   S.overlay = S.photo ? mode : 'none';
   $('photo').hidden = S.overlay === 'none';
@@ -726,80 +512,17 @@ function selfTest() {
   return { pass: worst < 1.0 && checked >= 8, worst_px: worst, checked, tolerance_px: 1.0, cameras: Object.keys(cams), results };
 }
 
-// --------------------------------------------------------------------------------------------- highlight: outline of the hovered and the selected parts
-// The selected and the hovered meshes are drawn once more, flat, into a mask: red = selected (seen
-// through everything), blue = selected and actually visible, green = pointed at. A full-screen pass
-// then paints a line where the mask ends: strong round what is visible of the selection, faint where
-// it continues behind other parts. Materials stay untouched, so real colours remain visible, screens
-// are marked too, and pointing at parts never re-renders shadows.
-const maskRT = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, samples: 4 });
-const maskMat = (r: number, g: number, b: number, depthTest: boolean) => { const m = new THREE.MeshBasicMaterial({ toneMapped: false, depthTest, depthWrite: false, blending: THREE.AdditiveBlending, transparent: true }); m.color.setRGB(r, g, b, THREE.LinearSRGBColorSpace); return m; };
-const MASK_SEL = maskMat(1, 0, 0, false), MASK_SEL_SEEN = maskMat(0, 0, 1, true), MASK_HOV = maskMat(0, 1, 0, false);
-const MASK_DEPTH = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
-const L_SEL = 1, L_HOV = 2, L_SHOWN = 3, L_EXTRA = 4;
-let extra: THREE.Object3D | null = null;            // another object outlined, faintly, as selected (outlineExtra)
-const edgeMat = new THREE.ShaderMaterial({
-  uniforms: { mask: { value: maskRT.texture }, px: { value: new THREE.Vector2(1, 1) } },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-  fragmentShader: `uniform sampler2D mask; uniform vec2 px; varying vec2 vUv;
-    void main() {
-      vec3 c = min(texture2D(mask, vUv).rgb, 1.0), near = vec3(0.0);
-      for (int i = 0; i < 12; i++) { float a = 6.2831853 * float(i) / 12.0; float r = i - (i / 2) * 2 == 0 ? 2.4 : 1.2; near = max(near, min(texture2D(mask, vUv + vec2(cos(a), sin(a)) * px * r).rgb, 1.0)); }
-      vec3 edge = near * (1.0 - c);
-      float sel = max(max(edge.b * 0.95, edge.r * 0.38), c.b * 0.05), hov = edge.g * 0.9 * (1.0 - max(c.r, edge.r));
-      vec3 col = sel >= hov ? vec3(0.07, 0.42, 0.88) : vec3(1.0, 1.0, 1.0);
-      gl_FragColor = vec4(col, max(sel, hov));
-    }`,
-  transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
-});
-const edgeScene = new THREE.Scene(), edgeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-{ const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), edgeMat); quad.frustumCulled = false; edgeScene.add(quad); }
-function updateMask() {
-  const sel = new Set(S.selected ? members(S.selected) : []), hov = new Set(S.hover && S.hover !== S.selected ? members(S.hover) : []);
-  let any = false;
-  const put = (m: THREE.Mesh, layer: number, on: boolean) => { on ? m.layers.enable(layer) : m.layers.disable(layer); };
-  for (const m of S.meshes) {
-    const id = m.userData.comp, vis = shown(m), a = vis && sel.has(id), b = vis && hov.has(id);
-    put(m, L_SEL, a); put(m, L_HOV, b); put(m, L_SHOWN, vis);
-    any ||= a || b;
-  }
-  extra?.traverse((m) => { if ((m as THREE.Mesh).isMesh && m.visible) { m.layers.enable(L_EXTRA); any = true; } });
-  S.maskOn = any;
-}
-/** Outline another object as selected, with the faint line (the person, person-panel.ts), or none. */
-export function outlineExtra(o: THREE.Object3D | null) { extra?.traverse((m) => m.layers.disable(L_EXTRA)); extra = o; updateMask(); invalidate(); }
-const bufSize = new THREE.Vector2();
-function drawHighlight() {
-  if (!S.maskOn) return;
-  renderer.getDrawingBufferSize(bufSize);
-  if (maskRT.width !== bufSize.x || maskRT.height !== bufSize.y) maskRT.setSize(bufSize.x, bufSize.y);
-  const layers = camera.layers.mask, auto = renderer.autoClear;
-  const pass = (layer: number, mat: THREE.Material) => { camera.layers.set(layer); scene.overrideMaterial = mat; renderer.render(scene, camera); };
-  renderer.setRenderTarget(maskRT); renderer.setClearColor(0x000000, 0); renderer.clear();
-  renderer.autoClear = false;
-  if (S.selected) { pass(L_SHOWN, MASK_DEPTH); pass(L_SEL, MASK_SEL_SEEN); pass(L_SEL, MASK_SEL); }
-  if (extra) pass(L_EXTRA, MASK_SEL);
-  pass(L_HOV, MASK_HOV);
-  scene.overrideMaterial = null; camera.layers.mask = layers;
-  renderer.setRenderTarget(null);
-  edgeMat.uniforms.px.value.set(renderer.getPixelRatio() / bufSize.x, renderer.getPixelRatio() / bufSize.y);
-  renderer.render(edgeScene, edgeCam);
-  renderer.autoClear = auto;
-}
-
-// --------------------------------------------------------------------------------------------- agent overlays: legend, reference frames, triad and scale bar
+// --------------------------------------------------------------------------------------------- overlays: legend, reference frames, triad and scale bar
 function refreshLegend() {
   const lg = $('legend'); lg.hidden = !(S.legend && S.mode !== 'normal'); lg.textContent = '';
   if (lg.hidden) return;
   if (S.mode === 'ids') for (const it of S.items) { if (!hasMesh(it.id) || S.hidden.has(it.id)) continue; const s = el('span'); const i = el('i'); i.style.background = '#' + idColor.get(it.id)!.getHexString(); s.append(i, document.createTextNode(it.id)); lg.append(s); }
   else for (const [c, col] of Object.entries(CLASS_COLORS)) { const s = el('span'); const i = el('i'); i.style.background = col; s.append(i, document.createTextNode(c === 'none' ? 'no parameters' : CLASS_TEXT[c])); lg.append(s); }
 }
-export function setMode(mode: string) {
+function setMode(mode: string) {
   if (!['normal', 'plain', 'ids', 'class'].includes(mode)) throw new Error(`unknown mode '${mode}'`);
   S.mode = mode;
-  document.body.classList.toggle('mode-ids', S.mode === 'ids');
-  document.body.classList.toggle('mode-class', S.mode === 'class');
-  applyMaterials(); emit('mode');
+  applyMaterials();
 }
 function setFrames(on: boolean) {
   S.frames = on;
@@ -839,21 +562,13 @@ function render() {
   scene.updateMatrixWorld();
   renderer.render(scene, camera);
   S.info = { triangles: renderer.info.render.triangles, calls: renderer.info.render.calls };
-  drawHighlight();
   if (S.overlay === 'outline' && S.outlineDirty) drawOutlines();
   drawHud();
   needsRender = false; drawn++;
 }
 function tick(now: number) {
   scheduled = false;
-  let gliding = false;
-  if (anim) {
-    const k = Math.min(1, (now - anim.start) / anim.ms), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-    persp.position.lerpVectors(anim.p0, anim.p1, e); controls.target.lerpVectors(anim.t0, anim.t1, e);
-    if (k >= 1) anim = null; else gliding = true;
-    needsRender = true;
-  }
-  if (controls.enabled) { const moving = controls.update(); if (gesture === 2) gesture = 0; gliding = moving || gliding; }   // damping keeps the camera moving for a few frames after the pointer stops
+  const gliding = controls.enabled && controls.update();       // damping keeps the camera moving for a few frames after the pointer stops
   if (needsRender) {
     render();
     const dt = now - lastDraw; lastDraw = now;
@@ -864,14 +579,8 @@ function tick(now: number) {
 /** Resolves after the pending frame (if any) has been drawn. A frame that also redrew the shadow map is followed by a plain
  *  one, so that state().render reports what a still view costs (as it did when every frame was drawn). */
 const nextFrame = () => new Promise<boolean>((r) => requestAnimationFrame(() => requestAnimationFrame(() => { if (needsRender) render(); if (shadowDrawn) render(); r(true); })));
-/** Finish any camera glide and draw at once: a picture for an agent (look {picture: true}); works in a background tab,
- *  where no frames run. */
-export function drawNow() {
-  if (anim) { persp.position.copy(anim.p1); controls.target.copy(anim.t1); anim = null; }
-  controls.update(); render(); if (shadowDrawn) render();
-}
-/** Stop any camera glide at once (the person grabbed the view). */
-export const stopGlide = () => { anim = null; };
+/** Draw at once: works in a background tab, where no frames run. */
+export function drawNow() { controls.update(); render(); if (shadowDrawn) render(); }
 
 // --------------------------------------------------------------------------------------------- API (used by the URL parameters and by the headless driver)
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : String(v).split(',').map((s) => s.trim()).filter(Boolean));
@@ -883,10 +592,8 @@ function parsePose(v: unknown): Record<string, number | number[]> {
 }
 /** Reset to defaults, then apply a set of options (same keys as the URL parameters). Resolves when drawn. */
 export async function apply(o: Opts = {}) {
-  for (const f of hooks.beforeApply) f(o);
   S.hud = o.hud === true || o.hud === '1'; S.legend = o.legend === true || o.legend === '1';
-  document.body.classList.toggle('no-ui', o.ui === false || o.ui === '0');
-  S.hidden.clear(); S.hover = null; S.selected = null; S.wire = o.wire === true || o.wire === '1';
+  S.hidden.clear(); S.wire = o.wire === true || o.wire === '1';
   resetJoints();
   layout();
   if (o.cam) await setPhotoCamera(String(o.cam), String(o.overlay ?? 'none'));
@@ -897,29 +604,27 @@ export async function apply(o: Opts = {}) {
     setJoint(id, Array.isArray(v) ? v.map((x) => x * DEG) : d.type === 'prismatic' ? v : v * DEG, { force: true });
   }
   if (o.only) showOnly(list(o.only));
-  if (o.hide) setVisible(list(o.hide), false);
+  if (o.hide) hide(list(o.hide));
   setFrames(o.frames === true || o.frames === '1');
   setMode(String(o.mode ?? 'normal'));
-  if (o.sel && known(String(o.sel))) S.selected = String(o.sel);
-  S.applying = true; updateMask(); emit('visibility'); emit('selection'); S.applying = false;
   const cap = $('caption'); cap.hidden = !o.caption; cap.textContent = o.caption ? String(o.caption) : '';
   for (const f of hooks.onApply) f(o);
   invalidate();
   await nextFrame();
   return state();
 }
-export function state() {
+function state() {
   return {
     view: S.view, eye: S.view === 'operator' ? S.eyeHeight : null, photo: S.photo?.name ?? null, overlay: S.overlay, mode: S.mode, projection: camera === ortho ? 'ortho' : 'persp',
     hidden: [...S.hidden], joints: Object.fromEntries([...S.joints].map(([id, j]) => [id, j.value])),
     frame: frameSize(), render: { triangles: S.info.triangles, calls: S.info.calls }, fps,
     camera: { position: w2m(camera.position), target: w2m(controls.target) },
-    selected: S.selected, assumed_in_use: assumedInUse(), frames_drawn: drawn,
+    assumed_in_use: assumedInUse(), frames_drawn: drawn,
   };
 }
 /** Component (or screen surface) under a pixel of the 3D view, and the point hit (model frame). */
 const ray = new THREE.Raycaster();
-export function pickAt(x: number, y: number): { id: string; point: number[]; mesh: THREE.Mesh; world: THREE.Vector3 } | null {
+function pickAt(x: number, y: number): { id: string; point: number[]; mesh: THREE.Mesh; world: THREE.Vector3 } | null {
   const { w, h } = frameSize();
   scene.updateMatrixWorld();
   ray.setFromCamera(new THREE.Vector2((x / w) * 2 - 1, -(y / h) * 2 + 1), camera);
@@ -928,7 +633,7 @@ export function pickAt(x: number, y: number): { id: string; point: number[]; mes
 }
 export const viewerApi = {
   pickAt: (x: number, y: number) => { const h = pickAt(x, y); return h ? { id: h.id, point: h.point, material: ((h.mesh.userData.orig as THREE.Material | undefined)?.name ?? '') as string } : null; },
-  apply, state, setView, setPhotoCamera, setOverlay, setVisible, showOnly, showAll, hideAll, setJoint, resetJoints: () => resetJoints(), setMode, setFrames, select, selfTest, zoomTo,
+  apply, state, selfTest,
   frame: nextFrame,
   cameras: () => Object.keys(S.cameras ?? {}),
   cameraInfo: (name: string) => S.cameras?.[name] ?? null,
@@ -937,17 +642,6 @@ export const viewerApi = {
   project: (p: number[]) => { const v = m2w(p).project(camera), { w, h } = frameSize(); return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h]; },
   /** frames per second measured over n rendered frames with the current view (every frame is forced to draw) */
   benchmark: async (n = 120) => { const t0 = performance.now(); for (let i = 0; i < n; i++) { invalidate(); await new Promise<number>((r) => requestAnimationFrame(r)); } const dt = performance.now() - t0; return { frames: n, fps: (n * 1000) / dt, ...state().render }; },
-  /** rows of the parts list, with plain names (for scripts that test the page) */
-  rows: () => S.rows.map((r) => ({ ...r })),
-  /** filled in by ui.ts: the link that reproduces the current state, and the picture of the 3D view as a PNG data URL */
-  shareUrl: () => location.href as string,
-  picture: () => canvas.toDataURL('image/png') as string,
-  /** filled in by ui.ts: the picture as a JPEG of at most maxBytes, for an agent */
-  pictureJpeg: (async (_maxBytes: number) => null) as (maxBytes: number) => Promise<Blob | null>,
-  /** filled in by live.ts: the state of the shared scene on this page (null when the page is local only) */
-  live: (): Record<string, unknown> | null => null,
   /** filled in by person/index.ts once the person module has loaded (after the page is ready) */
   person: null as Record<string, any> | null,
-  /** filled in by live.ts: send a command as this page (its client id; the reply's version counts as the page's own) */
-  command: null as ((body: object) => Promise<any>) | null,
 };

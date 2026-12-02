@@ -4,7 +4,7 @@
 // source. server/server.js is the public scene API (server/room-public.ts). Caddy refuses the server/ tree. The
 // local proxy below mirrors these routes. Unless --no-verify is given, exercise the installed bundle in Chromium
 // and test release replacement with disposable scene data. Private project stores are outside this build.
-// The station viewer (viewer/index.html, server/server.ts) is the asset render harness and is not in the release.
+// The asset renderer (viewer/index.html, tools/serve.ts) is a tool and not in the release.
 import { mkdirSync, rmSync, writeFileSync, copyFileSync, existsSync, readdirSync, statSync, readFileSync, mkdtempSync } from "node:fs";
 import { join, extname, normalize, sep } from "node:path";
 import { createHash } from "node:crypto";

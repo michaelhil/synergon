@@ -57,6 +57,7 @@ POST /api/scenes/{scene}/command
 | `instances.add`, `instances.move`, `instances.swap`, `instances.remove` | place and arrange assets (east/north metres from the south-west corner, yaw in degrees; added without x and y: a free place; wholly outside the room: refused) |
 | `pose.set`, `pose.apply` | set one or several joints of a placed asset (absolute metres or radians; `allowAssumed` for an assumed range) |
 | `person.add`, `person.set`, `person.remove`, `person.options`, `person.measure` | several people per scene, each by its id: seated at a station, seated in a task chair ([a person seated in a task chair](../50-implementation/seated-in-a-chair.md)) or standing on the floor (`stand {x, y, heading}`), body, look and aims; a person's eyes to a target; see [several people](../50-implementation/several-people.md) |
+| `person.report` | what people see, reach and have room for, in words and numbers, each with what it is measured from; [below](#what-a-person-reaches-and-has-room-for) |
 | `measure.distance`, `measure.clearance` | distance between two named points; clearance at the door |
 | `room.set`, `scene.reset` | room size and openings, and since 2026-12-01 an outline of any shape ([below](#rooms-of-any-outline)); empty the scene |
 | `lighting.set` | the scene's lighting: ceiling light grid, screens, the assets' lamps (per asset with `instance`); see [lighting](../50-implementation/room-layout.md#lighting) |
@@ -83,6 +84,38 @@ Live since 2026-12-01 ([scene editor](../50-implementation/room-layout.md#rooms-
 
 - **Refused** as `invalid_args`, with the reason in the message: an outline listed clockwise, one that does not span its box, one that crosses itself, a wall shorter than 0.2 m, a wall number the outline does not have, an opening that does not fit its wall, a door and a window that overlap on one wall, a standing person left outside the new outline.
 - `measure.clearance` works for a door on any wall. On a wall that runs east the jambs are `door/west-jamb` and `door/east-jamb`; on any other wall `door/first-jamb` and `door/second-jamb`.
+
+## What a person reaches and has room for
+
+`person.report {person?, what?, numbers?}` (since 2026-12-02) reads the scene and changes nothing. `person` is one id, a
+list of ids, or absent for everyone. `what` is one part (`eye`, `sight`, `reach`, `clearance`, `aims`) instead of all.
+
+```json
+POST /api/scenes/{scene}/command
+{"id":"person.report","args":{"person":"operator-a","what":"reach","numbers":true}}
+```
+
+| The person is | The report gives |
+|---|---|
+| seated at a station | the eye; both screens (distance, angles, the gaze cone); the reach to each grip as a share of the arm's length; thighs to the joystick bases and levers; knee crease to the seat's front edge; hips to the armrest pods; head to the nearest part; feet to the pedals |
+| in a task chair | the eye above the floor; where each hand rests and its share of the arm's length; knee crease to the seat's front edge; legs, hips and forearms to the desk's parts; thighs and hips to the armrest pads; feet to the floor |
+| standing | the eye above the floor; head and chest turn; a pointing arm |
+
+- Each person has `text` (every figure in words), `not_applicable` (what nothing computes there, with the reason),
+  `notes`, `eye_in_room_m` and the body used. `measured_from` says once per way of sitting what the figures are measured
+  from. `numbers: true` adds every number with its unit and its own `source` (about 5 KB for a seated person).
+- The numbers are the ones the person's solver and its bindings give, the code the page draws with
+  (`shared/person-model.ts`, `viewer/src/person/`); `shared/person-report.ts` only groups them and says them. A station's
+  figures are the ones the single-station product's report gave for the same person at the same adjustments
+  (`server/person-report.test.ts`, *tested*).
+- The public site works out 120 people a minute for one visitor (`rate_limited` after that).
+- A positive clearance is a gap, a negative one an overlap with the part's box (an upper bound). A forearm lying on a
+  worktop is a contact, not a clash.
+- At a station the figures are for the operating posture; for a library posture the first note says so.
+- The rig's numbers for the three presets, where each comes from and how the server gets there:
+  [what a person reaches and has room for](../50-implementation/person-report.md).
+- Point estimates at the modelled sizes, not an assessment. The screens of a person in a chair or at a station against
+  the guidelines: [the viewing check](#viewing-check).
 
 ## Live screen content
 
@@ -171,8 +204,6 @@ POST /api/scenes/{scene}/command
 - **Refusals:** `unknown_viewer`, `unknown_target`, `unknown_check`, `unknown_variant`, `ambiguous`, `not_applicable` (a check whose kind of target does not match), `public_limit` (public site: more than 4 seats, or more than 4 targets
   for one seat, in one call: name a viewer and a target), `busy` (public site: the minute's allowance of computing is
   used, everybody's or this visitor's own), `invalid_args`. Each comes with a hint.
-- A server that does not list `assessment.check` in `GET /api/commands` is an older release; the viewer then shows no
-  viewing-check section.
 - MCP tool name: `assessment_check`.
 
 ## Connect

@@ -16,12 +16,9 @@ tags: [deployment, server, host, security, platform]
 - **Status on 2026-11-25: prepared, not run.** The script's 103 local test cases pass; nothing on the host has changed. The host checks H7 and H14 passed for the earlier layout (2026-11-24: the same unit, the same server code); they are repeated for the new one ([order and status](#order-of-the-first-rollout)).
 - How a release is built, uploaded and switched is on the [deployment page](deployment.md).
 
-The server holds the shared scenes of the public workspaces (a scene is the rig's pose, the person and its last
-200 changes; [the platform plan](../30-plan/platform-plan.md)) and answers the commands and the live channel the viewer
-and `bun run rig` use. Each workspace has its own addresses under `/api/workspaces/<id>/`; how they are stored, listed,
-limited and deleted is on the [workspaces page](workspaces.md). The same code runs on the laptop (`bun run serve`); how the viewer uses it is on the
-[viewer page](viewer.md). The commands go over plain HTTP POST and the changes come back as server-sent events, not a
-WebSocket ([D-39](../20-decisions/decision-log.md#d-39)).
+The server holds the scenes of the public workspaces and answers the commands and the live channel of the scene page, agents
+and `bun run rig`: [workspaces, projects and scenes](workspaces-projects-scenes.md). The commands go over plain HTTP POST and
+the changes come back as server-sent events, not a WebSocket ([D-39](../20-decisions/decision-log.md#d-39)).
 
 ## The service
 
@@ -31,7 +28,7 @@ WebSocket ([D-39](../20-decisions/decision-log.md#d-39)).
 |---|---|
 | Program | `/opt/synergon/runtime/bun /srv/synergon/current/server/server.js --mode deployed --port 4191 --host 127.0.0.1 --data /var/lib/synergon`: the bundled server of the live release, run by Bun 1.4.0 |
 | Address | **127.0.0.1:4191**, loopback only. 4180 is used by another service on the host and 4190 was the earlier layout's service until the move of 2026-11-25 (removed since), so this one has its own port ([D-45](../20-decisions/decision-log.md#d-45)) |
-| User and data | system user `synergon` (no login, no home); data in `/var/lib/synergon` (mode 0700): one folder per workspace with its `doc.json` (written atomically, at most four times a second), and `secret` (the key for the author ids) |
+| User and data | system user `synergon` (no login, no home); data in `/var/lib/synergon` (mode 0700): the projects under `rooms/` ([deployment](deployment.md#public-rooms-and-existing-station-workspaces)) |
 | Restarts | `Restart=always`, every 2 s, no start limit: until the first release with `server/` is live each start fails and is tried again, so that release starts it within seconds. The server exits by itself when `current` points at another release, and systemd starts it from the new one |
 | Files | the whole file system read-only (`ProtectSystem=strict`). One rule that names nothing keeps whatever else the host runs out of reach (after host check H10): each of `/srv`, `/opt` and `/var/lib` is replaced by an empty read-only folder holding only synergon's own part (the releases, the runtime, and the data folder, the one writable place). Also hidden: `/etc/caddy`, `/var/www`, `/var/backups`, home folders; private `/tmp` and devices. Other programs' settings under `/etc` are not named in the unit: their own file permissions guard them (the service is an unprivileged user without capabilities) |
 | Privileges | no new privileges, no capabilities, system calls limited to `@system-service` (a blocked call fails instead of killing the process), kernel settings, modules, logs, clock and control groups protected |
@@ -123,29 +120,12 @@ host: **H14 on the host, plain and with `--gzip`, is still to do.**
 
 ## Guards on the open server
 
-Built in deployed mode only; a local server has none. The numbers are in `server/limits.ts`
-(the plan's D1 table, with the changes from the security review and H14). This table is the earlier single-station
-server's; the limits of the public scene server of today are on
-[workspaces, projects and scenes](workspaces-projects-scenes.md#the-live-channel-and-the-public-limits):
-
-| Guard | Number |
-|---|---|
-| Request body | 64 KiB (Caddy and the server); it must arrive within 10 s |
-| Live streams | 6 per visitor, 12 per network block (IPv6 /48, IPv4 /24), 150 in all; a heartbeat every 15 s; a stream is closed when 1 MB is queued for it, and ended after 512 kB in all |
-| Edits | 60 a minute per visitor, 10 a second per network block, 50 a second in all (view commands count as edits) |
-| Queries | 600 a minute per visitor (every other request under `api/`) |
-| Session codes | eight characters; after five unknown codes a minute a visitor's view commands are refused |
-| Disk | writes refused when the data disk has less than 5 % or 200 MB free; a new workspace too |
-| Workspaces (since 2026-11-25) | new ones: 10 an hour per visitor, 30 an hour per network block, 200 a day in all, 5,000 in all; at most 200 in memory, dropped after 10 idle minutes; a rename or delete is an edit; a request for anything but a random UUID is a 404 before the disk is touched; the reasons are on the [workspaces page](workspaces.md) |
-| MCP (since agent interface v2) | `POST api/workspaces/<id>/mcp` (one endpoint per workspace): tool calls go through the same guards as commands (edits count as edits, queries as queries); every MCP request counts as a query; one JSON-RPC message per request (batches refused); a content type of exactly `application/json`; an `Origin` other than the server's own (`https://mightwork.ai`, locally `http://<Host>`) refused; a viewer code kept for the session only when it is one; at most 500 MCP sessions remembered ([D-50](../20-decisions/decision-log.md#d-50)) |
-| Pictures (since agent interface v2) | `POST api/workspaces/<id>/picture`: only for a picture being waited for (a random 128-bit id sent only with the view event), only from the page that was asked, once, a JPEG of at most 60 kB (within Caddy's 64 KiB); `look` waits at most 8 s; at most 20 pictures waited for at once, 2 per visitor and 1 per browser ([D-51](../20-decisions/decision-log.md#d-51)) |
-| Consent (since agent interface v2) | a view for no named browser, from an agent no browser follows, is put to every open page as a question: at most 4 a minute per agent, in the server's words; a picture with it waits up to 25 s for the answer ([D-55](../20-decisions/decision-log.md#d-55)) |
-| Follow (since agent interface v2) | `POST api/workspaces/<id>/follow`: a page follows one caller's views; counts as an edit; at most 10 pages per caller; a picture answered by a following page is marked unverified ([D-54](../20-decisions/decision-log.md#d-54)) |
-| Trace (since agent interface v2) | one record per request and workspace, in memory only (the last 100, `GET api/workspaces/<id>/trace`, the live event `trace`); at most 8 sent a second; no text a caller wrote: arguments as ids, numbers and the model's own words, the rest as ‹text›, refusals by code and hint ([D-53](../20-decisions/decision-log.md#d-53)) |
-| Request names | a name ending in `-<number>` is made by the server (intent commands) and refused from callers; `state` shows only those, so a name a stranger chose never reaches an agent's context as text |
-| Visitor | the address from `X-Forwarded-For`, believed only from loopback (IPv6 by its /64 block) |
-| Errors | `development: false`: no error page with code (a check in `bun run check` keeps it so) |
-| What is stored | The registry keeps workspace names in `workspaces.sqlite`. Each `workspaces/<id>/doc.json` contains the rig pose, the person and the last 200 changes with their server-assigned author IDs. [Workspace storage](workspaces.md#what-is-stored), [D-41](../20-decisions/decision-log.md#d-41). |
+The numbers are in `server/limits.ts`, the guards in `server/room-public.ts` and `server/room-api.ts`, their tests in
+`server/public-guards.test.ts` and `server/room-public.test.ts`; a local server has none of the rates. What they are and why:
+[the live channel and the public limits](workspaces-projects-scenes.md#the-live-channel-and-the-public-limits). Request bodies are at
+most 64 KiB (Caddy and the server) and must arrive within 10 s; writes are refused when the data disk has less than 5 % or
+200 MB free; a visitor is the address from `X-Forwarded-For`, believed only from loopback (IPv6 by its /64 block); and
+`development: false` keeps error pages with code away from visitors (a check in `bun run check` keeps it so).
 
 ## Order of the first rollout
 
@@ -161,9 +141,7 @@ outside the repository):
 4. The first release: `bun run deploy` from the laptop (its route probe, upload, switch and live checks). The service
    starts from the release and `api/health` must report the new revision within 20 s; the live checks then list the workspaces (`api/workspaces`) and open one workspace's live stream, which must send its first snapshot within 10 s. The stored scene of the earlier
    address is copied into `/var/lib/synergon` and migrated once, by a one-off script outside the repository.
-5. `setup-server.sh --check` again (H8, H12); on the laptop `bun tools/live-idle-test.ts --url
-   https://synergon.mightwork.ai` (ten minutes idle through Caddy, then one change and its undo in the public
-   Playground workspace, found by name unless `--workspace <id or link>` names another); then the two-browser test, `bun tools/live-site-check.ts https://synergon.mightwork.ai`.
+5. `setup-server.sh --check` again (H8, H12).
 6. `setup-server.sh --retire-apex`: `mightwork.ai` answers 404 for every address. Then the earlier address's service,
    account, gate and folders are removed (after an archive of the old data is copied to the owner's laptop), the
    repository is renamed on GitHub and the GitHub secret is moved to `SYNERGON_DEPLOY_SSH_KEY`.

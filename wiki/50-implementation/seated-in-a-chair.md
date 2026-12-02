@@ -101,6 +101,7 @@ A person in a chair has `seat` (the chair's instance id) and, beside it, `sit`:
 | `person.set {person, stand: {}}` | stands the person up beside its chair |
 | `person.options {person}` or `{seat: "<chair>"}` | the same presets, tones and body controls; `postures: ["seated"]` |
 | `person.measure {person, to}` | the eyes from the chair's seated solve |
+| `person.report {person}` | the eye above the floor, where each hand rests and its share of the arm's length, the knee crease against the seat's front edge, legs, hips and forearms to the desk and the armrest pads, feet to the floor; the head and the screens are not applicable, with the reason ([the report](../80-reference/remote-commands.md#what-a-person-reaches-and-has-room-for)) |
 
 The chair's seat height, swivel and recline are its own joints (`pose.set`). An occupied chair cannot be removed.
 

@@ -1,5 +1,5 @@
 // Project joint motion onto the current camera so a grabbed point follows the pointer.
-// The station viewer and every placed room asset supply their own joint values and transforms.
+// Every placed asset supplies its own joint values and transforms.
 import { Vector3, type Camera, type Mesh } from "three";
 
 export interface GrabAxis {

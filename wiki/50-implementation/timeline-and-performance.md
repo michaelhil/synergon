@@ -351,4 +351,4 @@ back shell about 16 min, lower shell and hubs about 9 min, cushions about 6 min.
 | Download | 1.15 MB in 5 requests (script 687 kB) | 1.69 MB in 7 requests (script 726 kB; the model and its description file had grown) |
 | Frames drawn by an idle page in 2 s | 120 | 0 |
 
-Details on the [viewer](viewer.md) page.
+The viewer measured here was deleted on 2026-12-02; its lighting lives on in the [asset renderer](asset-renderer.md).

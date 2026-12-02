@@ -2,10 +2,11 @@ import type { OperatorOptions,OperatorPatch } from "./room-person.ts";
 // The scene is Z-up. x grows east, y north, and positive yaw turns east towards north.
 // Placement uses the release's declared floor anchor. Joint settings use metres/radians.
 import type { ProjectTransfer } from "./project.ts";
-import type { PersonState } from "./commands/doc.ts";
+import type { PersonState } from "./person-state.ts";
 import type { JointValue, JointType } from "./pose.ts";
 import type { SceneContent, SurfaceInfo } from "./room-content.ts";
-import type { ChairAround, ChairReport } from "../viewer/src/person/chair-binding.ts";
+import type { ChairAround } from "../viewer/src/person/chair-binding.ts";
+import type { ChairSeat, StandReport, StationReport } from "./person-report.ts";
 import type { Manifest } from "./manifest.ts";
 import type { KNode } from "./kinematics.ts";
 
@@ -194,8 +195,10 @@ export interface RoomCatalog {
    *  release: the release whose person packages measure the person; around: the scene around the chair, resolved
    *  (shared/room-sit.ts sitAround). */
   chairEye?(chair: RoomInstance, release: string, state: PersonState, around: ChairAround): RoomPoint;
-  /** What the chair binding reports for that person (seat, feet, hands, clearances, notes). */
-  chairReport?(chair: RoomInstance, release: string, state: PersonState, around: ChairAround): ChairReport;
+  /** The numbers of person.report (shared/person-report.ts) for a person seated at a station, in a task chair or standing. */
+  stationReport?(instance: RoomInstance, state: PersonState): StationReport;
+  chairSeat?(chair: RoomInstance, release: string, state: PersonState, around: ChairAround): ChairSeat;
+  standReport?(spot: StandSpot, state: PersonState, targets: StandPoints): StandReport;
   /** A release's description file and node tree, and its floor anchor (shared/room-sit.ts reads posed frames from them). */
   asset?(instance: Pick<RoomInstance, "release">): { manifest: Manifest; nodes: KNode[]; anchor: RoomPoint } | undefined;
   /** A standing person's eyes' midpoint in the room, its look and pointing targets given as room points. */

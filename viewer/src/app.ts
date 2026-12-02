@@ -1,44 +1,32 @@
-// The page's entry: which page is this address? Small, and it imports nothing of the 3D engine, so the landing is ready at once.
+// The asset renderer's page (tools/render.ts, tools/person-packet.ts, `bun tools/serve.ts`): one built asset, alone, on a plain
+// stage, with the script interface `window.viewer` (engine.ts) that the render sets and checks drive. It is a tool and not in
+// the release; the product is the scene viewer (room-entry.ts).
 //
-//   /                       the workspaces landing (landing.ts); on a server that has no workspaces (a static preview, `serve --no-api`)
-//                           the viewer, as before
-//   /workspaces/manage      Manage (manage.ts)
-//   /workspaces/<id>        the viewer in that workspace: the engine, the rig and the person are fetched only here (main.ts, a
-//                           separate chunk behind a dynamic import), after the server has said that the workspace exists
-//
-// Every address the page uses is absolute (/api/..., /version.json, /asset/...): a relative one breaks under /workspaces/<id>.
-import { ID, current, getWorkspace, remember } from './workspace.ts';
-import { landing, notThere } from './landing.ts';
-import { manage } from './manage.ts';
+// The options are the address's parameters, or what `viewer.apply({...})` is given (lists are comma-separated; ids may be
+// component ids, group names, or the units joystick_L, joystick_R, touchscreen):
+//   view=three_quarter|front|rear|left|right|top|front_quarter|operator    proj=ortho|persp
+//   camera=px,py,pz,tx,ty,tz[,fovDeg]      explicit camera in the model frame
+//   cam=IMG_2530                           photo-matched camera from private/evidence/cameras.json (if present)
+//   overlay=none|photo|blend|outline       how the photo is shown with cam=
+//   only=a,b   hide=a,b                    visibility          fit=a,b   frame the view on these instead of the whole asset
+//   pose=J_x:val,...                       degrees for revolute, metres for prismatic, roll/pitch/yaw degrees for ball (J_b:0/25/0)
+//   mode=normal|plain|ids|class   wire=1   frames=1   legend=1   hud=1   caption=text
+//   asset=<dir>  name=<asset name>         where the GLB and manifest are (default /asset/rig-b; a relative dir counts from the site root)
+//   person=1 (or a manifest's address)     loads the person into the station (person/index.ts); ui=0 keeps it still
+import { Q, apply, invalidate, layout, load, stageEl, status, viewerApi } from './engine.ts';
 
-const root = document.getElementById('app')!;
+declare global { interface Window { viewer: typeof viewerApi; viewerReady?: boolean; viewerError?: string } }
 
-const viewerTemplate = document.getElementById('viewer-template') as HTMLTemplateElement;
-/** Text pages can discard the unmounted viewer controls. */
-function textPage() { viewerTemplate.remove(); }
-async function viewer() {
-  root.replaceWith(viewerTemplate.content);
-  viewerTemplate.remove();
-  document.documentElement.classList.remove('page');
-  document.body.classList.remove('page');
-  const { startViewer } = await import('./main.ts');
-  await startViewer();
+try {
+  await load();
+  new ResizeObserver(() => layout()).observe(stageEl);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) invalidate(); });
+  await apply(Object.fromEntries(Q));
+  status(null);
+  window.viewer = viewerApi; window.viewerReady = true;
+  if (!['0', null].includes(Q.get('person'))) void import('./person/index.ts').then((m) => m.initPerson()).catch((e) => console.error(e));   // its own chunk, only when asked for
+} catch (e) {
+  console.error(e);
+  window.viewerError = e instanceof Error ? e.message : String(e);
+  status(window.viewerError, true);
 }
-async function serverHasWorkspaces(): Promise<boolean> {
-  try { return !!(await (await fetch('/version.json', { cache: 'no-store' })).json())?.server; } catch { return false; }
-}
-async function openWorkspace(id: string) {
-  if (!ID.test(id)) { textPage(); notThere(root, 'unknown'); return; }
-  const r = await getWorkspace(id);
-  if (r.status === 404) { textPage(); notThere(root, 'unknown', id); return; }
-  if (!r.ok || !r.data) { textPage(); notThere(root, 'offline', undefined, () => { location.reload(); }, r.status === 0 ? '' : r.message); return; }
-  current.id = r.data.id; current.name = r.data.name;
-  remember(r.data);
-  await viewer();
-}
-
-const path = location.pathname.replace(/\/+$/, '');
-if (path === '/workspaces/manage') { textPage(); manage(root); }
-else if (path === '/workspaces') location.replace('/');
-else if (path.startsWith('/workspaces/')) void openWorkspace(path.slice('/workspaces/'.length));
-else void serverHasWorkspaces().then((has) => { if (has) { textPage(); landing(root); } else void viewer(); });
