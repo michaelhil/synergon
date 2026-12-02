@@ -3,7 +3,7 @@
 // No engine import, so it can be tested with a fake EventSource and a fake clock (live-connection.test.ts).
 // The cases follow Leitbild's realtime reconnect test (apps/world/tests/realtime-reconnect.test.ts):
 //   - a close the page did not ask for reconnects by itself, after 1 s, then 2, 4, 8, 16 and at most 30 s;
-//     the first event of a stream (`session`; a scene's stream begins with `viewer`) ends the backoff;
+//     the event that makes a stream ready (`session`; in a scene's stream `snapshot`) ends the backoff;
 //   - the first event after a reconnect is reported once as a resync (the server then sends the snapshot or the
 //     entries after Last-Event-ID / since=; the page applies whichever comes, once);
 //   - disconnect() never reconnects, also when it ends a reconnect under way or a wake comes later;
@@ -40,7 +40,7 @@ export interface Handlers {
 }
 const NAMES = ['session', 'snapshot', 'applied', 'view', 'trace', 'workspace', 'deleted'];
 
-/** `names`: the events this stream has (the retired single station's when absent). */
+/** `names`: the events this stream has, the first of them the one that makes it ready (the retired single station's when absent). */
 export function createConnection(h: Handlers, env: Env, names: readonly string[] = NAMES) {
   let es: ES | null = null, ready = false, attempt = 0, timer: unknown = null, stopped = false, everReady = false, hiddenSince = 0;
   function open() {
@@ -57,9 +57,9 @@ export function createConnection(h: Handlers, env: Env, names: readonly string[]
     });
     for (const name of names) me.addEventListener(name, (m) => {
       if (es !== me) return;
-      ready = true; everReady = true; attempt = 0;
       const resync = first && resumed; first = false;
       let data; try { data = JSON.parse(m.data); } catch (error) { if (!h.unreadable) throw error; h.unreadable(name, error); return; }
+      if (name === names[0]) { ready = true; everReady = true; attempt = 0; }
       h.event(name, data, resync);
     });
     me.onerror = () => { if (es === me) drop(); };

@@ -124,11 +124,11 @@ An accepted edit writes the scene and its undo record together in one atomic fil
 
 ### When the connection drops
 
-An open page keeps its stream with `viewer/src/live-connection.ts` (the tested module of the retired single-station viewer, with its tests). When the stream ends, or the web server answers with an error because the scene server is restarting, the page says *Reconnecting* and tries again after 1 s, then 2, 4, 8, 16 and at most 30 s; at once when the page comes back to the front or the network returns. The first event of the new stream carries the scene as it is, so an edit made in between shows. Until 2026-12-02 the page used the browser's own retry, which gives up for good on an error answer: every release left the open scene pages on *Reconnecting* until a reload.
+An open page keeps its stream with `viewer/src/live-connection.ts` (the tested module of the retired single-station viewer, with its tests). When the stream ends, or the web server answers with an error because the scene server is restarting, the page says *Reconnecting* and tries again after 1 s, then 2, 4, 8, 16 and at most 30 s; at once when the page comes back to the front or the network returns. The stream counts as open with its first `snapshot`, which carries the scene as it is, so an edit made in between shows. Until 2026-12-02 the page used the browser's own retry, which gives up for good on an error answer: every release left the open scene pages on *Reconnecting* until a reload.
 
 - After a release of the server a scene can hold an asset the open page's catalogue does not know: the page then reads the catalogue again.
-- A stream ended by the server at its byte budget says so with an `end` event; the page returns the event's `resume` token with its next request, which frees the old stream's place. Without the event or the token (an older server) the page reconnects all the same.
-- `undoable` in a snapshot event says whether something can be undone. A server that does not send it is asked after each change, as before.
+- A stream that the public server ends at its 512 KB says so with an `end` event; the page comes back at once with `/live?resume=<token>`, once, which frees the old stream's place (*tested* on the bundled public server with the visitor's other five places taken).
+- `undoable` in a snapshot event says whether something can be undone; the first event says it for the scene the page opened with. A server that does not send it is asked after each change, as before.
 
 ### What an edit and a drag do
 

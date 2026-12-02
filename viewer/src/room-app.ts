@@ -98,7 +98,6 @@ export async function startRoomApp() {
   }
 }
 
-/** Choose an unoccupied starting position inside the room when space permits. Placement remains editable. */
 /** A spot for a new standing person: the free floor nearest the room's centre on a 0.25 m grid, at least 0.6 m from every
  *  asset's footprint and every other person. */
 function freeSpotIn(scene: RoomScene, releases: Map<string, RoomRelease>) {
@@ -112,31 +111,14 @@ function freeSpotIn(scene: RoomScene, releases: Map<string, RoomRelease>) {
   }
   return best;
 }
-function initialPlacement(scene: RoomScene, asset: RoomRelease, releases: Map<string, RoomRelease>) {
-  const { width, depth } = scene.room;
-  const bounds = (item: RoomInstance) => {
-    const footprint = releases.get(item.release)?.footprint;
-    if (!footprint) return [item.x, item.y, item.x, item.y];
-    const angle = item.yaw * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
-    const corners = [footprint.min[0], footprint.max[0]].flatMap(x => [footprint.min[1], footprint.max[1]].map(y => [item.x + x * cos - y * sin, item.y + x * sin + y * cos]));
-    return [Math.min(...corners.map(p => p[0])), Math.min(...corners.map(p => p[1])), Math.max(...corners.map(p => p[0])), Math.max(...corners.map(p => p[1]))];
-  };
-  const boxes = scene.instances.map(bounds), { min, max } = asset.footprint;
-  for (const fy of [.55, .3, .75, .15, .9]) for (const fx of [.35, .65, .5, .18, .82]) {
-    const x = Number((width * fx).toFixed(2)), y = Number((depth * fy).toFixed(2));
-    const west = x + min[0], east = x + max[0], south = y + min[1], north = y + max[1];
-    if (west < 0 || east > width || south < 0 || north > depth) continue;
-    if (boxes.every(([w, s, e, n]) => east + .15 < w || west - .15 > e || north + .15 < s || south - .15 > n)) return { x, y };
-  }
-  return { x: width / 2, y: depth / 2 };
-}
-
 function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPublic: boolean, demo: boolean) {
   let scene = first, selected: string | null = null, member = '', tab: PanelTab = 'layout', library = false;
   let mode: 'plan' | '3d' = 'plan', measurementToken = 0, chosenRelease = releases.find(r => !r.retained)?.id ?? '', newLabel = '';
   /** Which apps, views and screens live content offers (they come after the page). */
   let listShape = '';
   let undoable = scene.version > 0, undoToken = 0, addId = '';
+  /** The version the Undo button was last set for. */
+  let undoAt = -1;
   /** The scene's version when the panel was last brought up to date: what its controls show, and so what their edits build on
    *  (a part of the panel kept since an earlier version shows the same as one built now). An edit of someone else in between
    *  is then refused by the server, as before. */
@@ -501,6 +483,8 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   }
   function accept({ undoable: can, ...next }: Snapshot) {
     if (next.id !== scene.id || next.version < scene.version) return;
+    // at the same revision too: the first event of a stream says it for the scene the page opened with
+    if (next.version === scene.version && (can !== undefined || undoAt !== scene.version)) void updateUndo(can);
     // A rename and live lighting values (a simulation's) keep the revision: take the name and the lighting only.
     if (next.version === scene.version) {
       if (next.name !== scene.name) { scene = { ...scene, name: next.name }; selector.scene(next.name); document.title = next.name + ' · Synergon'; }
@@ -532,7 +516,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   }
   /** Undo is offered while something can be undone: as the event said, else (an older server) asked for. */
   async function updateUndo(can?: unknown) {
-    const n = ++undoToken, v = scene.version;
+    const n = ++undoToken, v = undoAt = scene.version;
     if (!v) { undo.disabled = true; return; }
     if (can !== undefined) { undoable = Array.isArray(can) ? can.length > 0 : !!can; undo.disabled = !undoable; return; }
     try {
@@ -556,7 +540,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     },
     closed: () => { live.textContent = 'Reconnecting'; live.classList.remove('rm-connected'); },
     unreadable: (_name, error) => tell('Could not read the latest layout. ' + errorText(error), true),
-  }, { EventSource, window, document, setTimeout: (f, ms) => window.setTimeout(f, ms), clearTimeout: t => window.clearTimeout(t as number), now: () => Date.now() }, ['viewer', 'snapshot']);
+  }, { EventSource, window, document, setTimeout: (f, ms) => window.setTimeout(f, ms), clearTimeout: t => window.clearTimeout(t as number), now: () => Date.now() }, ['snapshot', 'viewer']);
   channel.connect();
   window.addEventListener('pagehide', event => { cancelLayoutDrag?.();poseGesture?.cancel(); channel.disconnect(); if (!event.persisted) view.dispose(); });
   // brought back from the browser's page cache: its stream ended when it went there
@@ -695,12 +679,13 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     input.dataset.focus = 'library-label'; input.addEventListener('input', () => { newLabel = input.value; });
     const submit = h('button', 'rm-button rm-primary rm-wide', icon('plus'), 'Add to room'); submit.type = 'submit';
     const form = h('form', 'rm-library-form', field('Instance name', input), submit);
+    // Without x and y the server puts it on the free floor, or says that there is none.
     form.addEventListener('submit', async e => {
       e.preventDefault(); if (submit.disabled) return; submit.disabled = true;
       // Keep this identity across a retry if the first reply was interrupted.
       addId ||= 'item-' + crypto.randomUUID();
       const id = addId, before = scene.version;
-      if (scene.instances.some(i => i.id === id) || await write('instances.add', { instance: id, label: newLabel.trim() || automaticName, release: asset.id, ...initialPlacement(scene, asset, byRelease) }, before)) {
+      if (scene.instances.some(i => i.id === id) || await write('instances.add', { instance: id, label: newLabel.trim() || automaticName, release: asset.id }, before)) {
         addId = ''; newLabel = ''; library = false;
         // cabling equipment is drawn only in the cabling view: show it, so that what was added can be seen
         if (asset.layer === CABLING && !view.layers().has(CABLING)) workspaceTools.showCabling(true);
@@ -1170,7 +1155,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   });
   const workspaceTools=mountRoomWorkspaceTools({host:toolbar,cameraHost:drawing,leading:[modeToggle],view,getScene:()=>scene,setMode,select:choose,command,write,notify:tell,apiRoot:api});
   // A link without a view opens the scene in 3D.
-  view.setScene(scene,releases); void setMode(readRoomViewLink(location.hash)?.mode ?? '3d').then(()=>workspaceTools.restoreLink()); renderPanel(); void updateUndo();
+  view.setScene(scene,releases); void setMode(readRoomViewLink(location.hash)?.mode ?? '3d').then(()=>workspaceTools.restoreLink()); renderPanel();      // (Undo: the stream's first event)
   // A demo says so each time it opens; a public scene says once that it is the visitor's own and shared by its link.
   const note = demo ? 'This demo resets each time you open it from the homepage. Your changes here are not kept.'
     : isPublic && firstNote() ? 'This is your scene. Changes save automatically. Anyone with the link can open it.' : '';

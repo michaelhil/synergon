@@ -10,6 +10,7 @@
 //   shadow maps    selecting, colours, labels and the grid keep them; moving an object redraws them
 //   labels         no name tag is written while labels are hidden
 //   pixel ratio    the picture follows the screen's
+//   Add object     the page sends no place: the server puts it on free floor, and a room without any is said in words
 import { strict as assert } from "node:assert";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -170,8 +171,19 @@ try {
   await page.call("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   await until(page, "the picture at the first screen's ratio", "(() => { const c = document.querySelector('.rv-orbit canvas'); return c.width / c.clientWidth === 2; })()", 5000);
 
+  // ---- Add object: no x and y go out; the place is the server's. The demo has a free place for one more video wall, not for two
+  await page.evaluate("document.querySelector('[aria-label=\"Close component controls\"]')?.click()"); await row(page, "Room envelope");
+  const add = async () => { await page.evaluate("[...document.querySelectorAll('.rm-primary')].find(b => b.textContent === 'Add object').click()"); await until(page, "the library", "!!document.querySelector('.rm-library-form')", 5000);
+    await page.evaluate("[...document.querySelectorAll('.rm-library-row')].find(b => /Video wall/i.test(b.textContent)).click()"); await page.evaluate("document.querySelector('.rm-library-form').requestSubmit()"); };
+  const had = await read(); await add(); await revision(page, had.version + 1);
+  const added = (await read()).instances.find((i: any) => !had.instances.some((j: any) => j.id === i.id));
+  assert(added && added.x > 0 && added.y > 0 && added.x < had.room.width && added.y < had.room.depth && had.instances.every((i: any) => Math.hypot(i.x - added.x, i.y - added.y) > .3), "the added wall's place: " + JSON.stringify(added));
+  await row(page, "Room envelope"); await add();
+  await until(page, "the server's sentence", "/no free place/i.test(document.querySelector('.rm-notice:not([hidden])')?.textContent ?? '')", 8000);
+  assert.equal((await read()).version, had.version + 1, "a refused object was added");
+
   assert.deepEqual(page.errors.filter(e => !/favicon|ERR_|net::/i.test(e)).slice(0, 3), [], "the page logged errors or warnings");
-  console.log(`edit and drag path: ${compared} kept panels the same as built anew; a drag of ${firstDrag.renders} drawings with ${firstDrag.waits} waits for the graphics chip and no new shader, sharp and with its sink map when it rests; shadow maps kept for selection, labels, grid and colours; no name tags while hidden; the pixel ratio follows the screen`);
+  console.log(`edit and drag path: ${compared} kept panels the same as built anew; a drag of ${firstDrag.renders} drawings with ${firstDrag.waits} waits for the graphics chip and no new shader, sharp and with its sink map when it rests; shadow maps kept for selection, labels, grid and colours; no name tags while hidden; the pixel ratio follows the screen; an added object takes the server's free place, and a room without one says so`);
 } finally {
   await browser.close(); service.close(); rmSync(temp, { recursive: true, force: true });
 }

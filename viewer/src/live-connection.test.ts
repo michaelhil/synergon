@@ -132,12 +132,12 @@ describe("the live channel reconnects after a close the page did not ask for", (
   });
 });
 
-describe("a scene page's stream (room-app.ts): `viewer` first, then `snapshot`", () => {
+describe("a scene page's stream (room-app.ts): `viewer` first, then `snapshot`, which makes it ready", () => {
   function scene(handlers: Partial<Parameters<typeof createConnection>[0]> = {}) {
     FakeES.made = [];
     const w = world(), seen: string[] = [];
     const conn = createConnection({ url: () => "/api/scenes/x/live", event: (name, data, resync) => { seen.push(name + (data?.version ?? "") + (resync ? " resync" : "")); },
-      closed: r => seen.push("closed " + r.attempt), ...handlers }, w.env, ["viewer", "snapshot"]);
+      closed: r => seen.push("closed " + r.attempt), ...handlers }, w.env, ["snapshot", "viewer"]);
     conn.connect();
     return { ...w, seen, conn, latest: () => FakeES.made.at(-1)! };
   }
@@ -150,9 +150,13 @@ describe("a scene page's stream (room-app.ts): `viewer` first, then `snapshot`",
     expect(s.seen).toEqual(["viewer", "snapshot3", "closed 1", "closed 2", "closed 3", "viewer resync", "snapshot4"]);
     expect(s.conn.state()).toMatchObject({ connected: true, attempt: 0 });
   });
-  test("an older server's stream that begins with the snapshot counts as open too", () => {
-    const s = scene(); s.latest().emit("snapshot", { version: 1 });
-    expect(s.conn.state().connected).toBe(true);
+  test("a stream is ready with its snapshot, not with the viewer's token alone: one that breaks off before it keeps the backoff", () => {
+    const s = scene(); s.latest().emit("viewer");
+    expect(s.conn.state().connected).toBe(false);
+    s.latest().drop(); s.advance(1000); s.latest().emit("viewer"); s.latest().drop();
+    expect(s.seen).toEqual(["viewer", "closed 1", "viewer", "closed 2"]);
+    s.advance(2000); s.latest().emit("viewer"); s.latest().emit("snapshot", { version: 1 });
+    expect(s.conn.state()).toMatchObject({ connected: true, attempt: 0 });
   });
   test("the farewell's data is given before the next address is asked for", () => {
     let token = "";
@@ -168,9 +172,9 @@ describe("a scene page's stream (room-app.ts): `viewer` first, then `snapshot`",
     expect(said).toBe("snapshot"); expect(s.seen).toEqual(["snapshot2"]);
   });
   test("disconnect and connect again (a page in the browser's page cache): the first event is a resync", () => {
-    const s = scene(); s.latest().emit("viewer"); s.conn.disconnect(); s.advance(60_000);
+    const s = scene(); s.latest().emit("viewer"); s.latest().emit("snapshot", { version: 1 }); s.conn.disconnect(); s.advance(60_000);
     expect(FakeES.made.length).toBe(1);
     s.conn.connect(); s.latest().emit("viewer");
-    expect(s.seen).toEqual(["viewer", "viewer resync"]);
+    expect(s.seen).toEqual(["viewer", "snapshot1", "viewer resync"]);
   });
 });
