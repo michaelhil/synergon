@@ -52,7 +52,7 @@ One store for both installations: the project folders of [portable room projects
 
 <a id="housekeeping"></a>
 
-**Housekeeping: stored scenes follow the current builds** (the owner, 2026-12-02: no old builds on the server; `server/housekeeping.ts`, `server/room-builds.ts`). A scene names exact builds of its assets (`rig-b@1#<digest>`). Ten minutes after a start, and again every ten minutes while something is left to do, the server
+**Housekeeping: stored scenes follow the current builds** (the owner, 2026-12-02: no old builds on the server; `server/housekeeping.ts`, `server/room-builds.ts`). A scene names exact builds of its assets (`rig-b@1#<digest>`). Ten minutes after a start, and again every ten minutes while something is left to do, the public server does the following. A local installation does not do it by itself: nothing of a person's own projects is changed or deleted unasked (`createRoomApi(...).tidy()` is one round).
 
 1. copies the project folders once, to `before-<time>/` in the data folder (only before the very first move; release C deletes it);
 2. brings every stored scene and named version to the current scene format and to the current build of each edition it names (`rig-b@1`), by the rules of `instances.swap`: placement, ID, explicit adjustments, people with their aims, screen content and cables stay. An adjustment beyond a new limit is set to the limit and counted. It is one new revision that Undo does not offer. A scene that someone has open is left for a later round;

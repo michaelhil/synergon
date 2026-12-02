@@ -178,6 +178,18 @@ describe("a round of housekeeping", () => {
     expect((await s.get("health")).store.house).toEqual({ stay: 0, limited: 0, kept: 0, done: true });
     s.close();
   }, 60_000);
+  test("a local installation changes nothing by itself; the public one begins after its time", async () => {
+    const here = await installation(); here.age(here.scene); here.close();
+    const wait = async (publicMode: boolean, houseAfterMs?: number) => {
+      const api = createRoomApi({ dataDir: here.dir, catalog: here.lib.catalog, publicMode, houseAfterMs }), t = Date.now();
+      let health: any; do { await Bun.sleep(50); health = api.health(); } while (!health.house && Date.now() - t < 1500);
+      api.close(); return health.house;
+    };
+    expect(await wait(false)).toBeUndefined();
+    expect(here.archived(here.rig.digest)).toBe(true);
+    expect(await wait(true, 20)).toEqual({ stay: 0, limited: 0, kept: 0, done: true });
+    expect(here.archived(here.rig.digest)).toBe(false);
+  }, 60_000);
   test("a scene someone has open is left alone until they leave, and its build with it", async () => {
     const s = await installation(); s.age(s.scene);
     const live = await s.api().fetch(new Request("http://localhost/api/scenes/" + s.scene + "/live")), reader = live.body!.getReader();

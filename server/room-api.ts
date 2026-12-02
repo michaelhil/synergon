@@ -40,7 +40,9 @@ interface RoomApiOptions {
   visitorOf?: (req: Request) => string | undefined;
   /** The apps and allowed sites of live screen content; the committed server/live-apps.json when absent. */
   apps?: LiveApps;
-  /** When the housekeeping begins after the start (LIMITS.houseAfterMs; shorter in tests). */
+  /** When the housekeeping begins after the start: on the public site LIMITS.houseAfterMs (shorter in tests). A local
+   *  installation has none unless this is given: the owner's rule of 2026-12-02 is about the server, and a person's own projects
+   *  and the builds they use are not changed or deleted unasked. `tidy` does one round there. */
   houseAfterMs?: number;
   /** What a new installation's furnished example and its demo.open are: the demo (a control room, the default) or the
    *  small room (on the server of a check written for the small room's layout). */
@@ -94,7 +96,7 @@ async function body(req: Request, limit: number = LIMITS.bodyBytes): Promise<unk
   } finally { clearTimeout(timer); reader.releaseLock(); }
 }
 
-export function createRoomApi({ dataDir, catalog, publicMode = false, standardsPath, checksPath, allowCreate, admit, liveLimit, visitorOf, apps = loadLiveApps({ public: publicMode }), example = "demo", houseAfterMs = LIMITS.houseAfterMs }: RoomApiOptions) {
+export function createRoomApi({ dataDir, catalog, publicMode = false, standardsPath, checksPath, allowCreate, admit, liveLimit, visitorOf, apps = loadLiveApps({ public: publicMode }), example = "demo", houseAfterMs = publicMode ? LIMITS.houseAfterMs : undefined }: RoomApiOptions) {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const unlock = lockDataFolder(dataDir);   // a second process on the same folder is refused: the two would lose each other's edits
   // Each open scene's viewers, and the event they were last sent (the next one is compressed against it, once for all).
@@ -357,7 +359,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   let closed = false, house: House | undefined, round: Promise<House> | undefined;
   /** One round of housekeeping (server/housekeeping.ts); the next is set when something is left to do. */
   const tidy = () => round ??= keepHouse({ dataDir, catalog, store: projects, viewers: viewersOf, stopped: () => closed }).then(done => { house = done; round = undefined; if (!done.done) later(); return done; });
-  const later = () => { if (!closed) setTimeout(() => { if (!closed) void tidy(); }, houseAfterMs).unref?.(); };
+  const later = () => { if (!closed && houseAfterMs !== undefined) setTimeout(() => { if (!closed) void tidy(); }, houseAfterMs).unref?.(); };
   later();
   // on the public site not how much there was to move: that says how much the site is used
   const health = () => ({ ...projects.health(), ...(house ? { house: publicMode ? { stay: house.stay, limited: house.limited, kept: house.kept, done: house.done, ...(house.stopped ? { stopped: house.stopped } : {}) } : house } : {}) });
