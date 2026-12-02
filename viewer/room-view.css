@@ -66,6 +66,14 @@
 .rw-pop h2 { font:600 16px/1.3 Inter,system-ui,sans-serif; margin:0; }
 .rw-pop .rw-content { display:grid; gap:5px; }
 .rw-pop p { margin:6px 0; }
+/* game controller: what a button did (room-workspace-tools.ts), and its controls under Settings › Controls and shortcuts */
+.rw-pad-flash { position:absolute; top:14px; left:50%; transform:translateX(-50%); z-index:4; max-width:calc(100% - 28px); padding:6px 12px; border:1px solid #c6d0c466; border-radius:7px; background:#fbfcf6e6; -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); box-shadow:0 3px 12px #253b281f; color:#304438; font:600 13px/1.3 Inter,system-ui,sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
+.rw-pad-flash[hidden] { display:none; }
+.rw-pop .rw-pad-title { font:600 13px/1.3 Inter,system-ui,sans-serif; margin:12px 0 0; }
+.rw-pop .rw-pad-note { margin:2px 0 4px; font-size:12px; color:#5f7066; }
+.rw-pop .rw-pad-list { display:grid; grid-template-columns:minmax(0,36%) 1fr; gap:4px 10px; margin:6px 0 2px; }
+.rw-pop .rw-pad-list dt { font-weight:600; }
+.rw-pop .rw-pad-list dd { margin:0; }
 .rw-section { border-top:1px solid #d6dfd3; padding:8px 0; }
 .rw-section summary { cursor:pointer; font-weight:550; margin-bottom:4px; }
 .rw-section .rw-section { margin-left:8px; }

@@ -2,7 +2,7 @@
 title: Scene editor
 tldr: Arrange a scene's room, edit its assets and operator, and discover the same instance-qualified controls through HTTP, MCP or the CLI.
 status: living
-updated: 2026-11-28
+updated: 2026-12-02
 tags: [implementation, viewer, server, assets]
 ---
 
@@ -106,6 +106,25 @@ Agents use `content.list`, `content.show`, `content.move`, `content.clear`, `con
 **Views** in the lower-right corner of the drawing offers an overview, four elevations and a top view. The **lamp** button beside it switches the lighting view on: the daylight is dimmed so the scene's [lighting](#lighting) shows; it is a picture, not a lux calculation. **Operator’s eye** uses the seated eye and its named look target from the same measurement command as the assessment engine. Drag to turn your head and scroll to zoom. Changing the station pose or placement updates the eye position. Select **Operator’s eye** again to return to orbit. Click the operator in 3D or the operator tag in plan to open the station's operator controls.
 
 At the bottom of the panel a line gives the drawing's mouse help (*Drag to orbit · Scroll to zoom*), whether this viewer is live and the scene's revision. The panel footer holds **Copy view link**, **Save picture**, **Trace** and **Settings**. A view link opens this scene with its plan centre and zoom or its 3D camera, selected object and component. Pictures are PNGs of the visible plan or 3D drawing; with live screens in view, Chrome and Edge ask once to share the tab so the picture includes them, and elsewhere they appear as labelled plates ([live screen content](live-screen-content.md#what-you-see-and-do)). Trace lists recorded layout edits newest first. Settings controls object labels, the floor grid, colours and component visibility. **Agent access** gives the scene MCP endpoint.
+
+<a id="game-controller"></a>
+
+**Game controller.** An Xbox controller steers the plan, the 3D view and the operator's eye: in Chrome and Edge on Windows and macOS, in Firefox on Windows and in Safari on macOS, connected by cable or Bluetooth (on a Mac: an Xbox One S or Series controller by Bluetooth, or by cable from macOS 15). Any controller the browser reports in the standard layout works the same way. The browser shows a controller to the page only after one of its buttons is pressed with the page in front; the view then says *Controller connected*. Settings › **Controls and shortcuts** lists the controls, and the controller's Menu button opens that list.
+
+| Control | 3D view | Operator's eye | Floor plan |
+|---|---|---|---|
+| Left stick | move the view centre over the floor; pressed in, faster | look around | move over the plan |
+| Right stick | turn and tilt, as a drag does | look around | move over the plan |
+| Right / left trigger | zoom in / out | narrow / widen the view | zoom in / out about the middle |
+| D-pad up / down | raise / lower the view centre | – | – |
+| LB / RB | previous / next view of **Views** (Overview, Front, Back, Left, Right, Top) | the same, leaving the eye | the same, in 3D |
+| Y | fit the room, or the asset shown alone | look straight ahead | fit the plan |
+| X | **Operator’s eye** on / off | | |
+| B | close a menu | leave the operator's eye | close a menu |
+| View button | floor plan / 3D view | | |
+| Menu button | show the controls | | |
+
+A short note at the top of the view says what a button did. The view centre stays within the room and 1.5 m about it. The controller does nothing while a dialog asks a question, while a live screen is used, or while a part is dragged; a mouse or touch gesture still works alongside it. While a controller is connected the page reads it once per frame and draws only when a stick, a trigger or the D-pad is off rest; with none connected nothing runs. A controller the browser does not report in the standard layout (Firefox on macOS with some Xbox controllers) is not read: the view says so and suggests Chrome or Edge. Speeds are `RoomOrbit.PAD` and `RoomPlan.PAD` in the source; the check is [C-101](../40-method/checks.md#the-game-controller-2026-12-02).
 
 **Reset all** restores neutral joint settings, component visibility and the camera. Undo restores the affected joint settings. To transfer a layout and saved versions to a colleague, see [Portable room projects](portable-projects.md).
 

@@ -2,7 +2,7 @@
 title: Checks
 tldr: Every automatic check of the asset and the platform (bun run check, 28 checks, 8 of them added by platform step 1 for the commands, the server, the live page and the deploy), of the distribution build (2) and of the viewer page (53), with what each verifies, the real failure it exists to catch, and its current result; plus the host's load test, what is not checked and how to add a check.
 status: living
-updated: 2026-12-01
+updated: 2026-12-02
 tags: [checks, quality, method, viewer]
 ---
 
@@ -157,6 +157,17 @@ and `version.json` `reads` are as they were. C-94 holds the screening's answers;
 and both Skills to the commands; the release self-test (`bun run dist`) makes one viewing-check call and one refusal on
 the built server. A release that keeps this rule can be rolled back without touching data.
 
+### The game controller (2026-12-02)
+
+The [game controller](../50-implementation/room-layout.md#game-controller) added one line to the full run, `game controller`
+(`tools/room-gamepad-check.ts`, the demo scene in headless Chromium, about 18 s), and tests to the `live client` line
+(`bun test viewer/src`).
+
+| Id | Where | Verifies, and how | The failure it exists to catch | Result |
+|---|---|---|---|---|
+| C-101 | `game controller` | A simulated Xbox controller in the standard layout (the page's `navigator.getGamepads` replaced): the connect note; at rest it is read every frame and the 3D view draws nothing; the right stick turns about the view centre at the same distance and, down, looks from higher up; the left stick moves the centre forward over the floor at its height with the camera; the triggers zoom in and out; D-pad up raises the centre; Y fits the room (zoom 1); RB shows *Front · south*, LB *Overview*; X opens the operator's eye, where the stick looks right and up and the trigger narrows the view, Y looks ahead (yaw 0, pitch 0, 62°) and B leaves it; the View button opens the plan (the 2D/3D toggle follows), where the stick moves east and north and the trigger zooms about the middle, and returns to 3D; Menu opens Settings at *Controls and shortcuts* and closes it; behind the reset dialog nothing moves; the disconnect note; a pad outside the standard layout named in a notice and not read; with no pad the page asks for no frames | a stick or button that does nothing or the wrong thing; a reversed direction; a controller moving the view behind a dialog; a page that keeps reading or drawing with nothing to do. Broken on purpose once (no move over the floor): red with "the left stick did not move the view" | ok |
+| C-102 | `live client`: `gamepad.test.ts` | The round dead zone (drift inside it asks for nothing), full deflection 1 with the direction kept, the squared response; triggers; one pad read in the standard layout; the left trigger zooming out and both cancelling; a controller listed twice (Safari) read once and the stronger of two pads winning; a pad outside the standard layout counted, not read | a worn stick drifting the view; a duplicate listing doubling speeds; a non-standard pad's buttons misread | ok, 7 tests |
+
 Two older checks changed with step 1: `bun run render` and `ui-accept` start the server with an **empty
 temporary scene**, so no pose of the shared Playground can reach a published picture, and `ui-accept` empties it
 again before every page.
@@ -290,7 +301,7 @@ To `bun run check` (`tools/check.ts`):
    `--fast` skips.
 5. **Prove it can fail.** Break the model on purpose once and see the check go red with a useful
    message (the infrastructure agent did this with a zero-height cylinder and a misspelt key).
-6. Add a row here with the next free id (`C-101`), and say what it exists to catch.
+6. Add a row here with the next free id (`C-103`), and say what it exists to catch.
 
 To the viewer acceptance script (`tools/ui-accept.ts`): add
 `await test("T54", "name", async () => { const s = await open(1440, 900); … record("T54", "name", pass, value, limit); await close(s); })`.

@@ -206,7 +206,7 @@ ISO 15536-1 and -2 (requirements and verification for computer manikins, for the
 
 | Piece | What exists already | What to build |
 |---|---|---|
-| **Real joysticks and pedals** through the browser's Gamepad interface | joints with signal names `joy_L.x`, `joy_L.y`, `joy_R.x`, `joy_R.y`, `pedal_1` to `pedal_3`, limits from the maker or assumed | a mapping from device axes to signals, with calibration and dead zones |
+| **Real joysticks and pedals** through the browser's Gamepad interface | joints with signal names `joy_L.x`, `joy_L.y`, `joy_R.x`, `joy_R.y`, `pedal_1` to `pedal_3`, limits from the maker or assumed; the scene view already reads game controllers (`viewer/src/gamepad.ts`: read every frame while one is connected, round dead zones, pads merged) to steer the camera ([scene editor](../50-implementation/room-layout.md#game-controller)) | a mapping from device axes to signals, with calibration and dead zones for devices outside the standard layout |
 | **Live camera views on the screen surfaces** | `S_mon_screen` and `S_ts_screen` are separate meshes with their own materials and texture coordinates | a video or rendered source per surface; a camera tile layout as on the real monitor |
 | **First-person view from the eye points** | `D_eye_small`, `D_eye_median`, `D_eye_large`; the viewer's operator's-eye view already uses the median one | a mode that follows a head position; later head tracking |
 | Buttons, key switch and emergency stop | separate nodes, so they can be lit and pressed | pressed and lit states, and their signals |

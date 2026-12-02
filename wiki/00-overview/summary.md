@@ -2,11 +2,13 @@
 title: Summary
 tldr: Synergon supports work environment layout, design and evaluation, organised as Workspace → Project → Scene. Its first example is a photo-estimated remote operator’s station with an adjustable rig and a seated person, placed in scenes that people and AI agents edit together.
 status: living
-updated: 2026-12-01
+updated: 2026-12-02
 tags: [overview, summary, results]
 ---
 
 # Summary
+
+**Game controller** (2026-12-02): an Xbox controller steers the scene's floor plan, 3D view and operator's eye on Windows and macOS (by cable or Bluetooth) in the usual browsers: the sticks move, turn and look, the triggers zoom, and the buttons fit the view, step through the named views, switch the operator's eye and the floor plan, and show the controls. [Scene editor](../50-implementation/room-layout.md#game-controller)
 
 **Viewing check** (2026-12-01): the first step of the assessment framework. One command, `assessment.check`, asks whether seated viewers see their own screen and the placed displays within five viewing guidelines held as draft checks, in the model as drawn; it stores nothing and says *inside*, *outside* or *too close to call* for named eyes. The Assessment tab shows the findings by seat and draws each as a figure and, in the 3D view and the plan, in the room itself: the zone from the target as a cone, wedge or shell, the checked eyes, the sight line and the angle. In the demo the main monitors stand a little high for a small seated person. [Viewing check](../50-implementation/assessment.md)
 
