@@ -252,7 +252,8 @@ if (import.meta.main) {
       if (sceneId) {
         const roomPage = await browser.page(`${origin}${base}workspaces/${sceneId}`);
         await roomPage.viewport(1600, 1000);
-        await roomPage.waitFor("document.querySelector('#room-controls') && document.querySelector('.rv-plan [data-instance]')", "the room editor on a scene page");
+        // the page opens in the 3D view, and the hidden floor plan is drawn only when it is shown (2026-12-02)
+        await roomPage.waitFor("document.querySelector('#room-controls') && (document.querySelector('.rv-plan [data-instance]') || document.querySelector('.rv-orbit')?.dataset.objects)", "the room editor on a scene page");
         await roomPage.evaluate("document.querySelector('.rm-mode-toggle[aria-pressed=\"false\"]')?.click()");
         seated = !!(await roomPage.waitFor("!!document.querySelector('[data-seated-host]')", "the operator and pinned geometry in the scene", process.env.CI ? 150000 : 60000).catch((e: any) => { errors.push("scene page: " + e.message); return false; }));
         // every person of the scene drawn (their files still loading when the stand-in stops would read as failed requests)
