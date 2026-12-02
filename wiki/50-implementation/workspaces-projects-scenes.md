@@ -71,7 +71,7 @@ Ten minutes, because a failed deploy switches back within the minute its checks 
 
 **One server per data folder.** A server takes a lock on its data folder (`in-use.sqlite`, an empty file) and a second process on the same folder is refused, with the number of the first. The system frees the lock when the process ends, also after a kill. A restart waits up to 5 s for the server before it.
 
-**Migration (once, automatic).** At start, every room of the retired room database (`rooms-v1.sqlite`) becomes a project of its own in the default workspace. The scene keeps its ID (old links keep working), revision, undo history and saved assessments. The database file is then renamed `rooms-v1.sqlite.migrated`, never deleted. Old links `/workspaces/room/{id}` are rewritten in the browser to `/workspaces/{id}`.
+**Migration (once, automatic).** At start, every room of the retired room database (`rooms-v1.sqlite`) becomes a project of its own in the default workspace. The scene keeps its ID (old links keep working), revision, undo history and saved assessments. The database file is then renamed `rooms-v1.sqlite.migrated`, never deleted.
 
 ## The live channel and the public limits
 
@@ -102,11 +102,11 @@ The stream sets `retry: 2000`, and `retry: 8000` as its last words when the serv
 
 The library's files are compressed once per content, not per edition, and at most 48 MB of them are kept in memory.
 
-## Retired
+## Gone
 
-- **Single-station workspaces** (the earlier product with one rig per workspace, its viewer, API and guide) are no longer served by the public site. Their data on the server is left untouched. Their viewer and server stay in the repository only as the internal render tool of the asset toolkit (`bun run render`, `bun run check`), not deployed.
-- **The `/api/room` and `/workspaces/room` prefixes** and the "Room workspaces" directory page.
-- **The room database** (`rooms-v1.sqlite`), after the migration.
+The single-station workspaces (one rig per workspace, with a viewer, an API and a guide of their own) were the first product; the
+public site stopped serving them on 2026-11-27 and their code was deleted on 2026-12-02 (git has it). Their data on the server's
+disk was left as it was. The addresses `/api/room`, `/workspaces/room` and links of that form are gone too.
 
 ## Deferred
 

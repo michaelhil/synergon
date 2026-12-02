@@ -67,11 +67,7 @@ function startButton(label: string, ...beside: Node[]) {
 }
 export async function startRoomApp() {
   document.body.className = 'room-app'; document.documentElement.classList.remove('page');
-  // Earlier public links: /workspaces/room/{id} is now /workspaces/{id}; the retired directory went to the homepage.
-  let path = location.pathname.replace(/\/+$/, '');
-  const earlier = /^\/workspaces\/room(\/.*)?$/.exec(path);
-  if (earlier) { path = '/workspaces' + (earlier[1] ?? ''); history.replaceState(history.state, '', path + location.search + location.hash); }
-  if (path === '/workspaces' && new URLSearchParams(location.search).has('list')) { location.replace('/'); return; }
+  const path = location.pathname.replace(/\/+$/, '');
   const id = path.startsWith('/workspaces/') ? decodeURIComponent(path.slice('/workspaces/'.length)) : '';
   document.body.replaceChildren(h('main', 'rm-loading', brand(), h('p', null, 'Opening your scene…')));
   try {

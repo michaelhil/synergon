@@ -50,7 +50,7 @@ export async function serveRoom({ port, dataDir, emptyLibrary = false, apps, exa
       if (!LOCAL_HOSTS.test(request.headers.get("host") ?? "") || (request.headers.has("origin") && request.headers.get("origin") !== origin)) return new Response("Local access only", { status: 403 });
       if (pathname.startsWith("/api/") || pathname === "/mcp") return pathname.endsWith("/live") ? api.fetch(request) : compressAnswer(request, await api.fetch(request));
       if (!["GET","HEAD"].includes(request.method)) return new Response(null, { status: 405 });
-      if (pathname === "/" || /^\/(?:workspaces(?:\/room)?|projects)(?:\/[^/]+)?\/?$/.test(pathname)) {
+      if (pathname === "/" || /^\/(?:workspaces|projects)(?:\/[^/]+)?\/?$/.test(pathname)) {
         return new Response(html, { headers: { "Link": '</llms.txt>; rel="help", </api/commands>; rel="service-desc"', "Cache-Control": "no-cache", "Content-Security-Policy": LOCAL_FRAME_POLICY } });
       }
       if (pathname.startsWith("/wiki/")) {
