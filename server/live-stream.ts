@@ -46,7 +46,9 @@ export class LiveEncoder {
       out.push(e.piece(this.before));
       this.before = e; this.crc = crc32(e.bytes, this.crc); this.size += e.bytes.length;
     }
-    return Buffer.concat(out);
+    // one piece is handed on as it is: the same bytes wait in every slow viewer's queue, not a copy for each (150 streams that
+    // do not read held 34 MB more with copies, host check H14 on 2026-12-02)
+    return (out.length === 1 ? out[0]! : Buffer.concat(out)) as Uint8Array<ArrayBuffer>;
   }
   /** The end of the gzip file (an empty last block, checksum, length): the client sees an end, not a broken transfer. */
   end(): Uint8Array<ArrayBuffer> | null {

@@ -37,8 +37,10 @@ describe("the live channel's bytes", () => {
       if (n === 3) put(viewers[1]!, heart);
     });
     for (const v of viewers) expect(gunzipSync(Buffer.concat([...v.chunks, v.out.end()!])).toString()).toBe(text(...v.got));
-    // the same bytes to both whose last event was the same one
-    expect(events[5]!.piece(events[4]!)).toBe(events[5]!.piece(events[4]!));
+    // the very same bytes, not a copy for each, go to viewers whose last event was the same one (compressed or plain)
+    const next = scene(6), [a, b, c] = viewers.map(v => v.out.write(next));
+    expect(a!.buffer === b!.buffer && b!.buffer === c!.buffer && a!.byteOffset === c!.byteOffset).toBe(true);
+    expect(new LiveEncoder(false).write(next).buffer).toBe(new LiveEncoder(false).write(next).buffer);
   });
   test("a scene larger than deflate's window still decodes", () => {
     const out = new LiveEncoder(true), big = [scene(1, 9000), scene(2, 9000), scene(3, 9000)];
