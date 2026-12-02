@@ -95,7 +95,7 @@ The homepage links to `/llms.txt`, the guide written for AI agents acting on the
 | Inspect installed pins or command schemas | GET `/api/catalog` or GET `/api/commands` |
 | Run one operation | POST `/api/scenes/{id}/command` with JSON, `X-Synergon: 1`, `id`, `args` and optional `expectedVersion` |
 | Read what the screens show and what each viewer reports | GET `/api/scenes/{id}/content` (= `content.list`) |
-| Subscribe or reconnect | GET `/api/scenes/{id}/live` for authoritative scene snapshots |
+| Subscribe or reconnect | GET `/api/scenes/{id}/live` for authoritative scene snapshots ([the live channel](workspaces-projects-scenes.md#the-live-channel-and-the-public-limits)) |
 | Use MCP | JSON-RPC at `/api/scenes/{id}/mcp`; set `SYNERGON_SCENE_MCP` to that full address for the repository configuration |
 | Create workspaces, projects and scenes | POST `/api/projects/command` ([remote commands](../80-reference/remote-commands.md#create-and-rename)) |
 | Use the command line | `bun run rig discover '{"query":"monitor"}' --scene <scene link>` |
@@ -109,7 +109,7 @@ Start with the homepage's agent guide. An unfiltered scene discovery returns the
 | Find a seat adjustment on a particular station | `discover {"instance":"station-b","query":"seat"}`. A part lists its associated controls. |
 | Interpret a joint's direction | `discover {"instance":"station-b","query":"J_seat_slide"}`. Read its current `value`, limits, unit by joint type, and `axisRoom` in east/north/up coordinates. The release's authored `frame` describes its forward direction. |
 | Move that seat 20 mm from a neutral setting of zero | `pose.set {"instance":"station-b","member":"J_seat_slide","value":0.02,"allowAssumed":true}`. Supply the discovery revision as `expectedVersion`. Values are absolute. |
-| Place another copy | `instances.add` with the source instance's exact `release`, a fresh `instance` ID, `label`, and `x`, `y`, `yaw`. Supply initial joint settings in `pose` when required. |
+| Place another copy | `instances.add` with the source instance's exact `release`, a fresh `instance` ID, `label`, and `x`, `y`, `yaw`. Without `x` and `y` it goes to a free place near the middle of the room (a wall display to a wall), and the reply says where; `no_free_place` when there is none. A place wholly outside the room is refused (`outside_room`), here and in `instances.move`. Supply initial joint settings in `pose` when required. |
 | Check placement | Scoped `discover` includes `footprintRoom`, the four corners of the release's floor-plan bounding box at the saved placement. Compare it with room boundaries and other objects. `measure.clearance` screens the doorway threshold. |
 
 For a prismatic joint the positive room axis gives its direction of travel. For a revolute joint it is the positive right-hand rotation axis. The room axis includes the placement yaw and current parent-joint rotations. A ball joint's three angles use its own mount frame.

@@ -54,7 +54,7 @@ POST /api/scenes/{scene}/command
 | Command | Use |
 |---|---|
 | `discover`, `state`, `history.list` | find IDs, read the scene, list recorded edits |
-| `instances.add`, `instances.move`, `instances.swap`, `instances.remove` | place and arrange assets (east/north metres from the south-west corner, yaw in degrees) |
+| `instances.add`, `instances.move`, `instances.swap`, `instances.remove` | place and arrange assets (east/north metres from the south-west corner, yaw in degrees; added without x and y: a free place; wholly outside the room: refused) |
 | `pose.set`, `pose.apply` | set one or several joints of a placed asset (absolute metres or radians; `allowAssumed` for an assumed range) |
 | `person.add`, `person.set`, `person.remove`, `person.options`, `person.measure` | several people per scene, each by its id: seated at a station, seated in a task chair ([a person seated in a task chair](../50-implementation/seated-in-a-chair.md)) or standing on the floor (`stand {x, y, heading}`), body, look and aims; a person's eyes to a target; see [several people](../50-implementation/several-people.md) |
 | `measure.distance`, `measure.clearance` | distance between two named points; clearance at the door |

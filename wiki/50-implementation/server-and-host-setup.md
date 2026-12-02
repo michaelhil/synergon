@@ -111,7 +111,9 @@ bytes); before the fix, macOS's own network memory ran out with 300 stalled loop
 ## Guards on the open server
 
 Built in deployed mode only; a local server has none. The numbers are in `server/limits.ts`
-(the plan's D1 table, with the changes from the security review and H14):
+(the plan's D1 table, with the changes from the security review and H14). This table is the earlier single-station
+server's; the limits of the public scene server of today are on
+[workspaces, projects and scenes](workspaces-projects-scenes.md#the-live-channel-and-the-public-limits):
 
 | Guard | Number |
 |---|---|
