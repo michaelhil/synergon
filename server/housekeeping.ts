@@ -101,9 +101,11 @@ export async function keepHouse(o: { dataDir: string; catalog: RoomCatalog; stor
         if (stopped()) return house;
         if (existsSync(path)) look(readFileSync(path, "latin1"));
       }
-      for (const digest of unnamed) { archive.discard(digest); house.deleted++; }
+      // one at a time, for the same reason as above: 44 rig builds in one go kept another request waiting for 337 ms. A name
+      // written in a pause takes its build off the list.
+      for (const digest of unnamed) { archive.discard(digest); house.deleted++; await pause(); if (stopped()) return house; }
     } finally { unwatch(); }
-    house.kept = old.size - unnamed.size;
+    house.kept = old.size - house.deleted;
     house.done = !house.open;
   } catch (e) {
     const full = (e as { code?: string }).code === "ENOSPC";
