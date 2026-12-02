@@ -40,6 +40,7 @@ async function start(data: string, o: { port?: number; from?: string } = {}) {
     errors: () => new Response(p.stderr).text(),
     stop: async () => { p.kill(); await p.exited; } };
 }
+// Tests marked concurrent wait more than they work: each has its own server, data folder and senders.
 type Server = Awaited<ReturnType<typeof start>>;
 /** A new sender each time, so that the limits per visitor and block are not what is tested. */
 let sender = 0;
@@ -50,7 +51,7 @@ const newDemo = async (s: Server) => (await project(s, "demo.open")).body.scene 
 const data = (name: string) => join(root, "data-" + name);
 
 describe("limits through every door", () => {
-  test("one visitor makes ten workspaces an hour, by command and MCP together; the hidden demo workspace takes no project", async () => {
+  test.concurrent("one visitor makes ten workspaces an hour, by command and MCP together; the hidden demo workspace takes no project", async () => {
     const s = await start(data("create")), who = "198.51.100.1";
     let made = 0, last: any;
     for (let n = 0; n < 16; n++, await Bun.sleep(110)) {
@@ -76,7 +77,7 @@ describe("limits through every door", () => {
     await s.stop();
   }, 60_000);
 
-  test("what only reads is charged as a read: 60 edits a minute stay, whatever the open viewers ask", async () => {
+  test.concurrent("what only reads is charged as a read: 60 edits a minute stay, whatever the open viewers ask", async () => {
     const s = await start(data("reads")), scene = await newDemo(s), who = "198.51.102.1", path = "scenes/" + scene + "/command";
     const statuses: number[] = [], reads: number[] = [];
     for (let n = 0; n < 62; n++, await Bun.sleep(110)) {
@@ -118,7 +119,7 @@ describe("the live channel", () => {
       expect((await s.post("scenes/" + scene + "/command", { id: "layer.set", args: { paths } }, ip())).body.ok).toBe(true);
     }
   };
-  test("a stream ends after its budget; the token of its last event frees its place at once, by address or by Last-Event-ID, once", async () => {
+  test.concurrent("a stream ends after its budget; the token of its last event frees its place at once, by address or by Last-Event-ID, once", async () => {
     const s = await start(data("token")), scene = await newDemo(s), who = "198.51.104.1";
     const all = await Promise.all(Array.from({ length: LIMITS.streamsPerVisitor }, () => open(s, scene, who)));
     expect(all.every(v => v.status === 200)).toBe(true);
@@ -141,7 +142,7 @@ describe("the live channel", () => {
     expect(await until(async () => { const v = await open(s, scene, who); return v.status === 200; })).toBe(true);
     await s.stop();
   }, 60_000);
-  test("compressed, the same changes are a small part of the budget, and every viewer ends with the same scene", async () => {
+  test.concurrent("compressed, the same changes are a small part of the budget, and every viewer ends with the same scene", async () => {
     const s = await start(data("gzip")), scene = await newDemo(s), zipped = await open(s, scene, "198.51.105.1", { encoding: "gzip" }), plain = await open(s, scene, "198.51.105.2");
     expect([zipped.encoding, plain.encoding]).toEqual(["gzip", null]);
     for (let n = 0; n < 60; n++, await Bun.sleep(25)) await s.post("scenes/" + scene + "/command", { id: "instances.move", args: { instance: "desk-a", x: 3 + n / 100 } }, ip());
@@ -170,7 +171,7 @@ describe("the library's files", () => {
     })));
     return statuses;
   };
-  test("four tabs that open every file of the demo at once pass; a scripted mass download is stopped, and only for its sender", async () => {
+  test.concurrent("four tabs that open every file of the demo at once pass; a scripted mass download is stopped, and only for its sender", async () => {
     const s = await start(data("files")), demo = pins.flatMap(filesOf), who = "198.51.106.1";
     expect(demo.length).toBeGreaterThan(200);   // more than the about 120 a page asks for
     const tabs = await Promise.all([0, 1, 2, 3].map(() => ask(s, demo, who)));
@@ -279,7 +280,7 @@ describe("damaged and newer files", () => {
 });
 
 describe("one server", () => {
-  test("a second server on the same port, or on the same data folder, is refused; after a kill -9 the next one starts", async () => {
+  test.concurrent("a second server on the same port, or on the same data folder, is refused; after a kill -9 the next one starts", async () => {
     const dir = data("one"), s = await start(dir);
     const samePort = await start(data("other"), { port: s.port });
     expect(samePort.port).toBe(0);

@@ -126,11 +126,10 @@ export class ProjectStore {
    *  reads before anyone asks for them. Changes nothing. */
   async selfCheck(pauseMs:number,stopped:()=>boolean) {
     const found:NonNullable<typeof this.checked>={scenes:0,readable:0,missingEdition:0,done:false}, installed=new Set(this.catalog.releases.map(r=>r.id));
-    this.registry();
+    this.checked=found; this.registry();
     for(const [ws,p] of [...this.owners]) {
       await new Promise<void>(go=>setTimeout(go,pauseMs).unref?.());
       if(stopped()) return;
-      this.checked=found;
       if(this.owners.get(ws)!==p) continue;
       const stored=this.readable(p,ws); found.scenes++;
       if(!stored) continue;
@@ -143,10 +142,14 @@ export class ProjectStore {
     const projects=new Map<string,Location>(), owners=new Map<string,Location>();
     for(const [key,kind] of this.problems) if(kind==="projects") this.problems.delete(key);
     const walk=(dir:string) => {
-      const stat=lstatSync(dir);
-      if (!stat.isDirectory()) throw invalid("Invalid project folder.");
+      let stat, files;
+      try {
+        stat=lstatSync(dir);
+        if (!stat.isDirectory()) throw invalid("Invalid project folder.");
+        files=readdirSync(dir,{withFileTypes:true});
+      } catch(e) { if(dir===this.root) throw e; this.skip("projects",relative(this.root,dir),e); return; }
       // by name, so that of two folders with the same project the same one is taken every time ("Study" before "Study copy")
-      const files=readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name<b.name?-1:1);
+      files.sort((a,b)=>a.name<b.name?-1:1);
       if (files.some(f=>f.name==="project.json" && f.isFile())) try {
         const meta=JSON.parse(load(join(dir,"project.json")));
         if (meta.format!==PROJECT_FORMAT) throw invalid("Unsupported project folder format in " + dir);
