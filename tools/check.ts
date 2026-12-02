@@ -1,9 +1,9 @@
 // bun run check [--fast] [--build <name>] [--asset <id>]
 // --asset <id> checks a further asset (assets/<id>/): the asset's own checks only (types, kit, parameters, build, determinism,
 // independent reader, names, coverage, left/right, geometry, validator, motion, poses, budget, banned words, literals, and the
-// two browser checks). The platform's checks (server, commands, person, deploy, live viewer) belong to the default run.
+// two browser checks). The platform's checks (server, people, deploy, scene pages) belong to the default run.
 // Runs every check of the build brief (section 10) and exits non-zero if one fails.
-// --fast skips the checks that need the headless browser (projection self-test, frame rate, the live viewer) and dist/.
+// --fast skips the checks that need the headless browser (projection self-test, frame rate) and dist/.
 // --no-wait: say who runs a check on this Mac and exit (75) instead of waiting for it.
 //
 // Around the checks (tools/gate.ts): one check at a time on this Mac; `caffeinate -i` while it runs; every tool has a time limit
@@ -98,7 +98,7 @@ if (!nested) {
 
 // the server must never show error pages with code to visitors (R3b F4; security review S10)
 if (!own) {
-  // the public entry (server/room-public.ts, bundled by dist as server/server.js), not the station render harness
+  // the public entry (server/room-public.ts), bundled by dist as server/server.js
   const src = readFileSync(join(ROOT, "server", "room-public.ts"), "utf8"), at = src.indexOf("Bun.serve({"), serve = at < 0 ? "" : src.slice(at, at + 600);
   const ok = serve.includes("development: false") && !/development:\s*true/.test(src);
   report(ok, "server options", ok ? "server/room-public.ts passes development: false to Bun.serve" : "server/room-public.ts must pass development: false to Bun.serve (no error pages with code)");
@@ -125,15 +125,14 @@ try {
   report(true, "build", `${res.seconds.toFixed(2)} s`);
 } catch (e: any) { report(false, "parameters / build", String(e.message).split("\n")[0], String(e.message).split("\n").slice(1)); finish("aborted"); }
 
-// ---- 2b. command layer and server (step 1 of the platform): unit tests, then the integration test over real HTTP.
+// ---- 2b. shared code, server, tools and viewer: unit tests and, for the server, tests over real HTTP.
 // After the build on purpose: these tests read the built asset (assets/<asset>/build/), which a fresh checkout does not
 // have (the first automatic deploy with them failed for that reason, 2026-11-24).
 if (!own) for (const [name, dir, what] of [
-  ["commands", "shared/commands", "validation, units, limits, per-joint stale check, undo, history cap, rebuilt asset, scene.find, measure.distance; intent commands: plain-word targets, amounts, adjust, undo, state, measure, look, MCP instructions"],
-  ["cabling", "shared/room-cabling.test.ts", "routes, lengths, tray fill and labels of the cabling layer, from its records"],
+  ["shared", "shared", "a person's look, body and postures, argument schemas, posed frames against an independent computation, the cabling layer's routes, lengths and fill"],
   ["tools", `tools/gate.test.ts tools/serve-port.test.ts${fast ? "" : " tools/browser-lifeline.test.ts"}`, `the gate itself: lock, time limits, sleeps, receipt, the rule for going back a release; one server per port${fast ? "" : "; no Chrome outlives its tool"}`],
-  ["server", "server", "two live clients over HTTP, stale refusal, undo by group, resume, restart, view routing, deployed guards, author ids, Host check; MCP endpoint, look and pictures"],
-  ["live client", "viewer/src", "reconnect rules: backoff, one resync, wakes, no reconnect after disconnect (Leitbild's cases); the person's crease weights and pore pattern equal their reference implementations"],
+  ["server", "server", "scenes and projects over HTTP and MCP, undo, people and their reports, live content, cabling, the viewing check, packages, housekeeping; the public server's limits and guards, streams, release switch"],
+  ["viewer", "viewer/src", "reconnect rules: backoff, one resync, wakes, no reconnect after disconnect (Leitbild's cases); the person's crease weights and pore pattern equal their reference implementations"],
 ] as const) {
   const r = await bunTest(...dir.split(" ").map((d) => join(ROOT, d))), out = lines(r);
   report(r.ok, name, r.ok ? `${(out.find((l) => /^\s*\d+ pass\b/.test(l)) ?? "").trim()} (${what})` : `bun test ${dir} failed`, r.ok ? [] : why(r, out.filter((l) => /\(fail\)|error|expect/i.test(l))));
@@ -403,20 +402,6 @@ if (!fast) {
     if (errs.length) report(false, "viewer console", `${errs.length} error(s) or warning(s)`, errs);
     await v.close();
   } catch (e: any) { report(false, "browser checks", String(e.message)); }
-  // the person in the default view (the rig's budgets above are the rig's alone): it loads, and the frame rate while it idles
-  if (!own && existsSync(join(ROOT, "assets", "manikin", "operator-m", "operator-m.avatar.json"))) try {
-    const { openViewer } = await import("./render.ts");
-    const v = await openViewer({ buildFolder, person: true });
-    await v.page.viewport(1600, 1000);
-    await v.page.evaluate("viewer.apply({ ui: '0', view: 'three_quarter' })");
-    const st = await v.page.evaluate("viewer.person.state()"), ci = Boolean(process.env.CI);
-    const idle = await v.page.evaluate(`viewer.person.still(false), viewer.person.bench(${ci ? 2 : 60}, { idle: true })`);
-    const ok = st.loaded && st.shown && st.seated;
-    report(ok ? (ci || 1000 / idle.median_ms >= BUDGET.fps ? true : "warn") : false, "person", ok ? `${st.package} shown and seated (${st.style}, ${st.tone} tone, person ${st.person ?? "not a baked person"}); ${ci ? "frame time not measured on the CI runner" : `${idle.median_ms} ms a frame while it idles at 1600 × 1000 (pose ${idle.person_update_ms} ms, shadow map redrawn each frame), ${idle.calls} draw calls`}` : `not shown: ${st.error ?? "unknown"}`);
-    const errs = [...new Set(v.page.errors)];
-    if (errs.length) report(false, "person console", `${errs.length} error(s) or warning(s)`, errs);
-    await v.close();
-  } catch (e: any) { report(false, "person", String(e.message)); }
   if (!own) {
   // the deploy's live-site checks and its switch back, against local stand-ins of the site (about 60 s), on the dist/ built above
   if (complete && !distBuilt) report("warn", "deploy checks", "skipped: the distribution could not be built (see dist above)");
@@ -449,9 +434,6 @@ if (!fast) {
     const r = await runTool(["bun", join(ROOT, "tools", script)], { limitMs: BROWSER_MS }), log = r.out.trim().split("\n");
     report(r.ok, name, r.ok ? log.at(-1) ?? name : "Browser acceptance failed", r.ok ? [] : why(r, log.slice(-15)));
   }
-  // the shared scene in two real browsers (tools/live-accept.ts, about 10 s; 165 s in software rendering on GitHub, 2026-11-25)
-  const r = await runTool(["bun", join(ROOT, "tools", "live-accept.ts")], { limitMs: BROWSER_MS }), out = lines(r);
-  report(r.ok, "live viewer", `${out.filter((l) => l.startsWith("ok ")).length} of ${out.filter((l) => /^(ok |FAIL)/.test(l)).length} steps (two browsers and the command line on one local server: changes both ways, activity line and its Undo, stale refusal, link preview, view routing, no server)`, r.ok ? [] : why(r, out.filter((l) => l.startsWith("FAIL") || /error/i.test(l))));
   }
 }
 

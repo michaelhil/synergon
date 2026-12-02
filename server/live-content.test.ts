@@ -16,7 +16,7 @@ import { LiveReader } from "./test-support.ts";
 import { roomToolList } from "../shared/room-commands.ts";
 import { describeChange, refreshed } from "../tools/live-apps.ts";
 import type { RoomInstance } from "../shared/room.ts";
-import { Refusal } from "../shared/commands/schema.ts";
+import { Refusal } from "../shared/schema.ts";
 import {
   appPage, appRunId, distribute, embeddable, frameAddress, LIVE, orderScreens, screenWhy, validateContent,
   type AddressPolicy, type ContentContext, type LiveApp, type LiveApps, type SurfaceInfo,

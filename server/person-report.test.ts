@@ -4,19 +4,13 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runCommand } from "../shared/commands/core.ts";
-import "../shared/commands/intent.ts";
-import { newDoc, type Actor } from "../shared/commands/doc.ts";
-import { defaultPerson } from "../shared/commands/person.ts";
-import { assetFromFiles } from "../shared/commands/core.ts";
-import { readPackage } from "../shared/person-model.ts";
 import type { RoomCatalog } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
 import { loadRoomLibrary } from "./room-library.ts";
 import { newRoom, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 
-let dir = "", catalog: RoomCatalog, files: Map<string, Uint8Array>;
-beforeAll(async () => { dir = mkdtempSync(join(tmpdir(), "person-report-")); const library = await loadRoomLibrary(join(dir, "build")); catalog = library.catalog; files = library.files; }, 120_000);
+let dir = "", catalog: RoomCatalog;
+beforeAll(async () => { dir = mkdtempSync(join(tmpdir(), "person-report-")); catalog = (await loadRoomLibrary(join(dir, "build"))).catalog; }, 120_000);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const ID = "00000000-0000-4000-8000-0000000000e1";
 function scene(template: "demo" | "empty" = "empty") {
@@ -37,7 +31,7 @@ const figures = (n: any) => { const c = n.clearance; return { eye: n.eye.midpoin
   hips: [c.hips_to_armrest_pods_mm.left.clearance_mm, c.hips_to_armrest_pods_mm.right.clearance_mm], head: [c.head_to_frame_mm.nearest.part, c.head_to_frame_mm.nearest.clearance_mm], feet: Object.values(c.feet_to_pedals.legs_short_of_pedals_mm) }; };
 
 describe("at a station", () => {
-  // Written down from the old command person.report (shared/commands/person.ts) on 2026-12-02, before it was deleted. A change of
+  // Written down from the old command person.report (shared/person.ts) on 2026-12-02, before it was deleted. A change of
   // the rig's or the body's numbers on purpose changes these too: then, and only then, write them again.
   const OLD: [string, Record<string, number>, any][] = [
     ["P5 woman", {}, {"eye": [-0.5408, 0.0003, 1.0797], "monitor": 0.8837, "reach": [0.847, 0.847], "thighs": [108.6, 165.9], "knee": [-102.4, -24.3], "hips": [26.3, 27.7], "head": ["C_seat_headrest", 22.4], "feet": [115.5, 115.3]}],
@@ -49,24 +43,48 @@ describe("at a station", () => {
     const { people: [p] } = station(preset, joints).call("person.report", { person: "op", numbers: true });
     expect(figures(p.numbers)).toEqual(old);
   });
-  test("every number of the old command, for three bodies, moved joints and aims", () => {
-    const manifest = JSON.parse(Buffer.from(files.get(catalog.releases.find(r => r.asset === "rig-b")!.manifestUrl)!).toString());
-    const release = catalog.releases.find(r => r.asset === "rig-b")!, at = (p: string) => files.get(release.modelUrl.replace("model.glb", p)) ?? files.get(release.peopleUrl + p.replace("manikin/", ""))!, text = (b: Uint8Array) => Buffer.from(b).toString();
-    const packages = Object.fromEntries(["operator-m", "operator-f", "clay-m", "clay-f"].map(id => { const m = JSON.parse(text(at(`manikin/${id}/${id}.avatar.json`))); return [id, readPackage(id, m, at(`manikin/${id}/${m.glb}`), JSON.parse(text(at(`manikin/${id}/${m.posesFile}`))))]; }));
-    const asset = { ...assetFromFiles(manifest, at("model.glb")), people: { packages, defaultPerson: defaultPerson(packages)! } }, actor: Actor = { kind: "agent", id: "a1a1a1a1", label: "x" };
-    for (const preset of ["P5 woman", "P50 man", "M95H"]) for (const joints of [{}, { J_mon_height: -0.03, J_seat_recline: 0.3, J_seat_height: -0.02 }] as Record<string, number>[]) for (const aimed of [false, true]) {
-      const doc = newDoc(asset, asset.people.defaultPerson), run = (id: string, args: object) => { const r = runCommand({ doc, asset }, actor, { id, args }); if (!r.ok) throw new Error(JSON.stringify(r.error)); return r.result as any; };
-      run("person.set", { preset });
-      doc.pose = { ...joints };
-      if (aimed) run("person.pose", { look_at: "touchscreen", right_hand: { point: "touchscreen" }, left_foot: "floor" });
-      const old = run("person.report", {}), s = station(preset, joints);
-      if (aimed) s.call("person.set", { person: "op", aims: { look: "S_ts_screen", right_hand: { mode: "point", target: "S_ts_screen" }, left_foot: { mode: "floor" } } });
-      const { people: [p] } = s.call("person.report", { person: "op", numbers: true });
-      if (aimed) expect(doc.person!.aims).toEqual(s.record.scene.people[0]!.state.aims!);
-      for (const part of ["eye", "sight", "reach", "clearance", "aims"]) expect([preset, joints, aimed, part, p.numbers[part]]).toEqual([preset, joints, aimed, part, old[part]]);
-      for (const line of old.text.split("\n").slice(1)) expect(p.text).toContain(line);
+  test("the eye is the survey-true seat, every group has its source, and a body that no preset has gets clearances from its own shape", () => {
+    for (const [preset, baked] of [["P5 woman", "F05"], ["P50 man", "M50"], ["P95 man", null]] as const) {
+      const { people: [p] } = station(preset).call("person.report", { numbers: true }), n = p.numbers, c = n.clearance;
+      expect([preset, p.body.baked_person, c.evaluated]).toEqual([preset, baked, true]);
+      expect(c.body_capsules).toContain(baked ? "baked" : "derived");
+      expect(n.eye.above_cushion_m).toBeCloseTo(n.eye.survey_sitting_eye_height_m - n.eye.cushion_compression_m, 2);
+      for (const k of ["main_monitor", "touchscreen"]) { expect(n.sight[k].source).toContain("runtime-queries.toml"); expect(n.sight[k].gaze_cone).toMatchObject({ from_down_deg: 0, to_down_deg: 30, side_half_deg: 15 }); }
+      for (const g of [n.reach.left_grip, n.reach.right_grip]) expect(g.source).toContain("acromionradialelength");
+      for (const k of ["thigh_to_grip_mounts_mm", "knee_crease_to_seat_front_mm", "hips_to_armrest_pods_mm", "head_to_frame_mm", "feet_to_pedals"]) expect(c[k].source.length).toBeGreaterThan(40);
     }
-  }, 120_000);
+    const s = station("P50 man"); s.call("person.set", { person: "op", body: { stature: 1700, mass: 110, r_hipbreadthsitting: 1.5 } });
+    const [p] = s.call("person.report", { what: "clearance", numbers: true }).people;
+    expect([p.body.baked_person, p.numbers.clearance.evaluated]).toEqual([null, true]); expect(p.text).not.toContain("not evaluated");
+  });
+  test("the findings of three people in the rig: her seat too deep and her feet short, his hips against the pods; the touchscreen moved", () => {
+    const at = (preset: string, joints = {}) => station(preset, joints).call("person.report", { numbers: true }).people[0].numbers, f = at("F05"), m = at("M50"), h = at("M95H");
+    expect(f.clearance.knee_crease_to_seat_front_mm.solved_body).toBeLessThan(-50);
+    expect(f.clearance.feet_to_pedals.legs_short_of_pedals_mm.left).toBeGreaterThan(50);
+    expect(h.clearance.hips_to_armrest_pods_mm.left.clearance_mm).toBeLessThan(0);
+    expect(m.clearance.feet_to_pedals.legs_short_of_pedals_mm.left).toBe(0);
+    expect(f.sight.main_monitor.top_edge_above_eye_mm).toBeGreaterThan(h.sight.main_monitor.top_edge_above_eye_mm);
+    expect(f.reach.left_grip.share_of_arm).toBeGreaterThan(h.reach.left_grip.share_of_arm);
+    // the screen 50 mm lower; the eye moves a little with the head, which follows the gaze to the screen
+    const low = at("M50", { J_mon_height: -0.05 }); expect(Math.abs(low.sight.main_monitor.top_edge_above_eye_mm - (m.sight.main_monitor.top_edge_above_eye_mm - 50))).toBeLessThan(3);
+  });
+  test("aims: contact for all three presets, a distant point, a touch that falls short, a target behind the seat, feet on the floor", () => {
+    for (const preset of ["P5 woman", "P50 man", "P95 man"]) {
+      const s = station(preset); s.call("person.set", { person: "op", aims: { look: "S_ts_screen", right_hand: { mode: "touch", target: "S_ts_screen" } } });
+      const [p] = s.call("person.report", { what: "aims", numbers: true }).people, a = p.numbers.aims;
+      expect([a.look.on_target, a.right_hand.status, a.look.angle_deg < 1, a.right_hand.distance_mm < 4]).toEqual([true, "contact", true, true]);
+      expect(p.text).toContain("the line of sight passes through");
+    }
+    const s = station("P50 man"), aims = (a: object) => { s.call("person.set", { person: "op", aims: a }); return s.call("person.report", { what: "aims", numbers: true }).people[0].numbers.aims; };
+    const point = aims({ right_hand: { mode: "point", target: "C_stand_soundbar" } }).right_hand;
+    expect([point.status, point.angle_deg < 2, point.distance_mm > 200, point.reach_share > 1]).toEqual(["aimed", true, true, true]);
+    const touch = aims({ right_hand: { mode: "touch", target: "C_stand_soundbar" } }).right_hand;
+    expect([touch.status, touch.distance_mm > 200]).toEqual(["short", true]);
+    const behind = aims({ look: "C_seat_headrest", right_hand: { mode: "point", target: "C_seat_headrest" }, left_foot: { mode: "on", target: "C_seat_headrest" } });
+    expect([behind.look.status, behind.look.on_target, behind.right_hand.status, behind.left_foot.status]).toEqual(["behind", false, "behind", "behind"]);
+    const feet = aims({ left_hand: { mode: "rest" }, right_foot: { mode: "floor" }, left_foot: { mode: "on", target: "D_pedal_face_2" } });
+    expect([feet.left_hand.status, feet.right_foot.target, feet.right_foot.status, feet.left_foot.status]).toEqual(["contact", "D_origin", "contact", "contact"]);
+  });
 });
 
 describe("in a chair, standing, and who is named", () => {

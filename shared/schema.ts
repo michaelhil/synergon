@@ -1,28 +1,21 @@
-// A small validator for the argument schemas of the commands (shared/commands/registry.ts). It covers
+// A small validator for the argument schemas of the commands (shared/room-commands.ts, shared/project-commands.ts). It covers
 // only the subset the commands use: object (with required keys and no others), map (string → value),
-// number and integer (with unit and range), string (with enum or pattern), boolean, array, and a choice
+// number and integer (with range), string (with enum or pattern), boolean, array, and a choice
 // between alternatives. The schemas are written in JSON Schema spelling (a map is an object whose
-// `additionalProperties` is a schema; `unit` is an extra keyword), so the same objects can later be
-// handed to a model as tool schemas without a conversion. Pure TypeScript, no dependency.
+// `additionalProperties` is a schema), so the same objects are the MCP tools' schemas. No dependency.
 
 export type Schema = { description?: string } & (
   | { type: "object"; properties?: Record<string, Schema>; required?: string[]; additionalProperties?: Schema | false; propertyNames?: { pattern: string } }
-  | { type: "number" | "integer"; unit?: string; minimum?: number; maximum?: number }
+  | { type: "number" | "integer"; minimum?: number; maximum?: number }
   | { type: "string"; enum?: string[]; pattern?: string; maxLength?: number }
   | { type: "boolean" | "null" }
   | { type: "array"; items: Schema; minItems?: number; maxItems?: number }
   | { anyOf: Schema[] }
 );
 
-export interface TargetRef { id: string; kind: "adjustment" | "part" | "datum" | "joint" | "group"; label: string }
-
-/** The error shape of every refusal: what went wrong, what to do about it, and (for bad arguments) the schema. */
-export interface CommandError { code: string; message: string; hint: string; schema?: Schema; candidates?: TargetRef[] }
-
-/** Thrown by a command (or the document) to refuse; turned into `{ok: false, error}` by the caller. */
+/** Thrown by a command to refuse: what went wrong and what to do about it; the caller turns it into the reply's error. */
 export class Refusal extends Error {
-  constructor(public code: string, message: string, public hint: string, public schema?: Schema, public candidates?: TargetRef[]) { super(message); }
-  toError(): CommandError { return { code: this.code, message: this.message, hint: this.hint, ...(this.schema ? { schema: this.schema } : {}), ...(this.candidates?.length ? { candidates: this.candidates } : {}) }; }
+  constructor(public code: string, message: string, public hint: string) { super(message); }
 }
 
 const show = (v: unknown) => { const s = JSON.stringify(v); return s === undefined ? String(v) : s.length > 60 ? s.slice(0, 57) + "..." : s; };
@@ -44,7 +37,7 @@ export function check(schema: Schema, value: unknown, path = "args"): string | n
     case "null": return value === null ? null : `${path}: expected null, got ${show(value)}`;
     case "boolean": return typeof value === "boolean" ? null : `${path}: expected true or false, got ${show(value)}`;
     case "number": case "integer": {
-      if (typeof value !== "number" || !Number.isFinite(value)) return `${path}: expected ${what(schema)}${schema.unit ? ` (${schema.unit})` : ""}, got ${show(value)}`;
+      if (typeof value !== "number" || !Number.isFinite(value)) return `${path}: expected ${what(schema)}, got ${show(value)}`;
       if (schema.type === "integer" && !Number.isInteger(value)) return `${path}: expected a whole number, got ${value}`;
       if (schema.minimum !== undefined && value < schema.minimum) return `${path}: ${value} is below the minimum ${schema.minimum}`;
       if (schema.maximum !== undefined && value > schema.maximum) return `${path}: ${value} is above the maximum ${schema.maximum}`;

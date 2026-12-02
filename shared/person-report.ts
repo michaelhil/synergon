@@ -23,9 +23,9 @@ export type StationNumbers = ReturnType<typeof ergonomics>;
 export type Aims = Record<string, AimResult>;
 /** The words for a target's id ("Touchscreen", "Wall display: Screen"). */
 export type NameOf = (target: string) => string;
-export const REPORT_HOW = "A point estimate at the rig's photo-estimated sizes and the survey's body; no range yet.";
+const REPORT_HOW = "A point estimate at the rig's photo-estimated sizes and the survey's body; no range yet.";
 export const REPORT_BY = "The server, from the person's own solver and its bindings (shared/person-model.ts, viewer/src/person/), the code the page draws with. Left out: the page's idle motion (a few millimetres of breathing and weight shift) and the mesh's own contact with the seat. Nothing here is an assessment.";
-export const AIM_SOURCE = "Posed component box centres or named rig points. Gaze uses the solved eye axes and an angular tolerance. Hand reach is shoulder-to-target distance divided by upper arm, forearm and wrist-to-index-tip length. Hand and foot contact uses the solved fingertip, palm or sole and a distance tolerance. Tolerances are in runtime-person.toml [operator.aim].";
+const AIM_SOURCE = "Posed component box centres or named rig points. Gaze uses the solved eye axes and an angular tolerance. Hand reach is shoulder-to-target distance divided by upper arm, forearm and wrist-to-index-tip length. Hand and foot contact uses the solved fingertip, palm or sole and a distance tolerance. Tolerances are in runtime-person.toml [operator.aim].";
 
 const r1 = (x: number) => Math.round(x * 10) / 10, cm = (m: number) => r1(m * 100), share = (x: number) => Math.round(x * 1000) / 1000;
 const mmText = (x: number | null | undefined) => (x === null || x === undefined ? "not evaluated" : `${Math.round(x)} mm`);
@@ -33,7 +33,7 @@ const behind = (x: number) => `${Math.abs(Math.round(x))} mm ${x >= 0 ? "behind"
 const wants = (what: string, part: ReportPart) => what === "all" || what === part;
 
 /** Gaze and named limb targets, one line each. */
-export function aimLines(aims: Aims, nameOf: NameOf): string[] {
+function aimLines(aims: Aims, nameOf: NameOf): string[] {
   return Object.entries(aims).map(([key, a]) => {
     const limb = key === "look" ? "Gaze" : key[0].toUpperCase() + key.slice(1).replace("_", " ");
     const name = a.mode === "floor" ? (a.target === "D_origin" ? "the deck" : "the floor") : nameOf(a.target).replace(/\s*\([^)]*\)/g, "");
@@ -49,11 +49,11 @@ export function aimLines(aims: Aims, nameOf: NameOf): string[] {
 }
 
 /** A person seated at a station. */
-export function stationLines(r: StationNumbers, what: string, nameOf?: NameOf): string[] {
+function stationLines(r: StationNumbers, what: string, nameOf: NameOf): string[] {
   const out: string[] = [], e = r.eye, m = r.sight.main_monitor, t = r.sight.touchscreen, c = r.clearance;
   const cone = (x: typeof m) => (x.gaze_cone.whole_area_inside ? "the whole active area inside the gaze cone" : x.gaze_cone.centre_inside ? `centre inside the gaze cone, ${x.gaze_cone.outside.join(", ").replace(/_/g, " ")} outside it` : `centre outside the gaze cone (${x.gaze_cone.from_down_deg}–${x.gaze_cone.to_down_deg}° below horizontal, ±${x.gaze_cone.side_half_deg}° sideways)`);
   const sl = (x: typeof m, name: string) => `${name}: ${cm(x.distance_m)} cm from the eye, centre ${Math.abs(x.centre_below_eye_deg)}° ${x.centre_below_eye_deg >= 0 ? "below" : "above"} the eye's horizontal and ${Math.abs(x.centre_left_of_ahead_deg)}° to the ${x.centre_left_of_ahead_deg >= 0 ? "left" : "right"}, ${x.off_normal_deg}° off the screen's normal; top edge ${Math.abs(Math.round(x.top_edge_above_eye_mm))} mm ${x.top_edge_above_eye_mm >= 0 ? "above" : "below"} the eye; ${cone(x)}.`;
-  if (wants(what, "eye")) out.push(`Eye (midpoint): ${e.midpoint_m.map((x) => x.toFixed(3)).join(", ")} m; ${cm(e.above_cushion_m)} cm above the cushion (survey sitting eye height ${cm(e.survey_sitting_eye_height_m)} cm less ${cm(e.cushion_compression_m)} cm of cushion), ${cm(e.above_deck_m)} cm above the deck.`);
+  if (wants(what, "eye")) out.push(`Eye (midpoint): ${cm(e.above_deck_m)} cm above the deck, ${cm(e.above_cushion_m)} cm above the cushion (survey sitting eye height ${cm(e.survey_sitting_eye_height_m)} cm less ${cm(e.cushion_compression_m)} cm of cushion).`);
   if (wants(what, "sight")) out.push(sl(m, "Main monitor"), sl(t, "Touchscreen"));
   if (wants(what, "reach")) out.push(`Reach: left grip at ${Math.round(r.reach.left_grip.share_of_arm * 100)} % of the arm's length (${cm(r.reach.left_grip.shoulder_to_grip_m)} cm from the shoulder), right grip ${Math.round(r.reach.right_grip.share_of_arm * 100)} %; short of the grip: ${[r.reach.left_grip, r.reach.right_grip].map((g) => g.out_of_reach_mm === null ? "hand aimed elsewhere" : `${g.out_of_reach_mm} mm`).join(" / ")} (left / right).`);
   if (wants(what, "clearance")) {
@@ -66,7 +66,7 @@ export function stationLines(r: StationNumbers, what: string, nameOf?: NameOf): 
     if (f.left !== null && f.right !== null) out.push(f.left > 0 || f.right > 0 ? `Feet short of the pedals by ${f.left} / ${f.right} mm (left / right).` : "Both feet reach their pedals.");
     else for (const side of ["left", "right"]) if (f[side] !== null) out.push(f[side] > 0 ? `The ${side} foot falls ${f[side]} mm short of its pedal.` : `The ${side} foot reaches its pedal.`);
   }
-  if (nameOf && wants(what, "aims")) out.push(...aimLines(r.aims, nameOf));
+  if (wants(what, "aims")) out.push(...aimLines(r.aims, nameOf));
   return out;
 }
 
@@ -84,17 +84,17 @@ export interface ChairSeat extends Solved { report: ChairReport; aims: Aims }
 export interface StandReport extends Solved { above_floor_m: number; report: StandResult["report"] }
 
 type Part = Record<string, unknown> | string;
-export interface Findings { eye?: Part; sight?: Part; reach?: Part; clearance?: Part; aims?: Part; not_applicable: Record<string, string>; notes: string[]; lines: string[] }
+export interface Findings { eye?: Part; sight?: Part; reach?: Part; clearance?: Part; aims?: Part; aims_source?: string; not_applicable: Record<string, string>; notes: string[]; lines: string[] }
 /** The groups of a report that were asked for; the others are left out, also from the reasons. */
 function only(what: string, all: Findings): Findings {
   if (what === "all") return all;
   const part = what as ReportPart;
-  return { ...(all[part] !== undefined ? { [part]: all[part] } : {}), not_applicable: Object.fromEntries(Object.entries(all.not_applicable).filter(([k]) => k.split(".")[0] === part)), notes: all.notes, lines: all.lines };
+  return { ...(all[part] !== undefined ? { [part]: all[part] } : {}), ...(part === "aims" && all.aims_source ? { aims_source: all.aims_source } : {}), not_applicable: Object.fromEntries(Object.entries(all.not_applicable).filter(([k]) => k.split(".")[0] === part)), notes: all.notes, lines: all.lines };
 }
 
 export function stationFindings({ numbers }: StationReport, what: string, nameOf: NameOf): Findings {
   const { notes, ...parts } = numbers;
-  return only(what, { ...parts, not_applicable: {}, notes, lines: [...stationLines(numbers, what, nameOf), REPORT_HOW] });
+  return only(what, { ...parts, ...(Object.keys(numbers.aims).length ? { aims_source: AIM_SOURCE } : {}), not_applicable: {}, notes, lines: [...stationLines(numbers, what, nameOf), REPORT_HOW] });
 }
 
 const HAND_PLACES: Record<string, string> = { lap: "the lap", D_armrest_L: "the left armrest", D_armrest_R: "the right armrest" };
@@ -153,7 +153,7 @@ export function chairFindings({ report, aims }: ChairSeat, what: string, fullNam
       legs_and_hips_to_desk_mm: desk ? c.legs_to_parts_around : null, forearms_to_desk_mm: desk ? c.forearms_to_parts_around : null, thighs_and_hips_to_armrest_pads_mm: c.thighs_to_armrest_pads,
       feet_to_floor: { legs_short_of_floor_mm: legs, foot_error_mm: f.foot_error_mm, source: "the solved legs' reach to the floor below the chair (D_floor)" },
       source: c.method },
-    aims: named, not_applicable, notes: report.notes, lines });
+    aims: named, ...(Object.keys(named).length ? { aims_source: AIM_SOURCE } : {}), not_applicable, notes: report.notes, lines });
 }
 
 export function standFindings({ above_floor_m, report }: StandReport, what: string): Findings {

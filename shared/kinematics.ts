@@ -1,6 +1,6 @@
 // Read the node tree of a synergon GLB and pose it with joint values, giving the world frame (model frame:
 // metres, Z up) of every node. Posing goes through shared/pose.ts, the single definition. Used in Bun by the
-// command measure.distance (shared/commands/core.ts) on the server; the viewer gets the same frames from its
+// server (measures, the person's solves); the viewer gets the same frames from its
 // own three.js scene.
 import { composeTrs, poseFromRest, type JointKinematics, type JointValue, type Trs } from "./pose.ts";
 import type { Quat, Vec3 } from "./math.ts";

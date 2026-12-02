@@ -2,7 +2,7 @@ import { operatorFields } from "./room-person.ts";
 import { REPORT_PARTS } from "./person-report.ts";
 import { assessmentCommands, viewingCommands } from "./assessment-commands.ts";
 // HTTP, the agent guide, and MCP derive their argument contracts from this list.
-import type { Schema } from "./commands/schema.ts";
+import type { Schema } from "./schema.ts";
 const object = (properties: Record<string, Schema>, required: string[] = []): Schema => ({
   type: "object", properties, required, additionalProperties: false,
 });

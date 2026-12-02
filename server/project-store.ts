@@ -7,7 +7,7 @@ import { migrateScene, ROOM_SCHEMA, sceneReleases, type RoomCatalog, type RoomSc
 import { currentBuilds, moveScene } from "./room-builds.ts";
 import { keepDemoRuns, newRoom, parseRoom, RoomError, storedRecord, type RoomRecord, type RoomTemplate } from "./room-model.ts";
 import type { LiveApps } from "../shared/room-content.ts";
-import { isId as isWorkspaceId } from "./names.ts";
+import { isId } from "./names.ts";
 import { LIMITS } from "./limits.ts";
 import { fields, id, inspectPackage, invalid, makePackage, markdown, name, object, ProjectError, projectPins, resolvePackage } from "./project-package.ts";
 
@@ -74,7 +74,7 @@ function safeFolder(raw: unknown) {
 const folderLabel = (n:string) => n.replace(/[<>:"\\/|?*\p{C}]/gu,"-").replace(/^\.+/,"").trim() || "Project";
 const fileIds = (dir:string) => {
   if (!lstatSync(dir).isDirectory()) throw invalid("Expected a project data directory.");
-  return readdirSync(dir,{withFileTypes:true}).filter(f=>f.isFile() && f.name.endsWith(".json") && isWorkspaceId(f.name.slice(0,-5))).map(f=>f.name.slice(0,-5)).sort();
+  return readdirSync(dir,{withFileTypes:true}).filter(f=>f.isFile() && f.name.endsWith(".json") && isId(f.name.slice(0,-5))).map(f=>f.name.slice(0,-5)).sort();
 };
 /** A scene file's text around the record's own (storedRecord). */
 const storedText = ({portableId,sourceRevision}:StoredScene, record:string) => JSON.stringify({portableId,sourceRevision}).slice(0,-1)+",\"record\":"+record+"}";

@@ -2,7 +2,7 @@ import type { OperatorOptions,OperatorPatch } from "./room-person.ts";
 // The scene is Z-up. x grows east, y north, and positive yaw turns east towards north.
 // Placement uses the release's declared floor anchor. Joint settings use metres/radians.
 import type { ProjectTransfer } from "./project.ts";
-import type { PersonState } from "./commands/doc.ts";
+import type { PersonState } from "./person-state.ts";
 import type { JointValue, JointType } from "./pose.ts";
 import type { SceneContent, SurfaceInfo } from "./room-content.ts";
 import type { ChairAround } from "../viewer/src/person/chair-binding.ts";

@@ -13,7 +13,7 @@ import {
 import { ROOM_SCHEMA, ROOM_SCHEMA_V1, ROOM_PEOPLE_MAX, PERSON_ID, migrateScene, sceneReleases, type RoomCatalog, type RoomLighting, type RoomScene } from "../shared/room.ts";
 import { contentShapeOk } from "../shared/room-content.ts";
 import { validateInstance, validatePeople, validateLighting, parseRoom } from "./room-model.ts";
-import { cleanName, isWorkspaceId } from "./names.ts";
+import { cleanName, isId } from "./names.ts";
 
 export class ProjectError extends Error {
   constructor(
@@ -33,7 +33,7 @@ export function fields(x: unknown, allowed: string[], required = allowed): asser
     throw invalid("Expected fields " + allowed.join(", ") + ".");
 }
 export function id(value: unknown) {
-  if (!isWorkspaceId(value)) throw invalid("Expected a version-4 UUID.");
+  if (!isId(value)) throw invalid("Expected a version-4 UUID.");
   return value;
 }
 export function name(value: unknown) {

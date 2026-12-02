@@ -1,5 +1,5 @@
-import type { PersonState } from "./commands/doc.ts";
-import type { Schema } from "./commands/schema.ts";
+import type { PersonState } from "./person-state.ts";
+import type { Schema } from "./schema.ts";
 
 export type OperatorPatch=Partial<Pick<PersonState,"style"|"sex"|"tone"|"glasses"|"headset"|"body"|"posture">>&{preset?:string};
 export interface OperatorOptions {

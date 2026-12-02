@@ -1,10 +1,10 @@
-// bun run render [--set ortho|sheet|ids|groups|matched|focus|ui|landing|selftest|wiki|all] [--only <group or id>[,…]] [--out <dir>]
+// bun run render [--set ortho|sheet|ids|groups|matched|focus|view|selftest|wiki|all] [--only <group or id>[,…]] [--out <dir>]
 //                [--build <name>] [--pose J_x:val,...] [--cam <name>] [--fit <group or id>[,…]] [--mode ids|class] [--viewer <dir>]
 //                [--photos <dir>] [--asset <id>] [--frames] [--plain]
 //   --set view --camera x,y,z,tx,ty,tz,fov [--name <file>] [--size w,h]   one free perspective view (model frame)
 // --asset <id> renders a further asset (assets/<id>/build/): output under work/<id>/renders/<set>/, images with photo pixels
-// under private/renders/<id>/, photo cameras from private/evidence/<id>/cameras.json. The sets wiki and landing are the first asset's.
-// Drives the real viewer page in headless Chromium (same renderer the user sees) and writes PNGs.
+// under private/renders/<id>/, photo cameras from private/evidence/<id>/cameras.json. The set wiki is the first asset's.
+// Drives the asset renderer's page (viewer/src/app.ts) in headless Chromium and writes PNGs.
 // Output: work/renders/<set>/…  (or work/<build folder>/renders/<set>/…). Anything containing photo pixels
 // (matched side-by-side and outline images) goes to private/renders/matched/ instead.
 //
@@ -155,25 +155,19 @@ export class Browser {
   close() { return this.chrome.close(); }
 }
 
-/** One viewer session: server + browser + page with the viewer loaded and its UI hidden. */
-/** The viewer in headless Chromium on a throwaway server. The rig's pictures are of the rig alone: the person is left out
- *  (person=0) unless `person` is given (then the page loads the default person and waits for it). */
-export async function openViewer(opts: { buildFolder?: string; photos?: string; requests?: string[]; person?: boolean; asset?: string } = {}) {
-  // an empty temporary Playground: no pose of the shared scene reaches a picture
-  const server = await startServer({ port: 0, buildFolder: opts.buildFolder, asset: opts.asset, photos: opts.photos, requests: opts.requests, data: "temp" });
-  const origin = `http://127.0.0.1:${server.port}`;
+/** One session of the asset renderer: server, headless Chromium, and the page with the built asset loaded (viewer/src/app.ts). */
+export async function openViewer(opts: { buildFolder?: string; photos?: string; requests?: string[]; asset?: string } = {}) {
+  const server = await startServer({ port: 0, buildFolder: opts.buildFolder, asset: opts.asset, photos: opts.photos, requests: opts.requests });
+  const origin = server.url;
   const browser = await Browser.launch();
-  // the page of a workspace: the Playground the server made (its real id from the list, not the local alias)
-  const playground = (await (await fetch(`${origin}/api/workspaces?limit=1`)).json()).workspaces?.[0]?.id;
-  const page = await browser.page(`${origin}/workspaces/${playground}?ui=0${opts.person ? "" : "&person=0"}${opts.asset && opts.asset !== "rig-b" ? `&name=${encodeURIComponent(opts.asset)}` : ""}`);
+  const page = await browser.page(`${origin}/${opts.asset && opts.asset !== "rig-b" ? `?name=${encodeURIComponent(opts.asset)}` : ""}`);
   await page.viewport(1200, 900);
   await page.waitFor("window.viewerReady || window.viewerError", "the viewer to load");
   const err = await page.evaluate("window.viewerError || null");
   if (err) { await browser.close(); server.stop(true); throw new Error("viewer failed to load: " + err); }
-  if (opts.person) { const ok = await page.waitFor("viewer.person ? viewer.person.ready.then((x) => x ? 'ok' : 'failed') : null", "the person", 60000).catch(() => "timeout"); if (ok !== "ok") { await browser.close(); server.stop(true); throw new Error("the person did not load: " + ok); } }
   const shot = async (o: Record<string, unknown>, file: string, w = 1200, h = 900) => {
     await page.viewport(w, h);
-    const st = await page.evaluate(`viewer.apply(${JSON.stringify({ ui: "0", ...o })})`);
+    const st = await page.evaluate(`viewer.apply(${JSON.stringify(o)})`);
     await page.screenshot(file);
     return st;
   };
@@ -232,7 +226,7 @@ if (import.meta.main) {
   if (opt("--viewer")) process.env.SYNERGON_VIEWER_DIR = opt("--viewer");   // viewer source directory (default "viewer")
   const sets = (opt("--set") ?? "sheet").split(",").flatMap((s) => (s === "all" ? ["ortho", "sheet", "ids", "groups", "matched"] : [s]));
   const only = opt("--only"), pose = opt("--pose"), asset = opt("--asset") ?? "rig-b", own = asset !== "rig-b";
-  if (own && sets.some((s) => s === "wiki" || s === "landing" || opt("--photos"))) { console.error(`error: the sets wiki and landing, and --photos, are the first asset's; not available with --asset ${asset}`); process.exit(1); }
+  if (own && sets.some((s) => s === "wiki" || opt("--photos"))) { console.error(`error: the set wiki and --photos are the first asset's; not available with --asset ${asset}`); process.exit(1); }
   // masked photo copies: given with --photos, and always for the documentation set
   const photos = opt("--photos") ? resolve(ROOT, opt("--photos")!) : sets.includes("wiki") ? join(ROOT, "wiki", "img", "photos") : undefined;
   if (photos && !existsSync(photos)) { console.error(`error: no folder ${photos} (masked photo copies photo-<n>.jpg are expected there)`); process.exit(1); }
@@ -276,7 +270,7 @@ if (import.meta.main) {
       await v.sheet({ title: "", cols: 3, tileWidth: 560, tiles: [photo, { src: v.urlOf(render), label: "Model from the solved camera" }, { src: v.urlOf(outlineTile), label: "Model outlines on the photo" }] }, strip); files.push(strip);
     }
     // every request the pages made: only the viewer, the model, the sheet page, model-only tiles and the masked photos
-    const allowed = /^\/(index\.html|viewer\.(js|css)|version\.json|favicon\.ico|private\/evidence\/cameras\.json|asset\/[^/]+|_tools\/[^/]+|_photos\/photo-\d+\.jpg|work\/renders\/(matched-masked|wiki)\/.+)$/;
+    const allowed = /^\/(index\.html|app\.js|chunk-[a-z0-9]+\.js|version\.json|favicon\.ico|private\/evidence\/cameras\.json|asset\/[^/]+|_tools\/[^/]+|_photos\/photo-\d+\.jpg|work\/renders\/(matched-masked|wiki)\/.+)$/;
     const odd = [...new Set(served.slice(from).filter((p) => !allowed.test(p.endsWith("/") ? p + "index.html" : p)))];
     if (odd.length) throw new Error(`the pages asked for ${odd.length} unexpected file(s) (${odd.join(", ")}); a photo comparison may only read the masked copies, so nothing written may be trusted`);
     const used = served.slice(from).filter((p) => p.startsWith("/_photos/"));
@@ -382,33 +376,12 @@ if (import.meta.main) {
         const cam = opt("--camera"); if (!cam) { console.error("view: give --camera x,y,z,tx,ty,tz,fov"); failed = true; continue; }
         const [w, h] = (opt("--size") ?? "1400,1000").split(",").map(Number), f = join(out, `${(opt("--name") ?? "view").replace(/[^A-Za-z0-9_-]/g, "")}.png`);
         await v.shot({ ...common, camera: cam, ...(opt("--mode") ? { mode: opt("--mode") } : {}) }, f, w, h); files.push(f);
-      } else if (set === "ui") {
-        // the page as a person sees it, panels included
-        for (const [name, o] of [["default", {}], ["by_component", { mode: "ids" }], ["by_data_source", { mode: "class" }]] as [string, Record<string, unknown>][]) { const f = join(out, `${name}.png`); await v.shot({ ...common, ...o, ui: "1" }, f, 1600, 1000); files.push(f); }
-      } else if (set === "landing") {
-        // the landing's picture (viewer/landing-rig.webp): the rig with the default person seated, from the real viewer, nothing written
-        // in it, at most 60 kB. The camera is the named view below unless --view or --camera says otherwise.
-        const lv = await openViewer({ buildFolder, person: true });
-        try {
-          const file = join(ROOT, "viewer", "landing-rig.webp"), W = 960, H = 720, look = opt("--camera") ? { camera: opt("--camera") } : { view: opt("--view") ?? "three_quarter" };
-          await lv.page.viewport(W, H);
-          await lv.page.evaluate(`viewer.apply(${JSON.stringify({ ui: "0", ...look })})`);
-          const seated = await lv.page.evaluate("viewer.person.state()");
-          if (!seated?.shown) throw new Error("the person is not shown");
-          await sleep(900);
-          let bytes = 0;
-          for (let q = 90; q >= 40; q -= 5) {
-            const buf = Buffer.from((await lv.page.call("Page.captureScreenshot", { format: "webp", quality: q })).data, "base64");
-            if (buf.length <= 60_000 || q === 40) { writeFileSync(file, buf); bytes = buf.length; break; }
-          }
-          files.push(file); console.log(`landing: ${W} × ${H} WebP, ${bytes} bytes`);
-        } finally { await lv.close(); }
       } else if (set === "selftest") {
         const r = await v.page.evaluate("viewer.selfTest()");
         console.log(`selftest: ${r.pass ? "PASS" : "FAIL"}: ${r.checked} points over ${r.cameras.length} camera(s), worst error ${Number(r.worst_px).toFixed(3)} px (tolerance ${r.tolerance_px} px)`);
         mkdirSync(out, { recursive: true }); writeFileSync(join(out, "selftest.json"), JSON.stringify(r, null, 1));
         if (!r.pass) failed = true;
-      } else { console.error(`unknown set '${set}' (ortho, sheet, ids, groups, matched, focus, view, ui, landing, selftest, wiki, all)`); failed = true; continue; }
+      } else { console.error(`unknown set '${set}' (ortho, sheet, ids, groups, matched, focus, view, selftest, wiki, all)`); failed = true; continue; }
       const sec = (performance.now() - t0) / 1000, kept = Page.kept; Page.kept = 0;
       const folders = [...new Set(files.map((f) => relative(ROOT, join(f, ".."))))];
       console.log(`${set}: ${files.length} image(s) in ${sec.toFixed(2)} s${files.length ? " → " + (files.length > 1 ? folders.map((d) => `${d}/ (${files.filter((f) => relative(ROOT, join(f, "..")) === d).length})`).join(", ") : relative(ROOT, files[0])) : ""}${kept ? `; ${kept} showed the same picture as before and were left untouched` : ""}`);

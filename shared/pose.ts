@@ -23,7 +23,6 @@ export interface JointKinematics { type: JointType; axis: number[] | null; lower
 /** A rigid transform: translation then rotation (unit quaternion x, y, z, w). */
 export interface Trs { t: Vec3; q: Quat }
 
-export const IDENTITY: Trs = { t: [0, 0, 0], q: [0, 0, 0, 1] };
 
 /** a · b : apply b first, then a. */
 export function composeTrs(a: Trs, b: Trs): Trs {

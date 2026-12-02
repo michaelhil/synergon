@@ -1,79 +1,45 @@
 <!doctype html>
-<html lang="en" class="page">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Synergon is a tool for the layout, design and evaluation of work environments. Explore the current 3D example, a remote operator’s station.">
-<title>Synergon</title>
-<link rel="help" href="/llms.txt" type="text/plain" title="Synergon agent guide">
+<title>Asset renderer</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="/viewer.css">
+<!-- The page of the render tools (viewer/src/app.ts, tools/render.ts): one asset on a plain stage. Not in the release. -->
+<style>
+  :root { font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #1b1e23; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { background: #8d939c; }
+  #stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse 90% 80% at 50% 38%, #d3d7dd 0%, #b4b9c1 48%, #8e949d 100%); }
+  #frame { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  #frame > canvas, #frame > img, #frame > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #frame > img { object-fit: fill; }
+  #gl { touch-action: none; outline: none; cursor: grab; }
+  #overlay, #hud { pointer-events: none; }
+  #status { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #fafbfc; padding: 10px 16px; border-radius: 8px; }
+  #status.error { color: #a11; max-width: 70%; white-space: pre-wrap; }
+  #caption { position: absolute; left: 12px; top: 10px; font-size: 15px; font-weight: 600; color: #1b1e23; background: rgba(255,255,255,.72); padding: 2px 8px; border-radius: 4px; }
+  #legend { position: absolute; right: 8px; top: 8px; bottom: 8px; display: flex; flex-direction: column; flex-wrap: wrap-reverse; align-content: flex-start; gap: 1px 10px; font-size: 11px; pointer-events: none; }
+  #legend span { display: flex; align-items: center; gap: 5px; background: rgba(255,255,255,.8); padding: 0 5px; border-radius: 3px; white-space: nowrap; }
+  #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
+  #notices { display: none; }
+</style>
 </head>
-<body class="page">
-<div id="app">
-  <main><div class="pg">
-    <div class="hero-text">
-      <h1>Synergon</h1>
-      <p class="lede">Synergon is a tool for the layout, design and evaluation of work environments. In the current example, adjust a remote operator’s station and measure the seated person’s reach and sight lines.</p>
-    </div>
-    <p>An AI agent can start here. The <a href="/api/workspaces?limit=10">workspace directory</a> lists workspaces by name. The agent guide explains how to inspect a scene and find its controls.</p>
-    <footer class="pg-foot"><a href="/llms.txt">Agent guide</a> <a href="/wiki/">Documentation</a></footer>
-  </div></main>
-</div>
-<template id="viewer-template">
-<div id="viewer-shell">
-  <aside id="parts" class="ui" aria-label="Workspace panel">
-    <div id="workspace-top"></div>
-    <section id="inspector" aria-label="Component controls">
-      <details id="components">
-        <summary id="components-toggle"><span>Components</span></summary>
-        <div id="tree"></div>
-      </details>
-      <div id="inspection"><aside id="card" class="ui component-card" hidden aria-label="Selected part"></aside></div>
-    </section>
-    <div id="scene-recovery" hidden></div>
-    <footer id="toolbar" aria-label="Workspace tools">
-      <button id="copy-link" class="icon-button" type="button" aria-label="Copy view link" title="Copy view link"></button>
-      <button id="save-picture" class="icon-button" type="button" aria-label="Save picture" title="Save picture"></button>
-      <button id="trace-btn" class="icon-button" type="button" aria-label="Trace" title="Trace" aria-expanded="false" aria-controls="trace" hidden></button>
-      <button id="more-btn" class="icon-button" type="button" aria-label="Settings" title="Settings" aria-expanded="false" aria-controls="more"></button>
-    </footer>
-  </aside>
-  <button id="rail-resize" class="ui icon-button" type="button" role="separator" aria-orientation="vertical" aria-controls="parts" aria-label="Workspace panel width" title="Drag to resize. Click to collapse."></button>
-  <button id="open-parts" class="ui icon-button" type="button" aria-label="Open workspace panel" title="Open workspace panel" aria-expanded="false" aria-controls="parts"></button>
-  <div id="scrim" class="ui" hidden></div>
-  <section id="more" class="ui pop" aria-label="Settings" hidden></section>
-
-  <div id="stage">
-    <div id="frame">
-      <img id="photo" alt="" hidden>
-      <canvas id="gl" tabindex="0" aria-label="3D view of the rig"></canvas>
-      <canvas id="overlay" hidden></canvas>
-      <svg id="hud" xmlns="http://www.w3.org/2000/svg"></svg>
-      <div id="legend" hidden></div>
-      <div id="caption" hidden></div>
-    </div>
-    <div id="tip" class="ui" hidden></div>
-    <div id="status">Loading…</div>
-    <div id="notices" class="ui" aria-live="polite"></div>
-    <div id="empty" class="ui" hidden>All components are hidden. <button id="empty-show" type="button">Show all components</button></div>
-    <div id="key" class="ui" hidden></div>
-    <div id="floating-panels" class="ui"></div>
-    <div id="view-controls" class="ui" role="group" aria-label="View controls">
-      <button id="view-menu" class="icon-button" type="button" aria-label="Views" title="Views" aria-expanded="false" aria-controls="views"></button>
-      <div id="views" class="views" aria-label="Look from"></div>
-      <button id="operator-view" class="icon-button" type="button" aria-label="Operator’s eye" title="Operator’s eye"></button>
-      <button id="reset" class="icon-button" type="button" aria-label="Reset all" title="Reset all rig adjustments, visibility and the camera"></button>
-    </div>
-    <div id="toast" class="ui" hidden role="status"></div>
+<body>
+<div id="stage">
+  <div id="frame">
+    <img id="photo" alt="" hidden>
+    <canvas id="gl"></canvas>
+    <canvas id="overlay" hidden></canvas>
+    <svg id="hud" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div id="legend" hidden></div>
+    <div id="caption" hidden></div>
   </div>
-
-  <div id="live-more" hidden>
-    <p class="live-code">Browser code <b id="live-code"></b><span>Sharing this code allows an agent to change this tab’s view and request pictures.</span></p>
-  </div>
+  <div id="status">Loading…</div>
+  <div id="notices"></div>
 </div>
-</template>
-
 <script type="module" src="/app.js"></script>
 </body>
 </html>

@@ -574,8 +574,7 @@ const PAGE_HELPER = String.raw`(() => {
 // ---- server, browser, pages ------------------------------------------------------------------------------------------------
 const tStart = performance.now();
 const served: string[] = [];
-// no shared scene (data: false): the live channel would otherwise put the scene's own person (the default man) into every page
-const server = await startServer({ port: 0, data: false, requests: served });
+const server = await startServer({ port: 0, requests: served });
 // one build of the viewer for the whole packet: the dev server rebuilds the bundle whenever a source is newer (others edit
 // viewer/src while a packet renders), so the bundle is made once here and served in front of it; everything else goes through
 let frozen: Awaited<ReturnType<typeof bundleViewer>>;
@@ -584,7 +583,7 @@ const bundleHash = createHash("sha256").update(Object.keys(frozen.files).sort().
 const front = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   const u = new URL(req.url); let path = decodeURIComponent(u.pathname); if (path.endsWith("/")) path += "index.html";
   const own = frozen.files[path.slice(1)];
-  if (own) return new Response(path === "/index.html" ? own.body.replace("</head>", '<meta name="synergon-dev" content="1">\n</head>') : own.body, { headers: { "content-type": own.type, "cache-control": "no-store" } });
+  if (own) return new Response(own.body, { headers: { "content-type": own.type, "cache-control": "no-store" } });
   const r = await fetch(`http://127.0.0.1:${server.port}${u.pathname}${u.search}`, { method: req.method, body: req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer() });
   const h = new Headers(r.headers); h.delete("content-encoding"); h.delete("content-length");          // fetch has already decoded the body
   return new Response(r.body, { status: r.status, headers: h });
