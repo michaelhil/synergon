@@ -1497,3 +1497,21 @@ release A, since the deploy key cannot read the host's free space.
 
 The owner, during the build: no old releases on the server and no backward compatibility from release B on ([D-73](20-decisions/decision-log.md#d-73)).
 
+## 2026-12-02 · Released: campaign release A
+
+Release **20261202T211902Z-1b6683d** (the one before is 20261202T165520Z-990e4e0; 5 releases are on the server).
+
+How: a whole `bun run check` on 1b6683d (627 s, 0 failures), then `bun run deploy --dry-run` on the same files (its check 620 s, 0 failures, mains power,
+no sleep); pushed to `main`; `bun run deploy --prepared` (18.5 s; all 19 live checks passed, nothing switched back). The first whole check, on 07acae4,
+had one failure: the release's own page test waited for the hidden floor plan, which is no longer drawn while the 3D view is shown.
+Besides the checks: two browsers on one scene after 200 edits by a third client were identical in the plan and in 3D; a page opened
+afterwards differed in 5 pixels of 1.3 million, at the same places with the code from before. A first visit without compiled shaders
+took as long as before (12.4 and 12.5 s before, 13.9 and 12.1 s after; release D is about that).
+
+On the public site afterwards, read only (*tested*): `api/health` says 0 unreadable scenes and 0 scenes that miss an edition, over all stored
+scenes; the live channel arrives compressed and at once through the web server (first scene after 0.12 s, the keep-alive after 15 s);
+`/deploy-receipt.json`, which releases made with `--prepared` had published (server paths and commands, no key), answers 404; the shared
+example opens in 3D with both people and no page error.
+
+Not verified: a stream's 512 KB end and return on the real server, the memory test H14 on the host, phones, Windows, a visible window.
+
