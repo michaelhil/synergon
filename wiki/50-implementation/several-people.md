@@ -191,7 +191,8 @@ than from run to run. Shaders were already compiled on this Mac in every run: a 
 graphics chip held 160 MB of textures and the browser 1,072 MB (one run, on battery).
 
 **Pictures:** the campaign's 15 fixed views and 12 more (three tones, a woman's face, the clay figure, two operators' eyes, a selection, part
-colours, pixel ratio 1, a moving frame) differ from the build before by at most one level in any pixel. **Values:** 42 `person.measure` answers and two viewing
+colours, pixel ratio 1, a moving frame) differ from the build before by at most one level in any pixel. (In the last run the floor plan's slanting lines were smoothed differently, in 0.003 % of the
+pixels, in both builds alike: the browser's own drawing of the plan varies between runs.) **Values:** 42 `person.measure` answers and two viewing
 checks of the demo, as it is and with every person's sex and tone changed: 4,642 numbers, none different.
 
 ### The little finger that kept opening
