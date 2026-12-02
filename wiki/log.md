@@ -1537,3 +1537,18 @@ the designer).
 **Also.** The address of the people's files leaves out the number records (`manikin/params/`), so a changed number does not make every
 browser download the people again. The homepage fetches 11.4 MB ahead instead of 17.6 MB (no top halves of textures).
 
+
+## 2026-12-03 · Released: campaign release B, and the first housekeeping on the public site
+
+Release **20261202T225250Z-51fc174**, live at 00:02. `bun run deploy --dry-run` (its check 692.7 s, 61 results, 0 failures, mains power), pushed to
+`main`, `bun run deploy --prepared` (19.3 s; every live check passed, nothing switched back). The five other release folders were deleted, so only the live one is on the server.
+
+**Housekeeping**, started by the server ten minutes later: 56 builds before, **17 after** (12 current and 5 kept), 0 scenes that could not be moved, 0 adjustments
+limited, 0 unreadable. The shared example "Control room" went from revision 40 to 41 on the current builds and is otherwise the same
+as before (compared field by field). At 00:31 the server did not yet report `done`: by its code a scene that someone has open is moved at a later round, and 5 old builds
+are still named somewhere (a page that is open keeps its scene on the old builds until it is closed). How many scenes the other, unlisted workspaces hold is not public, so it is not recorded here.
+
+Pictures before the release: 26 of 27 fixed views within 1 level of the old code; the plan has two versions 140 pixels apart that the old
+and the new code both draw (the browser's, not ours).
+
+Not verified: a phone, Windows, a visible window, live screens on, the designer's eye.
