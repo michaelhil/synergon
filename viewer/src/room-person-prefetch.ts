@@ -4,10 +4,10 @@
 // browser's cache (library files are immutable), where the loaders of room-person-renderer.ts find them.
 import type { RoomPerson, RoomRelease } from "../../shared/room.ts";
 
-/** The person package for an operator seated at a station: next to the station's model in its library edition. */
+/** The person package for an operator seated at a station, at the packages' own address (RoomRelease.peopleUrl). */
 export function personPackageUrl(station: RoomRelease, person: RoomPerson): string {
   const state = person.state, name = (state.style === "clay" ? "clay" : "operator") + (state.sex === "female" ? "-f" : "-m");
-  return new URL("manikin/" + name + "/" + name + ".avatar.json", new URL(station.modelUrl, location.href)).href;
+  return new URL(name + "/" + name + ".avatar.json", new URL(station.peopleUrl!, location.href)).href;
 }
 
 /** The KTX2 transcoder's address (the operator's textures are KTX2). */
