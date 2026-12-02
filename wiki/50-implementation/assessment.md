@@ -95,7 +95,7 @@ values of `handles`.
 
 The Assessment tab has two parts. **Viewing check (model only)** stands at the top. **Screening (needs site evidence)**
 keeps the earlier content under its own heading. Both headings appear only when the server lists `assessment.check`
-in `GET /api/commands`. On an older release, after a rollback, the tab looks as it did.
+in `GET /api/commands`.
 
 - **Run viewing check** sends the command without arguments and shows the reply's counts line, the findings by seat
   with the worst first, one folded line per seat for findings far inside their limits, the *not assessed* list and the

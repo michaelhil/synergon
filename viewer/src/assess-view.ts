@@ -8,8 +8,7 @@
 // The sentences are the server's: each is a line of the reply's `text` (or a field of it), shown as given. This page
 // adds only short fixed phrases of its own (the stale notice, "N far inside their limits", the buttons, two sentences
 // for a reply it cannot read). Names written by people come from `labels` and go in with textContent. Nothing is
-// shown as current once the scene has changed. A server that does not list assessment.check (an older release after
-// a rollback) gets no section at all; a reply of another schema (a newer server under an old page) is not drawn.
+// shown as current once the scene has changed. A reply of another schema (a newer server under an old page) is not drawn.
 import type { CheckReply, Finding } from "../../shared/assess/reply.ts";
 import type { RoomScene } from "../../shared/room.ts";
 import { figureMarks, renderMarks, wordMark } from "./assess-figure.ts";
@@ -30,8 +29,8 @@ export interface FindingSelection {
   measurement: RoomMeasurement;
 }
 export interface ViewingOptions {
-  /** the scene's API address (…/api/scenes/<id>) and the address of the command list (…/api/commands) */
-  apiRoot: string; commandsUrl: string;
+  /** the scene's API address (…/api/scenes/<id>) */
+  apiRoot: string;
   getScene: () => RoomScene;
   /** Called whenever the selection changes: a finding opened, another eye picked, and null when nothing is selected
    *  any more (the card closed, the tab left, the scene changed). The only way the selection leaves this section.
@@ -40,8 +39,6 @@ export interface ViewingOptions {
   select: (selection: FindingSelection | null, shown: AssessShown | null) => void;
   /** where a finding's card floats: the drawing. On a narrow screen the card opens in the panel. */
   stage: HTMLElement;
-  /** whether this server knows the command: the panel shows its own heading for the older screening only then */
-  available: (yes: boolean) => void;
 }
 const COMMAND = "assessment.check", SCHEMA = "synergon-check/1";
 const NEWER = "Reload the page: the viewing check on the server is newer than this page.";
@@ -60,7 +57,7 @@ function paragraphs(line: string): HTMLElement[] {
 }
 
 export function createViewingCheck(o: ViewingOptions) {
-  const node = h("div", "as-root"); node.hidden = true;
+  const node = h("div", "as-root");
   const status = note(""), stale = h("div", "as-stale-note"), results = h("div", "as-results"), inline = h("div", "as-inline");
   status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); stale.hidden = true;
   const run = action("Run viewing check", () => void check(), "check", "rm-primary rm-wide");
@@ -68,7 +65,7 @@ export function createViewingCheck(o: ViewingOptions) {
   const body = section("Viewing check (model only)", intro, run, status, stale, results, inline);
   body.classList.add("as-section");
   node.append(body);
-  let reply: CheckReply | null = null, lines: string[] = [], known: boolean | null = null, busy = false, active = false, staleAt = -1;
+  let reply: CheckReply | null = null, lines: string[] = [], busy = false, active = false, staleAt = -1;
   /** the open finding's card; `cover`: how much of the drawing it takes at its left or right edge (measured when it is
    *  opened and when it is made small or whole, not while it is dragged) */
   let open: { index: number; picked: number; card: HTMLElement; frame: HTMLElement | null; figure: HTMLElement; watch?: ResizeObserver; cover: AssessShown["cover"] } | null = null;
@@ -78,15 +75,6 @@ export function createViewingCheck(o: ViewingOptions) {
   /** how many replies have come, and what the room was last told (see tell) */
   let replies = 0, told = "";
 
-  // ---- is the command there? An older server (after a rollback) does not list it: no section, nothing else changes.
-  async function probe() {
-    try {
-      const list = await (await fetch(o.commandsUrl, { headers: { "X-Synergon-Client": "person" } })).json() as { commands?: { id?: string }[] };
-      known = Array.isArray(list.commands) && list.commands.some(c => c?.id === COMMAND);
-    } catch { known = null; }
-    node.hidden = known !== true; node.dataset.command = known === null ? "unanswered" : known ? "listed" : "absent"; o.available(known === true);
-  }
-  function gone() { known = false; reply = null; close(); node.hidden = true; o.available(false); }
   /** A reply this page does not know how to read: nothing of it is shown, here or in the room. */
   function unknown(sentence: string) { reply = null; lines = []; shut(false); show(); tell(); status.textContent = sentence; }
 
@@ -101,9 +89,7 @@ export function createViewingCheck(o: ViewingOptions) {
       const response = await fetch(o.apiRoot + "/command", { method: "POST", headers: { "Content-Type": "application/json", "X-Synergon": "1", "X-Synergon-Client": "person" }, body: JSON.stringify({ id: COMMAND, args: {} }) });
       const receipt = await response.json().catch(() => null) as { ok?: boolean; result?: CheckReply; error?: { code?: string; message?: string; hint?: string } } | null;
       if (!receipt?.ok || !receipt.result) {
-        const { code = "", message = "", hint = "" } = receipt?.error ?? {};
-        // refused as unknown: this server is an older release
-        if (/unknown/i.test(code) || /^unknown\b.*\bcommand\b/i.test(message)) { gone(); return; }
+        const { message = "", hint = "" } = receipt?.error ?? {};
         // a public limit (public_limit, busy) or any other refusal: the server's own message and hint
         status.textContent = [message || "The viewing check could not be run.", hint].filter(Boolean).join(" ");
         return;
@@ -324,11 +310,10 @@ export function createViewingCheck(o: ViewingOptions) {
     e.preventDefault(); e.stopPropagation(); close(false); row.focus({ preventScroll: true });
   });
 
-  void probe();
   return {
     node,
     /** the tab is shown (again): the scene may have moved on since the reply */
-    render() { active = true; if (known === null) void probe(); refresh(); tell(); },
+    render() { active = true; refresh(); tell(); },
     /** whether a finding's card is open (its sight line is the measurement shown in the room) */
     holds: () => !!open,
     deactivate() { active = false; close(false); },

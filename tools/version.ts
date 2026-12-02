@@ -24,22 +24,22 @@ export interface Version {
   short: string;
 }
 
-/** Everything in stored data that a release from before it could not read, one short name each: a new field of a scene
- *  (`content`, what the flat screens show, since 2026-11-28; `layers`, the cabling layer, since 2026-11-30), and also a new
- *  format of a file or folder, a new kind of history entry or a new kind of library edition. Such a name says what and which
- *  version, for example `scene-3` or `library-2`. Before 2026-12-02 only scene fields were meant to stand here; today's server
- *  does not start on a library with a kind of edition it does not know (data and release reviews of the campaign).
+/** Everything in stored data that the release before could not read, one short name each: a new field of a scene, a new format of a
+ *  file or folder, a new kind of history entry or of library edition. Such a name says what and which version, for example `scene-3`
+ *  or `library-2`. Only the live release is kept on the server, and the one before it only until the live checks have passed
+ *  (tools/deploy.ts), so a name matters for exactly that moment.
  *
  *  A new name goes through two releases (decision D-61, the reader ships first):
  *    1. the release that can read it: add the name to READS only. If that release fails its checks the site goes back, because
  *       nothing has been written yet.
- *    2. at least a day later, the release that writes it: add the name to WRITES. From then on the site goes back to release 1
+ *    2. at least a day later, the release that writes it: add the name to WRITES. A failed deploy then goes back to release 1
  *       and no further.
- *  Never take a name out while stored data may hold it. Nothing converts stored data in the first ten minutes after a start
- *  (server/housekeeping.ts), so that a failed deploy can go back. */
-export const READS = ["content", "layers"];
+ *  Both lists drop the name with the next release after that. (`content` and `layers` went on 2026-12-02: every release that can
+ *  still be live reads them.) Nothing converts stored data in the first ten minutes after a start (server/housekeeping.ts), so that a
+ *  failed deploy can go back. */
+export const READS: string[] = [];
 /** The names of READS that this release may write. */
-export const WRITES = ["content", "layers"];
+export const WRITES: string[] = [];
 
 const git = (...args: string[]) => { const r = spawnSync("git", ["-C", ROOT, ...args], { encoding: "utf8" }); return r.status === 0 ? r.stdout.trim() : null; };
 
