@@ -16,6 +16,7 @@ tags: [checks, quality, method, viewer]
 - `bun tools/ui-accept.ts` drives the viewer page like a person (real pointer, wheel and key events) through 53 checks in about 2 min. All pass. Since step 1 the load check (T10) counts every script of the default page against 800 kB in all ([D-43](../20-decisions/decision-log.md#d-43)).
 - `bun tools/live-accept.ts` drives the shared scene in two real browsers and the command line (14 steps, about 12 s; also part of the full check as C-82). The host's load test `tools/deploy-tests/stream-load.ts` is run by hand on the production host (host check H14).
 - **Since then** the run has grown with the person, the manikin packages, the room's browser checks, the viewing check and, on 2026-12-01, the control-room demo: ids now run to C-104 (C-101 to C-104 [below](#the-control-room-demo-and-rooms-of-any-outline-2026-12-01)). The counts in the first bullet are those of 2026-11-24.
+- **2026-12-02: the gate.** One check at a time on a Mac, limits that are safety nets, a receipt that a release asks for ([the gate](#the-gate-around-the-checks-2026-12-02)).
 - **Not checked by any script:** parts cutting into each other, parts that tear when moved, agreement with the photos, and whether sizes are true. An independent reviewer and a tape cover those.
 
 Ids `C-01 …` are stable; refer to them from other pages. Commands and options are in the
@@ -34,10 +35,33 @@ machine), except T10 (C-31), which is as of 2026-11-24. The platform's checks (C
   parameters or building stops the run, because nothing after it would mean anything.
 - `ok`, `warn` and `FAIL` lines; only `FAIL` changes the exit code. When everything passes, 18
   lines are printed: C-19 and C-20 print only when they fail.
-- `--fast` skips the checks that need the headless browser or a built `dist/`: C-17 to C-20 and C-80 to C-82.
-  The fast set still runs the setup script's harness (C-79, about 9 s).
-- The deploy tests (C-80, C-81) need `dist/`; without it the run prints a warning "skipped: no dist/" instead.
+- `--fast` skips the checks that need the headless browser or `dist/`: C-17 to C-20, C-80 to C-82, C-115 and the room's
+  browser checks. The fast set still runs the setup script's harness (C-79, about 9 s).
+- **A whole run builds `dist/` itself** (C-115) before the name scan and the deploy tests (C-80, C-81), which until
+  2026-12-02 ran on whatever `dist/` the last release had left, or not at all in a clean worktree. A run with `--build` or
+  `--asset` builds none.
 - The last line is appended to the timeline file with the duration.
+
+### The gate around the checks (2026-12-02)
+
+`tools/gate.ts`, tested by `tools/gate.test.ts`. No check is skipped because its inputs look unchanged: a prototype that did so
+let a broken file pass in seven different ways (release review of the campaign).
+
+| What | How it behaves | Why |
+|---|---|---|
+| One check at a time on this Mac | The second one waits and says who runs (process, folder, how long, the last finished check), every minute, for up to 2 h; with `--no-wait` it says so and ends with code 75. The lock (`/tmp/synergon-check.lock`, held as an exclusive SQLite transaction) goes with the process, also when that is killed, and the tool it was running goes too | Checks that overlapped another session's failed in 6 of 9 runs, alone in 7 of 18 (1 and 2 December) |
+| Awake, and honest about sleep | `caffeinate -i` while it runs. When the Mac slept all the same (a closed lid), the run warns with each sleep from `pmset -g log` and says that its times are void | A time limit that runs out over a sleep says nothing |
+| Time limits | 60 s for a test without its own limit (Bun's default is 5 s), 10 min for each tool and browser check (18 min for a browser check on a CI runner). At the limit: SIGTERM to the tool and all it started, SIGKILL after 5 s, and a line with the last thing it said | They are safety nets for a hang, not speed limits on a busy Mac. `spawnSync`'s own timeout sent one SIGTERM and then waited without end |
+| A page that hangs | Every command to a page fails after 180 s with the expression it was asked (`Page.call`, `tools/render.ts`); a page that is gone fails at once | `waitFor` awaited an evaluation before it looked at the clock |
+| No browser left | Every tool starts Chrome through `tools/chrome.ts`: a debugging pipe that the system closes with the tool, exit and signal handlers, and a note in the profile folder by which the next launch removes what a killed tool left | Five Chromes of 25 November were still running a week later |
+| A receipt | `work/check-receipts/<start>-<full or part>-<result>.json` (never committed; the last 40): commit, git tree of the files at the start and at the end, versions of Bun, Chrome and the system, power at both ends, sleeps, every check with its result and time, and the hash of the `dist/` it built | `bun run deploy` releases only with the receipt of a whole, passed run on exactly these files and this `dist/` ([deployment](../50-implementation/deployment.md#the-deploy-pipeline-step-by-step)) |
+
+| Id | Name as printed | Verifies, and how | The failure it exists to catch | Result |
+|---|---|---|---|---|
+| C-112 | cabling | `bun test shared/room-cabling.test.ts` | 13 tests that nothing ran | ok |
+| C-113 | tools | `tools/gate.test.ts` (the table above), `tools/serve-port.test.ts` (a second server on a port fails, a restart with clients works) and, not with `--fast`, `tools/browser-lifeline.test.ts` (a stand-in tool ended by SIGTERM, SIGINT, SIGKILL, with another child alive, by `process.exit`, by an error and by `close()`: no Chrome process is left within 5 s; a hanging page and a dying browser end the wait) | leaked browsers; two servers sharing a port, answering in turn; a gate that does not hold | ok; every Chrome gone 13 to 54 ms after the signal |
+| C-114 | wiki lint | `bun run wiki lint` in the run: an error fails it | `check.yml` said that the check runs it; it did not | ok |
+| C-115 | dist | `bun run dist` (its own checks C-21 and C-83 and what came since), before C-15, C-80 and C-81 | deploy tests on an old `dist/`; a release built after its checks | ok, about 16 s |
 
 ## Checks of the asset (`bun run check`)
 
@@ -57,7 +81,7 @@ machine), except T10 (C-31), which is as of 2026-11-24. The platform's checks (C
 | C-12 | expected motion | The independent reader poses every joint to a limit and lists the nodes whose world transform changed; the set must equal the spec's `[motion]` entry exactly; every entry must match at least one node | A node hung on the wrong frame moves with the wrong joint (the eye points must follow the seat's slide but not its recline). It checks *which* nodes move, **not** that meshes stay joined: see "Not checked" | ok, 20 joints |
 | C-13 | pose conformance | 96 test poses (each joint at lower, upper, neutral, 37 % and 81 %; ball joints at three values): the 3 × 4 matrices from `shared/pose.ts` and from the Python reader agree within 2e-6 | The trials had three slightly different joint conventions in three codebases | ok, largest difference 2.4e-8 |
 | C-14 | budget | Triangles ≤ 150,000; GLB ≤ 4 MB; draw primitives ≤ 80. Names the three heaviest components | The owner asked for good viewing and modelling performance. Without a cap, detail creeps in where it buys nothing (the reviewer found 880-triangle hub covers hidden behind another part) | ok: 28,042 triangles, 67 primitives, 0.72 MB; heaviest `C_seat_pan` 2,606 |
-| C-15 | banned words | Scans every file name and every file under 30 MB (text and binary) outside `private/`, `work/`, `node_modules/`, `.git`, `.venv`, `.claude` for the rig maker's and a customer's name in any capitalisation; device makers' names are allowed only in parameter files and the manifest. The words are stored encoded so the check does not contain them; more can be listed in a private file | The owner's instruction that these names never appear in the repository, including image pixels and file names | ok, 72 files scanned at the time; the wiki adds to that number |
+| C-15 | banned words | Scans every file name and every file under 30 MB (text and binary) outside `private/`, `work/`, `node_modules/`, `.git`, `.venv` (and of `.claude/` what git would commit, since 2026-12-02) for the rig maker's and a customer's name in any capitalisation; device makers' names are allowed only in parameter files and the manifest. The words are stored encoded so the check does not contain them; more can be listed in a private file | The owner's instruction that these names never appear in the repository, including image pixels and file names | ok, 72 files scanned at the time; the wiki adds to that number |
 | C-16 | numbers in source | Lists decimal literals and integers of three or more digits in `assets/*/src/*.ts` (comments and strings ignored; 0.5 allowed). Advisory: a warning | The six literals of the first trial. A dimension in code has no class, no range and cannot be overridden by a measurement | ok, none found |
 | C-17 | projection self-test | Marker spheres at eight known model points are rendered through two synthetic cameras and every solved photo camera; their pixel centroids must match plain pinhole arithmetic within 1 px | Photo-matched views are how likeness is judged. A sign or axis slip in the camera path would shift every overlay plausibly. In the investigation an overlay "to 1.8 px" had been solved on the wrong features and hid a 7 cm error | ok: 45 points over 7 cameras, worst 0.216 px |
 | C-18 | frame rate | Frames per second over 90 forced frames of the default view at 1600 × 1000 in headless Chromium; warns below 55 | The owner's performance requirement | ok, 60 fps (capped by the display rate) |
@@ -76,8 +100,8 @@ live client and the deployed service. Their checks run in the same `bun run chec
 | C-77 | live client | `bun test viewer/src`: the page's reconnect rules with a stand-in EventSource and clock, after Leitbild's reconnect cases: backoff 1, 2, 4 … 30 s; one resync after a reconnect; a visible page or the network coming back tries at once; nothing reconnects after `disconnect()`; and one case of our own: the server's `end` event (a stream's byte budget) reconnects at once | The part of a live system that takes longest to get right (Leitbild's reconnect took eight months) | ok, 6 pass |
 | C-78 | server options | `server/server.ts` passes `development: false` to `Bun.serve` | Error pages that show the server's code to visitors | ok |
 | C-79 | setup script | `bash tools/deploy-tests/setup-server.test.sh`: the real `deploy/setup-server.sh` against a stand-in host folder (check, apply, a second apply that changes nothing, undo, probe; failed validation, failed reload, another site answering differently, a checksum mismatch, three machine types; a hang-up, a closed output and a broken pipe right after the Caddy reload each put the old site file back) | A setup that breaks the host's other sites or leaves Caddy half-changed. The harness itself had a bug found on 2026-11-24: it took the site file "live before the setup" from the last commit (`git show HEAD:…`), so after any commit containing the new Caddy file 22 of its cases failed, which would have stopped the first automatic deploy. It now reads the fixture `tools/deploy-tests/fixtures/mightwork-apex.before-setup.caddy` (the file live today, SHA-256 `60efbcdb…`). A second harness bug stopped the first automatic deploy of step 1: it used `stat -f` and `sed -i ''`, which exist only on macOS, so 11 cases failed on the Ubuntu runner; it now uses forms that work with both, and prints the end of a failed run's output below the failure | ok, 74 passed, 0 failed |
-| C-80 | deploy checks | `bun tools/deploy-tests/deploy-checks.ts`: the live-site checks of `tools/deploy.ts` against local stand-ins of the site built from `dist/`: a release without a server; the route probe before the switch; an old revision, then the new one; a 502 for 20 s; a wrong revision; `server/server.js` served | A deploy that switches to a release whose server never comes up, or that publishes the server's code | ok, 16 passed, 0 failed |
-| C-81 | deploy rollback | `bash tools/deploy-tests/rollback.test.sh`: `bun run deploy --rollback` with a stand-in `ssh` on a local folder: refused to go back to a release without a server once the live one has one; the server checks after a rollback; the dry run | A rollback that silently drops the server or exposes its code | ok, 17 passed, 0 failed |
+| C-80 | deploy checks | `bun tools/deploy-tests/deploy-checks.ts`: the live-site checks of `tools/deploy.ts` against local stand-ins of the site built from `dist/`: a release without a server; the route probe before the switch; an old revision, then the new one; a 502 for the whole wait (20 s on the live site, 5 s here since 2026-12-02); a wrong revision; `server/server.js` served | A deploy that switches to a release whose server never comes up, or that publishes the server's code | ok, 16 passed, 0 failed |
+| C-81 | deploy rollback | `bash tools/deploy-tests/rollback.test.sh`: `bun run deploy --rollback` with a stand-in `ssh` on a local folder: refused to go back to a release without a server once the live one has one; the server checks after a rollback; the dry run; since 2026-12-02 whole publishes of a release that fails its checks: switched back, or not when it may have written data the previous release cannot read, and a first release with a server switched back all the same | A rollback that silently drops the server or exposes its code | ok, 28 passed, 0 failed |
 | C-82 | live viewer | `bun tools/live-accept.ts`: two headless browsers and the real command line on one local server with an empty temporary scene (steps listed in the [tool reference](../80-reference/tools.md#the-shared-scene-commands-and-tests)) | Everything above working in a real page: a slider move, a command, Undo on the activity line, a stale refusal, a link preview, view routing, a forged author id, a server restart, the network coming back, and the page without a server | ok, 14 of 14 steps |
 
 Agent interface v2 ([D-47](../20-decisions/decision-log.md#d-47)) added to the same run: the intent commands'
@@ -357,11 +381,11 @@ To `bun run check` (`tools/check.ts`):
 3. Read the model through the independent reader's output (`glb.nodes`, `glb.joints`: names,
    parents, extras, origins, mesh statistics, bounds in the model frame) or the manifest, not
    through generator internals.
-4. Keep the whole run near 4 s. Anything that needs the browser goes in the last block, which
-   `--fast` skips.
+4. Keep it quick. Anything that needs the browser goes in the last block, which `--fast` skips. Start tools with `runTool`
+   (a time limit and a message) and Chrome with `Browser.launch` or `launchChrome`, never by yourself.
 5. **Prove it can fail.** Break the model on purpose once and see the check go red with a useful
    message (the infrastructure agent did this with a zero-height cylinder and a misspelt key).
-6. Add a row here with the next free id (`C-110`), and say what it exists to catch.
+6. Add a row here with the next free id (`C-116`), and say what it exists to catch.
 
 To the viewer acceptance script (`tools/ui-accept.ts`): add
 `await test("T54", "name", async () => { const s = await open(1440, 900); … record("T54", "name", pass, value, limit); await close(s); })`.

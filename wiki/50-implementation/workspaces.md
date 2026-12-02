@@ -55,7 +55,7 @@ Everything is JSON. An error looks like `{ "ok": false, "error": { "code", "mess
 
 The old addresses of the single shared scene (`/api/live`, `/api/command`, `/api/mcp`, `/api/follow`, `/api/trace`, `/api/picture`) are gone. They answer 404 with the hint "use `/api/workspaces/<id>/...`".
 
-On a **local** server only, the word `playground` stands for the oldest workspace named "Playground" (`http://127.0.0.1:4173/api/workspaces/playground/mcp`). It lets `.mcp.json` and `bun run rig` work on the laptop without an id. A server on the public site never accepts it.
+On a **local** server only, the word `playground` stands for the oldest workspace named "Playground" (`http://127.0.0.1:4173/api/workspaces/playground/mcp`). It lets `bun run rig` and an agent work on the laptop without an id. A server on the public site never accepts it.
 
 ## Kept apart
 

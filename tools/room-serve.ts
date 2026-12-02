@@ -42,7 +42,9 @@ export async function serveRoom({ port, dataDir, emptyLibrary = false, apps, exa
   ]);
   const encoded = new Map<string, Uint8Array<ArrayBuffer> | null>();
   const mime: Record<string,string> = { ".glb": "model/gltf-binary", ".json": "application/json", ".ktx2": "image/ktx2", ".png": "image/png", ".jpg":"image/jpeg" };
-  const server = Bun.serve({ port, development: false, maxRequestBodySize: PROJECT_BODY_BYTES, hostname: "127.0.0.1", idleTimeout: 0,
+  // reusePort false: Bun's default let a second server start on the same port on macOS, and the two then answered in turn
+  // from different data folders (B4); now the second one fails with EADDRINUSE. A restart on the port still works at once.
+  const server = Bun.serve({ port, reusePort: false, development: false, maxRequestBodySize: PROJECT_BODY_BYTES, hostname: "127.0.0.1", idleTimeout: 0,
     async fetch(request) {
       const { pathname, origin } = new URL(request.url);
       if (!LOCAL_HOSTS.test(request.headers.get("host") ?? "") || (request.headers.has("origin") && request.headers.get("origin") !== origin)) return new Response("Local access only", { status: 403 });

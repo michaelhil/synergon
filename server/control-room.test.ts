@@ -1,7 +1,7 @@
 // The demo (newRoom "demo"): a control room laid out by the supervisor's clock in a room whose outline is not a
 // rectangle; and room.set for outlines, on the real library.
-import { beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRoomLibrary } from "./room-library.ts";
@@ -13,8 +13,12 @@ import { insideRoom, openingSpan, roomWalls } from "../shared/room-shape.ts";
 import type { RoomCatalog, RoomInstance } from "../shared/room.ts";
 import { deskOf, sitAround } from "../shared/room-sit.ts";
 
+// a build folder inside a folder of the test's own: the library keeps earlier editions in library-archive/ beside the build folder,
+// which was the Mac's temp folder itself here, shared by every checkout (56 editions, 845 MB on 2026-12-02; T-01)
+const dir = mkdtempSync(join(tmpdir(), "control-room-"));
 let catalog: RoomCatalog;
-beforeAll(async () => { catalog = (await loadRoomLibrary(mkdtempSync(join(tmpdir(), "control-room-")))).catalog; }, 120_000);
+beforeAll(async () => { catalog = (await loadRoomLibrary(join(dir, "build"))).catalog; }, 120_000);
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const demo = () => newRoom("00000000-0000-4000-8000-0000000000d1", "Control room", catalog, "demo");
 function run(record: RoomRecord, id: string, args: object = {}) {
   const r = roomCommand(record, catalog, { id, args });

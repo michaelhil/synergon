@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { Browser, type Page } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
 import { startLiveProvider } from "./live-provider.ts";
+process.env.SYNERGON_DEMO_CONTENT ??= "off";   // run alone, as the header says, it opened real third-party pages and failed (T-09)
 
 const t0 = performance.now();
 const temp = mkdtempSync(join(tmpdir(), "synergon-live-content-"));
@@ -26,7 +27,7 @@ const apps = [{ id: "fake", label: "Fake", origin: provider.url.origin, items: [
   { id: "demo", label: "Demo item", page: "/app?run={run}&item={item}&view={view}", views },
   { id: "silent", label: "Silent item", page: "/silent?run={run}&item={item}&view={view}", views: [{ id: "one", label: "One" }] },
   { id: "broken", label: "Broken item", page: "/refused?run={run}&item={item}&view={view}", views: [{ id: "map", label: "Map" }] },
-  { id: "pictures", label: "Picture item", page: "/pictures?run={run}&item={item}&view={view}", views },
+  { id: "pictures", label: "Picture item", page: "/pictures?run={run}&item={item}&view={view}", views: [...views, { id: "card", label: "Colour card" }] },
 ] }];
 // serveRoom's `apps` option belongs to the server package; older servers ignore it
 const service = await (serveRoom as (o: object) => ReturnType<typeof serveRoom>)({ port: 0, dataDir: temp, apps, example: "small" });
@@ -536,10 +537,14 @@ try {
   const toldZero = (await events()).filter(e => e.type === "message:rate" && (e as unknown as { fps: number }).fps === 0 && e.page === "/pictures").length;
   step(toldZero >= 2 && sentA2 === sentA && sentB2 === sentB && away <= 0.5, "out of sight: picture pages told rate 0 send nothing, and nothing is redrawn",
     `rate 0 told ${toldZero}×; sent ${sentA}→${sentA2}, ${sentB}→${sentB2}; ${away.toFixed(1)} renders/s`);
-  // Save picture: the pictures are in the canvas, so the saved picture has them (no tab capture, no labels)
+  // Save picture: the pictures are in the canvas, so the saved picture has them (no tab capture, no labels). The screen shows a
+  // plain colour card for this step: the pattern's white bars and counter lay on the sampled points in 25 to 35 % of 60 reads
+  // (10 of the 11 failures of this check in the log; release review, 2026-12-02), and white is not a picture's colour here.
+  const showing = (v: string) => `(() => { const d = window.__synergonLive()['${mon}']; return d && d.picture && d.corners && d.rate === 10 && d.state === 'showing' && (d.href ?? '').includes('view=${v}') && d.pictures?.uploads >= 3 ? d : null; })()`;
+  await command("content.show", { instance: "station-a", screen: "S_mon_screen", item: "pictures", app: "fake", view: "card" });
   await focus(A, "Station A");
   await view(A, "Back");
-  await until(A, `(() => { const d = window.__synergonLive()['${mon}']; return d && d.picture && d.corners && d.rate === 10; })()`, 8000);
+  const carded = await until(A, showing("card"), 15_000);
   await sleep(600);
   const onScreen = (await screenGrid(A, mon)).filter(g => g[2]);
   await A.call("Page.setDownloadBehavior", { behavior: "allow", downloadPath: temp });
@@ -555,10 +560,12 @@ try {
     savedPixels = await A.evaluate(`(async () => { const img = new Image(); img.src = 'data:image/png;base64,${b64}'; await img.decode();
       const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
       const stage = document.querySelector('.rv-stage').getBoundingClientRect(), k = img.width / stage.width;
-      return ${JSON.stringify(onScreen.slice(0, 12))}.map(([px, py]) => [...x.getImageData(Math.round((px - stage.left) * k), Math.round((py - stage.top) * k), 1, 1).data]); })()`);
+      return ${JSON.stringify(onScreen)}.map(([px, py]) => [...x.getImageData(Math.round((px - stage.left) * k), Math.round((py - stage.top) * k), 1, 1).data]); })()`);
   }
-  step(!!savedA && !/labels/.test(savedA) && savedPixels.length > 0 && savedPixels.filter(saturated).length >= savedPixels.length * 0.8,
+  step(!!carded && !!savedA && !/labels/.test(savedA) && savedPixels.length >= 20 && savedPixels.filter(saturated).length >= savedPixels.length * 0.8,
     "Save picture includes the pictures on the curved monitor (no labels, no tab capture)", `${(savedA ?? "").replace(/\s+/g, " ")}; ${savedPixels.filter(saturated).length}/${savedPixels.length} picture pixels`);
+  await command("content.show", { instance: "station-a", screen: "S_mon_screen", item: "pictures", app: "fake", view: "one" });
+  await until(A, showing("one"), 15_000);
   // Use on a picture screen: the parked frame is raised flat in front of the view and gets the click; Done parks it again
   const usePoint = await (async () => { for (const g of onScreen) if (await A.evaluate(`window.__synergonLiveAt(${g[0]}, ${g[1]}).screen === '${mon}'`)) return g; return null; })();
   let used = false, detailUse = "no point on the monitor to double-click";

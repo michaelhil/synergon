@@ -77,8 +77,8 @@ describe("room workspace", () => {
 
   test("independent edits commute, no-op/refused edits are atomic and restart retains scoped undo", async () => {
     const app = setup(), ws = await app.create();
-    await ws.command("instances.add", { instance: "left", release: station.id, pose: { J_slide: .15 } });
-    await ws.command("instances.add", { instance: "right", release: station.id, label: "Right desk" });
+    await ws.command("instances.add", { instance: "left", release: station.id, x: 0, y: 0, pose: { J_slide: .15 } });
+    await ws.command("instances.add", { instance: "right", release: station.id, x: 0, y: 0, label: "Right desk" });
     const replies = await Promise.all([
       ws.command("instances.move", { instance: "left", x: 1 }, 2),
       ws.command("instances.move", { instance: "right", y: 2 }, 2),
@@ -107,7 +107,7 @@ describe("room workspace", () => {
 
   test("known independent coordinates, seated eye and aim reference integrity", async () => {
     const ws = await setup().create();
-    await ws.command("instances.add", { instance: "a", release: station.id, yaw: 90 });
+    await ws.command("instances.add", { instance: "a", release: station.id, x: 0, y: 0, yaw: 90 });
     await ws.command("instances.add", { instance: "b", release: display.id, x: 3, y: 4 });
     const floor = { instance: "a", member: "floor" }, screen = { instance: "a", member: "D_monitor" };
     expect((await ws.command("measure.distance", { from: floor, to: { instance: "b", member: "floor" } })).result.metres).toBe(5);
@@ -132,7 +132,7 @@ describe("room workspace", () => {
   test("deterministic retained-history boundary and stale guard after trimming", async () => {
     const ws = await setup().create();
     await ws.command("instances.add", { instance: "a", release: station.id });
-    for (let i = 1; i <= ROOM_HISTORY + 2; ++i) await ws.command("instances.move", { instance: "a", x: i });
+    for (let i = 1; i <= ROOM_HISTORY + 2; ++i) await ws.command("instances.move", { instance: "a", x: 1 + i / 100 });
     expect((await ws.command("undo", { version: 1 })).error.code).toBe("undo_unavailable");
     expect((await ws.command("room.set", { height: 5 }, 0)).error.code).toBe("stale");
     const height = await ws.command("room.set", { height: 5 }, ROOM_HISTORY);
@@ -162,7 +162,7 @@ describe("room workspace", () => {
 
   test("SSE snapshots on subscribe/reconnect and an agent can undo a browser edit", async () => {
     const app = setup(), ws = await app.create();
-    await ws.command("instances.add", { instance: "display", release: display.id });
+    await ws.command("instances.add", { instance: "display", release: display.id, x: 0, y: 0 });
     const reader = (await app.get(ws.path + "/live")).body!.getReader();
     const scene = async (r: typeof reader) => {
       const text = new TextDecoder().decode((await r.read()).value);
@@ -184,7 +184,7 @@ describe("room workspace", () => {
     await reader.cancel();
     expect((await ws.command("discover")).result.liveConnections).toBe(0);
     const again = (await app.get(ws.path + "/live")).body!.getReader();
-    expect(await scene(again)).toEqual(await ws.state());
+    expect(await scene(again)).toEqual({ ...await ws.state(), undoable: true } as RoomScene);   // the scene, and whether Undo has something to take back
     await again.cancel();
   });
 

@@ -36,7 +36,7 @@ description: >-
 
 Over HTTP: `POST /api/scenes/<id>/command` with `Content-Type: application/json` and `X-Synergon: 1`, body
 `{"id": "<command>", "args": {…}, "expectedVersion": <version>}`. Or MCP at `/api/scenes/<id>/mcp`
-(`.mcp.json` reads it from `SYNERGON_SCENE_MCP`), or `bun run rig <command> '<json>' --scene <link>`.
+(add it once per scene: `claude mcp add --transport http synergon <site>/api/scenes/<id>/mcp`), or `bun run rig <command> '<json>' --scene <link>`.
 
 | Request | Command |
 |---|---|

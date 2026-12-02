@@ -135,11 +135,11 @@ try {
   for (let n = 0; n < 200 && !readdirSync(temp).includes("Freestanding-display.png"); n++) await Bun.sleep(100);
   assert.equal(readFileSync(join(temp, "Freestanding-display.png")).readUInt32BE(0), 0x89504e47);
   const object = original.result.scene.instances.find((i: { id: string }) => i.id === "display-a");
-  const moved = await command("instances.move", { instance: object.id, x: object.x + 2 });
+  const moved = await command("instances.move", { instance: object.id, x: object.x - 2 });
   assert(moved.ok);
   await wait(page, `document.querySelector('.rm-version').textContent.includes('${moved.version}')`);
   const tracked = (await sharedView()).state;
-  assert(Math.abs(tracked.orbit.target[0] - isolated.state.orbit.target[0] - 2) < 1e-8);
+  assert(Math.abs(tracked.orbit.target[0] - isolated.state.orbit.target[0] + 2) < 1e-8);
   const undo = await command("undo", {});
   assert(undo.ok);
   await wait(page, `document.querySelector('.rm-version').textContent.includes('${undo.version}')`);

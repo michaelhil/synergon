@@ -28,7 +28,9 @@ export class RateWindow {
   hit(key: string, now = Date.now()) {
     let a = this.hits.get(key);
     if (!a) this.hits.set(key, (a = []));
-    while (a.length && a[0] <= now - this.ms) a.shift();
+    let old = 0;
+    while (old < a.length && a[old] <= now - this.ms) old++;
+    if (old) a.splice(0, old);
     if (a.length >= this.n) return false;
     a.push(now);
     return true;

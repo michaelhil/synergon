@@ -16,12 +16,18 @@ import { stripRuntime } from "../shared/runtime-params.ts";
 import { appRunId, contentShapeOk, LIVE_PATTERNS, type AppSource, distribute, embeddable, frameAddress, LIVE, orderScreens, screenWhy, validateContent,
   type ContentContext, type ContentSource, type LiveApp, type LiveApps, type LiveItem, type SceneContent, type SeenReport, type Show, type SurfaceInfo } from "../shared/room-content.ts";
 import { newKey, runName } from "../shared/run-name.ts";
-import { CABLE_TYPES, CABLING, CABLING_DEMOS, CABLING_RULES, cablingErrors, cablingOf, cableNumbers, compatible, freeFor, nextCableId, planConnections, portOf, resolveCabling,
+import { CABLE_TYPES, CABLING, CABLING_DEMOS, CABLING_RULES, cablingErrors, cablingOf, cableNumbers, compatible, freeFor, nextCableId, oneLine, planConnections, portOf, resolveCabling,
   socketsOf, systemOf, defaultCable, type CablingEnd, type CablingLayer, type CablingLink, type CablingWorld, type DemoCabling } from "../shared/room-cabling.ts";
 import { loadLiveApps } from "./live-apps.ts";
 import { cleanName } from "./names.ts";
+import { freePlace, outsideRoom } from "./room-place.ts";
 
 export const ROOM_HISTORY = 200;
+/** A stored scene keeps at most this much undo history, and always at least the newest HISTORY_KEEP edits. A cabling edit's
+ *  entry holds the whole cabling block (6.6 KB in the demo), so 157 of them made the demo's file pass the public 1 MiB limit,
+ *  which counted them, and the scene was locked: even undo was refused (campaign B1, 2026-12-02). 512 KB is about 75 cabling
+ *  edits of the demo, or every one of 200 ordinary edits (about 1 KB each). */
+export const HISTORY_BYTES = 512 * 1024, HISTORY_KEEP = 20;
 export class RoomError extends Error {
   constructor(public code: string, message: string, public hint: string, public candidates?: unknown[]) { super(message); }
   wire() { return { code: this.code, message: this.message, hint: this.hint, ...(this.candidates ? { candidates: this.candidates } : {}) }; }
@@ -466,6 +472,13 @@ function validateRoom(r: RoomDimensions) {
   const door = openingSpan(r, "door")!, win = openingSpan(r, "window");
   if (win && win.wall.index === door.wall.index && win.from < door.to - 1e-9 && door.from < win.to - 1e-9) throw invalid("The door and the window overlap on their wall.");
 }
+/** Refuses a place where no part of the asset is in the room (a mistyped number, or a drag far past a wall). Partly outside
+ *  is allowed: an asset may stand in a doorway or be dragged along a wall. */
+function refuseOutside(room: RoomDimensions, i: RoomInstance, r: RoomRelease) {
+  if (!outsideRoom(room, i, r)) return;
+  throw new RoomError("outside_room", i.label + " would stand wholly outside the room at x " + i.x + ", y " + i.y + ".",
+    "The room is " + room.width + " m wide (x 0 to " + room.width + ") and " + room.depth + " m deep (y 0 to " + room.depth + "). Choose a place inside it, or enlarge the room with room.set.");
+}
 function located(scene: RoomScene, c: RoomCatalog, ref: RoomRef) {
   const i = getInstance(scene, c, ref.instance), r = releaseFor(c, i.release), member = memberOf(r, ref.member);
   const local: RoomPoint = member === "floor" ? [0, 0, 0] : c.point(i, member);
@@ -590,6 +603,19 @@ function undoable(record: RoomRecord) {
   }
   return available;
 }
+/** Whether the scene has an edit that Undo would take back (sent with every live event, so that viewers need not ask). */
+export const canUndo = (record: RoomRecord) => undoable(record).length > 0;
+/** A record as it is stored: its JSON text, with the oldest undo entries dropped beyond the limits above. `historyStart`
+ *  moves with them (version minus entries kept): without it this release and every earlier one refuse the scene. */
+export function storedRecord(record: RoomRecord): { record: RoomRecord; text: string } {
+  const entries = record.history.map(e => JSON.stringify(e));
+  let bytes = 0, from = entries.length;
+  while (from > 0 && ((bytes += Buffer.byteLength(entries[from - 1]!)) <= HISTORY_BYTES || entries.length - from < HISTORY_KEEP)) from--;
+  const kept: RoomRecord = from ? { ...record, history: record.history.slice(from), historyStart: record.scene.version - (entries.length - from) } : record;
+  const { history: _, ...rest } = kept;
+  // the entries' texts are used again: a scene with a long history is written out once, not twice
+  return { record: kept, text: JSON.stringify(rest).slice(0, -1) + ",\"history\":[" + entries.slice(from).join(",") + "]}" };
+}
 function guard(record: RoomRecord, expected: unknown, keys: string[]) {
   if (expected === undefined) return;
   if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 0 || expected > record.scene.version) throw invalid("expectedVersion must be a known non-negative scene version.");
@@ -690,6 +716,13 @@ function layerEdit(draft: RoomScene, catalog: RoomCatalog, wire: RoomWire) {
     const removedPaths = Object.entries(a.paths ?? {}).filter(([, v]) => v === null).map(([k]) => k);
     const unrouted = Object.entries(next.links ?? {}).filter(([, l]) => l.via?.some(v => removedPaths.includes(v))).map(([k]) => k);
     if (unrouted.length) throw new RoomError("path_in_use", "Cables " + unrouted.join(", ") + " name a removed path in via.", "Change or remove their via first (layer.set links).");
+    // a label is one line of text: line breaks go at the door (and, for scenes stored before, in what layer.list derives)
+    for (const id of Object.keys(a.paths ?? {})) {
+      const p = next.paths?.[id];
+      if (typeof p?.label !== "string") continue;
+      const label = oneLine(p.label), { label: _, ...bare } = p;
+      next.paths![id] = label ? { ...bare, label } : bare;
+    }
     const errors = cablingErrors(next);
     if (errors.length) throw new RoomError("invalid_cabling", errors.slice(0, 6).join("; ") + ".", "Read layer.list; paths are {kind, points, section, carries}, cables {from, to, cable, via?}.");
     for (const [id, link] of Object.entries(a.links ?? {})) if (link !== null) checkLink(draft, catalog, next, id, next.links![id]!);
@@ -1256,7 +1289,11 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
       throw invalid("Set allowAssumed to use this modeled adjustment.");
     let label: string;
     try { label = cleanName(a.label, r.label); } catch (e) { throw invalid(String(e)); }
-    const item: RoomInstance = { id, label, release: r.id, x: a.x ?? 0, y: a.y ?? 0, yaw: a.yaw ?? 0, pose: {} };
+    const spot = a.x !== undefined && a.y !== undefined ? { x: a.x, y: a.y, yaw: a.yaw ?? 0 } : freePlace(draft, catalog, r, { x: a.x, y: a.y, yaw: a.yaw });
+    if (!spot) throw new RoomError("no_free_place", "The room has no free place for " + label + (a.x !== undefined ? " at x " + a.x : a.y !== undefined ? " at y " + a.y : "") + ".",
+      "Give x and y to place it all the same, move or remove something, or enlarge the room with room.set.");
+    const item: RoomInstance = { id, label, release: r.id, ...spot, pose: {} };
+    refuseOutside(draft.room, item, r);
     for (const [name, val] of Object.entries(a.pose ?? {})) item.pose[memberOf(r, name, true)] = val;
     validateInstance(draft, catalog, item);
     index = draft.instances.length; draft.instances.push(item); before = null; after = item; result = { instance: item };
@@ -1280,6 +1317,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
         if (a.x !== undefined) i.x = a.x;
         if (a.y !== undefined) i.y = a.y;
         if (a.yaw !== undefined) i.yaw = a.yaw;
+        refuseOutside(draft.room, i, r);
         break;
       case "pose.set":
       case "pose.apply": {

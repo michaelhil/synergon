@@ -59,6 +59,10 @@ const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 
 const fin = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 const point = (x: unknown): x is RoomPoint => Array.isArray(x) && x.length === 3 && x.every(fin);
 
+/** A label as one line: control characters, line breaks and invisible direction marks become spaces. A path's label with
+ *  line breaks could forge whole lines of an agent's answer (data review S10, 2026-12-02). */
+export const oneLine = (label: string) => label.replace(/[\p{Cc}\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, " ").replace(/ {2,}/g, " ").trim();
+
 /** Lenient: the stored cabling block of a scene, or {} when there is none. A malformed block is null (kept in the scene,
  *  shown as a problem, never edited until replaced). */
 export function cablingOf(scene: Pick<RoomScene, "layers">): CablingLayer | null {
@@ -284,7 +288,7 @@ export function resolveCabling(scene: Pick<RoomScene, "instances" | "layers">, w
     const fill = area > 0 ? used / area : 0;
     if (fill > R0.fill_limit + 1e-9) problems.push({ code: "over_fill", subject: id, message: id + " is " + Math.round(fill * 100) + " % full; the design limit is " + Math.round(R0.fill_limit * 100) + " %.",
       measured: round(fill, 3), limit: R0.fill_limit, unit: "ratio", hint: "Add a second path, choose a larger section, or route some cables via another path." });
-    return { id, kind: p.kind, label: p.label ?? id, carries: p.carries ?? [], points: p.points.map(roundPoint), section: p.section, length: round(polyLength(p.points), 2), fill: round(fill, 4), limit: R0.fill_limit, cables: on };
+    return { id, kind: p.kind, label: (typeof p.label === "string" && oneLine(p.label)) || id, carries: p.carries ?? [], points: p.points.map(roundPoint), section: p.section, length: round(polyLength(p.points), 2), fill: round(fill, 4), limit: R0.fill_limit, cables: on };
   });
 
   // overload: the load below each breaker way against its rating

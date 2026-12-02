@@ -9,7 +9,7 @@ import { newRoom, roomCommand } from "./room-model.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "synergon-installed-room-"));
 let library: Awaited<ReturnType<typeof loadRoomLibrary>>;
-beforeAll(async () => { library = await loadRoomLibrary(dir); }, 120_000);
+beforeAll(async () => { library = await loadRoomLibrary(join(dir, "build")); }, 120_000);   // not the folder itself: library-archive/ lies beside the build folder (T-01)
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 test("actual release bytes reproduce all pins, with distinct screen heights and explicit floor anchors", () => {

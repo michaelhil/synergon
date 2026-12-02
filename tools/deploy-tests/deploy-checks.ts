@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, statSync, mkdtempSync, symlinkSync, writeFil
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { verifySite, routeProbe, rollbackRefusal, FIRST_ROLLOUT } from "../deploy.ts";
+import { verifySite, routeProbe, rollbackRefusal, FIRST_ROLLOUT, HEALTH_MS } from "../deploy.ts";
 import { READS, currentVersion } from "../version.ts";
 import { serveFolder } from "../dist.ts";
 
@@ -14,7 +14,7 @@ const version = JSON.parse(readFileSync(join(dist, "version.json"), "utf8"));
 if (!version.server?.format) throw new Error("dist/version.json has no server entry: run bun run dist first");
 const glbBuf = readFileSync(join(dist, "asset", `${version.model.asset}.glb`));
 const glb = { path: `asset/${version.model.asset}.glb`, bytes: glbBuf.length, sha256: createHash("sha256").update(glbBuf).digest("hex") };
-const wikiPages = ["README.html"];
+const wikiPages = ["README.html"], WAIT_MS = 5000;
 let pass = 0, fail = 0;
 const expect = (what: string, cond: boolean, detail = "") => { cond ? pass++ : fail++; console.log(`  ${cond ? "ok  " : "FAIL"} ${what}${!cond && detail ? `: ${detail}` : ""}`); };
 
@@ -37,7 +37,8 @@ function fakeApi(status: () => number, revision: () => string, workspaces = true
 }
 async function run(name: string, site: { origin: string }, v: any) {
   const cfg = { host: "unused", remoteRoot: "/srv/synergon", publicUrl: `${site.origin}/`, keepReleases: 5 };
-  const t = performance.now(), checks = await verifySite(cfg, { version: v, glb, wikiPages });
+  // the wait for a server that never answers is 20 s on the live site and 5 s here: cases 4 and 5 wait it out (debt report T-13)
+  const t = performance.now(), checks = await verifySite(cfg, { version: v, glb, wikiPages }, WAIT_MS);
   const secs = (performance.now() - t) / 1000;
   console.log(`${name} (${secs.toFixed(1)} s)`);
   return { checks, secs, failed: checks.filter((c) => !c.ok && c.required), get: (s: string) => checks.find((c) => c.what.startsWith(s)) };
@@ -86,15 +87,15 @@ writeFileSync(join(oldDist, "version.json"), JSON.stringify(noServer, null, 1) +
   expect("health ok after the switch", /^ok after/.test(r.get("server: api/health")?.detail ?? ""), r.get("server: api/health")?.detail);
   s.server.stop(true); api.stop(true);
 }
-// 4. route, but the service does not run (502 from the proxy): failure after 20 s
+// 4. route, but the service does not run (502 from the proxy): failure after the whole wait
 {
   const dead = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() }), port = dead.port; dead.stop(true);
   const s = serveFolder(dist, "/", { api: `http://127.0.0.1:${port}` });
   const r = await run("4. route without a running service (502)", s, version);
   const h = r.get("server: api/health");
   expect("health check fails (so the deploy rolls back)", h?.ok === false && h.required, h?.detail);
-  expect("after about 20 s", r.secs >= 19 && r.secs < 30, `${r.secs} s`);
-  expect("says 502", /HTTP 502 after 20 s/.test(h?.detail ?? ""), h?.detail);
+  expect("after the whole wait, which is 20 s on the live site", HEALTH_MS === 20_000 && r.secs >= WAIT_MS / 1000 - 1 && r.secs < WAIT_MS / 1000 + 10, `${r.secs} s`);
+  expect("says 502", /HTTP 502 after 5 s/.test(h?.detail ?? ""), h?.detail);
   s.server.stop(true);
 }
 // 5. the server keeps reporting another revision: failure
@@ -103,7 +104,7 @@ writeFileSync(join(oldDist, "version.json"), JSON.stringify(noServer, null, 1) +
   const s = serveFolder(dist, "/", { api: `http://127.0.0.1:${api.port}` });
   const r = await run("5. a server that reports another revision", s, version);
   const h = r.get("server: api/health");
-  expect("health check fails, naming the revision", h?.ok === false && /reports revision fedcba9 after 20 s/.test(h.detail), h?.detail);
+  expect("health check fails, naming the revision", h?.ok === false && /reports revision fedcba9 after 5 s/.test(h.detail), h?.detail);
   s.server.stop(true); api.stop(true);
 }
 // 6. a web server that hands out server/server.js: failure, also for a release without a server entry
@@ -167,6 +168,14 @@ writeFileSync(join(oldDist, "version.json"), JSON.stringify(noServer, null, 1) +
   expect("allowed between releases that read the same", rollbackRefusal(reader, { server, reads: ["content"] }, "l", "t") === null);
   expect("allowed to a release that reads more", rollbackRefusal(reader, { server, reads: ["content", "next"] }, "l", "t") === null);
   expect("allowed between releases without reads", rollbackRefusal(before, { server }, "l", "t") === null);
+  const wr = (reads: string[], writes?: string[]) => ({ server, reads, ...(writes ? { writes } : {}) });
+  expect("what a release only reads does not hold it back (the reader ships first)", rollbackRefusal(wr(["content", "scene-3"], ["content"]), wr(["content"]), "l", "t") === null);
+  expect("what it writes does", /writes scene-3 into stored data and t cannot read it/.test(rollbackRefusal(wr(["content", "scene-3"], ["content", "scene-3"]), wr(["content"], ["content"]), "l", "t") ?? ""));
+  expect("back to the release that only reads it is allowed", rollbackRefusal(wr(["content", "scene-3"], ["content", "scene-3"]), wr(["content", "scene-3"], ["content"]), "l", "t") === null);
+  expect("a release from before writes is taken to write all it reads", !!rollbackRefusal(wr(["content", "next"]), wr(["content"]), "l", "t"));
+  expect("a release reads all it writes", currentVersion().writes.every((w) => READS.includes(w)), JSON.stringify(currentVersion().writes));
+  expect("the automatic switch-back asks the same about data", !!rollbackRefusal(wr(["content"], ["content"]), wr([]), "l", "t", "/srv/synergon", true));
+  expect("but may return to a release without a server", rollbackRefusal(wr(["content"], ["content"]), { reads: ["content"] }, "l", "t", "/srv/synergon", true) === null);
   expect("the server rule still holds", /has a server and t has none/.test(rollbackRefusal(reader, { reads: ["content"] }, "l", "t") ?? ""));
 }
 // 11. live screen content: a release that reads content carries the frame-src meta tag of server/live-apps.json

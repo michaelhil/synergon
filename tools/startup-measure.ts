@@ -17,11 +17,10 @@
 //              draws the operator whole at once and so never sets the attribute)
 //   screen1    the first live screen showing                screens  all of them showing
 //   ready      everything above and the progress card gone
-import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { mkdirSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { readdirSync, existsSync } from "node:fs";
+import { launchChrome } from "./chrome.ts";
 
 const arg = (name: string, fallback = "") => { const i = process.argv.indexOf("--" + name); return i >= 0 ? process.argv[i + 1]! : fallback; };
 const URL_ = arg("url"), HOME = arg("home"), RUNS = Number(arg("runs", "3")), HEADLESS = !process.argv.includes("--headed");   // headless unless asked: a headed window takes focus from the owner's work
@@ -100,19 +99,15 @@ class Cdp {
   close() { this.ws.close(); }
 }
 
-async function launch(profile: string) {
-  const flags = ["--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1600,1000",
-    "--force-device-scale-factor=2", "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--disable-background-timer-throttling",
-    "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-features=Translate,OptimizationHints,MediaRouter", ...(HEADLESS ? ["--headless=new"] : []), "about:blank"];
+async function launch() {
   // headed on macOS: opened in the background (open -g) at the screen's far corner, so it never takes focus from other work
-  const bg = !HEADLESS && process.platform === "darwin";
-  const app = chrome().replace(/\/Contents\/MacOS\/[^/]+$/, "");
-  const child = bg ? spawn("open", ["-g", "-n", "-a", app, "--args", "--window-position=3000,2000", ...flags], { stdio: "ignore" }) : spawn(chrome(), flags, { stdio: "ignore", detached: true });
-  let port = 0;
-  for (let i = 0; i < 1200 && !port; i++) { try { port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]); } catch { await sleep(25); } }
-  const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json() as { webSocketDebuggerUrl: string };
+  const background = !HEADLESS && process.platform === "darwin";
+  const browser = await launchChrome({ binary: chrome(), prefix: "synergon-startup-", background, flags: [...(background ? ["--window-position=3000,2000"] : []), "--no-default-browser-check", "--window-size=1600,1000",
+    "--force-device-scale-factor=2", "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--disable-background-timer-throttling",
+    "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-features=Translate,OptimizationHints,MediaRouter", ...(HEADLESS ? ["--headless=new"] : []), "about:blank"] });
+  const version = await (await fetch(`http://127.0.0.1:${browser.port}/json/version`)).json() as { webSocketDebuggerUrl: string };
   const cdp = await Cdp.open(version.webSocketDebuggerUrl);
-  return { cdp, close: async () => { cdp.close(); try { if (bg) spawnSync("pkill", ["-9", "-f", "--", `user-data-dir=${profile}`]); else process.kill(-child.pid!, "SIGKILL"); } catch { /* gone */ } await sleep(300); } };
+  return { cdp, close: async () => { cdp.close(); await browser.close(); } };
 }
 
 interface Req { url: string; type: string; mime: string; status: number; bytes: number; body: number; cache: string; start: number; end: number; protocol?: string; encoding?: string }
@@ -205,12 +200,11 @@ async function run(cdp: Cdp, label: string, trace?: string) {
 const results: any[] = [];
 if (TRACE) mkdirSync(TRACE, { recursive: true });
 for (let i = 0; i < RUNS; i++) {
-  const profile = mkdtempSync(join(tmpdir(), "synergon-startup-"));
-  const b = await launch(profile);
+  const b = await launch();
   try {
     results.push(await run(b.cdp, "cold", TRACE && i === 0 ? join(TRACE, "cold.json") : undefined));
     for (let w = 0; w < WARM; w++) results.push(await run(b.cdp, "warm", TRACE && i === 0 && w === 0 ? join(TRACE, "warm.json") : undefined));
-  } finally { await b.close(); rmSync(profile, { recursive: true, force: true }); }
+  } finally { await b.close(); }
   const last = results.slice(-1 - WARM);
   for (const r of last) console.error(r.label, JSON.stringify(r.milestones), "wire", r.wireKB, "KB", "long", r.longTasks, r.longTaskMs + "ms");
 }

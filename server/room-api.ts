@@ -6,10 +6,10 @@ import { createHash, getRandomValues } from "node:crypto";
 import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { roomCommands } from "../shared/room-commands.ts";
-import { ROOM_SCHEMA, type RoomCatalog, type RoomScene } from "../shared/room.ts";
+import { ROOM_SCHEMA, type RoomCatalog } from "../shared/room.ts";
 import { LIMITS } from "./limits.ts";
 import { NameError, isId } from "./names.ts";
-import { RoomError, parseRoom, roomCommand, type ContentCtx, type RoomRecord, type RoomWire, type SeenStore } from "./room-model.ts";
+import { RoomError, canUndo, parseRoom, roomCommand, type ContentCtx, type RoomRecord, type RoomWire, type SeenStore } from "./room-model.ts";
 import { LIVE, LIVE_PATTERNS, SEEN_STATES, type LiveApps, type SeenReport } from "../shared/room-content.ts";
 import { loadLiveApps } from "./live-apps.ts";
 import { PROJECT_BODY_BYTES } from "../shared/project.ts";
@@ -18,13 +18,23 @@ import { ProjectError } from "./project-package.ts";
 import { DEFAULT_WORKSPACE, ProjectStore } from "./project-store.ts";
 import { projectCommand, projectMcp } from "./project-api.ts";
 import { roomMcp } from "./room-mcp.ts";
+import { LiveEncoder, LiveEvent } from "./live-stream.ts";
+import { takes } from "./compress.ts";
+import { lockDataFolder } from "./data-lock.ts";
 
 interface RoomApiOptions {
   dataDir: string; catalog: RoomCatalog; publicMode?: boolean; standardsPath?: string;
   /** The folder of check pages the viewing check reads (assessment.check); the wiki's own when absent. */
   checksPath?: string;
-  /** Called before a project command that creates something; false refuses it (the public rate limit). */
+  /** Asked by the store before it makes a scene, through whatever door the request came; false refuses it (the public rate limit). */
   allowCreate?: (req: Request) => boolean;
+  /** Called when a posted command's body has been read and before it runs: "read" answers and stores nothing, "write" may
+   *  store something. An answer refuses it (the public rate limits). */
+  admit?: (req: Request, kind: "read" | "write") => { status: number; code: string; message: string } | null;
+  /** The public limit on one live stream: the bytes it is given before it is ended, and who is told. `ended`: the server
+   *  ended it (its bytes may still wait in the network) and gets back the token to send as the stream's last event;
+   *  `left`: its client went away. Without it a stream has no limit. */
+  liveLimit?: { bytes: number; ended(req: Request): string; left(req: Request): void };
   /** Whom a request counts against, when the server knows (the public site): the viewing check keeps an allowance for each. */
   visitorOf?: (req: Request) => string | undefined;
   /** The apps and allowed sites of live screen content; the committed server/live-apps.json when absent. */
@@ -33,8 +43,24 @@ interface RoomApiOptions {
    *  small room (on the server of a check written for the small room's layout). */
   example?: "demo" | "small";
 }
-const CREATES = new Set(["workspace.create", "project.create", "project.scene", "workspace_create", "project_create", "project_scene"]);
+/** Commands that answer and store nothing, though they are posted. The assessment commands that may save stay edits. */
+const STORES = new Set(["assessment.configure", "assessment.run", "assessment.replay"]), PROJECT_READS = new Set(["project.list", "project.open", "project.compare", "project.export"]);
+const sceneKind = (id: unknown): "read" | "write" => { const c = roomCommands.find(c => c.id === id); return c && !c.edit && !STORES.has(c.id) ? "read" : "write"; };
+const projectKind = (id: unknown): "read" | "write" => PROJECT_READS.has(String(id)) ? "read" : "write";
+/** An MCP message by the tool it calls (its name with underscores); every other message (initialize, tools/list, ping) reads. */
+const mcpKind = (data: unknown, ids: readonly { id: string }[], kind: (id: unknown) => "read" | "write"): "read" | "write" => {
+  if (!obj(data) || data.method !== "tools/call") return "read";
+  const name = obj(data.params) ? data.params.name : undefined;
+  return kind(ids.find(c => c.id.replaceAll(".", "_") === name)?.id);
+};
+/** The heartbeat: a comment, so that nothing between server and page takes a quiet stream for a dead one. */
+const HEARTBEAT = new LiveEvent(": heartbeat\n\n");
+/** The last words of a stream the server closes to restart: a page that uses the browser's own reconnect (EventSource gives
+ *  up for good on an error answer) comes back when the new server is up, and is told the usual delay again then. */
+const RESTARTING = new LiveEvent(": restarting\nretry: " + LIMITS.restartRetryMs + "\n\n");
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store" } });
+/** What the resume token of an ended stream looks like as an event ID, beside the scene versions the snapshots carry. */
+export const RESUME = "end.";
 const fail = (status: number, code: string, message: string, hint = "") => json({ ok: false, error: { code, message, hint } }, status);
 const method = () => fail(405, "method", "Method unavailable for this route.");
 const obj = (a: unknown): a is Record<string, unknown> => !!a && typeof a === "object" && !Array.isArray(a);
@@ -65,55 +91,93 @@ async function body(req: Request, limit: number = LIMITS.bodyBytes): Promise<unk
   } finally { clearTimeout(timer); reader.releaseLock(); }
 }
 
-export function createRoomApi({ dataDir, catalog, publicMode = false, standardsPath, checksPath, allowCreate, visitorOf, apps = loadLiveApps({ public: publicMode }), example = "demo" }: RoomApiOptions) {
+export function createRoomApi({ dataDir, catalog, publicMode = false, standardsPath, checksPath, allowCreate, admit, liveLimit, visitorOf, apps = loadLiveApps({ public: publicMode }), example = "demo" }: RoomApiOptions) {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  const listeners = new Map<string, Set<(event: Uint8Array) => void>>();
+  const unlock = lockDataFolder(dataDir);   // a second process on the same folder is refused: the two would lose each other's edits
+  // Each open scene's viewers, and the event they were last sent (the next one is compressed against it, once for all).
+  const listeners = new Map<string, { send: Set<(event: LiveEvent) => void>; last: LiveEvent | null }>();
   // Live screen content: what each open viewer reports per screen, by its stream's private token (memory only).
   const seen = new Map<string, SeenStore>(), lastSeen = new Map<string, number>();
-  const encoder = new TextEncoder();
-  const event = (scene: RoomScene) => encoder.encode("id: " + scene.version + "\nevent: snapshot\ndata: " + JSON.stringify(scene) + "\n\n");
+  const viewersOf = (id: string) => listeners.get(id)?.send.size ?? 0;
+  /** A change as every viewer gets it: the whole scene, and `undoable`, whether Undo has something to take back now. */
+  const snapshot = (record: RoomRecord) => new LiveEvent("id: " + record.scene.version + "\nevent: snapshot\ndata: " + JSON.stringify({ ...record.scene, undoable: canUndo(record) }) + "\n\n", true);
   const ends = new Set<() => void>();
-  function live(req: Request, room: RoomScene) {
-    let stop: () => void;
+  function live(req: Request, record: RoomRecord) {
+    const room = record.scene, out = new LiveEncoder(takes(req.headers.get("accept-encoding"))("gzip"));
+    let stop: (why: "left" | "slow" | "budget" | "restart") => void;
+    const left = () => stop("left");
+    // What waits for this viewer's connection. It is handed over one event at a time, when the connection takes more: given
+    // to Bun at once, every stalled viewer had its own copy of all of it (150 streams that do not read: 26 MB more), while
+    // the events waiting here are the same bytes for everyone.
+    const queue: Uint8Array[] = [];
+    let waiting = 0, over = false, wake: (() => void) | undefined;
     const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        let group = listeners.get(room.id);
-        if (!group) listeners.set(room.id, group = new Set());
-        const send = (bytes: Uint8Array) => {
-          if ((controller.desiredSize ?? 0) <= 0) { stop(); return; }
-          controller.enqueue(bytes);
+      start() {
+        let group = listeners.get(room.id), given = 0;
+        if (!group) listeners.set(room.id, group = { send: new Set(), last: null });
+        const viewersHere = group;
+        const add = (bytes: Uint8Array) => { queue.push(bytes); waiting += bytes.byteLength; wake?.(); };
+        const put = (...events: LiveEvent[]) => {
+          if (waiting > LIMITS.streamQueueBytes) { stop("slow"); return; }
+          const bytes = out.write(...events);
+          add(bytes);
+          heartbeat.refresh();
+          if (liveLimit && (given += bytes.byteLength) >= liveLimit.bytes) stop("budget");
         };
-        group.add(send);
+        // only after a quiet time: under steady changes every event then has the one before as its dictionary
+        const heartbeat = setInterval(() => put(HEARTBEAT), LIMITS.heartbeatMs);
+        const restart = () => stop("restart");
         // The viewer's private token for its screen reports (POST .../seen), before the first snapshot.
         const token = Buffer.from(getRandomValues(new Uint8Array(12))).toString("hex");
         let viewers = seen.get(room.id);
         if (!viewers) seen.set(room.id, viewers = new Map());
         viewers.set(token, { reports: {}, at: 0, name: "v" + createHash("sha256").update(token).digest("hex").slice(0, 6) });
-        // One chunk with the first snapshot, so a reader that takes a chunk per event still finds the snapshot first.
-        controller.enqueue(Buffer.concat([encoder.encode("event: viewer\ndata: " + JSON.stringify({ viewer: token }) + "\n\n"), event(room)]));
-        const hb = setInterval(() => {
-          if ((controller.desiredSize ?? 0) <= 0) { stop(); return; }
-          controller.enqueue(encoder.encode(": heartbeat\n\n"));
-        }, LIMITS.heartbeatMs);
-        stop = () => {
-          clearInterval(hb);
-          group.delete(send); if (!group.size) listeners.delete(room.id);
+        let stopped = false;
+        stop = why => {
+          if (stopped) return;
+          stopped = true;
+          clearInterval(heartbeat);
+          viewersHere.send.delete(put); if (!viewersHere.send.size && listeners.get(room.id) === viewersHere) listeners.delete(room.id);
           viewers.delete(token); lastSeen.delete(token); if (!viewers.size) seen.delete(room.id);
-          ends.delete(stop); req.signal.removeEventListener("abort", stop);
-          try { controller.close(); } catch { /* Reader already cancelled. */ }
+          ends.delete(restart); req.signal.removeEventListener("abort", left);
+          if (why === "left") liveLimit?.left(req);
+          if (why === "left" || why === "slow") queue.length = 0;
+          if (why !== "left") {
+            const resume = liveLimit?.ended(req);
+            // Whoever can say this token has read all that came before it. It comes back as ?resume= (a page that makes its
+            // own new connection) or by itself as the browser's Last-Event-ID header (EventSource's own reconnect).
+            if (why === "budget") add(out.write(new LiveEvent("id: " + RESUME + resume + "\nevent: end\ndata: " + JSON.stringify({ resume }) + "\n\n")));
+            if (why === "restart") add(out.write(RESTARTING));
+            const tail = why === "slow" ? null : out.end();
+            if (tail) add(tail);
+          }
+          over = true; wake?.();
         };
-        ends.add(stop); req.signal.addEventListener("abort", stop, { once: true });
-        if (req.signal.aborted) stop();
+        ends.add(restart); req.signal.addEventListener("abort", left, { once: true });
+        if (req.signal.aborted) { left(); return; }
+        group.send.add(put);
+        // The same scene as the viewers already here have: the same event, so that the next change is compressed once for all.
+        let first = snapshot(record);
+        if (group.last && group.last.bytes.equals(first.bytes)) first = group.last; else group.last = first;
+        // One chunk with the first snapshot, so a reader that takes a chunk per event still finds the snapshot first.
+        put(new LiveEvent("retry: " + LIMITS.retryMs + "\nevent: viewer\ndata: " + JSON.stringify({ viewer: token }) + "\n\n"), first);
       },
-      cancel() { stop(); },
-    }, new ByteLengthQueuingStrategy({ highWaterMark: LIMITS.streamQueueBytes }));
-    return new Response(stream, { headers: { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" } });
+      async pull(controller) {
+        while (!queue.length && !over) await new Promise<void>(go => { wake = go; });
+        const next = queue.shift();
+        if (next) { waiting -= next.byteLength; controller.enqueue(next); }
+        if (over && !queue.length) try { controller.close(); } catch { /* Reader already cancelled. */ }
+      },
+      cancel() { left(); },
+    });
+    return new Response(stream, { headers: { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no", vary: "Accept-Encoding",
+      ...(out.gzip ? { "content-encoding": "gzip" } : {}) } });
   }
-  function publish(s: RoomScene) {
-    const group = listeners.get(s.id);
-    if (!group?.size) return;
-    const e = event(s);
-    for (const send of group) send(e);
+  function publish(record: RoomRecord) {
+    const group = listeners.get(record.scene.id);
+    if (!group?.send.size) return;
+    const e = group.last = snapshot(record);
+    for (const send of [...group.send]) send(e);
   }
   const projects = new ProjectStore(dataDir, catalog, publish, publicMode, apps, example);
   migrateRooms(dataDir, projects, publicMode);
@@ -124,15 +188,16 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     void projects.run("project.create", { workspace: DEFAULT_WORKSPACE, name: "Examples", sceneName: "Control room", template: demo ? example : "empty" });
   }
   const missing = () => new RequestError(404, "no_scene", "Unknown scene.");
-  const read = (id: string) => {
+  const installed = (id: string) => {
     if (!projects.owns(id)) throw missing();
-    const record = projects.read(id);
-    for (const instance of record.scene.instances) {
+    const stored = projects.open(id);
+    for (const instance of stored.record.scene.instances) {
       if (!catalog.releases.some(r => r.id === instance.release))
         throw new RoomError("missing_release", instance.id + " needs the exact release " + instance.release, "Restore this release to the installation before opening the room.");
     }
-    return record;
+    return stored;
   };
+  const read = (id: string) => installed(id).record;
   // Live lighting values (a simulation's): at most 10 a second per scene.
   const liveHits = new Map<string, number[]>();
   const liveAllowed = (id: string) => {
@@ -144,16 +209,16 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   const contentCtx = (id: string, self: string): ContentCtx => ({ content: { apps, mode: publicMode ? "public" : "local", self },
     seen: seen.get(id) ?? new Map(), publicExample: publicMode && projects.location(id).workspace.id === DEFAULT_WORKSPACE });
   const change = (id: string, wire: RoomWire, self: string) => {
-    const current = read(id);
+    const stored = installed(id), current = stored.record;   // read once: the edit below is written against it in the same step
     try {
       if (wire.id === "lighting.set" && obj(wire.args) && wire.args.live === true && !liveAllowed(id))
         throw new RoomError("rate_limited", "At most 10 live lighting values a second per scene.", "Send fewer updates, or combine them.");
-      const { record, result, recorded, live } = roomCommand(current, catalog, wire, listeners.get(id)?.size ?? 0, contentCtx(id, self));
-      if (recorded !== null || (live && record !== current)) projects.edit(id, () => record);
-      return { scene: record.scene, publish: recorded !== null || (live && record !== current), receipt: { ok: true, version: record.scene.version, recorded, result } };
+      const { record, result, recorded, live } = roomCommand(current, catalog, wire, viewersOf(id), contentCtx(id, self));
+      const changed = recorded !== null || (live && record !== current);
+      return { changed: changed ? projects.save(stored, record) : null, receipt: { ok: true, version: record.scene.version, recorded, result } };
     } catch (e) {
       if (!(e instanceof RoomError)) throw e;
-      return { scene: null, publish: false, receipt: { ok: false, version: current.scene.version, error: e.wire() } };
+      return { changed: null, receipt: { ok: false, version: current.scene.version, error: e.wire() } };
     }
   };
   // The viewing check: its memo and public allowance live as long as this API; made on its first call.
@@ -187,8 +252,8 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
         }
       }
     }
-    const { scene, publish: send, receipt } = change(id, wire, self);
-    if (scene && send) publish(scene);
+    const { changed, receipt } = change(id, wire, self);
+    if (changed) publish(changed);
     return receipt;
   };
 
@@ -223,11 +288,16 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     return json({ ok: true });
   }
 
+  /** The public limits, once it is known whether the command only reads. */
+  const check = (req: Request, kind: "read" | "write") => {
+    const refused = admit?.(req, kind);
+    if (refused) throw new RequestError(refused.status, refused.code, refused.message);
+  };
   async function fetch(req: Request): Promise<Response> {
     const url = new URL(req.url), path = url.pathname.replace(/\/$/, "");
     try {
       if (req.headers.has("origin") && req.headers.get("origin") !== url.origin) return fail(403, "origin", "Cross-origin room request refused.");
-      if (path === "/api/health") return json({ ok: true, format: ROOM_SCHEMA, mode: publicMode ? "public" : "local", public: publicMode });
+      if (path === "/api/health") return json({ ok: true, format: ROOM_SCHEMA, mode: publicMode ? "public" : "local", public: publicMode, store: projects.health() });
       if (path === "/api/catalog") return req.method === "GET" ? json({ releases: catalog.releases }) : method();
       if (path === "/api/commands") return req.method === "GET" ? json({ commands: roomCommands }) : method();
       if (req.method === "POST" && !path.endsWith("/mcp") && req.headers.get("x-synergon") !== "1") return fail(403, "header", "Supply the X-Synergon: 1 header.");
@@ -236,12 +306,9 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
       if (path === "/api/projects/command" || path === "/api/projects/mcp") {
         if (req.method !== "POST") return method();
         const data = await body(req, publicMode ? LIMITS.bodyBytes : PROJECT_BODY_BYTES);
-        const named = obj(data) ? String(data.id ?? (obj(data.params) ? data.params.name : "")) : "";
-        const args = obj(data) ? (obj(data.args) ? data.args : obj(data.params) && obj(data.params.arguments) ? data.params.arguments : {}) : {};
-        // Resetting a browser's existing demo scene creates nothing; making one counts like any other creation.
-        const creates = CREATES.has(named) || ((named === "demo.open" || named === "demo_open") && args.scene === undefined);
-        if (creates && allowCreate && !allowCreate(req)) return fail(429, "rate_limited", "The creation limit has been reached. Try again later.");
-        return path.endsWith("/mcp") ? await projectMcp(projects,data) : json(await projectCommand(projects,data));
+        const mcp = path.endsWith("/mcp"), allow = allowCreate && (() => allowCreate(req));
+        check(req, mcp ? mcpKind(data, projectCommands, projectKind) : projectKind(obj(data) ? data.id : undefined));
+        return mcp ? await projectMcp(projects, data, allow) : json(await projectCommand(projects, data, allow));
       }
       if (path === "/api/workspaces") {
         if (req.method !== "GET") return method();
@@ -261,15 +328,16 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
       if (action === "state" || action === "live" || action === "discover" || action === "meta" || action === "content") {
         if (req.method !== "GET") return method();
         const record = read(id);
-        const liveConnections = listeners.get(id)?.size ?? 0;
+        const liveConnections = viewersOf(id);
         if (action === "meta") return json({id, name:record.scene.name, version:record.scene.version, liveConnections, ...projects.location(id)});
         if (action === "discover") return json(roomCommand(record, catalog, { id: "discover", args: Object.fromEntries(url.searchParams) },liveConnections).result);
         if (action === "content") return json(roomCommand(record, catalog, { id: "content.list", args: Object.fromEntries(url.searchParams) }, liveConnections, contentCtx(id, url.origin)).result);
-        return action === "live" ? live(req, record.scene) : json(record.scene);
+        return action === "live" ? live(req, record) : json(record.scene);
       }
       if (req.method !== "POST") return method();
       if (action === "seen") return report(id, await body(req, LIVE.maxReportBytes));
       const data = await body(req);
+      check(req, action === "mcp" ? mcpKind(data, roomCommands, sceneKind) : sceneKind(obj(data) ? data.id : undefined));
       if (action === "mcp") { if (!projects.owns(id)) throw missing(); return await roomMcp(data, wire => run(id, wire, url.origin, visitorOf?.(req))); }
       if (!obj(data) || typeof data.id !== "string" || Object.keys(data).some(k => !["id", "args", "expectedVersion"].includes(k)))
         return fail(400, "invalid_command", "Send {id,args,expectedVersion?}.");
@@ -283,7 +351,10 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
       return fail(500, "internal", "The room request could not be completed.");
     }
   }
-  return { fetch, close() { for (const stop of ends) stop(); } };
+  let closed = false;
+  return { fetch, /** what was left out because it could not be read, as counts */ health: () => projects.health(),
+    selfCheck: () => projects.selfCheck(LIMITS.selfCheckPauseMs, () => closed),
+    close() { closed = true; for (const stop of [...ends]) stop(); unlock(); } };
 }
 
 /** Move scenes from the retired single-file room store into projects, once. Every scene keeps its ID (so its old link
@@ -291,20 +362,23 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
  *  the default workspace (project "Examples"). The others go to project "Earlier layouts": in the default workspace
  *  locally, in an unlisted workspace "Earlier rooms" on the public site. A room with saved assessments gets a project
  *  of its own, because assessments are kept per project. "Untitled room" becomes "Untitled scene". The old file is
- *  renamed, never deleted. */
+ *  renamed, never deleted. A room that cannot be read is left out and counted (it stays in the renamed file); a file
+ *  that is not a database stays where it is. */
 function migrateRooms(dataDir: string, projects: ProjectStore, publicMode: boolean) {
   const file = join(dataDir, "rooms-v1.sqlite");
   if (!existsSync(file)) return;
-  const db = new Database(file, { readonly: true });
+  let db: Database;
+  try { db = new Database(file, { readonly: true }); db.query("SELECT count(*) FROM rooms").get(); }
+  catch (e) { projects.skipped("rooms-v1.sqlite", e); return; }
   try {
     const hasAssessments = !!db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='room_assessments'").get();
     const rows = db.query<{ id: string; doc: string }, []>("SELECT id, doc FROM rooms ORDER BY rowid").all().filter(r => !projects.owns(r.id));
-    const rooms = rows.map(row => {
+    const rooms = rows.flatMap(row => { try {
       const record: RoomRecord = parseRoom(row.doc);
       if (record.scene.name === "Untitled room") record.scene = { ...record.scene, name: "Untitled scene" };
       const saved = hasAssessments ? db.query<{ attachment: string }, [string]>("SELECT attachment FROM room_assessments WHERE workspace=?").get(row.id) : null;
-      return { record, assessment: saved ? JSON.parse(saved.attachment) : undefined };
-    });
+      return [{ record, assessment: saved ? JSON.parse(saved.attachment) : undefined }];
+    } catch (e) { projects.skipped("room " + row.id, e); return []; } });
     const example = rooms.find(r => r.record.scene.name === "Control room" && r.assessment === undefined);
     if (example) projects.adopt("Examples", [example.record], DEFAULT_WORKSPACE);
     const rest = rooms.filter(r => r !== example);
