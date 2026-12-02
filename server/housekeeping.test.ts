@@ -56,6 +56,10 @@ describe("a scene on the current builds", () => {
     expect(parseRoom(JSON.stringify(record)).scene).toEqual(record.scene);
     expect(refusal(() => roomCommand(record, library.catalog, { id: "undo" })).code).toBe("undo_unavailable");
     expect(currentBuilds(record, library.catalog).record).toBe(record);
+    // a build that is lost already (a damaged archive) does not lock its scenes: they open again on the current one
+    const lost = moveScene(pinTo(demo().scene, "rig-b", "rig-b@1#" + "0".repeat(64)), library.catalog).scene;
+    expect(bare(lost)).toEqual(bare(demo().scene));
+    expect(sceneReleases(lost)).toEqual(sceneReleases(demo().scene));
   });
   test("a value beyond the new limits is set to the limit and counted; what the new build lacks keeps the scene as it is", () => {
     const high = earlier(library, "operator-desk", m => { m.joints.find(j => j.id === "J_desk_height")!.upper = 0.9; });
