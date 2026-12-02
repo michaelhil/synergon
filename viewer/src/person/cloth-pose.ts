@@ -10,6 +10,7 @@
 // The left weight applies where the vertex's REST x > 0 (the figure's left is +x), the right where x < 0, blended over +-`side`.
 import { section } from "./params.ts";
 import type { Plugin, FrameContext } from "./plugins.ts";
+import { settle } from "./materials.ts";
 
 const CP = section("cloth_pose"), ANISO: number = section("materials").detail.anisotropy;
 type Rec = { posed: string; weight?: { l?: string[]; r?: string[] }; side?: number };
@@ -85,11 +86,14 @@ export const clothPose: Plugin = {
     const map = loaded.get(ctx.manifest) ?? new Map<string, any>(); loaded.set(ctx.manifest, map);
     for (const [, r] of recs) {
       if (map.has(r.posed)) continue;
-      try { const t = await ctx.load(r.posed); t.flipY = false; t.colorSpace = ctx.THREE.NoColorSpace; t.wrapS = t.wrapT = ctx.THREE.RepeatWrapping; t.anisotropy = ANISO; t.needsUpdate = true; map.set(r.posed, t); }
+      try { const T = ctx.THREE; map.set(r.posed, settle(await ctx.load(r.posed), { flipY: false, colorSpace: T.NoColorSpace, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, anisotropy: ANISO })); }
       catch (e) { console.warn("cloth-pose: could not load " + r.posed, e); map.set(r.posed, null); }
     }
   },
-  async texturesComplete(ctx) { loaded.delete(ctx.manifest); await clothPose.init!(ctx); },      // the whole posed map in place of its first part
+  exchange(ctx, swap) {      // the whole seated map in place of its first part
+    const map = loaded.get(ctx.manifest); if (map) for (const [k, t] of map) if (swap.has(t)) map.set(k, swap.get(t));
+    ctx.root.traverse((o: any) => { const u = o.userData.b8pose?.u.labPoseN; if (u && swap.has(u.value)) u.value = swap.get(u.value); });
+  },
   frame(ctx) { correctives(ctx); },
   late(ctx) {
     const recs = records(ctx); if (!recs.length) return;

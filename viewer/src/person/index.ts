@@ -17,7 +17,8 @@
 import * as THREE from "three";
 import { S, Q, scene, renderer, invalidate, on, hooks, keyLight, w2m, m2w, viewerApi, $, el, drawNow, DEG, frameSize, currentCamera, refollowEye, type Opts } from "../engine.ts";
 import { SCRIPTS } from "./operator.ts";
-import { Avatar, setAssetRevision } from "./avatar.ts";
+import { Avatar } from "./avatar.ts";
+import { setAssetRevision } from "./family.ts";
 import { section } from "./params.ts";
 import type { PersonAims } from "../../../shared/person-aims.ts";
 import { worldFrames, type KNode } from "../../../shared/kinematics.ts";
@@ -195,7 +196,7 @@ function packageFor(style: string, sex: string): string {
   const kind = PACKAGE_OF_STYLE[style]; if (!kind || !av) throw new Error(`no style '${style}' (${Object.keys(PACKAGE_OF_STYLE).join(", ")})`);
   if (sex !== "m" && sex !== "f") throw new Error(`sex is 'm' or 'f', not '${sex}'`);
   const name = `${kind}-${sex}`;
-  return new URL(`../${name}/${name}.avatar.json`, new URL(av.base, location.href)).href;
+  return new URL(`../${name}/${name}.avatar.json`, new URL(av.family.base, location.href)).href;
 }
 /** What the person wears and its tone, kept across package swaps (the clay figure has neither; the next dressed package gets them back). */
 const prefs: { tone: string | null; worn: Record<string, any> } = { tone: null, worn: {} };
