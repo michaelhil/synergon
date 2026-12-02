@@ -164,7 +164,7 @@ try {
   const A = await browsers[0]!.page(site + "/workspaces/" + sceneId + "?liveTimeouts=fast&person_idle=0");
   await A.viewport(1280, 860);
   if (process.env.THROTTLE) await A.call("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
-  const ready = "!!document.querySelector('.rv-orbit canvas') && document.querySelectorAll('.rv-orbit-tag').length >= 5 && !!window.__synergonLive";
+  const ready = "!!document.querySelector('.rv-orbit canvas') && document.querySelector('.rv-orbit').dataset.objects?.split(' ').length >= 5 && !!window.__synergonLive";
   if (!await until(A, ready, 30_000)) throw new Error("the scene did not open in 3D");
   const seated = (await command("state", {})).result.scene.people.some((p: { seat?: string }) => p.seat !== undefined);
   await drawn(A, seated);

@@ -117,7 +117,7 @@ try {
     ).json()) as any;
   const roomPlan = (await sharedView()).state;
   await focus("Freestanding display", "display-a");
-  await wait(page, "document.querySelectorAll('.rv-orbit-tag').length===1");
+  await wait(page, "document.querySelector('.rv-orbit')?.dataset.objects==='display-a'");
   await click(page, "Settings");
   assert(!(await page.evaluate("document.querySelector('.rw-content').innerText")).includes("Floor grid"));
   const labels = await page.evaluate(
@@ -146,7 +146,7 @@ try {
   const focusedPage = await browser.page(isolated.url);
   await wait(
     focusedPage,
-    "document.querySelector('.rv-stage')?.dataset.focusedAsset==='display-a' && document.querySelector('.rv-orbit-tag')?.dataset.instance==='display-a'",
+    "document.querySelector('.rv-stage')?.dataset.focusedAsset==='display-a' && document.querySelector('.rv-orbit')?.dataset.objects==='display-a'",
   );
   await click(page, "Return to whole scene");
   await wait(
@@ -232,7 +232,7 @@ try {
     const cab = await browser.page(site + path);
     await cab.viewport(1280, 880);
     const state = "__synergonView.cabling()", button = "document.querySelector('.rw-cabling')";
-    await wait(cab, `${button} && window.__synergonView && ${state}.orbit && document.querySelectorAll('.rv-orbit-tag').length>=5`);
+    await wait(cab, `${button} && window.__synergonView && ${state}.orbit && document.querySelector('.rv-orbit')?.dataset.objects?.split(' ').length>=5`);
     assert.equal(await cab.evaluate(`${button}.getAttribute('aria-pressed')`), "false");
     assert.equal(await cab.evaluate(`${button}.title`), "Show the cabling (power, data, video)");
     assert(await cab.evaluate(`document.querySelector('.rv-cabling-legend').hidden`));

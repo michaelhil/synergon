@@ -1,0 +1,172 @@
+// Editing and dragging in the scene page do only what the change needs (campaign release A, 2026-12-02). In headless Chrome at
+// a device pixel ratio of 2, on the control-room demo:
+//   kept panel     after every kind of edit by another client the panel, whose parts are kept until what they show changes, is
+//                  the same as one built anew (nothing selected, an occupied station, a task chair, a standing person); and an
+//                  unrelated edit leaves its nodes standing
+//   dragging       a joint of an occupied station: the page never waits for a read-back from the graphics chip, draws at the
+//                  moving camera's pixel ratio and sharp again when the pointer rests and after the release; the person follows;
+//                  after the release the seat's sink map is drawn anew; Escape brings back exactly the figure of before
+//   shaders        with something selected, edits of other objects build no shader program
+//   shadow maps    selecting, colours, labels and the grid keep them; moving an object redraws them
+//   labels         no name tag is written while labels are hidden
+//   pixel ratio    the picture follows the screen's
+import { strict as assert } from "node:assert";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Browser, type Page } from "./render.ts";
+import { serveRoom } from "./room-serve.ts";
+process.env.SYNERGON_DEMO_CONTENT ??= "off";
+
+const temp = mkdtempSync(join(tmpdir(), "synergon-edit-path-"));
+const service = await serveRoom({ port: 0, dataDir: temp }), site = service.url.origin;
+const post = async (path: string, body: unknown) => (await fetch(site + path, { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1" }, body: JSON.stringify(body) })).json() as any;
+const { scene } = await post("/api/projects/command", { id: "demo.open", args: {} }), api = "/api/scenes/" + scene;
+const read = async () => (await (await fetch(site + api + "/state")).json()) as any;
+const edit = async (id: string, args: object) => { const r = await post(api + "/command", { id, args }); assert(r.ok, id + " " + JSON.stringify(r)); return r.version as number; };
+const browser = await Browser.launch();
+
+/** Counted from the page's start: what waits for the graphics chip, shader programs linked. (A read into a buffer does not wait.) */
+const COUNT = `(() => { const c = window.__gl = { waits: 0, programs: 0 }, P = WebGL2RenderingContext.prototype, read = P.readPixels, link = P.linkProgram;
+  P.readPixels = function (...a) { if (!this.getParameter(this.PIXEL_PACK_BUFFER_BINDING)) c.waits++; return read.apply(this, a); };
+  P.linkProgram = function (...a) { c.programs++; return link.apply(this, a); };
+  try { localStorage.setItem('synergon.live.on', '0'); } catch {} })()`;
+/** The panel as a reader sees it: elements, texts, the state of every control. */
+const PANEL = `(() => { const out = [], walk = n => { if (n.nodeType === 3) { if (n.data.trim()) out.push(n.data.trim()); return; } if (n.nodeType !== 1) return;
+  const t = n.tagName.toLowerCase(), own = ['class', 'title', 'aria-label', 'aria-pressed', 'aria-valuetext', 'data-focus', 'hidden', 'min', 'max', 'step'].map(a => n.getAttribute(a) === null ? '' : a + '=' + n.getAttribute(a)).filter(Boolean).join(' ');
+  out.push('<' + t + ' ' + own + (/^(input|select)$/.test(t) ? ' value=' + n.value + ' checked=' + !!n.checked + ' disabled=' + n.disabled : t === 'button' ? ' disabled=' + n.disabled : t === 'details' ? ' open=' + n.open : '') + '>');
+  for (const k of n.childNodes) walk(k); };
+  walk(document.querySelector('.rm-scroll')); return out; })()`;
+const until = async (page: Page, what: string, test: string, ms = 60_000) => page.waitFor(test, what, ms);
+const revision = (page: Page, v: number) => until(page, "revision " + v, `document.querySelector('.rm-version')?.textContent === 'Revision ${v}'`);
+const still = (page: Page) => until(page, "a still view", "(async()=>{const n=window.__synergonView.counts().renders;await new Promise(r=>setTimeout(r,500));return window.__synergonView.counts().renders===n && document.querySelector('.rv-progress').hidden;})()");
+const counts = (page: Page) => page.evaluate("({ ...window.__synergonView.counts(), ...window.__gl })") as Promise<{ renders: number; shadows: number; waits: number; programs: number }>;
+const canvas = (page: Page) => page.evaluate("(() => { const c = document.querySelector('.rv-orbit canvas'); return c.width / c.clientWidth; })()") as Promise<number>;
+const row = (page: Page, name: string) => page.evaluate(`[...document.querySelectorAll('.rm-object-row')].find(b => b.querySelector('span').textContent === ${JSON.stringify(name)}).click()`);
+const mouse = (page: Page, type: string, x: number, y: number, buttons = 1) => page.call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
+
+try {
+  // person_idle=0: the figures are compared exactly (their motion has a check of its own)
+  const page = await browser.page("about:blank");
+  await page.call("Page.addScriptToEvaluateOnNewDocument", { source: COUNT });
+  await page.call("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+  await page.call("Page.navigate", { url: site + "/workspaces/" + scene + "?person_idle=0" });
+  await until(page, "seven people", "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 7", 120_000);
+  await still(page);
+
+  // ---- the kept panel
+  const s0 = await read(), at = (id: string) => s0.instances.find((i: any) => i.id === id), label = (id: string) => at(id).label as string;
+  const chair = s0.people.find((p: any) => p.sit).seat as string, standing = s0.people.find((p: any) => p.stand);
+  const edits: [string, string, object][] = [
+    ["an unrelated object moved", "instances.move", { instance: "display-a", x: at("display-a").x + .05 }],
+    ["the station moved", "instances.move", { instance: "station-a", y: at("station-a").y + .05 }],
+    ["the chair moved", "instances.move", { instance: chair, yaw: at(chair).yaw + 2 }],
+    ["a joint of the station", "pose.set", { instance: "station-a", member: "J_mon_height", value: .02 }],
+    ["the seated person's body", "person.set", { person: s0.people.find((p: any) => p.seat === "station-a").id, body: { stature: 1800 } }],
+    ["the standing person's spot", "person.set", { person: standing.id, stand: { heading: standing.stand.heading + 5 } }],
+    ["the ceiling lights", "lighting.set", { ceiling: { intensity: 1.2, countX: 2 } }],
+    ["one station's lamps and every lamp", "lighting.set", { lamps: { intensity: .8 } }],
+    ["the room's width", "room.set", { width: s0.room.width + .5 }],
+    ["a new object", "instances.add", { instance: "extra", label: "Extra display", release: at("display-a").release, x: 1.2, y: 1.2 }],
+    ["a new person", "person.add", { stand: { x: 2.2, y: 1.2, heading: 90 } }],
+    ["a person seated elsewhere removed", "person.remove", { person: s0.people.find((p: any) => p.seat === "station-b").id }],
+    ["the new object removed", "instances.remove", { instance: "extra" }],
+    ["undone", "undo", {}],
+    ["everything back to neutral", "scene.reset", {}],
+  ];
+  // every disclosure open, so that what is behind it is compared too
+  const open = async () => { await page.evaluate("document.querySelectorAll('.rm-scroll details').forEach(d => d.open = true)"); await Bun.sleep(40); };
+  const settled = async () => { let last = ""; for (let i = 0; i < 100; i++) { const now = JSON.stringify(await page.evaluate(PANEL)); if (now === last && !now.includes("Measuring…")) return JSON.parse(now) as string[]; last = now; await Bun.sleep(60); } throw new Error("the panel does not settle"); };
+  let compared = 0, v = s0.version;
+  const same = async (what: string, who: string) => {
+    const kept = await settled();
+    await page.evaluate("window.__synergonPanel()");
+    const anew = await settled(), k = kept.findIndex((line, i) => line !== anew[i]);
+    assert(k < 0 && kept.length === anew.length, `${who} selected, after "${what}": the kept panel shows ${JSON.stringify(kept.slice(Math.max(0, k - 2), k + 2))}, one built anew ${JSON.stringify(anew.slice(Math.max(0, k - 2), k + 2))}`);
+    compared++;
+  };
+  /** the demo as it opens, whatever the edits before made of it */
+  const fresh = async () => { await post("/api/projects/command", { id: "demo.open", args: { scene } }); v = (await read()).version; await revision(page, v); };
+  const choices: [string, () => Promise<unknown>][] = [["nothing", () => row(page, "Room envelope")], [label("station-a"), () => row(page, label("station-a"))], [label(chair), () => row(page, label(chair))], [standing.label, () => row(page, standing.label)]];
+  for (const [who, choose] of choices) {
+    await fresh(); await choose(); await open(); await same("selected", who);
+    // an edit elsewhere leaves the nodes: their identity, not only their look
+    await page.evaluate("window.__node = document.querySelector('.rm-scroll .rm-section:last-of-type') ?? document.querySelector('.rm-scroll').lastElementChild; true");
+    for (const [what, id, args] of edits) {
+      v = await edit(id, args); await revision(page, v);
+      if (id === "instances.move" && (args as any).instance === "display-a") assert.equal(await page.evaluate("window.__node.isConnected"), true, who + ": an unrelated edit built the panel's last part anew");
+      await open(); await same(what, who);
+    }
+  }
+  await fresh();
+  await row(page, "Room envelope"); await still(page);
+
+  // ---- shadow maps, labels, shaders
+  let a = await counts(page);
+  await row(page, label("station-b")); await still(page); await page.evaluate(`document.querySelector('select[aria-label="Selected component"]')?.dispatchEvent(new Event('focus'))`);
+  let b = await counts(page);
+  assert(b.renders > a.renders, "a selection is drawn"); assert.equal(b.shadows, a.shadows, "selecting redrew the shadow maps");
+  const programs = b.programs;
+  for (let i = 0; i < 4; i++) await revision(page, v = await edit("instances.move", { instance: "display-a", x: at("display-a").x + .02 * i }));
+  await still(page);
+  a = await counts(page);
+  assert(a.shadows > b.shadows, "a moved object redraws the shadow maps"); assert.equal(a.programs, programs, "edits while something is selected built shader programs");
+  assert.equal(await page.evaluate("document.querySelectorAll('.rv-orbit-tag').length"), 0, "labels are hidden, yet name tags were written");
+  const box = (name: string) => page.evaluate(`[...document.querySelectorAll('.rw-check')].find(e => e.textContent === '${name}').querySelector('input').click()`);
+  await page.evaluate("document.querySelector('.rw-cog').click()"); await box("Object labels"); await box("Floor grid");
+  await page.evaluate(`(() => { const s = document.querySelector('select[aria-label="Colours"]'); s.value = 'parts'; s.dispatchEvent(new Event('change')); })()`);
+  await until(page, "the name tags", "document.querySelectorAll('.rv-orbit-tag').length === document.querySelector('.rv-orbit').dataset.objects.split(' ').length");
+  await still(page); b = await counts(page);
+  assert.equal(b.shadows, a.shadows, "labels, grid or colours redrew the shadow maps");
+  await box("Object labels"); await box("Floor grid");
+  await page.evaluate(`(() => { const s = document.querySelector('select[aria-label="Colours"]'); s.value = 'natural'; s.dispatchEvent(new Event('change')); })()`);
+  await page.evaluate("document.querySelector('[aria-label=\"Close settings\"]').click()");
+  assert.equal(await page.evaluate("document.querySelectorAll('.rv-orbit-tag').length"), 0, "hidden labels left their name tags");
+
+  // ---- dragging a joint of an occupied station
+  await row(page, label("station-a")); await open(); await still(page);
+  await page.evaluate(`(() => { const s = document.querySelector('select[aria-label="Adjustment"]'); s.value = 'J_seat_slide'; if (!s.value) throw new Error('no seat slide'); s.dispatchEvent(new Event('change')); })()`);
+  await open(); await still(page);
+  const operator = s0.people.find((p: any) => p.seat === "station-a").id;
+  const body = () => page.evaluate(`JSON.stringify(window.__synergonView.bodies().find(b => b.id === '${operator}'))`) as Promise<string>;
+  const slider = await page.evaluate(`(() => { const r = document.querySelector('.rm-joint-controls input[type=range]'); r.scrollIntoView({ block: 'center' }); const b = r.getBoundingClientRect(), f = (r.value - r.min) / (r.max - r.min); return { x: b.left + 8 + (b.width - 16) * f, y: b.top + b.height / 2, to: f < .5 ? 1 : -1, w: b.width }; })()`);
+  assert.equal(await canvas(page), 2, "the still picture has the screen's pixels");
+  const before = await body(), start = await counts(page), version = (await read()).version;
+  const drag = async () => { await mouse(page, "mousePressed", slider.x, slider.y); for (let k = 1; k <= 40; k++) { await mouse(page, "mouseMoved", slider.x + slider.to * slider.w * .25 * k / 40, slider.y); await Bun.sleep(16); } };
+  await drag();
+  assert.equal(await canvas(page), 1, "a drag is drawn at the moving camera's pixel ratio");
+  const dragged = await counts(page);
+  assert(dragged.renders - start.renders > 10, "the drag was drawn"); assert.equal(dragged.waits, start.waits, "a step of the drag waited for the graphics chip"); assert.equal(dragged.programs, start.programs, "the drag built shader programs");
+  assert.notEqual(await body(), before, "the person follows the seat");
+  await until(page, "a sharp picture while the pointer rests", "(() => { const c = document.querySelector('.rv-orbit canvas'); return c.width / c.clientWidth === 2; })()", 5000);
+  // Escape: the figure of before, exactly
+  await page.call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await page.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await mouse(page, "mouseReleased", slider.x, slider.y, 0); await still(page);
+  assert.equal(await body(), before, "Escape brings back the figure"); assert.equal((await read()).version, version, "a cancelled drag wrote nothing");
+  // released: saved once, the sink map drawn anew, the figure the one that a page opened now draws
+  const held = await counts(page);
+  await drag(); await mouse(page, "mouseReleased", slider.x + slider.to * slider.w * .25, slider.y, 0);
+  await revision(page, version + 1); await still(page);
+  const after = await counts(page);
+  assert(after.waits > held.waits, "after the release the seat's sink map is drawn anew"); assert.equal(await canvas(page), 2, "sharp after the release");
+  const other = await browser.page("about:blank"); await other.call("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+  await other.call("Page.navigate", { url: site + "/workspaces/" + scene + "?person_idle=0" });
+  await until(other, "the people in a new page", "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 7", 120_000);
+  const here = JSON.parse(await body()), there = (await other.evaluate(`window.__synergonView.bodies().find(b => b.id === '${operator}')`)) as any;
+  for (const k of ["chest", "head", "hand", "foot"]) here[k].forEach((x: number, i: number) => assert(Math.abs(x - there[k][i]) < 1e-5, `${k} after the drag ${x}, in a new page ${there[k][i]}`));
+  await other.close();
+
+  // ---- the screen's pixel ratio changed under the page (the browser's zoom, which changes the size too; headless Chrome's
+  // emulation of a new ratio alone gives a page no signal at all, so the move to another monitor is not tested here)
+  await page.call("Emulation.setDeviceMetricsOverride", { width: 1300, height: 900, deviceScaleFactor: 1, mobile: false });
+  await until(page, "the picture at the new screen's ratio", "(() => { const c = document.querySelector('.rv-orbit canvas'); return c.width / c.clientWidth === 1; })()", 5000);
+  await page.call("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+  await until(page, "the picture at the first screen's ratio", "(() => { const c = document.querySelector('.rv-orbit canvas'); return c.width / c.clientWidth === 2; })()", 5000);
+
+  assert.deepEqual(page.errors.filter(e => !/favicon|ERR_|net::/i.test(e)).slice(0, 3), [], "the page logged errors or warnings");
+  console.log(`edit and drag path: ${compared} kept panels the same as built anew; a drag of ${dragged.renders - start.renders} drawings without one wait for the graphics chip or one new shader, sharp when it rests; shadow maps kept for selection, labels, grid and colours; no name tags while hidden; the pixel ratio follows the screen`);
+} finally {
+  await browser.close(); service.close(); rmSync(temp, { recursive: true, force: true });
+}
+process.exit(0);

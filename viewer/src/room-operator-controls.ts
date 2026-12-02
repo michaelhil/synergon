@@ -5,7 +5,8 @@ import { h } from "./dom.ts";
 import { action,field,select } from "./room-controls.ts";
 
 interface Context {
-  scene:RoomScene;releases:RoomRelease[];apiRoot:string;
+  /** the scene as these controls show it, and the version their edits build on */
+  scene:RoomScene;base:()=>number;releases:RoomRelease[];apiRoot:string;
   write:(id:string,args:Record<string,unknown>,base?:number)=>Promise<boolean>;
   embedded?:boolean;
   bodySlider:(person:string,spec:SliderSpec)=>HTMLElement;
@@ -31,7 +32,7 @@ export function roomOperatorControls(c:Context&{item:RoomInstance;release:RoomRe
   const {item,scene,write,details}=c,person=seatedAt(scene,item.id);
   if(!person) {
     // a station seats its operator; a plain chair seats a person drawn from an installed station's person package
-    const btn=action(c.release.people?"Seat an operator":"Seat a person",()=>void write("person.add",{seat:item.id},scene.version),"person");
+    const btn=action(c.release.people?"Seat an operator":"Seat a person",()=>void write("person.add",{seat:item.id},c.base()),"person");
     return details(item.id+"/operator",c.release.people?"Seated operator":"Seated person",[btn]);
   }
   const content=personControls({...c,person});
@@ -52,8 +53,8 @@ const decode=(v:string):RoomTarget|null=>v.startsWith("p:")?{person:v.slice(2)}:
 /** One person's controls: body, look and, by where it is, its seated targets (its station's parts) or its standing spot and
  *  aims (screens of the scene, other people); then Remove. */
 export function personControls(c:Context&{person:RoomPerson}):Node[] {
-  const {person,scene,write}=c,base=scene.version,state=person.state,body=h("div","rm-disclosure-body"),content:Node[]=[body];
-  const submit=(patch:Record<string,unknown>)=>write("person.set",{person:person.id,...patch},base);
+  const {person,scene,write}=c,state=person.state,body=h("div","rm-disclosure-body"),content:Node[]=[body];
+  const submit=(patch:Record<string,unknown>)=>write("person.set",{person:person.id,...patch},c.base());
   const choice=(label:string,items:{label:string;value:string}[],value:string,apply:(value:string)=>void)=>{
     const picker=select(label,items,value);picker.onchange=()=>apply(picker.value);return field(label,picker);
   };
@@ -143,6 +144,6 @@ export function personControls(c:Context&{person:RoomPerson}):Node[] {
     body.append(action("Stand up beside the station",()=>void submit({stand:{}}),undefined,"rm-quiet"));
   };
   void setup().catch(e=>body.append(h("p","rm-error",e instanceof Error?e.message:String(e))));
-  content.push(action(person.stand||person.sit?"Remove this person":"Unseat operator",()=>void write("person.remove",{person:person.id},base),undefined,"rm-quiet"));
+  content.push(action(person.stand||person.sit?"Remove this person":"Unseat operator",()=>void write("person.remove",{person:person.id},c.base()),undefined,"rm-quiet"));
   return content;
 }

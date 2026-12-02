@@ -18,5 +18,5 @@ export function showCredits() {
     } else body.append(h(b.kind === "h2" ? "h3" : "p", null, b.text));
   }
   box.append(title, clothingCredit(), body, h("div", "dlg-acts", close));
-  document.body.append(box); box.showModal(); close.focus();
+  document.body.append(box); box.showModal(); close.focus({ preventScroll: true }); box.scrollTop = 0;
 }

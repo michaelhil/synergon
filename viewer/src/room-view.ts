@@ -1,7 +1,7 @@
 // Local camera and selection never write to the room. A pointer gesture commits one placement through the caller's scene writer.
 import { disposeRoomAsset, loadRoomAsset, PlacedAsset, type RoomAsset } from "./room-assets-renderer.ts";
 import { RoomPlan, type Drawing, type Lighting, type RoomMeasurement, type RoomViewCallbacks } from "./room-plan-renderer.ts";
-import type { RoomOrbit } from "./room-orbit-renderer.ts";
+import type { Change, RoomOrbit } from "./room-orbit-renderer.ts";
 import { mountLiveContent } from "./room-frames.ts";
 import type { RoomAvatar } from "./room-person-renderer.ts";
 import type { PeopleMotion } from "./room-people-motion.ts";
@@ -148,7 +148,8 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   };
   let posePreview:{instance:string;values:Record<string,JointValue>}|undefined;
   let poseFrame=0;
-  let boundPreview=false;
+  /** The placements with a joint shown as dragged: each, and who sits there, is posed again as saved once it is not any more. */
+  const previewed=new Set<string>();
   function applyPose(model:PlacedAsset,instance:RoomInstance) {
     const values=posePreview?.instance===instance.id ? posePreview.values : undefined;
     const posed=values ? {...instance,pose:{...instance.pose,...values}} : instance;
@@ -159,16 +160,17 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     if (!scene || disposed) return;
     for (const item of scene.instances) {
       const model=models.get(item.id);
-      if (!model) continue;
-      const posed=applyPose(model,item);
+      // a step of a drag moves one placement's joints; the others stand
+      if (!model || (previewOnly && posePreview && item.id!==posePreview.instance && !previewed.has(item.id))) continue;
+      const posed=applyPose(model,item), dragged=posed!==item, was=previewed.has(item.id);
+      if (dragged) previewed.add(item.id); else previewed.delete(item.id);
       const seated=seatedAt(scene,item.id), fig=seated && figures.get(seated.id);
-      if (seated && fig && (posed!==item || boundPreview)) {
-        if (mode==="3d" && !fig.loading) { if (seated.sit) fig.avatar?.previewSit(model,posed,sitAroundOf(seated,posed)); else fig.avatar?.previewPose(model,posed,seated); }
-        boundPreview=posed!==item;
+      if (seated && fig && (dragged || was) && mode==="3d" && !fig.loading) {
+        if (seated.sit) fig.avatar?.previewSit(model,posed,sitAroundOf(seated,posed),dragged); else fig.avatar?.previewPose(model,posed,seated,dragged);
       }
     }
-    if (previewOnly && mode==="3d") orbit?.invalidate();
-    else paint();
+    if (previewOnly && mode==="3d") { if (posePreview) orbit?.invalidateDrag(); else orbit?.invalidate(); }
+    else paint(posePreview ? "drag" : "scene");
   }
   function schedulePose() {
     if (!poseFrame && !disposed) poseFrame=requestAnimationFrame(()=>{poseFrame=0;paintPoses(true);});
@@ -185,14 +187,14 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   let assess:AssessShown|null=null, assessLayer:AssessLayer|undefined, assessLoading:Promise<void>|undefined, assessFailed=false;
   function syncAssess() {
     if (disposed) return;
-    if (assessLayer) { assessLayer.show(assess); orbit?.invalidate(); }
+    if (assessLayer) { assessLayer.show(assess); orbit?.invalidateLook(); }
     else if (assess && orbit && mode==="3d") {
       assessLoading ??= import("./room-assess-3d.ts").then(async({AssessLayer})=>{
         if (disposed || !orbit) return;
         const layer=new AssessLayer(orbit.overlayHost);
         await orbit.addLayer(layer);
         if (disposed) { layer.dispose(); return; }
-        assessLayer=layer; layer.start(); layer.show(assess); orbit.invalidate();
+        assessLayer=layer; layer.start(); layer.show(assess); orbit.invalidateLook();
         // (loaded after a failure: the notice of that failure goes)
         if (assessFailed) { assessFailed=false; statusLine(); }
       }).catch(e=>{ assessFailed=true; report(e); }).finally(()=>{ if (!assessLayer) assessLoading=undefined; });
@@ -263,12 +265,14 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     const message=e instanceof Error ? e.message : String(e);
     notice(message); callbacks.onError?.(message);
   };
-  function statusLine() {
+  /** `want`: the people to show, where the caller has just worked them out. */
+  function statusLine(want?:ReturnType<typeof wantedPeople>) {
     if (!scene) return;
     for (const i of shownInstances()) if (failures.has(i.release)) { notice(failures.get(i.release)); return; }
     const missing=shownInstances().filter(i => !models.has(i.id)).length, total=shownInstances().length;
     setBusy("objects", missing ? "Loading the scene." : null, missing ? (total-missing) + " of " + total : "");
-    const want=wantedPeople(), shown=want.filter(w=>figures.get(w.person.id)?.key===w.key).length;
+    want??=wantedPeople();
+    const shown=want.filter(w=>figures.get(w.person.id)?.key===w.key).length;
     setBusy("operator", personWaiting && mode === "3d" ? (shown ? "Placing people (" + shown + " of " + want.length + "). You can already move the view." : "Seating the operator. You can already move the view.") : null);
     notice();
   }
@@ -278,7 +282,19 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   }
   const observer=new ResizeObserver(size); observer.observe(stage);
 
-  function paint() {
+  /** One drawing a task, however many callers ask for it: setScene, select and setMeasurement follow one another on every
+   *  change (3 to 4 drawings each until 2026-12-02). The strongest change asked for decides whether the shadow maps stay. */
+  let due:Change|undefined;
+  function paint(change:Change="scene") {
+    if (!due) queueMicrotask(flush);
+    if (!due || change==="scene" || due==="look") due=change;
+  }
+  /** The drawing that is due, now: before a camera is set over it or something reads what is drawn. */
+  function flush() { if (due) paintNow(due); }
+  /** `shown`: the scene as drawn, a step of a dragged placement ahead of the scene as saved (previewPlacement). */
+  function paintNow(change:Change,shown=scene) {
+    due=undefined;
+    const scene=shown;
     if (!scene || disposed) return;
     const showMeasurement=!focused || measurement?.instances?.every(id=>id===focused);
     const data:Drawing={scene,releases,models,focused,selected,member,measurement:showMeasurement?measurement:null,hiddenParts,colours,lighting,layers,cabling,
@@ -286,7 +302,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     showLegend();
     for(const model of models.values())if(!focused || model.id===focused)model.applyDisplay(hiddenParts,colours);
     if (mode === "plan") plan.update(data);
-    if (orbit && (mode==="3d" || focused!==paintedScope)) {orbit.update(data);paintedScope=focused;}
+    if (orbit && (mode==="3d" || focused!==paintedScope)) {orbit.update(data,change);paintedScope=focused;}
     if (orbit) { const k=orbit.personKey(); for (const f of figures.values()) f.avatar?.setKey(k.colour,k.intensity,k.dimmed,k.shadow); }
     live.paint();
   }
@@ -369,20 +385,25 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     if (shown.length) stage.dataset.people=shown.map(p=>p.id).join(" "); else delete stage.dataset.people;
   }
   async function syncPerson() {
-    const want=wantedPeople(), wanted=new Set(want.map(w=>w.person.id));
+    // Working the people out resolves every chair's surroundings (1.6 ms in the demo): once a change while nothing is posed
+    // meanwhile and nobody left (whose eyes another person may look at), not four times.
+    let want:ReturnType<typeof wantedPeople>|undefined=wantedPeople();
+    const first=want, wanted=new Set(want.map(w=>w.person.id));
     for (const [id,f] of figures) if (!wanted.has(id)) {
+      if (f.key) want=undefined;
       f.epoch=++peopleEpoch; f.key="";
       if (!scene?.people.some(p=>p.id===id)) { f.avatar?.dispose(); figures.delete(id); } else f.avatar?.hide();
     }
     markPeople();
-    personWaiting=want.some(w=>figures.get(w.person.id)?.key!==w.key);
-    if (pumping) return;
+    personWaiting=first.some(w=>figures.get(w.person.id)?.key!==w.key);
+    if (pumping) { statusLine(want); return; }
     pumping=true;
-    let error:unknown, slow=0;
+    let error:unknown, slow=0, posed=false;
     try {
       for (;;) {
-        const next=wantedPeople().find(w=>figures.get(w.person.id)?.key!==w.key);
+        const next=(want??wantedPeople()).find(w=>figures.get(w.person.id)?.key!==w.key);
         if (!next || disposed || !orbit) break;
+        want=undefined; posed=true;
         const id=next.person.id, f=figures.get(id) ?? {key:"",loading:false,epoch:0};
         figures.set(id,f);
         const epoch=f.epoch=++peopleEpoch, current=()=>!disposed && f.epoch===epoch && figures.get(id)===f;
@@ -412,13 +433,13 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     } finally {
       pumping=false; personWaiting=false;
       if (!disposed) {
-        if (wantedPeople().some(w=>figures.get(w.person.id)?.key!==w.key)) void syncPerson();
-        statusLine(); if (error) report(error); orbit?.invalidate();
+        if ((want??wantedPeople()).some(w=>figures.get(w.person.id)?.key!==w.key)) void syncPerson();
+        statusLine(want); if (error) report(error); if (posed) orbit?.invalidate();
       }
     }
   }
 
-  function assetsChanged() {
+  function assetsChanged(change:Change="scene") {
     if (!scene || disposed) return;
     warmPerson();
     for (const [id,model] of models) {
@@ -428,7 +449,8 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       let model=models.get(i.id);
       if (!model) {
         const rel=releases.find(r=>r.id===i.release);
-        if (!rel) { failures.set(i.release,"Missing installed release " + i.release); continue; }
+        if (!rel) { failures.set(i.release,MISSING + i.release); continue; }
+        if (failures.get(rel.id)?.startsWith(MISSING)) failures.delete(rel.id);   // installed since (a new release of the server)
         const source=assets.get(rel.id);
         if (!source) {
           if (!fetching.has(rel.id) && !failures.has(rel.id)) {
@@ -447,8 +469,9 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       }
       applyPose(model,i);
     }
-    paint(); void syncPerson(); statusLine();
+    paint(change); void syncPerson();      // (says how far the loading is, too)
   }
+  const MISSING="Missing installed release ";
 
   async function switchView(next:RoomViewMode) {
     if (disposed) return;
@@ -467,14 +490,14 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
           live.attach(orbit);
           // before every render (still or moving alike: the people draw one look): the lighting view's garment look and the key's frustum
           orbit.onDraw=()=>{ const k=orbit!.personKey(); for (const f of figures.values()) { f.avatar?.lampLook(k.dimmed); f.avatar?.setKey(k.colour,k.intensity,k.dimmed,k.shadow); } };
-          orbit.show(mode==="3d");orbit.showGrid(grid);size();
+          orbit.show(mode==="3d");orbit.showGrid(grid);orbit.showLabels(labels);size();
         } catch(e) {
           if (!disposed) { mode="plan";stage.dataset.view=mode;orbitHost.hidden=true;plan.svg.style.display="block";report(e); }
         } finally {orbitLoading=undefined;setBusy("3d",null);}
       })();
       await orbitLoading;
     }
-    paintPoses(); void syncPerson(); statusLine(); syncAssess();
+    paintPoses(); void syncPerson(); syncAssess();
   }
   function cameraState():RoomViewLink {
     return { mode,selected,member,plan:plan.cameraState(),...(focused?{focused}:{}),...(labels?{labels:true}:{}),...(layers.size?{layers:[...layers]}:{}),
@@ -507,7 +530,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       const validMember=item && (previous?.member==="@operator" ? !!seatedAt(scene,item.id) :
         releases.find(r=>r.id===item.release)?.members.some(m=>m.id===previous?.member));
       member=validMember?previous!.member:null;
-      size();
+      size();flush();
       if(previous?.plan)plan.restoreCamera(previous.plan);
       if(previous?.orbit)orbit?.restoreCamera(previous.orbit);
       paint();
@@ -522,37 +545,46 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   return {
     previewPose(instance:string,values:Record<string,JointValue>) {posePreview={instance,values};schedulePose();},
     clearPosePreview() {if (posePreview) {posePreview=undefined;schedulePose();}},
-    setScene(next:RoomScene,catalog:RoomRelease[]) {
+    /** A step of a dragged placement: only that object moves, and who sits in it. What depends on where it stands (who looks
+     *  at it, whose hands lie on it, the cables) is worked out when the edit is saved; setScene ends the drag either way. */
+    previewPlacement(next:RoomInstance) {
+      const model=models.get(next.id);
+      if (!scene || disposed || !model) return;
+      applyPose(model,next);
+      paintNow("drag",{...scene,instances:scene.instances.map(i=>i.id===next.id ? next : i)});
+    },
+    /** `dragged`: a step of a drag that is not saved yet (a body size, the room, the lighting). */
+    setScene(next:RoomScene,catalog:RoomRelease[],dragged=false) {
       if (disposed) return;
       scene=next; releases=catalog;
       live.setScene(next);
       if(focused && !scene.instances.some(i=>i.id===focused))void focusAsset(null);
       if (selected && !scene.instances.some(i=>i.id===selected) && !scene.people.some(p=>PERSON_SELECTION+p.id===selected)) { selected=null; member=null; measurement=null; }
-      assetsChanged();
+      assetsChanged(dragged ? "drag" : "scene");
     },
     select(id:string|null,memberId?:string) {
-      selected=focused??id; member=!focused || focused===id?memberId??null:null; paint();
+      selected=focused??id; member=!focused || focused===id?memberId??null:null; paint("look");
     },
     setView, focusAsset, focusedAsset:()=>focused,
     getView():RoomViewMode { return mode; },
-    setMeasurement(value:RoomMeasurement|null) { measurement=value; paint(); },
+    setMeasurement(value:RoomMeasurement|null) { measurement=value; paint("look"); },
     /** The viewing check in the room: a finding's geometry, the checked eyes of a result, or nothing (null). */
-    setAssessment(next:AssessShown|null) { assess=next; paint(); syncAssess(); },
-    fit() { leaveEye(); if (mode==="plan") plan.fit(); else orbit?.fit(); },
+    setAssessment(next:AssessShown|null) { assess=next; paint("look"); flush(); syncAssess(); },
+    fit() { flush(); leaveEye(); if (mode==="plan") plan.fit(); else orbit?.fit(); },
     /** One frame of a game controller (gamepad.ts) on the view shown: the plan, the 3D view or an operator's eye. */
     steer(input:PadInput,dt:number) { return mode==="plan" ? plan.steer(input,dt) : !!orbit?.steer(input,dt); },
-    preset(preset:CameraPreset) {leaveEye();orbit?.fit(preset);},
+    preset(preset:CameraPreset) {flush();leaveEye();orbit?.fit(preset);},
     /** The view from a person's eyes; that person (by id) is not drawn meanwhile. */
     eye(from:RoomPoint,to:RoomPoint,person?:string) {
       if(!orbit || mode!=="3d") throw new Error("Open the 3D view to use the operator’s eye.");
-      live.viewChanged();orbit.eye(from,to);eye=true;eyeOf=person ?? null;
+      flush();live.viewChanged();orbit.eye(from,to);eye=true;eyeOf=person ?? null;
       for(const [id,f] of figures) if(f.key) f.avatar?.show(id!==eyeOf);
       cameraChanged();
     },
     leaveEye,
     cameraState,
     restoreLook(state:NonNullable<RoomViewLink["look"]>) {orbit?.restoreLook(state);},
-    restoreCamera(state:RoomViewLink){size();if(state.plan)plan.restoreCamera(state.plan);if(state.orbit)orbit?.restoreCamera(state.orbit);},
+    restoreCamera(state:RoomViewLink){size();flush();if(state.plan)plan.restoreCamera(state.plan);if(state.orbit)orbit?.restoreCamera(state.orbit);},
     releases(){return releases;},
     display(){return {grid,labels,colours,lighting};},
     /** The information layers shown in this browser ("cabling"); their assets are drawn, picked and listed only then. */
@@ -563,14 +595,15 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       stage.dispatchEvent(new Event("rv-layers",{bubbles:true}));
     },
     /** The cabling layer's layer.list reply (drawn while the layer is shown). */
-    setCabling(next:CablingList|null){ if(!layers.has(CABLING)) return; cabling=next; cablingLegend(legend,cabling); paint(); },
+    setCabling(next:CablingList|null){ if(!layers.has(CABLING)) return; cabling=next; cablingLegend(legend,cabling); paint("look"); },
     /** True when a shown asset has lamps (the Settings switch is offered only then). */
     hasLamps(){return [...models.values()].some(m=>m.lamps.length>0);},
     /** How many lamps a placed asset has (0 until its model has loaded). */
     lampCount(instance:string){return models.get(instance)?.lamps.length ?? 0;},
     setDisplay(next:{grid:boolean;labels:boolean;colours:"natural"|"parts"|"evidence";lighting:Lighting}){
-      grid=next.grid;labels=next.labels;colours=next.colours;lighting=next.lighting;paint();
-      stage.classList.toggle("rv-no-grid",!grid);stage.classList.toggle("rv-no-labels",!labels);orbit?.showGrid(grid);
+      paint(next.lighting===lighting ? "look" : "scene");
+      grid=next.grid;labels=next.labels;colours=next.colours;lighting=next.lighting;
+      stage.classList.toggle("rv-no-grid",!grid);stage.classList.toggle("rv-no-labels",!labels);orbit?.showGrid(grid);orbit?.showLabels(labels);
     },
     components(instance:string){
       const i=scene?.instances.find(i=>i.id===instance),release=releases.find(r=>r.id===i?.release);
@@ -583,7 +616,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       if(focused) {for(const key of hiddenParts)if(key.startsWith(focused+"/"))hiddenParts.delete(key);}
       else hiddenParts.clear();paint();
     },
-    async picture(){if(shownInstances().some(i=>failures.has(i.release)))throw new Error("Resolve the missing asset before saving its picture.");
+    async picture(){flush();if(shownInstances().some(i=>failures.has(i.release)))throw new Error("Resolve the missing asset before saving its picture.");
       if(shownInstances().some(i=>!models.has(i.id)) || personWaiting)throw new Error("The scene is still loading. Try again after its assets appear.");
       const withLive=mode==="3d" && live.liveVisible();
       const {roomPicture}=await import("./room-picture.ts");return roomPicture(stage,mode,withLive?{plates:()=>live.plates()}:undefined);},
