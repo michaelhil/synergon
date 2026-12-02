@@ -23,6 +23,7 @@ tags: [decisions, log, platform]
 - [D-70](#d-70) (2026-12-01) lets the operator desk reach a standing height: the whole upper console rises with the top, an assumed mechanism the owner chose.
 - [D-71](#d-71) (2026-12-02) lightens the chairs', desks' and rig's dark colours and the lighting view, for demos, over the photos' colours.
 - The campaign of December 2026 added [D-72](#d-72) (what it changes first, and which ideas were dropped after an adversarial review) and [D-73](#d-73) (no old releases and no backward compatibility from its release B on).
+- [D-74](#d-74) (2026-12-03) deletes the single-station product; its ergonomic report is now `person.report` for scenes.
 - New decisions get the next free number. To retire one, mark it "superseded by D-xx"; never delete or renumber.
 
 ## How to read an entry
@@ -624,3 +625,11 @@ project's working files.
 - **Decided by / status.** The owner: "for releases b-d: we dont need any old releases on the server. always clean hous, keep it lean and efficient. no backward comp, breaking changes ok". In force from release B.
 - **What.** Only the live site release stays on the server. Old asset builds go too. Asked by name, because it changes other people's scenes and cannot be undone, the owner answered "Yes, move and delete" (2026-12-02): a stored scene moves to the current build of the same edition, unused builds are deleted for good, and a scene that cannot move, or a saved assessment, keeps its build. Old formats are converted once, then the code that reads them is deleted.
 - **Consequences.** Going back means deploying an older commit again. The automatic switch-back while a deploy is being checked stays. People's stored scenes must still open: the owner's words do not give those up.
+
+<a id="d-74"></a>
+### D-74 — The single-station product is deleted; its ergonomic report becomes `person.report` (2026-12-03)
+
+- **Decided by / status.** The owner's campaign request (check for orphaned, stale code and tech debt) and [D-73](#d-73); carried out by the coordinator. In force from release C.
+- **Context.** Scenes replaced the first product, one station in one page, but its server, page, commands, MCP, command line, checks and wiki pages were still in the repository, and the only report of reach and clearance for a seated person was inside it.
+- **What.** `person.report` gives that report for any person of a scene: at a station, in a task chair and standing, with the station's numbers unchanged and `not_applicable` where nothing is computed. The tests that guarded the public server were ported first. Then the product went: about 8,800 lines of code and six wiki pages; the lessons, failures, decisions and log stay.
+- **Consequences.** Nothing reads the old product's stored data any more; what is left of it on the host is untouched. Reading the scene format /1 and the retired room database goes in a later release, once the housekeeping of release B has finished.

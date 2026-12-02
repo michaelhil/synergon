@@ -8,6 +8,8 @@ tags: [overview, summary, results]
 
 # Summary
 
+**Campaign, release C** (2026-12-03): the single-station product is deleted, and its report of reach and clearance is the scene command `person.report`. [D-74](../20-decisions/decision-log.md#d-74)
+
 **Campaign, release B** (2026-12-02): the people of a scene share one copy of their model and textures, and the large textures come only when someone is drawn close. The whole browser needs about 1,020 MB for the demo instead of 1,830. On the server only the live release stays, stored scenes follow the current builds of their assets, and the builds nothing names any more are deleted. [What the people share](../50-implementation/several-people.md), [housekeeping](../50-implementation/workspaces-projects-scenes.md), [D-73](../20-decisions/decision-log.md#d-73)
 
 **Campaign, release A** (2026-12-02): an audit of the whole system, its adversarial review, and a first release. An open scene page comes back by itself after a server restart; dragging an adjustment draws about twice as many frames; a change costs 130 bytes on the live channel instead of 13,090; a scene no longer locks after many cabling edits; one damaged file no longer stops the server; the homepage fetches the demo while it is read; the people's clothes are credited; and a release needs the receipt of a whole check of exactly its files. [D-72](../20-decisions/decision-log.md#d-72), [the live channel and the limits](../50-implementation/workspaces-projects-scenes.md#the-live-channel-and-the-public-limits), [checks](../40-method/checks.md)

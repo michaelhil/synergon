@@ -1552,3 +1552,12 @@ Pictures before the release: 26 of 27 fixed views within 1 level of the old code
 and the new code both draw (the browser's, not ours).
 
 Not verified: a phone, Windows, a visible window, live screens on, the designer's eye.
+
+## 2026-12-03 · Campaign: release C built (not yet live)
+
+The single-station product is gone (server, page, commands, MCP, command line, its checks and tests, six wiki pages): 155 files, 1,645 lines
+added and 11,333 removed on its branch. First its report came to scenes as `person.report` (the same numbers as the old command for the same pose, as
+a table in `server/person-report.test.ts`), and the tests that guard the public server were ported; six guards were removed one at a time, and each removal made its test fail.
+
+531 unit tests pass on the code merged with release B; 26 of 27 fixed views are within 1 level of the old code and the plan has its known two versions.
+Three commits that stop reading old data (the retired room database, scene format /1, the `before-` copy) wait until the housekeeping on the public site says `done`.
