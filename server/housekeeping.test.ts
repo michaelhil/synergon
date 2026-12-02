@@ -106,6 +106,15 @@ describe("a scene on the current builds", () => {
   });
 });
 
+test("an edition that only packages brought along: each of its builds is its own, whatever else of the scene moves", () => {
+  const now = current(library, "task-chair"), foreign = (d: string) => ({ ...now, id: "cabin@1#" + d.repeat(64), asset: "cabin", digest: d.repeat(64), retained: undefined });
+  const rig = earlier(library, "rig-b", m => { m.title += " (beside a package)"; }), catalog = { ...library.catalog, shipped: library.catalog.shipped, releases: [...library.catalog.releases, foreign("a"), foreign("b")] };
+  const scene: RoomScene = { ...newRoom("00000000-0000-4000-8000-0000000000e3", "T", library.catalog).scene, instances: ["a", "b"].map((d, n) => ({ id: "cabin-" + d, label: d, release: "cabin@1#" + d.repeat(64), x: 2 + n, y: 3, yaw: 0, pose: {} })) };
+  expect(moveScene(scene, catalog).scene).toBe(scene);
+  const mixed = { ...scene, instances: [...scene.instances, { id: "rig", label: "Rig", release: rig.pin, x: 5, y: 3, yaw: 0, pose: {} }] };
+  expect(moveScene(mixed, catalog).scene.instances.map(i => i.release)).toEqual([...scene.instances.map(i => i.release), current(library, "rig-b").id]);
+});
+
 describe("a round of housekeeping", () => {
   // each test its own data folder with its own library: the archive must lie in the data folder. The public server's library
   // (a release folder, its archive with receipts), or the local one, which is built from source and takes 5 s.

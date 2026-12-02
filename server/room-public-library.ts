@@ -78,6 +78,7 @@ export function openPublicRoomLibrary(release: string, data: string) {
     }
   }
   for (const item of catalog.releases) if (!own.has(item.id)) item.retained = true;
+  catalog.shipped = own;
   const files = new Map<string, LibraryFile>();
   const serve = (item: RoomRelease, remove = false) => {
     const folder = join(archive, item.digest), inventory = JSON.parse(readFileSync(join(folder, "inventory.json"), "utf8")) as { path: string; sha256: string }[];

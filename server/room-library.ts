@@ -84,6 +84,7 @@ export async function loadRoomLibrary(buildDir: string) {
   }
   for (const item of library.catalog.releases) if (!current.has(item.id)) item.retained = true;
   const shipped = new Set([...current].map(id => id.slice(-64)));
+  library.catalog.shipped = current;
   library.catalog.archive = {
     folder: archive,
     old: () => readdirSync(archive).filter(d => /^[0-9a-f]{64}$/.test(d) && !shipped.has(d)),
