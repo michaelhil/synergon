@@ -1561,3 +1561,11 @@ a table in `server/person-report.test.ts`), and the tests that guard the public 
 
 531 unit tests pass on the code merged with release B; 26 of 27 fixed views are within 1 level of the old code and the plan has its known two versions.
 Three commits that stop reading old data (the retired room database, scene format /1, the `before-` copy) wait until the housekeeping on the public site says `done`.
+
+## 2026-12-03 · Released: campaign release C
+
+Release **20261202T233507Z-4416532**, live at 00:44. `bun run deploy --dry-run` (its check 663.4 s, 58 results, 0 failures, mains power), pushed to
+`main`, `bun run deploy --prepared` (17.7 s; every live check passed, nothing switched back). On the public site afterwards: `person.report` answers for the shared
+example, `/api/session`, `/api/doc`, `/mcp` and `/workspaces` answer 404, and the example opens in 3D without page errors.
+
+Housekeeping of release B: at 00:33 still not `done`, with 5 old builds kept; the restart begins a new ten-minute wait. A scene that someone has open is not moved.
