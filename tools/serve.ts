@@ -90,6 +90,7 @@ export async function startServer(opts: { port?: number; buildFolder?: string; a
   const masked = opts.photos && existsSync(join(ROOT, "private", "evidence", "cameras.json")) ? JSON.stringify(maskedCameras(opts.photos).json) : null;
   const server = Bun.serve({
     port: opts.port ?? 4173,
+    reusePort: false,                          // a second server on the port fails loudly (B4, tools/room-serve.ts)
     hostname: "127.0.0.1",
     idleTimeout: LIMITS.idleTimeoutS,          // above the live channel's heartbeat (Bun's default of 10 s would end a quiet stream)
     async fetch(req, srv) {

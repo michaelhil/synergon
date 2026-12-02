@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { Browser, type Page } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
 import { startLiveProvider } from "./live-provider.ts";
+process.env.SYNERGON_DEMO_CONTENT ??= "off";   // run alone, as the header says, it opened real third-party pages and failed (T-09)
 
 const t0 = performance.now();
 const temp = mkdtempSync(join(tmpdir(), "synergon-live-content-"));
