@@ -8,6 +8,8 @@ tags: [overview, summary, results]
 
 # Summary
 
+**Campaign, release B** (2026-12-02): the people of a scene share one copy of their model and textures, and the large textures come only when someone is drawn close. The whole browser needs about 1,020 MB for the demo instead of 1,830. On the server only the live release stays, stored scenes follow the current builds of their assets, and the builds nothing names any more are deleted. [What the people share](../50-implementation/several-people.md), [housekeeping](../50-implementation/workspaces-projects-scenes.md), [D-73](../20-decisions/decision-log.md#d-73)
+
 **Campaign, release A** (2026-12-02): an audit of the whole system, its adversarial review, and a first release. An open scene page comes back by itself after a server restart; dragging an adjustment draws about twice as many frames; a change costs 130 bytes on the live channel instead of 13,090; a scene no longer locks after many cabling edits; one damaged file no longer stops the server; the homepage fetches the demo while it is read; the people's clothes are credited; and a release needs the receipt of a whole check of exactly its files. [D-72](../20-decisions/decision-log.md#d-72), [the live channel and the limits](../50-implementation/workspaces-projects-scenes.md#the-live-channel-and-the-public-limits), [checks](../40-method/checks.md)
 
 **People move** (live since 2026-12-02): near enough to see it, a scene's people breathe, shift their weight, blink and move their eyes. The person was built for this, but only the single station's viewer ran it; the scene editor had drawn people still from its first version. [The people move](../50-implementation/several-people.md#the-people-move)

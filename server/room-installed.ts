@@ -33,8 +33,11 @@ const safePath = (s: string) => s.length <= 320 && s.split("/").every(p => /^[a-
 /** The folder of a station's person packages inside its release. */
 export const PEOPLE = "manikin/";
 /** Where a file of a release is served: person packages under their own digest, everything else under the release's. */
+/** A file that a browser loads for a person. Not the number records (manikin/params/): the viewer holds them in its own bundle, and
+ *  any change to one of them would give every person file a new address, for every browser to download again. */
+const isPeople = (path: string) => path.startsWith(PEOPLE) && !path.startsWith(PEOPLE + "params/");
 export const servedAt = (release: Pick<RoomRelease,"modelUrl"|"peopleUrl">, path: string) =>
-  release.peopleUrl && path.startsWith(PEOPLE) ? release.peopleUrl + path.slice(PEOPLE.length) : release.modelUrl.replace(/model\.glb$/, "") + path;
+  release.peopleUrl && isPeople(path) ? release.peopleUrl + path.slice(PEOPLE.length) : release.modelUrl.replace(/model\.glb$/, "") + path;
 const relative = (p: number[], a: RoomPoint): RoomPoint => [p[0]-a[0], p[1]-a[1], p[2]-a[2]];
 const PORT_DIRS = ["in","out","both"], PORT_WIRING = ["cord","fixed","both"];
 const amount = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
@@ -123,7 +126,7 @@ function prepareSource(pin:string, payload:Payload, at:string) {
   };
   payload.set("inventory.json",inventory.bytes);
   // the person packages have an address of their own: the digest of their files, not the station's
-  const peopleFiles=JSON.parse(inventory.bytes.toString()).filter((f:{path:string})=>f.path.startsWith(PEOPLE)).map((f:{path:string})=>({...f,path:f.path.slice(PEOPLE.length)}));
+  const peopleFiles=JSON.parse(inventory.bytes.toString()).filter((f:{path:string})=>isPeople(f.path)).map((f:{path:string})=>({...f,path:f.path.slice(PEOPLE.length)}));
   if (people) release.peopleUrl=at+hash(JSON.stringify(peopleFiles))+"/";
   return { release,info,payload,screens:screenExtents(glb),redistributable:manifest.redistributable !== false && manifest.rights?.redistributable !== false };
 }

@@ -77,7 +77,7 @@ export async function buildRoomRelease(out: string) {
     writeFileSync(join(out, "server", "room-catalog.json"), JSON.stringify(pins));
     // what Open demo will load, for the homepage to fetch ahead (viewer/src/home-prefetch.ts)
     const demo = demoFiles(catalog, files).map(url => url.replace(/^\/library\//, "/api/library/"));      // where the public server has them
-    if (demo.length < 100) throw new Error("the homepage's list of the demo's files has only " + demo.length + " entries");
+    if (demo.length < 60) throw new Error("the homepage's list of the demo's files has only " + demo.length + " entries");
     writeFileSync(join(out, "home", "demo-files.json"), JSON.stringify(demo));
     return { format: ROOM_SCHEMA, releases: pins };
   } finally { rmSync(tmp, { recursive: true, force: true }); }

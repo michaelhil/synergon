@@ -35,7 +35,7 @@ try {
     await page.close();
   }
   const list = await (await fetch(site + "/home/demo-files.json")).json() as string[];
-  assert(list.length > 100 && new Set(list).size === list.length, "the list of the demo's files: " + list.length);
+  assert(list.length > 60 && new Set(list).size === list.length, "the list of the demo's files: " + list.length);
 
   const page = await open(site + "/"); await Bun.sleep(700);
   const pictures = (await loaded(page)).filter(e => /^\/home\/\d/.test(e.path));
@@ -50,15 +50,16 @@ try {
   // the demo: what it asks for is what was fetched
   await page.evaluate("document.getElementById('home-demo').click()");
   await page.waitFor("document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 7 && document.querySelector('.rv-stage').dataset.operatorDetail === 'full'", "the demo", 120_000);
-  // the whole-room view needs no whole texture; their files follow when the page is idle
-  const tops = list.filter(p => p.endsWith(".top.bin")).length;
-  await page.waitFor(`performance.getEntriesByType('resource').filter(e => /\\.top\\.bin$/.test(e.name)).length >= ${tops}`, `the ${tops} top parts, fetched when idle`, 60_000);
+  // the whole-room view needs no whole texture; the top parts of the people's textures follow when the page is idle, and are not
+  // in the homepage's list (a visitor who only reads does not fetch them)
+  await page.waitFor("performance.getEntriesByType('resource').some(e => /\\.top\\.bin$/.test(e.name))", "a top part, fetched when idle", 60_000);
   assert.deepEqual(await page.evaluate("window.__synergonView.families().held.filter(f => f.whole)"), [], "the whole-room view made a person's textures whole");
   await page.waitFor("(async()=>{const n=performance.getEntriesByType('resource').length;await new Promise(r=>setTimeout(r,1500));return performance.getEntriesByType('resource').length===n;})()", "every file of the demo", 60_000);
   const demo = (await loaded(page)).filter(e => e.path.includes("/library/") || e.path.startsWith("/libs/")), asked = new Set(demo.map(e => e.path));
-  assert.deepEqual([...asked].filter(p => !list.includes(p)), [], "the demo loads files the list does not have");
+  assert.deepEqual([...asked].filter(p => !list.includes(p) && !p.endsWith(".top.bin")), [], "the demo loads files the list does not have");
+  assert.deepEqual(list.filter(p => p.endsWith(".top.bin")), [], "the homepage's list has top parts");
   assert.deepEqual(list.filter(p => !asked.has(p)), [], "the list has files the demo does not load");
-  const wire = demo.reduce((n, e) => n + (e.path.includes("/library/") ? e.wire : 0), 0);
+  const wire = demo.reduce((n, e) => n + (e.path.includes("/library/") && list.includes(e.path) ? e.wire : 0), 0);
   assert.equal(wire, 0, "library files that the demo fetched again, bytes");
 
   // the next visit fetches nothing ahead

@@ -33,6 +33,16 @@ test("actual release bytes reproduce all pins, with distinct screen heights and 
   expect(b.footprint.max[1] - a.footprint.max[1]).toBeCloseTo(.145, 6);
 });
 
+test("the people's address names the files a browser loads, not the number records: another record keeps every address", () => {
+  const station = library.catalog.releases.find(r => r.people && !r.retained)!;
+  const files = JSON.parse(library.files.get(servedAt(station, "inventory.json"))!.toString()) as { path: string; sha256: string }[];
+  const records = files.filter(f => f.path.startsWith("manikin/params/")), people = files.filter(f => f.path.startsWith("manikin/") && !records.includes(f));
+  expect(records.length).toBeGreaterThan(0);
+  expect(createHash("sha256").update(JSON.stringify(people.map(f => ({ ...f, path: f.path.slice("manikin/".length) })))).digest("hex")).toBe(station.peopleUrl!.split("/").at(-2)!);
+  for (const f of records) expect(servedAt(station, f.path)).toStartWith(station.modelUrl.replace(/model\.glb$/, ""));
+  for (const f of people) expect(servedAt(station, f.path)).toStartWith(station.peopleUrl!);
+});
+
 test("installed station's off-axis grip and seated eye follow one host through 90 degrees", () => {
   const catalog = library.catalog, release = catalog.releases.find(r=>r.seat)!;
   const manifest: Manifest = JSON.parse(library.files.get(release.manifestUrl)!.toString());

@@ -1515,3 +1515,25 @@ example opens in 3D with both people and no page error.
 
 Not verified: a stream's 512 KB end and return on the real server, the memory test H14 on the host, phones, Windows, a visible window.
 
+## 2026-12-02 · Campaign: release B built (not yet live)
+
+**Server half.** Ten minutes after a start the public server makes one copy of the project folders, moves every stored scene and named
+version to the current format and the current builds of its assets, and deletes each build that no stored file names. Tested with
+a library like production's (56 editions, 530 scenes): archive 806 → 40 MB, start 1.1 → 0.19 s, memory after a start 346-387 → 105 MB (from the second start on).
+108 of 113 scenes moved and 5 were already current; room, placements, adjustments, people, content, cables and lighting were the same in every moved one, 573 eye
+points unmoved, 0 values limited. 94 runs killed in the middle ended in the same result as an uninterrupted one. The public server keeps only the live release; `--rollback` is gone.
+The owner confirmed the move and the deletion by name ([D-73](20-decisions/decision-log.md#d-73)).
+
+**People half.** One package per page for each person family (geometry, textures, shape data); each person keeps its own joints,
+inverse bind matrices, materials, and shape-baked positions and normals. Whole textures come above 500 device pixels per metre, and otherwise when the page is idle. Three pairs on
+mains power, other jobs running: whole browser footprint 1,824-1,833 → 1,019-1,026 MB, array buffers 353 → 100 MB, people's requests 455 → 145, all seven shown after
+2.2-2.6 → 1.7-2.0 s (cold and warm); a frame and the orbit rate did not change measurably. 26 of 27 fixed views are within 1 level of the pictures from before; the plan differed in 0.003 % of
+pixels in one run, where the browser itself draws the old build alike. Values of `person.measure` and the viewing check: 4,642 numbers, 0 different.
+
+**Two faults found.** A refitted hand took the thumb of whoever was posed last (fixed, with a test). The solver's finger clamp continues from the last
+solve, so little fingers open a little further with every re-pose (**open**: the fix changes the fingers by 7° and needs new reference pictures and
+the designer).
+
+**Also.** The address of the people's files leaves out the number records (`manikin/params/`), so a changed number does not make every
+browser download the people again. The homepage fetches 11.4 MB ahead instead of 17.6 MB (no top halves of textures).
+
