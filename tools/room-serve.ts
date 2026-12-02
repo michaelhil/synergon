@@ -87,7 +87,7 @@ export async function serveRoom({ port, dataDir, emptyLibrary = false, apps, exa
       return new Response("Not found", { status: 404 });
     },
   });
-  return { url: server.url, close() { server.stop(true); api.close(); if (wikiDirectory) rmSync(wikiDirectory,{recursive:true,force:true}); } };
+  return { url: server.url, close() { api.close(); server.stop(true); if (wikiDirectory) rmSync(wikiDirectory,{recursive:true,force:true}); } };
 }
 
 if (import.meta.main) {

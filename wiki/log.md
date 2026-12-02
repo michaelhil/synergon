@@ -1476,3 +1476,24 @@ Not verified: live screens beside moving people (that scene had none on), an iPh
 looked at the motion. Safari's engine is a little slower near people (the table on the page).
 
 Page: [several people](50-implementation/several-people.md#the-people-move).
+
+## 2026-12-02 · Campaign: audit, adversarial review, release A built
+
+The owner asked for a fundamental cleanup, simplification and performance campaign ([the words](10-request/original-request.md)).
+Ten specialist agents audited the system section by section, with measurements and prototypes; six fresh agents then attacked the
+report. They refuted several of its numbers (the "541 requests" of one opening were about 150 transfers and 368 cache hits; the
+"380 MB heap" counted 353 MB of buffers twice) and cut four large ideas ([D-72](20-decisions/decision-log.md#d-72)).
+
+**Built** (branch `campaign`, three lanes). Server: the creation limit in the store, so every door counts; the undo history bounded at
+512 KB; damaged or newer files left out and counted; the library's compressed files bounded at 48 MB; the live channel compressed and
+ended streams given back their place; one server per data folder and port; an asset added without a place goes to a free one. Viewer:
+reconnecting through `live-connection.ts`; edits and drags that touch what they change; the credit of the people's clothes; the homepage
+fetches the demo while it is read (up to 17.6 MB, once per browser and release; not on a touch screen, a slow line or with data
+saving). Tools: one check at a time on the Mac, a receipt that a release asks for, no browser that outlives its tool, the automatic
+switch-back asks whether the older release can read the data.
+
+**Not done:** other views on the demo's repeated screens (item 13: it saves no frames); H14 on the host; `keepReleases` stayed 5 for
+release A, since the deploy key cannot read the host's free space.
+
+The owner, during the build: no old releases on the server and no backward compatibility from release B on ([D-73](20-decisions/decision-log.md#d-73)).
+

@@ -8,6 +8,8 @@ tags: [overview, summary, results]
 
 # Summary
 
+**Campaign, release A** (2026-12-02): an audit of the whole system, its adversarial review, and a first release. An open scene page comes back by itself after a server restart; dragging an adjustment draws about twice as many frames; a change costs 130 bytes on the live channel instead of 13,090; a scene no longer locks after many cabling edits; one damaged file no longer stops the server; the homepage fetches the demo while it is read; the people's clothes are credited; and a release needs the receipt of a whole check of exactly its files. [D-72](../20-decisions/decision-log.md#d-72), [the live channel and the limits](../50-implementation/workspaces-projects-scenes.md#the-live-channel-and-the-public-limits), [checks](../40-method/checks.md)
+
 **People move** (live since 2026-12-02): near enough to see it, a scene's people breathe, shift their weight, blink and move their eyes. The person was built for this, but only the single station's viewer ran it; the scene editor had drawn people still from its first version. [The people move](../50-implementation/several-people.md#the-people-move)
 
 **Brighter demo** (2026-12-02): the task chairs' and desks' fabric, the desks' dark edges and the rigs' upholstery and platforms are lighter, and the lighting view (where a demo opens) has more fill and a third more ceiling light, so that things are easy to identify in a demo ([D-71](../20-decisions/decision-log.md#d-71)). [The light in the 3D view](../50-implementation/lighting.md#brighter-for-demos-2026-12-02)

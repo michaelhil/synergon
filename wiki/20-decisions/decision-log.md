@@ -22,6 +22,7 @@ tags: [decisions, log, platform]
 - Seating a person in the task chair (released 2026-12-01, the second release of that day) added [D-69](#d-69), which replaces D-67: a second binding for a plain chair, the person packages taken from a station's release, aims at other assets resolved by the callers, the desk a chair stands at worked out from where it stands, and an occupied chair as a seat of the viewing check.
 - [D-70](#d-70) (2026-12-01) lets the operator desk reach a standing height: the whole upper console rises with the top, an assumed mechanism the owner chose.
 - [D-71](#d-71) (2026-12-02) lightens the chairs', desks' and rig's dark colours and the lighting view, for demos, over the photos' colours.
+- The campaign of December 2026 added [D-72](#d-72) (what it changes first, and which ideas were dropped after an adversarial review) and [D-73](#d-73) (no old releases and no backward compatibility from its release B on).
 - New decisions get the next free number. To retire one, mark it "superseded by D-xx"; never delete or renumber.
 
 ## How to read an entry
@@ -607,3 +608,19 @@ project's working files.
 - **Reason.** Things must be recognisable at a glance in a demo; a colour is not a measurement, and the rig's and the desk's colours carry no parameter records.
 - **Alternatives.** Raising only the light: lifts the floor and walls, which are already light, before the dark fabrics read. Brightening the demo scene's own ceiling intensity: only new demos would change, not the shared example scenes.
 - **Consequences.** The rig's upholstery and platform and the desk's end screens are now lighter than in the photos (the photos show black and a darker blue); the asset contract's palette says so. New builds of `rig-b@1`, `operator-desk@1`, `supervisor-desk@1` and `task-chair@1` (same editions, new digests); scenes keep the build they were saved with until swapped. The people's dark clothes are unchanged.
+
+<a id="d-72"></a>
+### D-72 — The performance campaign: safety and felt speed first; append log, patch protocol and a new agent protocol dropped (2026-12-02)
+
+- **Decided by / status.** The coordinator (an AI agent), after ten audits and a review by six fresh agents; the owner asked for the campaign and for that order ("update the plan, implement and deploy"). In force.
+- **Context.** Measured on the control-room demo: every person loaded a private copy of the avatar; a first visit compiles about 50 graphics programs; the live channel sent the whole scene, 13 KB, per change; eight faults were live on the public site (a scene locked after about 157 cabling edits, viewers cut off and refused, a creation limit that one door bypassed, a server that did not start with one damaged file).
+- **What.** Four releases. A: the faults, the live channel compressed against the event before, reconnecting, edits and drags that touch only what they change, the release gate. B: people share one package; old builds go. C: the retired station product goes. D: the first visit.
+- **Alternatives dropped.** An append-only log for scenes (four ways to lose a scene were shown; it saved under 0.3 ms); a patch protocol on the live channel (compression gives 130 bytes a change with no new client code); one new door for agents instead of MCP (a model driving it did 7 of 12 tasks, 11 with the HTTP routes of today); batching the assets' draw calls (no frames gained here).
+- **Consequences.** 10 to 20 times is reachable for a first visit on a fast line and for the bytes of the live channel, not for everything: a returning visitor opens a scene about 1.2 to 1.5 times faster.
+
+<a id="d-73"></a>
+### D-73 — From release B of the campaign on: no old releases on the server, no backward compatibility (2026-12-02)
+
+- **Decided by / status.** The owner: "for releases b-d: we dont need any old releases on the server. always clean hous, keep it lean and efficient. no backward comp, breaking changes ok". In force from release B.
+- **What.** Only the live site release stays on the server. Old asset builds go too (the coordinator's reading of "old releases"): a stored scene moves to the current build of the same edition, and a scene that cannot move keeps its build. Old formats are converted once, then the code that reads them is deleted.
+- **Consequences.** Going back means deploying an older commit again. The automatic switch-back while a deploy is being checked stays. People's stored scenes must still open: the owner's words do not give those up.

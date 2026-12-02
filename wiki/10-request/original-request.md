@@ -165,6 +165,16 @@ Context: the owner's answer to the layout drawing, a floor plan to scale with th
 What was built, and the one line of the drawing that was not (people seated at desks), is on
 [the control-room demo](../50-implementation/control-room-demo.md).
 
+## 2026-12-02: the cleanup, simplification and performance campaign
+
+> ok synergon is promising, but this is a good opportunity to pause and do a thorough, fundamental cleanup, simplifcation and performance campaign. With a specialist agent team, go thru all sections of the system and ruthlessley audit them individually and as a combined system. Look at the architecture, philosophy, data formats andd consistency, algorithms, visualisation libraries, draw calls, downloads, prallelsim and lazy loading, model complexity (and how we can reduce it without sacrifice of visual quality), efficiency and speed of the API/MCP/socket system (and if MCP can be replaced with something faster and better), and any other parts of the tech stack that I havent thought of. Target is 10-20x improvemnt, if achievable. Questoion everything and resarch and consider alternative, innovative approaches that might put us on a cleaner, more preformant foundation. breaking changes OK. also check for orphaned , stale code and tech debt. Once you have a complete analysis and improvement report, hand it to an entirely fresh, independent and adversarial agent team tasked with critically reqviewing, finding faults and further improvements. Once its findings are in, upd ate the plan, implement and deploy
+
+During release A, on the releases that follow it:
+
+> continue; for releases b-d: we dont need any old releases on the server. always clean hous, keep it lean and efficient. no backward comp, breaking changes ok
+
+What was decided from it: [D-72 and D-73](../20-decisions/decision-log.md#d-72).
+
 ## What is not on this page
 
 - The plan's questions to the owner and the plan itself: [../30-plan/approved-plan.md](../30-plan/approved-plan.md).
