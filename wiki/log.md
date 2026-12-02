@@ -1458,3 +1458,21 @@ and Firefox is the same with and without motion; WebKit is slower near a person 
 **Not verified:** live screens on beside moving people, an iPhone or iPad, Windows, battery use; the designer has not looked at it.
 
 Page: [several people](50-implementation/several-people.md#the-people-move).
+
+## 2026-12-02 · Released: a scene's people breathe, blink and move their eyes
+
+The owner: "Yes, release it". Release **20261202T165520Z-990e4e0**, on top of the phones' start and the crash guard (the one
+before is 20261202T124928Z-5786958, to which `bun run deploy --rollback` switches back).
+
+How: `bun run deploy --dry-run` from a clean worktree of 990e4e0 (every check passed in one run, 506 s, with the new *people
+move*); pushed to `main`; `bun run deploy --prepared` (67.5 s; all 19 live checks passed, nothing rolled back).
+
+Then on the public site, read only (*tested*, headless Chromium and Firefox, 1470 × 790 at DPR 2, once each): the shared
+example "Control room" from beside its standing operator. In 9 s up to 11 % (Chromium) and 8 % (Firefox) of the pixels in a
+260 × 420 px part about the operator changed; with `?person_idle=0` none. Frame pace p95 17 and 18 ms, the same without motion (18 and 18 ms). No
+page errors.
+
+Not verified: live screens beside moving people (that scene had none on), an iPhone or iPad, Windows, battery use; the designer has not
+looked at the motion. Safari's engine is a little slower near people (the table on the page).
+
+Page: [several people](50-implementation/several-people.md#the-people-move).
