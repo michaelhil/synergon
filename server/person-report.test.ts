@@ -161,6 +161,20 @@ describe("in a chair, standing, and who is named", () => {
       expect(tools.result.tools.find((t: any) => t.name === "person_report").inputSchema.properties.expectedVersion).toBeUndefined();
     } finally { api.close(); }
   });
+  test("the public site has an allowance, counted in people; a local installation has none", async () => {
+    const { LIMITS } = await import("./limits.ts"), was = LIMITS.reportedPeoplePerMinutePerVisitor;
+    try {
+      LIMITS.reportedPeoplePerMinutePerVisitor = 9;
+      for (const publicMode of [true, false]) {
+        const api = createRoomApi({ dataDir: join(dir, "allowance-" + publicMode), catalog, publicMode, visitorOf: r => r.headers.get("x-who") ?? undefined });
+        const send = (path: string, body: unknown, who = "a") => api.fetch(new Request("http://localhost" + path, { method: "POST", headers: { "Content-Type": "application/json", "X-Synergon": "1", "x-who": who }, body: JSON.stringify(body) })).then(r => r.json()) as Promise<any>;
+        const { scene } = await send("/api/projects/command", { id: "demo.open", args: {} }), ask = async (args: object, who?: string) => (await send("/api/scenes/" + scene + "/command", { id: "person.report", args }, who)).error?.code ?? "ok";
+        expect(await ask({})).toBe("ok");                                                                                  // seven people
+        expect([await ask({ person: ["operator-a", "operator-b"] }), await ask({ person: "operator-a" }), await ask({}, "b")]).toEqual(["ok", publicMode ? "rate_limited" : "ok", "ok"]);
+        api.close();
+      }
+    } finally { LIMITS.reportedPeoplePerMinutePerVisitor = was; }
+  });
   test("an installation without person packages: every part is not applicable, with the reason", () => {
     const s = scene("demo"), bare = { ...catalog, stationReport: undefined, chairSeat: undefined, standReport: undefined };
     const { people } = roomCommand(s.record, bare, { id: "person.report", args: {} }).result as any;

@@ -38,6 +38,11 @@ export const LIMITS = {
   /** ... and 60 a second in all: the dearest of them (layer.list) costs 5.9 ms on a hostile scene (data review 4.9), so about
    *  a third of the one thread at worst. */
   postReadsPerSecondTotal: 60,
+  /** People in person.report, on the public site: each is one solve, 1 to 17 ms when it is not in memory (the demo's seven: 52 ms,
+   *  measured on an M2, 2026-12-02), where the dearest other read costs 6. So a minute of one visitor is at most 2 s of the one
+   *  thread and of everyone 16 s; asking for the whole demo 17 times a minute is still fine. */
+  reportedPeoplePerMinutePerVisitor: 120,
+  reportedPeoplePerMinuteTotal: 960,
   /** Every post, before its body is read and its kind is known: 60 a second per network block (ten edits, and five open pages
    *  that each ask once after every one of them) and 200 in all; each also counts as one of the 600 queries a minute above. */
   postsPerSecondPerBlock: 60,

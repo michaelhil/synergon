@@ -108,6 +108,7 @@ POST /api/scenes/{scene}/command
   (`shared/person-model.ts`, `viewer/src/person/`); `shared/person-report.ts` only groups them and says them. A station's
   figures are the ones the single-station product's report gave for the same person at the same adjustments
   (`server/person-report.test.ts`, *tested*).
+- The public site works out 120 people a minute for one visitor (`rate_limited` after that).
 - A positive clearance is a gap, a negative one an overlap with the part's box (an upper bound). A forearm lying on a
   worktop is a contact, not a clash.
 - At a station the figures are for the operating posture; for a library posture the first note says so.

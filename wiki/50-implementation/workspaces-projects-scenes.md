@@ -94,6 +94,7 @@ The stream sets `retry: 2000`, and `retry: 8000` as its last words when the serv
 |---|---|
 | Edits | 60 a minute per visitor, 10 a second per network block, 50 a second in all |
 | Posted commands that only read (state, discover, measure.\*, content.list, layer.list, assessment.check and the like, by command or MCP) | 300 a minute per visitor, 60 a second in all; never counted as edits |
+| `person.report`, counted in people | 120 a minute per visitor, 960 in all |
 | Any post | 60 a second per block, 200 in all |
 | Every request but library files | 600 a minute per visitor |
 | Library files (`/api/library/`) | 2,400 a minute per visitor, 7,200 per block (opening the demo for the first time asks for about 120) |
