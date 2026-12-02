@@ -1274,3 +1274,16 @@ New checks C-108 (a simulated controller on the demo scene, broken on purpose on
 with a simulated controller in headless Chromium; no physical controller has been tried yet.
 
 Pages: [scene editor](50-implementation/room-layout.md#game-controller), [checks](40-method/checks.md#the-game-controller-2026-12-02).
+
+## 2026-12-02 · Released: the game controller
+
+Release 408cc27 put the game controller on the public site. The release was built from a clean checkout of the merge
+(its self-test and the private-file check passed); the full check had passed twice on the branch, and typecheck, the
+viewer tests and the controller check (C-108) passed on the merged tree. The owner asked to deploy at once and to treat
+timeouts as expected while the machine is busy, so the dry run's second full check was stopped before it ended. The
+deploy's own live checks passed. Looked at on the public site in a headless browser with a simulated controller: the
+connect note, the sticks moving the 3D view, RB to *Front · south*, the View button to the plan and back, the Menu
+button opening the controls, no page error. No physical controller has been tried yet.
+
+Pages: [scene editor](50-implementation/room-layout.md#game-controller).
+
