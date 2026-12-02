@@ -108,6 +108,19 @@ kernel's TCP memory against its pressure threshold; at the end it reads every st
 On the laptop the fixed server also passes a 30 s run (150 of 300 taken, all ended, largest 528,124
 bytes); before the fix, macOS's own network memory ran out with 300 stalled loopback connections.
 
+**Again on 2026-12-02, on the laptop only**, with the compressed live channel (30 and 40 s, 300 streams asked for, 150
+taken, 50 full-pose edits a second; health within a second throughout in every run):
+
+| Streams that do not read | Peak memory | Most bytes in one stream | Ended by the server |
+|---|---|---|---|
+| release 990e4e0, plain | 162 and 168 MB | 525,247 | 150 of 150 |
+| with the change, plain (a client without gzip) | 152 and 174 MB | 525,938 | 150 of 150 |
+| with the change, gzip (a browser), `--gzip` | 157 MB | 434,210 after 1,975 edits | none yet: 512 KB lasts about 2,300 such edits |
+
+The limit the script tests, 150 MB, is from a library of one edition: today's server needs about 125 MB to start and 143 to
+151 MB for the edits alone, so it fails there before and after the change. The kernel's TCP memory is only readable on the
+host: **H14 on the host, plain and with `--gzip`, is still to do.**
+
 ## Guards on the open server
 
 Built in deployed mode only; a local server has none. The numbers are in `server/limits.ts`
