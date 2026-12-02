@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Database } from "bun:sqlite";
 import type { RoomCatalog, RoomRelease, RoomScene } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
 import { ROOM_HISTORY } from "./room-model.ts";
@@ -279,31 +278,6 @@ describe("room workspace", () => {
     expect(response.status).toBe(422);
     expect(((await response.json()) as any).error.code).toBe("unsupported_format");
     expect(readFileSync(path, "utf8")).toBe(raw);
-  });
-
-  test("rooms from the retired single-file store become projects once, keeping ID, revision and undo", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "synergon-room-migrate-")); dirs.push(dir);
-    const first = setup(), ws = await first.create();
-    await ws.command("instances.add", { instance: "display", release: display.id });
-    const record = JSON.parse(readFileSync(join(first.dir, "projects", (readdirSync(join(first.dir, "projects"), { recursive: true }) as string[])
-      .find(f => f.endsWith(ws.id + ".json"))!), "utf8")).record;
-    const db = new Database(join(dir, "rooms-v1.sqlite"), { create: true });
-    db.run("CREATE TABLE rooms (id TEXT PRIMARY KEY, name TEXT NOT NULL, version INTEGER NOT NULL, doc TEXT NOT NULL)");
-    const other = "11111111-1111-4111-8111-111111111111";
-    db.query("INSERT INTO rooms VALUES (?,?,?,?)").run(ws.id, "Control room", 1, JSON.stringify({ ...record, scene: { ...record.scene, name: "Control room" } }));
-    db.query("INSERT INTO rooms VALUES (?,?,?,?)").run(other, "Untitled room", 0, JSON.stringify({ scene: { ...record.scene, id: other, name: "Untitled room", version: 0, instances: [] }, history: [] }));
-    db.close();
-    const api = createRoomApi({ dataDir: dir, catalog, publicMode: true }); servers.push(api);
-    const get = async (url: string) => (await api.fetch(new Request("http://localhost/api/" + url))).json() as Promise<any>;
-    const state = await get("scenes/" + ws.id + "/state");
-    expect([state.name, state.version, state.instances.length]).toEqual(["Control room", 1, 1]);
-    const where = await get("scenes/" + ws.id + "/meta");
-    expect([where.workspace.name, where.project.name]).toEqual(["Shared", "Examples"]);
-    // Every other room keeps its link but sits in a workspace the public list does not show.
-    const earlier = await get("scenes/" + other + "/meta");
-    expect([earlier.name, earlier.workspace.name, earlier.project.name]).toEqual(["Untitled scene", "Earlier rooms", "Earlier layouts"]);
-    expect((await get("workspaces")).workspaces.map((w: any) => w.name)).toEqual(["Shared"]);
-    expect(readdirSync(dir).filter(f => f.startsWith("rooms-v1"))).toEqual(["rooms-v1.sqlite.migrated"]);
   });
 
   test("door approach and clipped opening handle jamb overlap, rotation, successive blockers and undo", async () => {

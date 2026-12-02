@@ -9,7 +9,7 @@ import { keepDemoRuns, newRoom, parseRoom, RoomError, storedRecord, type RoomRec
 import type { LiveApps } from "../shared/room-content.ts";
 import { isId } from "./names.ts";
 import { LIMITS } from "./limits.ts";
-import { fields, id, inspectPackage, invalid, makePackage, markdown, name, object, ProjectError, projectPins, resolvePackage } from "./project-package.ts";
+import { id, inspectPackage, invalid, makePackage, markdown, name, object, ProjectError, projectPins, resolvePackage } from "./project-package.ts";
 
 export interface StoredScene { portableId: string; sourceRevision: number; record: RoomRecord }
 interface Location extends ProjectSummary { copiedFrom?:string; dir: string; device: number; inode: number; workspaces: string[] }
@@ -119,8 +119,6 @@ export class ProjectStore {
     if(this.logged.has(key+why) || this.logged.size>=1000) return;
     this.logged.add(key+why); console.error(JSON.stringify({skipped:kind,what,why}));
   }
-  /** A scene of the retired single-file store that could not be moved here. */
-  skipped(what:string,e:unknown) { this.skip("scenes",what,e); }
   /** Counts only: no name and no ID leaves the server this way. On the public site not the totals either (how much the site is
    *  used is nobody's business): what a release check needs is how many could not be read. */
   health() {
@@ -259,28 +257,6 @@ export class ProjectStore {
   private roomForCreation(allow?:Allow) {
     if (this.publicMode && this.sceneCount()>=LIMITS.workspacesMax) throw new ProjectError("full","The public sandbox is full.","Try again later or use a local installation.",503);
     if (allow && !allow()) throw new ProjectError("rate_limited","The creation limit has been reached. Try again later.","Use a workspace or scene you already have, or a local installation.",429);
-  }
-  /** Adopt scenes from the retired single-file room store into one new project, keeping each scene's ID, revision
-   *  and undo history. */
-  adopt(title:string, records:RoomRecord[], workspace:string, assessment?:unknown) {
-    this.atDestination(this.defaultFolder(title),dest=>{
-      const stage=mkdtempSync(join(this.dataDir,".project-stage-"));
-      try {
-        for(const sub of ["scenes","versions","dependencies"]) mkdir(join(stage,sub));
-        write(join(stage,"project.json"),{format:PROJECT_FORMAT,id:randomUUID(),name:name(title),workspace});
-        atom(join(stage,"project.md"),"# "+title+"\n");
-        for(const record of records) write(join(stage,"scenes",record.scene.id+".json"),{portableId:record.scene.id,sourceRevision:record.scene.version,record});
-        if(assessment!==undefined) write(join(stage,"assessment.json"),assessment);
-        renameSync(stage,dest);
-      } finally {rmSync(stage,{recursive:true,force:true});}
-    });
-    this.refresh();
-  }
-  /** A workspace for adopted scenes that the public list does not show. */
-  addWorkspace(title:string) {
-    const w={id:randomUUID(),name:name(title)};
-    this.register(listed=>[...listed,w]);
-    return w.id;
   }
   private scene(p:Location, ws:string):StoredScene {
     if (!p.workspaces.includes(ws)) throw missing("scene");

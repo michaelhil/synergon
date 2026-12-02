@@ -71,7 +71,7 @@ Ten minutes, because a failed deploy switches back within the minute its checks 
 
 **One server per data folder.** A server takes a lock on its data folder (`in-use.sqlite`, an empty file) and a second process on the same folder is refused, with the number of the first. The system frees the lock when the process ends, also after a kill. A restart waits up to 5 s for the server before it.
 
-**Migration (once, automatic).** At start, every room of the retired room database (`rooms-v1.sqlite`) becomes a project of its own in the default workspace. The scene keeps its ID (old links keep working), revision, undo history and saved assessments. The database file is then renamed `rooms-v1.sqlite.migrated`, never deleted.
+The retired room database of November (`rooms-v1.sqlite`) was moved into projects at the first start after it and renamed `rooms-v1.sqlite.migrated`. That file is left on the disk and read by nothing; housekeeping does not count what it names. The code that read such a database went on 2026-12-02: a data folder that still has one as `rooms-v1.sqlite` needs a release before that day first.
 
 ## The live channel and the public limits
 
