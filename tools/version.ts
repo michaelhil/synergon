@@ -15,16 +15,30 @@ export interface Version {
   /** true when the working tree had changes that are not in `revision` */
   dirty: boolean;
   model: { asset: string; sha256: string; triangles: number; bytes: number } | null;
-  /** scene fields this release reads that an older release may not; `bun run deploy --rollback` never goes back to a
-   *  release that lacks one of the live release's (a scene saved since could otherwise not be opened) */
+  /** what this release can read in stored data that an older release may not (READS) */
   reads: string[];
+  /** what this release may write into stored data (WRITES); the site never goes back, by `--rollback` or by itself after a
+   *  failed deploy, to a release that does not read one of these (a scene saved since could otherwise not be opened) */
+  writes: string[];
   /** one line for people: date, revision, start of the model hash */
   short: string;
 }
 
-/** The scene fields of `Version.reads`: `content` (what the flat screens show), read since 2026-11-28; `layers` (the
- *  cabling layer), since 2026-11-30. */
+/** Everything in stored data that a release from before it could not read, one short name each: a new field of a scene
+ *  (`content`, what the flat screens show, since 2026-11-28; `layers`, the cabling layer, since 2026-11-30), and also a new
+ *  format of a file or folder, a new kind of history entry or a new kind of library edition. Such a name says what and which
+ *  version, for example `scene-3` or `library-2`. Before 2026-12-02 only scene fields were meant to stand here; today's server
+ *  does not start on a library with a kind of edition it does not know (data and release reviews of the campaign).
+ *
+ *  A new name goes through two releases (decision D-61, the reader ships first):
+ *    1. the release that can read it: add the name to READS only. If that release fails its checks the site goes back, because
+ *       nothing has been written yet.
+ *    2. at least a day later, the release that writes it: add the name to WRITES. From then on the site goes back to release 1
+ *       and no further.
+ *  Never take a name out while stored data may hold it. Nothing converts stored data when a server starts. */
 export const READS = ["content", "layers"];
+/** The names of READS that this release may write. */
+export const WRITES = ["content", "layers"];
 
 const git = (...args: string[]) => { const r = spawnSync("git", ["-C", ROOT, ...args], { encoding: "utf8" }); return r.status === 0 ? r.stdout.trim() : null; };
 
@@ -44,5 +58,5 @@ export function currentVersion(opts: { buildDir?: string; asset?: string; built?
   const built = (opts.built ?? new Date()).toISOString().replace(/\.\d+Z$/, "Z");
   const rev = revision + (dirty ? "+changes" : "");
   const short = [opts.label ?? `${built.slice(0, 10)} ${built.slice(11, 16)} UTC`, rev, ...(model ? [`model ${model.sha256.slice(0, 8)}`] : [])].join(" · ");
-  return { name: "synergon", built, revision, dirty, model, reads: [...READS], short };
+  return { name: "synergon", built, revision, dirty, model, reads: [...READS], writes: [...WRITES], short };
 }
