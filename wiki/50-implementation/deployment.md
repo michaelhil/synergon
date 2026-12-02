@@ -129,7 +129,7 @@ stored in the repository.
    bun run render --set wiki   # the wiki's images: 10 s (--no-images skips it)
    bun run wiki index          # the generated index: 0.01 s
    bun run wiki build          # the wiki site: 0.15 s
-   bun run check               # every check; builds dist/ and checks that one (about 8 min)
+   bun run check               # every check; builds dist/ and checks that one (about 9 min)
    ```
 
    Nothing is built after the checks: what goes up is the `dist/` that `bun run check` built and tested (until 2026-12-02 it was

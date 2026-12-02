@@ -29,7 +29,8 @@ export function serveFolder(dir: string, base = "/", opts: { api?: string; idleT
   // with a server behind it, a quiet live stream must outlast the heartbeat: the server's own idle timeout (server/limits.ts), not Bun's 10 s
   const server = Bun.serve({ port: 0, hostname: "127.0.0.1", ...(opts.idleTimeout !== undefined ? { idleTimeout: opts.idleTimeout } : {}), async fetch(req, srv) {
     const url = new URL(req.url), path = decodeURIComponent(url.pathname), probe = req.headers.has("x-synergon-probe");
-    const answer = (status: number, body: BodyInit | null, headers: Record<string, string> = {}) => { log.push({ path, status, probe }); return new Response(body, { status, headers }); };
+    // noindex as Caddy sends it: without it the deploy's checks of a stand-in waited out three tries each time (3 s of every verify)
+    const answer = (status: number, body: BodyInit | null, headers: Record<string, string> = {}) => { log.push({ path, status, probe }); return new Response(body, { status, headers: { "x-robots-tag": "noindex, nofollow", ...headers } }); };
     if (path + "/" === base) return answer(301, null, { location: base });
     if (!path.startsWith(base)) return answer(404, "outside the sub-path");
     const rest = path.slice(base.length);
