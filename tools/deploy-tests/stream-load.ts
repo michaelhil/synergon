@@ -1,5 +1,8 @@
 // bun tools/deploy-tests/stream-load.ts [--seconds 60] [--streams 300] [--edits 50] [--limit-mb 150] [--budget-kb 512]
-//                                       [--bundle <release>/server/server.js]
+//                                       [--bundle <release>/server/server.js] [--gzip] [--data <folder>]
+// --gzip: the streams ask for gzip, as browsers do; a change is then a few hundred bytes, so the run may end before a stream
+// has been given its budget, and an open stream below it passes too. --data: a data folder of your own (for example one
+// with an archive of many editions), kept; otherwise a throwaway one.
 // The security review's load (M2), as host check H14 runs it: the built public server (default dist/server/server.js,
 // so run `bun run dist` first; it reads the library of its own release) in deployed mode, 300 attempts at a
 // live stream that never reads (6 per visitor key, one visitor per /24, through X-Forwarded-For from loopback, as
@@ -21,7 +24,8 @@ const args = process.argv.slice(2), opt = (n: string, d: number) => { const i = 
 const str = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
 const SECONDS = opt("--seconds", 60), STREAMS = opt("--streams", 300), EDITS = opt("--edits", 50), LIMIT_MB = opt("--limit-mb", 150);
 const BUDGET = opt("--budget-kb", 512) * 1024, ONE_EVENT = 16 * 1024;     // a full-pose applied event is about 2 kB; 16 kB is generous
-const ROOT = join(import.meta.dir, "..", ".."), data = mkdtempSync(join(tmpdir(), "synergon-load-"));
+const GZIP = args.includes("--gzip");
+const ROOT = join(import.meta.dir, "..", ".."), data = str("--data") ?? mkdtempSync(join(tmpdir(), "synergon-load-"));
 // the server under test: the release in dist/, or (on the host, host check H14) a release's bundle
 const bundle = str("--bundle") ?? join(ROOT, "dist", "server", "server.js");
 if (!existsSync(bundle)) { console.error(`no ${bundle}: run bun run dist first, or pass --bundle <release>/server/server.js`); process.exit(2); }
@@ -50,7 +54,7 @@ for i in range(${STREAMS}):
     s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
     s.connect(("127.0.0.1", ${port}))
     v = "10.%d.%d.1" % ((i // 6) % 250, i // 6)
-    s.sendall(("GET /api/scenes/${WS}/live HTTP/1.1\\r\\nHost: mightwork.ai\\r\\nX-Forwarded-For: %s\\r\\n\\r\\n" % v).encode())
+    s.sendall(("GET /api/scenes/${WS}/live HTTP/1.1\\r\\nHost: mightwork.ai\\r\\nX-Forwarded-For: %s\\r\\n${GZIP ? "Accept-Encoding: gzip\\r\\n" : ""}\\r\\n" % v).encode())
     head = s.recv(64)
     if not head.startswith(b"HTTP/1.1 200"): refused += 1; s.close()
     else: socks.append(s)
@@ -60,7 +64,7 @@ ended, sizes = 0, []
 for s in socks:
     s.setblocking(False)
     got, tail, done, quiet = 0, b"", False, time.time()
-    while not done and time.time() - quiet < 3:
+    while not done and time.time() - quiet < ${GZIP ? 0.25 : 3}:
         r, _, _ = select.select([s], [], [], 0.2)
         if not r: continue
         try: d = s.recv(1 << 16)
@@ -110,7 +114,7 @@ console.log(`peak ${peak.toFixed(0)} MB (limit ${LIMIT_MB} MB) after ${((Date.no
   `${ended} of ${taken} streams ended by the server (byte budget or too slow); largest stream ${largest.toLocaleString("en")} bytes (budget ${BUDGET.toLocaleString("en")} + one event); ` +
   (tcpPressure === null ? "TCP memory not measured" : `peak TCP memory ${peakTcp} pages (pressure at ${tcpPressure})`));
 holder.kill();
-srv.kill(); await srv.exited; rmSync(data, { recursive: true, force: true });
-const pass = peak <= LIMIT_MB && slowHealth === 0 && taken > 0 && ended === taken && largest <= BUDGET + ONE_EVENT && tcpOk;
+srv.kill(); await srv.exited; if (!str("--data")) rmSync(data, { recursive: true, force: true });
+const pass = peak <= LIMIT_MB && slowHealth === 0 && taken > 0 && (ended === taken || GZIP) && largest <= BUDGET + ONE_EVENT && tcpOk;
 console.log(pass ? "stream load: passed" : "stream load: FAILED");
 process.exit(pass ? 0 : 1);

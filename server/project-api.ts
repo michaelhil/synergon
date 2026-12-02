@@ -1,21 +1,21 @@
 import { projectCommands } from "../shared/project-commands.ts";
 import { fields, invalid, object, ProjectError } from "./project-package.ts";
-import type { ProjectStore } from "./project-store.ts";
+import type { Allow, ProjectStore } from "./project-store.ts";
 
-export async function projectCommand(store: ProjectStore, wire: unknown) {
+export async function projectCommand(store: ProjectStore, wire: unknown, allow?: Allow) {
   fields(wire, ["id", "args"], ["id"]);
   const command = projectCommands.find((s) => s.id === wire.id);
   if (!command) throw invalid("Unknown project command. Read /api/projects/commands.");
   const args = wire.args ?? {};
   fields(args, Object.keys(command.inputSchema.properties), command.inputSchema.required);
   try {
-    return await store.run(command.id, args);
+    return await store.run(command.id, args, allow);
   } catch (e) {
     if (e instanceof Error && e.name === "RangeError") throw invalid("Invalid or excessively nested project content.");
     throw e;
   }
 }
-export async function projectMcp(store: ProjectStore, message: unknown): Promise<Response> {
+export async function projectMcp(store: ProjectStore, message: unknown, allow?: Allow): Promise<Response> {
   const m = object(message) ? message : {};
   const json = (result: unknown) => Response.json({ jsonrpc: "2.0", id: m.id ?? null, result });
   const reject = (code: number, message: string) =>
@@ -47,7 +47,7 @@ export async function projectMcp(store: ProjectStore, message: unknown): Promise
     spec = projectCommands.find((c) => c.id.replace(".", "_") === params.name);
   if (!spec) return reject(-32602, "Unknown project tool.");
   try {
-    const result = await projectCommand(store, { id: spec.id, args: params.arguments ?? {} });
+    const result = await projectCommand(store, { id: spec.id, args: params.arguments ?? {} }, allow);
     return json({
       content: [{ type: "text", text: JSON.stringify(result) }],
       structuredContent: { result },

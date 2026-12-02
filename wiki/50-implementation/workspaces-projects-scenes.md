@@ -36,17 +36,52 @@ Scenes made from the menus start as an empty room. Only the demo scene is the fu
 
 ## The demo
 
-Each browser has its own demo scene (`demo.open`), kept in a workspace "Demo" that no list shows. Opening the demo from the homepage resets that scene to the furnished default (a new revision with an empty undo history) and opens it, so a demo always starts fresh and one visitor never resets another's. The demo workspace never lists its scenes, so no visitor can find another's demo. Only making a browser's first demo scene counts against the creation limit. A demo scene starts with its default screen content (a fresh Leitbild run of its own on every reset) and opens in the lighting view ([live screen content](live-screen-content.md#the-demo-starts-with-content)); a visitor can change it there.
+Each browser has its own demo scene (`demo.open`), kept in a workspace "Demo" that no list shows. Opening the demo from the homepage resets that scene to the furnished default (a new revision with an empty undo history) and opens it, so a demo always starts fresh and one visitor never resets another's. The demo workspace never lists its scenes, so no visitor can find another's demo. Only making a browser's first demo scene counts against the creation limit, and nothing else is made there: a project or a scene for the demo workspace is refused (`not_here`). A demo scene starts with its default screen content (a fresh Leitbild run of its own on every reset) and opens in the lighting view ([live screen content](live-screen-content.md#the-demo-starts-with-content)); a visitor can change it there.
 
 ## On the public site
 
-The public site is an open sandbox without sign-in. The **Workspaces** menu lists the shared workspace and the workspaces this browser created or opened (kept in the browser). Any other workspace opens only from its link. Creation is rate-limited per visitor and in total; a scene holds at most 300 placed assets and 1 MB. Project files, named versions, comparisons, restores and transfers (export and import) work only on a local installation; the public server refuses them. Every scene of the shared workspace (the shared example) refuses live screen content edits (`content_not_here`), so no visitor can make every other visitor start a scenario; on the public site only YouTube and Vimeo pages are allowed on screens ([live screen content](live-screen-content.md#security-rules)).
+The public site is an open sandbox without sign-in. The **Workspaces** menu lists the shared workspace and the workspaces this browser created or opened (kept in the browser). Any other workspace opens only from its link. Creation is rate-limited per visitor, per network block and in total. The store itself asks before it makes a scene, so the limit counts through every door (command and MCP). A scene holds at most 300 placed assets and 1 MB, its undo history not counted. The other limits are in [the live channel and the public limits](#the-live-channel-and-the-public-limits). Project files, named versions, comparisons, restores and transfers (export and import) work only on a local installation; the public server refuses them. Every scene of the shared workspace (the shared example) refuses live screen content edits (`content_not_here`), so no visitor can make every other visitor start a scenario; on the public site only YouTube and Vimeo pages are allowed on screens ([live screen content](live-screen-content.md#security-rules)).
 
 ## Storage
 
 One store for both installations: the project folders of [portable room projects](portable-projects.md), under `<data>/projects/`. `workspaces.json` in that folder lists the workspaces; each `project.json` names its workspace. Projects written before workspaces existed belong to the default workspace ("My workspace" locally, "Shared" on the public site). On the public server the in-memory index of projects is authoritative, so an unknown ID never makes the server walk the store.
 
+**Undo history.** A scene file holds the scene and its undo entries: at most 200, and at most 512 KB of them, but always the newest 20 (`HISTORY_BYTES`, `HISTORY_KEEP` in `server/room-model.ts`). Ordinary edits keep all 200. A cabling edit stores the whole cabling block, so a scene of the demo's size keeps about 80 of those. When entries are dropped, `historyStart` moves with them; without it a scene does not open. Earlier releases open what this one stores.
+
+**Damaged or newer files.** One file that cannot be read never stops the server or its neighbours. An edition, an edition's receipt, a project, a scene, `workspaces.json` or a list of embedded editions that is damaged or of a newer kind is left as it is on the disk, left out, written to the log once and counted: `GET /api/health` has the counts under `library.skipped` and `store.skipped` (numbers only, no names). After a start the public server also opens every stored scene once, slowly, and reports `store.selfCheck` (unreadable, missingEdition, done; how many projects and scenes the site holds is shown only by a local server). An edition that the running release ships is put right from the release (`library.repaired`). A package export still refuses a project with an unreadable scene, so that no copy is incomplete in silence. A damaged `workspaces.json` is kept as `workspaces.json.damaged-<time>` with the next change; a workspace whose name was lost opens from its link as "Workspace".
+
+**One server per data folder.** A server takes a lock on its data folder (`in-use.sqlite`, an empty file) and a second process on the same folder is refused, with the number of the first. The system frees the lock when the process ends, also after a kill. A restart waits up to 5 s for the server before it.
+
 **Migration (once, automatic).** At start, every room of the retired room database (`rooms-v1.sqlite`) becomes a project of its own in the default workspace. The scene keeps its ID (old links keep working), revision, undo history and saved assessments. The database file is then renamed `rooms-v1.sqlite.migrated`, never deleted. Old links `/workspaces/room/{id}` are rewritten in the browser to `/workspaces/{id}`.
+
+## The live channel and the public limits
+
+`GET /api/scenes/{id}/live` is a stream of server-sent events (`server/live-stream.ts`, `server/room-api.ts`):
+
+| Event | When | Data |
+|---|---|---|
+| `viewer` | first | `{"viewer"}`: the stream's private token for its [screen reports](live-screen-content.md) |
+| `snapshot` | at once, then after every change | the whole scene, and `undoable`: whether Undo has something to take back. `id` is the scene's revision. A rename, live lighting and a demo reset come this way too |
+| `end` | public site: before the server ends a stream that was given 512 KB | `{"resume"}`: a token, also the event's `id` as `end.<token>` |
+| (comment) | after 15 s without an event | `: heartbeat` |
+
+The stream sets `retry: 2000`, and `retry: 8000` as its last words when the server stops, so that a browser's own reconnect comes back after the restart.
+
+**Compression.** With `Accept-Encoding: gzip` (every browser) the stream is one gzip file, flushed after every event, and each event is compressed once for all viewers with the event before as its dictionary: about 135 bytes for a moved desk in the demo instead of 13,111. Chrome, Firefox and WebKit received all events within 16 ms (2026-12-02). Caddy passes it on at once, as any `text/event-stream`.
+
+**The place of an ended stream.** A stream that the server ended keeps its place in the limits for up to 45 s, because bytes given to a client that does not read stay in the kernel's memory ([host check H14](server-and-host-setup.md#host-check-h14-live-streams-that-do-not-read)). A client that connects again with `?resume=<token>` has read everything, and the place is free at once. A browser's own reconnect sends the same token by itself, as `Last-Event-ID`. A token counts once.
+
+| Public limit (`server/limits.ts`) | Number |
+|---|---|
+| Edits | 60 a minute per visitor, 10 a second per network block, 50 a second in all |
+| Posted commands that only read (state, discover, measure.\*, content.list, layer.list, assessment.check and the like, by command or MCP) | 300 a minute per visitor, 60 a second in all; never counted as edits |
+| Any post | 60 a second per block, 200 in all |
+| Every request but library files | 600 a minute per visitor |
+| Library files (`/api/library/`) | 2,400 a minute per visitor, 7,200 per block (opening the demo for the first time asks for about 120) |
+| Making a workspace, project, scene or demo | 10 an hour per visitor, 30 per block, 200 a day in all |
+| Live streams | 6 per visitor, 12 per block, 150 in all |
+
+The library's files are compressed once per content, not per edition, and at most 48 MB of them are kept in memory.
 
 ## Retired
 

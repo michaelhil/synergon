@@ -1,9 +1,10 @@
 // The local installation publishes exact asset releases. The same bytes supply the viewer, the
 // numeric command solver and the digest. A changed dependency produces a different release pin.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { build } from "../generator/build.ts";
 import { ROOT } from "../tools/timeline.ts";
+import { writeFolder } from "./durable.ts";
 import { createRoomLibrary, releaseInventory } from "./room-installed.ts";
 
 const editions = [
@@ -41,8 +42,7 @@ export async function loadRoomLibrary(buildDir: string) {
     if (existsSync(join(archive, digest))) return;
     const stage = mkdtempSync(join(archive, ".stage-"));
     try {
-      for (const [file, bytes] of payload) { mkdirSync(dirname(join(stage, file)), { recursive: true }); writeFileSync(join(stage, file), bytes); }
-      writeFileSync(join(stage, ".pin"), id);
+      writeFolder(stage, [...payload, [".pin", Buffer.from(id)]]);
       renameSync(stage, join(archive, digest));
     } finally { rmSync(stage, { recursive: true, force: true }); }
   };
@@ -71,12 +71,15 @@ export async function loadRoomLibrary(buildDir: string) {
   }
   for (const digest of readdirSync(archive)) {
     if (!/^[0-9a-f]{64}$/.test(digest) || !existsSync(join(archive, digest, ".pin"))) continue;
-    const id = readFileSync(join(archive, digest, ".pin"), "utf8");
-    if (current.has(id) || !id.endsWith("#" + digest)) continue;
-    const payload = new Map<string, Buffer>();
-    collect(join(archive, digest), "", payload);
-    payload.delete(".pin");
-    library.install(id, payload);
+    // an earlier build that is damaged is left out: the scenes that need it say so when they are opened, the rest works
+    try {
+      const id = readFileSync(join(archive, digest, ".pin"), "utf8");
+      if (current.has(id) || !id.endsWith("#" + digest)) continue;
+      const payload = new Map<string, Buffer>();
+      collect(join(archive, digest), "", payload);
+      payload.delete(".pin");
+      library.install(id, payload);
+    } catch (e) { console.error(JSON.stringify({ skipped: "editions", what: digest, why: String(e instanceof Error ? e.message : e).slice(0, 300) })); }
   }
   for (const item of library.catalog.releases) if (!current.has(item.id)) item.retained = true;
   return library;

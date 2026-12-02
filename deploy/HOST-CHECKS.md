@@ -45,6 +45,7 @@ says nothing about the host. On the host the visitors' connections end at Caddy,
   --bundle /srv/synergon/current/server/server.js
 cat /proc/net/sockstat          # before and during: "TCP: ... mem" in pages
 ```
+Run it a second time with `--gzip`: the streams then ask for compressed events, as browsers do (since 2026-12-02).
 (Before the first release with `server/` there is no bundle on the host: build one on the laptop with
 `bun run dist` and copy `dist/server/server.js` and `dist/asset/` next to the script.)
 

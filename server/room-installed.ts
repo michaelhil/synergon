@@ -18,6 +18,7 @@ import { worldFrames } from "../shared/kinematics.ts";
 import { bodyOf, readPackage, type PersonPackage } from "../shared/person-model.ts";
 import type { RoomCatalog, RoomInstance, RoomPoint, RoomPort, RoomRelease } from "../shared/room.ts";
 import { LIVE, type SurfaceInfo } from "../shared/room-content.ts";
+import { oneLine } from "../shared/room-cabling.ts";
 
 type Payload = Map<string, Buffer>;
 type Embedded = { pin: string; files: Record<string,string> };
@@ -42,7 +43,7 @@ function portsOf(manifest: Manifest, pin: string): RoomPort[] {
     if (typeof kind !== "string" || !/^[a-z]+\.[a-z0-9-]+$/.test(kind) || !PORT_DIRS.includes(dir) || !PORT_WIRING.includes(wiring) ||
       !Number.isInteger(count) || count < 1 || count > 1000 || !amount(load) || !amount(rating))
       throw new Error("Invalid port " + id + " in " + pin);
-    return [{id,label,class:kind,dir,wiring,count,...(load !== undefined ? {load} : {}),...(rating !== undefined ? {rating} : {})}];
+    return [{id,label:oneLine(label) || id,class:kind,dir,wiring,count,...(load !== undefined ? {load} : {}),...(rating !== undefined ? {rating} : {})}];
   });
 }
 
@@ -236,18 +237,20 @@ export function createRoomLibrary(options: {retainPayload?:boolean} = {}) {
   return {catalog,files,install(pin:string,payload:Payload) {commit(prepareSource(pin,payload));}};
 }
 
+/** The files of one installed edition, checked against its digest (each file's own hash is checked when it is installed). */
+export function readInstalledRelease({id,digest}:Pick<RoomRelease,"id"|"digest">, directory:string): Payload {
+  if (pinFormat.exec(id)?.[3] !== digest || !digest) throw new Error("Invalid installed release descriptor " + id);
+  const root=join(directory,digest), inventory=readFileSync(join(root,"inventory.json"));
+  if (hash(inventory)!==digest) throw new Error("Invalid installed inventory " + id);
+  const payload:Payload = new Map([["inventory.json",inventory]]);
+  for (const f of JSON.parse(inventory.toString())) {
+    if (typeof f.path !== "string" || !safePath(f.path)) throw new Error("Invalid installed release filename");
+    payload.set(f.path,readFileSync(join(root,f.path)));
+  }
+  return payload;
+}
 export function loadInstalledRoomLibrary(descriptors:Pick<RoomRelease,"id"|"digest">[], directory:string, options: {retainPayload?:boolean} = {}) {
   const library=createRoomLibrary(options);
-  for (const {id,digest} of descriptors) {
-    if (pinFormat.exec(id)?.[3] !== digest || !digest) throw new Error("Invalid installed release descriptor " + id);
-    const root=join(directory,digest), inventory=readFileSync(join(root,"inventory.json"));
-    if (hash(inventory)!==digest) throw new Error("Invalid installed inventory " + id);
-    const payload:Payload = new Map([["inventory.json",inventory]]);
-    for (const f of JSON.parse(inventory.toString())) {
-      if (typeof f.path !== "string" || !safePath(f.path)) throw new Error("Invalid installed release filename");
-      payload.set(f.path,readFileSync(join(root,f.path)));
-    }
-    library.install(id,payload);
-  }
+  for (const pin of descriptors) library.install(pin.id,readInstalledRelease(pin,directory));
   return library;
 }
