@@ -603,6 +603,19 @@ function undoable(record: RoomRecord) {
   }
   return available;
 }
+/** Whether the scene has an edit that Undo would take back (sent with every live event, so that viewers need not ask). */
+export const canUndo = (record: RoomRecord) => undoable(record).length > 0;
+/** A record as it is stored: its JSON text, with the oldest undo entries dropped beyond the limits above. `historyStart`
+ *  moves with them (version minus entries kept): without it this release and every earlier one refuse the scene. */
+export function storedRecord(record: RoomRecord): { record: RoomRecord; text: string } {
+  const entries = record.history.map(e => JSON.stringify(e));
+  let bytes = 0, from = entries.length;
+  while (from > 0 && ((bytes += Buffer.byteLength(entries[from - 1]!)) <= HISTORY_BYTES || entries.length - from < HISTORY_KEEP)) from--;
+  const kept: RoomRecord = from ? { ...record, history: record.history.slice(from), historyStart: record.scene.version - (entries.length - from) } : record;
+  const { history: _, ...rest } = kept;
+  // the entries' texts are used again: a scene with a long history is written out once, not twice
+  return { record: kept, text: JSON.stringify(rest).slice(0, -1) + ",\"history\":[" + entries.slice(from).join(",") + "]}" };
+}
 function guard(record: RoomRecord, expected: unknown, keys: string[]) {
   if (expected === undefined) return;
   if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 0 || expected > record.scene.version) throw invalid("expectedVersion must be a known non-negative scene version.");

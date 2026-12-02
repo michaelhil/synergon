@@ -14,11 +14,13 @@ export const LIMITS = {
   streamQueueBytes: 1024 * 1024,
   /** Host check H14 (2026-11-24): a live stream is ended after it has been given this many bytes in all, whether or not its
    *  client reads (Linux took about 770 kB per non-reading stream into socket buffers, so the queue limit above never
-   *  triggered and TCP memory passed its pressure threshold). The browser reconnects with since=<version> and gets only
-   *  the entries it missed. A stream that only gets heartbeats and a few changes lasts for hours. */
+   *  triggered and TCP memory passed its pressure threshold). The browser reconnects and gets the
+   *  scene as it is then. Counted as sent: a change is some 100 to 600 bytes compressed (server/live-stream.ts), so a reading
+   *  page gets about a thousand changes or more; to a client that does not take gzip it is the whole scene each time. */
   streamBytesMax: 512 * 1024,
   /** ... and its place still counts in the stream limits until its connection is gone, at most this long (above
-   *  idleTimeoutS, after which Bun ends a connection that takes no more bytes). */
+   *  idleTimeoutS, after which Bun ends a connection that takes no more bytes), or until its client returns the token of
+   *  the stream's last event and so shows that it has read everything (server/room-public.ts). */
   streamDrainMs: 45_000,
   /** PLAN-v7 D1 "Live connections": a heartbeat comment on every stream every 15 s. */
   heartbeatMs: 15_000,
@@ -30,6 +32,21 @@ export const LIMITS = {
   editsPerSecondTotal: 50,
   /** ... and 600 queries a minute per visitor (every other request under api/ counts as a query). */
   queriesPerMinutePerVisitor: 600,
+  /** Posted commands that only read (campaign B3): 300 a minute per visitor, so that five viewers at one address may each ask
+   *  once after every edit of the minute ... */
+  postReadsPerMinutePerVisitor: 300,
+  /** ... and 60 a second in all: the dearest of them (layer.list) costs 5.9 ms on a hostile scene (data review 4.9), so about
+   *  a third of the one thread at worst. */
+  postReadsPerSecondTotal: 60,
+  /** Every post, before its body is read and its kind is known: 60 a second per network block (ten edits, and five open pages
+   *  that each ask once after every one of them) and 200 in all; each also counts as one of the 600 queries a minute above. */
+  postsPerSecondPerBlock: 60,
+  postsPerSecondTotal: 200,
+  /** Library files: opening the demo for the first time asks for about 120 of the 225 current ones (a rig edition has about 200),
+   *  and a browser keeps them for good. 2,400 a minute is 20 people behind one address opening it for the first time in the same
+   *  minute; the whole archive (about 3,800 files on 2026-12-02) is more. No limit stood here before (data review S5). */
+  libraryFilesPerMinutePerVisitor: 2_400,
+  libraryFilesPerMinutePerBlock: 7_200,
   /** Security review S7: ... and makes at most 10 edits a second. */
   editsPerSecondPerBlock: 10,
   /** Security review S3 (R3b): answers "no viewer with that code" per visitor and minute before view commands are refused. */
@@ -49,6 +66,12 @@ export const LIMITS = {
   releaseWatchMs: 2_000,
   /** Step-1 design, after a stream drops: the reconnect delay the browser is told (the `retry:` field of the live channel). */
   retryMs: 2_000,
+  /** ... and the one it is told when the server stops for a restart (systemd starts the next after 2 s, which then opens its library). */
+  restartRetryMs: 8_000,
+  /** How long a stopping server waits for the live streams' last words to leave. */
+  stopMs: 150,
+  /** The pause between two stored scenes of the self-check after a start (5,000 scenes are then read in under two minutes). */
+  selfCheckPauseMs: 20,
   /** Agent interface v2: a picture a browser sends back for `look {picture: true}`, as JPEG, at most this large (under
    *  Caddy's 64 KiB request limit for api/, so the host needs no change; the page lowers size and quality to fit) ... */
   pictureBytes: 60 * 1024,
@@ -66,6 +89,10 @@ export const LIMITS = {
   pictureAskWaitMs: 25_000,
   /** Agent interface v2: MCP sessions remembered (the viewer code given to `look`); the least recently used is forgotten. */
   mcpSessions: 500,
+
+  /** A stored public scene itself, without its undo history: the history is bounded on its own (room-model.ts HISTORY_BYTES). */
+  sceneBytes: 1024 * 1024,
+  sceneInstances: 300,
 
   // ---- workspaces (the public site holds many shared scenes; each is a folder on disk and, while in use, a scene in memory)
   /** A new workspace per visitor and hour: enough to try the site and make a few scenes for a session, too few to fill the

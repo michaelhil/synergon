@@ -184,7 +184,7 @@ describe("room workspace", () => {
     await reader.cancel();
     expect((await ws.command("discover")).result.liveConnections).toBe(0);
     const again = (await app.get(ws.path + "/live")).body!.getReader();
-    expect(await scene(again)).toEqual(await ws.state());
+    expect(await scene(again)).toEqual({ ...await ws.state(), undoable: true } as RoomScene);   // the scene, and whether Undo has something to take back
     await again.cancel();
   });
 

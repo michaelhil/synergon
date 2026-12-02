@@ -4,13 +4,13 @@ import { dirname, join, relative, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { PROJECT_FORMAT, type ProjectDependency, type ProjectDetail, type ProjectSnapshot, type ProjectSummary, type NamedVersion, type ReleaseFiles, type ReleaseMode, type SceneLocation, type WorkspaceSummary, type WorkspaceTree } from "../shared/project.ts";
 import { migrateScene, sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
-import { keepDemoRuns, newRoom, parseRoom, RoomError, type RoomRecord, type RoomTemplate } from "./room-model.ts";
+import { keepDemoRuns, newRoom, parseRoom, RoomError, storedRecord, type RoomRecord, type RoomTemplate } from "./room-model.ts";
 import type { LiveApps } from "../shared/room-content.ts";
 import { isId as isWorkspaceId } from "./names.ts";
 import { LIMITS } from "./limits.ts";
 import { fields, id, inspectPackage, invalid, makePackage, markdown, name, object, ProjectError, projectPins, resolvePackage } from "./project-package.ts";
 
-interface StoredScene { portableId: string; sourceRevision: number; record: RoomRecord }
+export interface StoredScene { portableId: string; sourceRevision: number; record: RoomRecord }
 interface Location extends ProjectSummary { copiedFrom?:string; dir: string; device: number; inode: number; workspaces: string[] }
 /** Projects written before workspaces existed belong to this one. */
 export const DEFAULT_WORKSPACE = "00000000-0000-4000-8000-000000000001";
@@ -32,6 +32,12 @@ function sameFolder(p:Location) {
 }
 const reserved = new Set(["project.json","project.md","scenes","versions","dependencies","assessment.json","workspaces.json"]);
 const mkdir = (dir:string) => mkdirSync(dir,{mode:0o700});
+/** What the store could not read and went on without: the kinds counted in /api/health. */
+type Kind = "projects"|"scenes"|"workspaces"|"embedded";
+/** Asked before anything is created: the public limits of whoever asks; false refuses. Passed down to the store, because
+ *  every door ends here: one visitor made 40 of 40 workspaces through the MCP address, where the limit was read from the
+ *  JSON-RPC message's own `id` and never found a command's name (data review S4, 2026-12-02). */
+export type Allow = () => boolean;
 function load(file:string) {
   if (!lstatSync(file).isFile()) throw invalid("Expected a regular file at " + file);
   return readFileSync(file,"utf8");
@@ -67,6 +73,7 @@ const fileIds = (dir:string) => {
   return readdirSync(dir,{withFileTypes:true}).filter(f=>f.isFile() && f.name.endsWith(".json") && isWorkspaceId(f.name.slice(0,-5))).map(f=>f.name.slice(0,-5)).sort();
 };
 function source(s:StoredScene):RoomScene { return {...s.record.scene, id:s.portableId,version:s.sourceRevision}; }
+const notInDemo = () => new ProjectError("not_here","The demo workspace holds only each browser's own demo scene.","Make a workspace with workspace.create and work there.",403);
 const missing = (what:string) => new ProjectError("not_found","Unknown " + what + ".","Open the project and choose one of its current IDs.",404);
 const conflict = (message:string,hint:string) => new ProjectError("conflict",message,hint,409);
 const safeRevision = (value:unknown) => Number.isSafeInteger(value) && Number(value)>=0;
@@ -76,7 +83,9 @@ export class ProjectStore {
   private root:string;
   private index = new Map<string,Location>();
   private owners = new Map<string,Location>();
-  constructor(private dataDir:string, private catalog:RoomCatalog, private publish:(scene:RoomScene)=>void, private publicMode=false, private apps?:LiveApps,
+  private problems = new Map<string,Kind>();
+  private logged = new Set<string>();   // each problem is written to the log once, not on every look
+  constructor(private dataDir:string, private catalog:RoomCatalog, private publish:(record:RoomRecord)=>void, private publicMode=false, private apps?:LiveApps,
     /** what demo.open makes: the demo (a control room), or the small room on a server of a check written for it */
     private demoTemplate:"demo"|"small"="demo") {
     this.root=join(dataDir,"projects");
@@ -86,31 +95,69 @@ export class ProjectStore {
     for (const p of this.index.values()) {
       const file=join(p.dir,"dependencies","embedded.json");
       if (!existsSync(file)) continue;
-      const entries=JSON.parse(load(file));
-      if (entries.length) {
-        if (!catalog.transfer) throw invalid("The installation cannot resolve embedded releases from " + p.folder);
-        catalog.transfer.prepare(entries).commit();
-      }
+      // Scenes that need an edition of an unreadable list say which one is missing when they are opened.
+      try {
+        const entries=JSON.parse(load(file));
+        if (entries.length) {
+          if (!catalog.transfer) throw invalid("The installation cannot resolve embedded releases from " + p.folder);
+          catalog.transfer.prepare(entries).commit();
+        }
+      } catch(e) { this.skip("embedded",p.folder,e); }
     }
+  }
+  /** One damaged or newer file never stops the rest (data review S6: one empty project.json, or one flipped byte, and the
+   *  server did not start). It stays as it is on disk, is left out, and is counted in /api/health. */
+  private skip(kind:Kind,what:string,e:unknown) {
+    const key=kind+" "+what, why=(e instanceof Error?e.message:String(e)).slice(0,300);
+    this.problems.set(key,kind);
+    if(this.logged.has(key+why) || this.logged.size>=1000) return;
+    this.logged.add(key+why); console.error(JSON.stringify({skipped:kind,what,why}));
+  }
+  /** A scene of the retired single-file store that could not be moved here. */
+  skipped(what:string,e:unknown) { this.skip("scenes",what,e); }
+  /** Counts only: no name and no ID leaves the server this way. */
+  health() {
+    const skipped:Record<Kind,number>={projects:0,scenes:0,workspaces:0,embedded:0};
+    for(const kind of this.problems.values()) skipped[kind]++;
+    return {projects:this.index.size,scenes:this.sceneCount(),skipped,...(this.checked?{selfCheck:this.checked}:{})};
+  }
+  private checked?:{scenes:number;readable:number;missingEdition:number;done:boolean};
+  /** Opens every stored scene once, one at a time with a pause between, so that /api/health can say how many this release
+   *  reads before anyone asks for them. Changes nothing. */
+  async selfCheck(pauseMs:number,stopped:()=>boolean) {
+    const found:NonNullable<typeof this.checked>={scenes:0,readable:0,missingEdition:0,done:false}, installed=new Set(this.catalog.releases.map(r=>r.id));
+    this.registry();
+    for(const [ws,p] of [...this.owners]) {
+      await new Promise<void>(go=>setTimeout(go,pauseMs).unref?.());
+      if(stopped()) return;
+      this.checked=found;
+      if(this.owners.get(ws)!==p) continue;
+      const stored=this.readable(p,ws); found.scenes++;
+      if(!stored) continue;
+      found.readable++;
+      if(sceneReleases(stored.record.scene).some(pin=>!installed.has(pin))) found.missingEdition++;
+    }
+    found.done=true;
   }
   private refresh() {
     const projects=new Map<string,Location>(), owners=new Map<string,Location>();
+    for(const [key,kind] of this.problems) if(kind==="projects") this.problems.delete(key);
     const walk=(dir:string) => {
       const stat=lstatSync(dir);
       if (!stat.isDirectory()) throw invalid("Invalid project folder.");
-      const files=readdirSync(dir,{withFileTypes:true});
-      if (files.some(f=>f.name==="project.json" && f.isFile())) {
+      // by name, so that of two folders with the same project the same one is taken every time ("Study" before "Study copy")
+      const files=readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name<b.name?-1:1);
+      if (files.some(f=>f.name==="project.json" && f.isFile())) try {
         const meta=JSON.parse(load(join(dir,"project.json")));
         if (meta.format!==PROJECT_FORMAT) throw invalid("Unsupported project folder format in " + dir);
         const projectId=id(meta.id);
         if (projects.has(projectId)) throw invalid("Duplicate project folder for " + projectId + ". Use import to create a separate copy.");
         const p={...(meta.copiedFrom?{copiedFrom:id(meta.copiedFrom)}:{}),id:projectId,name:name(meta.name),workspace:meta.workspace===undefined?DEFAULT_WORKSPACE:id(meta.workspace),dir,device:stat.dev,inode:stat.ino,folder:relative(this.root,dir).split(sep).join("/"),workspaces:fileIds(join(dir,"scenes"))};
+        const twice=p.workspaces.find(ws=>owners.has(ws));
+        if(twice) throw invalid("Duplicate local workspace ID " + twice + ".");
         projects.set(p.id,p);
-        for(const ws of p.workspaces) {
-          if(owners.has(ws)) throw invalid("Duplicate local workspace ID " + ws + ".");
-          owners.set(ws,p);
-        }
-      }
+        for(const ws of p.workspaces) owners.set(ws,p);
+      } catch(e) { this.skip("projects",relative(this.root,dir)||".",e); }
       for(const f of files) if(f.isDirectory() && !f.name.startsWith(".") && !reserved.has(f.name.toLowerCase())) walk(join(dir,f.name));
     };
     walk(this.root);
@@ -137,20 +184,38 @@ export class ProjectStore {
   /** What a caller may list: everything locally; only the shared workspace's projects in the public sandbox, where
    *  every other workspace opens only from its link. */
   listed():ProjectSummary[] { return this.publicMode ? this.list().filter(p=>p.workspace===DEFAULT_WORKSPACE) : this.list(); }
-  /** True when the store holds no project yet. */
-  empty() { return !this.list().length; }
+  /** True when the store holds no project yet (one that cannot be read is still one). */
+  empty() { return !this.list().length && ![...this.problems.values()].includes("projects"); }
   private registryFile() { return join(this.root,"workspaces.json"); }
   private registry():WorkspaceSummary[] {
     const file=this.registryFile();
     if (!existsSync(file)) return [];
-    const raw=JSON.parse(load(file));
-    if (!Array.isArray(raw)) throw invalid("Invalid workspaces.json.");
-    return raw.map((w:any)=>({id:id(w.id),name:name(w.name)}));
+    this.problems.delete("workspaces workspaces.json");
+    const listed:WorkspaceSummary[]=[];
+    try {
+      const raw=JSON.parse(load(file));
+      if (!Array.isArray(raw)) throw invalid("Invalid workspaces.json.");
+      for(const w of raw) try { listed.push({id:id(w?.id),name:name(w?.name)}); } catch(e) { this.skip("workspaces","workspaces.json",e); }
+    } catch(e) { this.skip("workspaces","workspaces.json",e); }
+    return listed;
+  }
+  /** Rewrites the list of workspace names. A list that could not be read in full is kept beside the new one first. */
+  private register(change:(listed:WorkspaceSummary[])=>WorkspaceSummary[]) {
+    const file=this.registryFile(), next=change(this.registry());
+    if(this.problems.has("workspaces workspaces.json")) {
+      renameSync(file,file+".damaged-"+Date.now()); this.problems.delete("workspaces workspaces.json");
+      const known=new Set(next.map(w=>w.id));
+      for(const p of this.index.values()) if(!known.has(p.workspace) && p.workspace!==DEFAULT_WORKSPACE && p.workspace!==DEMO_WORKSPACE) { known.add(p.workspace); next.push({id:p.workspace,name:"Workspace"}); }
+    }
+    write(file,next);
   }
   /** Every workspace. The default one appears while it holds a project or when no other exists. */
   workspaces():WorkspaceSummary[] {
     const listed=this.registry(), projects=this.list();
     const all=[...listed];
+    // A workspace whose name was lost with workspaces.json still opens from its link: its projects know its ID.
+    const known=new Set([...listed.map(w=>w.id),DEFAULT_WORKSPACE,DEMO_WORKSPACE]);
+    for(const p of projects) if(!known.has(p.workspace)) { known.add(p.workspace); all.push({id:p.workspace,name:"Workspace"}); }
     if (!all.some(w=>w.id===DEFAULT_WORKSPACE) && (projects.some(p=>p.workspace===DEFAULT_WORKSPACE) || !all.length))
       all.unshift({id:DEFAULT_WORKSPACE,name:this.publicMode?"Shared":"My workspace"});
     return all;
@@ -166,7 +231,7 @@ export class ProjectStore {
     // Every browser's demo scene sits in the demo workspace: never list them, or visitors could open each other's.
     if (w.id===DEMO_WORKSPACE) return {...w,projects:[]};
     const projects=[...this.index.values()].filter(p=>p.workspace===w.id).map(p=>({id:p.id,name:p.name,
-      scenes:this.scenes(this.project(p.id)).map(s=>({id:s.record.scene.id,name:s.record.scene.name})).sort(byName)})).sort(byName);
+      scenes:this.readableScenes(this.project(p.id)).map(s=>({id:s.record.scene.id,name:s.record.scene.name})).sort(byName)})).sort(byName);
     return {...w,projects};
   }
   /** The workspace and project that hold a scene. */
@@ -179,8 +244,10 @@ export class ProjectStore {
     write(join(p.dir,"project.json"),{format:PROJECT_FORMAT,id:p.id,name:change.name??p.name,workspace:change.workspace??p.workspace,...(p.copiedFrom?{copiedFrom:p.copiedFrom}:{})});
   }
   private sceneCount() { return [...this.index.values()].reduce((n,p)=>n+p.workspaces.length,0); }
-  private roomForCreation() {
+  /** Every command that makes a scene comes through here once, after its arguments were read and before anything is written. */
+  private roomForCreation(allow?:Allow) {
     if (this.publicMode && this.sceneCount()>=LIMITS.workspacesMax) throw new ProjectError("full","The public sandbox is full.","Try again later or use a local installation.",503);
+    if (allow && !allow()) throw new ProjectError("rate_limited","The creation limit has been reached. Try again later.","Use a workspace or scene you already have, or a local installation.",429);
   }
   /** Adopt scenes from the retired single-file room store into one new project, keeping each scene's ID, revision
    *  and undo history. */
@@ -201,18 +268,28 @@ export class ProjectStore {
   /** A workspace for adopted scenes that the public list does not show. */
   addWorkspace(title:string) {
     const w={id:randomUUID(),name:name(title)};
-    write(this.registryFile(),[...this.registry(),w]);
+    this.register(listed=>[...listed,w]);
     return w.id;
   }
   private scene(p:Location, ws:string):StoredScene {
     if (!p.workspaces.includes(ws)) throw missing("scene");
-    const raw=JSON.parse(load(join(p.dir,"scenes",ws+".json")));
-    if (!safeRevision(raw.sourceRevision)) throw invalid("Invalid folder scene revision.");
+    let raw;
+    try { raw=JSON.parse(load(join(p.dir,"scenes",ws+".json"))); }
+    catch { throw new RoomError("invalid_scene","The stored scene cannot be read.","Recover a complete copy of this scene."); }
+    if (!object(raw) || !safeRevision(raw.sourceRevision)) throw invalid("Invalid folder scene revision.");
     const record=parseRoom(JSON.stringify(raw.record));
     if (record.scene.id!==ws) throw invalid("Workspace ID differs from its scene filename.");
-    return {portableId:id(raw.portableId),sourceRevision:raw.sourceRevision,record};
+    return {portableId:id(raw.portableId),sourceRevision:Number(raw.sourceRevision),record};
   }
   private scenes(p:Location) {return p.workspaces.map(ws=>this.scene(p,ws));}
+  /** The scene, or null and one more in the count when it cannot be read. */
+  private readable(p:Location, ws:string):StoredScene|null {
+    try { const stored=this.scene(p,ws); this.problems.delete("scenes "+ws); return stored; }
+    catch(e) { this.skip("scenes",ws,e); return null; }
+  }
+  /** For menus and lists: one unreadable scene must not hide its neighbours. A package or a comparison takes `scenes`, which
+   *  refuses, so that nothing is left out of a copy in silence. */
+  private readableScenes(p:Location) {return p.workspaces.flatMap(ws=>this.readable(p,ws)??[]);}
   private versions(p:Location):NamedVersion[] {
     // a version saved before several people (scene format /1) is read in the current format
     return fileIds(join(p.dir,"versions")).map(v=>{ const raw=JSON.parse(load(join(p.dir,"versions",v+".json"))); return raw?.scene ? {...raw,scene:migrateScene(raw.scene)} : raw; });
@@ -233,16 +310,28 @@ export class ProjectStore {
     const p=this.owner(ws); if(!p) throw missing("scene");
     return this.scene(p,ws).record;
   }
-  edit(ws:string, mutate:(old:RoomRecord)=>RoomRecord) {
+  /** The stored scene, for an edit that `save` then writes: read and parsed once, within one synchronous step. */
+  open(ws:string):StoredScene {
     const p=this.owner(ws); if(!p) throw missing("scene");
-    const stored=this.scene(p,ws), record=mutate(stored.record);
-    if(record!==stored.record) {
-      const doc=JSON.stringify({...stored,sourceRevision:record.scene.version,record});
-      if (this.publicMode && (record.scene.instances.length>300 || Buffer.byteLength(doc)>1024*1024))
+    return this.scene(p,ws);
+  }
+  save(stored:StoredScene, changed:RoomRecord):RoomRecord {
+    const ws=changed.scene.id, p=this.owner(ws); if(!p) throw missing("scene");
+    const {record,text}=storedRecord(changed);
+    if (this.publicMode) {
+      // The limit is on the scene itself. Its undo history is bounded on its own (storedRecord) and not counted, or a scene
+      // would lock after 157 cabling edits. A scene over the limit may still be made smaller.
+      const weight=(s:RoomScene)=>Buffer.byteLength(JSON.stringify(s)), bytes=weight(record.scene), was=stored.record.scene;
+      if ((record.scene.instances.length>LIMITS.sceneInstances && record.scene.instances.length>=was.instances.length) || (bytes>LIMITS.sceneBytes && bytes>=weight(was)))
         throw new RoomError("scene_limit","The scene reached the public storage limit.","Remove objects or continue on a local installation.");
-      atom(join(p.dir,"scenes",ws+".json"),doc);
     }
+    const {record:_,...rest}=stored;
+    atom(join(p.dir,"scenes",ws+".json"),JSON.stringify({...rest,sourceRevision:record.scene.version}).slice(0,-1)+",\"record\":"+text+"}");
     return record;
+  }
+  edit(ws:string, mutate:(old:RoomRecord)=>RoomRecord) {
+    const stored=this.open(ws), record=mutate(stored.record);
+    return record===stored.record?record:this.save(stored,record);
   }
   private snapshot(p:Location):ProjectSnapshot {
     const assessment=this.attachment(p);
@@ -261,7 +350,7 @@ export class ProjectStore {
   private async detail(p:Location):Promise<ProjectDetail> {
     return this.withSnapshot(p,(s,pins)=>({
       id:p.id,name:s.name,folder:this.project(p.id).folder,workspace:p.workspace,markdown:s.markdown,
-      scenes:this.scenes(this.project(p.id)).map(v=>({id:v.record.scene.id,portable:v.portableId,name:v.record.scene.name,revision:v.record.scene.version})),
+      scenes:this.readableScenes(this.project(p.id)).map(v=>({id:v.record.scene.id,portable:v.portableId,name:v.record.scene.name,revision:v.record.scene.version})),
       versions:s.versions.map(v=>({id:v.id,name:v.name,scene:v.scene.id,revision:v.scene.version})),
       dependencies:projectPins(s,pins).map(pin=>({pin,redistributable:this.catalog.releases.some(r=>r.id===pin) && !!this.catalog.transfer?.describe(pin).redistributable})),
     }));
@@ -314,7 +403,6 @@ export class ProjectStore {
   }
   /** A new project with one scene, inside a workspace. Returns the project and its scene. */
   private createProject(workspace:string, title:string|undefined, sceneName:string|undefined, template:RoomTemplate, folder?:unknown, record?:unknown) {
-    this.roomForCreation();
     const used=[...this.index.values()].filter(p=>p.workspace===workspace).map(p=>p.name);
     const projectName=title===undefined?nextName("My project","Project",used):name(title);
     const scene=newRoom(randomUUID(),name(sceneName??"Scene 1"),this.catalog,template,this.apps).scene;
@@ -324,7 +412,7 @@ export class ProjectStore {
     // The live scene ID (the link that opens it) differs from the portable ID that a package carries.
     return {project:p.id,scene:this.project(p.id).workspaces[0]!};
   }
-  async run(command:string,a:Record<string,unknown>):Promise<unknown> {
+  async run(command:string,a:Record<string,unknown>,allow?:Allow):Promise<unknown> {
     if(this.publicMode && !PUBLIC_COMMANDS.has(command))
       throw new ProjectError("local_only","This command is available on a local installation only.","Run Synergon locally to manage project files, versions and transfers.",403);
     if(command==="project.list") return {projects:this.listed()};
@@ -335,40 +423,50 @@ export class ProjectStore {
       if(a.scene!==undefined) {
         const ws=id(a.scene), p=this.owner(ws);
         if(!p || p.workspace!==DEMO_WORKSPACE) throw new ProjectError("not_demo","That scene is not a demo scene.","Call demo.open without a scene for a new demo.",404);
-        const stored=this.scene(p,ws), next=stored.record.scene.version+1, fresh=newRoom(ws,"Control room",this.catalog,this.demoTemplate,this.apps);
+        // a demo scene that cannot be read counts as gone: the browser then gets a new one
+        const stored=this.readable(p,ws);
+        if(!stored) throw new ProjectError("not_demo","That demo scene cannot be read.","Call demo.open without a scene for a new demo.",404);
+        const next=stored.record.scene.version+1, fresh=newRoom(ws,"Control room",this.catalog,this.demoTemplate,this.apps);
         // the demo's app runs continue (Restart starts a fresh one): opening it again starts no new run in the app
         keepDemoRuns(fresh.scene.content,stored.record.scene.content);
         const record:RoomRecord={scene:{...fresh.scene,id:ws,version:next},history:[],historyStart:next};
         atom(join(p.dir,"scenes",ws+".json"),JSON.stringify({...stored,sourceRevision:next,record}));
-        this.publish(record.scene);
+        this.publish(record);
         return {scene:ws,reset:true};
       }
+      this.roomForCreation(allow);
       return {scene:this.createProject(DEMO_WORKSPACE,"Demo","Control room",this.demoTemplate).scene,reset:false};
     }
     if(command==="workspace.create") {
-      this.roomForCreation();
       const listed=this.workspaces();
       // In the public sandbox every visitor's first workspace is "My workspace": a count would reveal how many others exist.
       const title=a.name!==undefined?name(a.name):this.publicMode?"My workspace":nextName("My workspace","Workspace",listed.map(w=>w.name));
-      const workspace={id:randomUUID(),name:title};
-      write(this.registryFile(),[...this.registry(),workspace]);
-      const template=this.template(a.template);
+      const workspace={id:randomUUID(),name:title}, template=this.template(a.template);
+      this.roomForCreation(allow);
+      this.register(listed=>[...listed,workspace]);
       return {workspace:workspace.id,...this.createProject(workspace.id,undefined,template==="demo"?"Control room":undefined,template)};
     }
     if(command==="workspace.rename") {
-      const w=this.workspace(a.workspace), title=name(a.name), listed=this.registry();
-      write(this.registryFile(),listed.some(x=>x.id===w.id)?listed.map(x=>x.id===w.id?{...x,name:title}:x):[...listed,{id:w.id,name:title}]);
+      const w=this.workspace(a.workspace), title=name(a.name);
+      if(w.id===DEMO_WORKSPACE) throw notInDemo();
+      this.register(listed=>listed.some(x=>x.id===w.id)?listed.map(x=>x.id===w.id?{...x,name:title}:x):[...listed,{id:w.id,name:title}]);
       return this.tree(w.id);
     }
     if(command==="project.create") {
       const workspace=this.workspace(a.workspace??DEFAULT_WORKSPACE).id;
+      // The demo workspace holds one scene per browser and is never listed: a project put there could not be found again.
+      if(workspace===DEMO_WORKSPACE) throw notInDemo();
+      if(a.name!==undefined) name(a.name);
+      if(a.sceneName!==undefined) name(a.sceneName);
+      if(a.folder!==undefined) safeFolder(a.folder);
+      this.template(a.template); this.roomForCreation(allow);
       const made=this.createProject(workspace,a.name as string|undefined,a.sceneName as string|undefined,this.template(a.template),a.folder,a.markdown);
       return {...await this.detail(this.project(made.project)),scene:made.scene};
     }
     if(command==="scene.rename") {
       const ws=id(a.scene), title=name(a.name);
       const record=this.edit(ws,old=>({...old,scene:{...old.scene,name:title}}));
-      this.publish(record.scene);
+      this.publish(record);
       return {id:ws,name:title};
     }
     const p=command==="project.open" && a.scene!==undefined ? this.owner(id(a.scene)):this.project(a.project);
@@ -385,9 +483,10 @@ export class ProjectStore {
       if(load(join(p.dir,"project.md"))!==a.previous) throw conflict("The project record changed.","Reopen the project, merge your edits and save again.");
       atom(join(p.dir,"project.md"),markdown(a.markdown));
     } else if(command==="project.scene") {
-      this.roomForCreation();
-      const used=this.scenes(p).map(s=>s.record.scene.name);
-      const record=newRoom(randomUUID(),a.name===undefined?nextName("Scene 1","Scene",used):name(a.name),this.catalog,this.template(a.template),this.apps);
+      if(p.workspace===DEMO_WORKSPACE) throw notInDemo();
+      const used=this.readableScenes(p).map(s=>s.record.scene.name), title=a.name===undefined?nextName("Scene 1","Scene",used):name(a.name), template=this.template(a.template);
+      this.roomForCreation(allow);
+      const record=newRoom(randomUUID(),title,this.catalog,template,this.apps);
       write(join(p.dir,"scenes",record.scene.id+".json"),{portableId:randomUUID(),sourceRevision:0,record}); this.refresh();
       return {...await this.detail(this.project(p.id)),scene:record.scene.id};
     } else if(command==="project.save") {
@@ -411,7 +510,7 @@ export class ProjectStore {
       const next=stored.record.scene.version+1;
       const record:RoomRecord={scene:{...version.scene,id:stored.record.scene.id,version:next},history:[],historyStart:next};
       write(join(p.dir,"scenes",record.scene.id+".json"),{...stored,record,sourceRevision:next});
-      this.publish(record.scene);
+      this.publish(record);
     } else if(command==="project.export") {
       return this.withSnapshot(p,(s,pins)=>makePackage(s,pins,this.catalog,(a.defaultMode??"embed") as ReleaseMode,(a.modes??{}) as Record<string,ReleaseMode>));
     } else throw invalid("Unknown project command.");

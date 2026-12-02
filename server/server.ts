@@ -727,7 +727,7 @@ export function startServer(additional?: (options: { release: string; dataDir: s
   const extra = additional?.({ release, dataDir, mode, revision });
   const api = createApi({ dataDir, assetDir, mode, revision, otherStreams: extra?.streamPlaces, ...(mode === "deployed" ? { releaseDir, onReleaseChange: () => stop() } : {}) });
   const srv = Bun.serve({
-    port: Number(opt("--port") ?? 4173), hostname: opt("--host") ?? "127.0.0.1", development: false, idleTimeout: LIMITS.idleTimeoutS, maxRequestBodySize: LIMITS.bodyBytes,
+    port: Number(opt("--port") ?? 4173), hostname: opt("--host") ?? "127.0.0.1", development: false, reusePort: false, idleTimeout: LIMITS.idleTimeoutS, maxRequestBodySize: LIMITS.bodyBytes,
     async fetch(req, s) {
       const ip = s.requestIP(req)?.address ?? "";
       return await extra?.fetch(req, ip, api.streamPlaces) ?? await api.fetch(req, ip) ?? new Response("not found", { status: 404 });
