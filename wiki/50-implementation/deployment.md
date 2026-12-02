@@ -201,8 +201,8 @@ begins ten minutes after its start.
 
 **Later, deploy the older commit again**: `git switch --detach <commit>` in a clean checkout, then `bun run deploy` (about ten
 minutes with the check). `bun run deploy --rollback` and the older release folders are gone since 2026-12-02. The stored scenes
-have followed to the newer builds of the assets by then, and follow back to the older commit's builds the same way. One copy of
-the project folders from before the first such move, `before-<time>/` in the data folder, stays until release C.
+have followed to the newer builds of the assets by then, and follow back to the older commit's builds the same way. The copy of
+the project folders from before the first such move (`before-<time>/`) goes ten minutes after the start of release C.
 
 **When it does not go back by itself.** The failed release's `version.json` `writes` names something that the previous one's
 `reads` does not: a scene saved in between could not be opened there. The deploy says so before the switch, and the failed

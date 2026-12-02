@@ -152,8 +152,9 @@ describe("a round of housekeeping", () => {
     return { dir, lib, rig, desk, get, post, project, made, scene, file, age, under, api: () => api, archived: (d: string) => existsSync(join(folder, d)),
       restart() { api.close(); api = createRoomApi({ dataDir: dir, catalog: lib.catalog, publicMode }); }, close() { api.close(); } };
   }
-  test("the scenes move, the unused builds go, one copy of the projects stays beside them; done again it changes nothing", async () => {
+  test("the scenes move, the unused builds go, and so does release B's copy of the projects; done again it changes nothing", async () => {
     const s = await installation(true), before = s.age(s.scene);
+    for (const name of ["before-2026-12-02T22-00-00-000Z", ".before-stage"]) { mkdirSync(join(s.dir, name, "projects"), { recursive: true }); writeFileSync(join(s.dir, name, "projects", "old.json"), s.rig.digest); }
     expect(await s.api().tidy()).toEqual({ moved: 1, limited: 0, stay: 0, open: 0, deleted: 2, kept: 0, done: true });
     const now = await s.get("scenes/" + s.scene + "/state");
     expect(bare(now)).toEqual(bare(before));
@@ -167,13 +168,10 @@ describe("a round of housekeeping", () => {
     expect(rig.peopleUrl).not.toContain(rig.digest);
     expect(s.lib.files.has(rig.peopleUrl + "operator-m/operator-m.avatar.json")).toBe(true);
     expect(s.lib.files.has("/api/library/" + rig.digest + "/manikin/operator-m/operator-m.avatar.json")).toBe(false);
-    const copies = readdirSync(s.dir).filter(f => f.startsWith("before-"));
-    expect(copies.length).toBe(1);
-    expect(readFileSync(s.under(join(s.dir, copies[0]!)).find(f => f.endsWith(s.scene + ".json"))!, "utf8")).toContain(s.rig.digest);
+    expect(readdirSync(s.dir).filter(f => f.includes("before-"))).toEqual([]);
     const files = s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"));
     expect(await s.api().tidy()).toEqual({ moved: 0, limited: 0, stay: 0, open: 0, deleted: 0, kept: 0, done: true });
     expect(s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"))).toEqual(files);
-    expect(readdirSync(s.dir).filter(f => f.startsWith("before-"))).toEqual(copies);
     // what the public health page may say: not how much there was to move
     expect((await s.get("health")).store.house).toEqual({ stay: 0, limited: 0, kept: 0, done: true });
     s.close();
