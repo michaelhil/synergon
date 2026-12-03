@@ -513,6 +513,15 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   // The token of a stream the server ended at its byte budget, given back once: it shows that this page has read everything, so
   // the old stream's place among the visitor's streams is free at once.
   let resume = '';
+  // The release this page came from. After a deploy its other files are not on the server any more (only the live release is), so a
+  // page that reconnects to another release loads itself again: at once when nobody sees it, else when they say so, because the
+  // live screens begin anew with the page.
+  let revision: string | undefined;
+  function renewed() {
+    if (document.hidden) { location.reload(); return; }
+    document.addEventListener('visibilitychange', () => { if (document.hidden) location.reload(); }, { once: true });
+    tell('Synergon has been updated.', false, undefined, { label: 'Reload this page', run: () => location.reload() });
+  }
   const channel = createConnection({
     url: () => { const token = resume; resume = ''; return api + '/live' + (token && '?resume=' + encodeURIComponent(token)); },
     ended: farewell => { if (typeof farewell?.resume === 'string') resume = farewell.resume; },
@@ -521,7 +530,10 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       if (name === 'snapshot') void receive(data).catch(error => tell('Could not read the latest layout. ' + errorText(error), true));
       // the token this viewer reports what its screens show with (live screen content, GET …/content's `seen`); a new one
       // with every stream
-      else if (name === 'viewer' && typeof data?.viewer === 'string') view.setViewer(data.viewer);
+      else if (name === 'viewer' && typeof data?.viewer === 'string') {
+        view.setViewer(data.viewer);
+        if (data.revision !== revision) { if (resync) renewed(); revision = data.revision; }
+      }
       if (resync) drawing.dataset.resyncs = String(Number(drawing.dataset.resyncs ?? 0) + 1);      // checks
     },
     closed: () => { live.textContent = 'Reconnecting'; live.classList.remove('rm-connected'); },

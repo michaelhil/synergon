@@ -3,9 +3,10 @@
 // through a stand-in for the web server: the server stops, the page says "Reconnecting"; another client edits while the page is
 // cut off; the page shows that edit and the next one, without a reload. Also: a scene that holds an asset which the page's
 // catalogue does not know yet (a newer release of the server) is shown with it; and `undoable` in the stream's events sets the
-// Undo button without another request, while a server that does not send it is asked.
+// Undo button without another request.
 // Then the same page as it is released, on the public server as it is bundled: a stream ended at its 512 KB comes back at once with
-// its token, which frees the old stream's place (the visitor's other five are taken), and once; the server stopped and started; and
+// its token, which frees the old stream's place (the visitor's other five are taken), and once; the server stopped and started as
+// another release, which the page says, with an offer to reload; and
 // the Undo button of a scene at a revision that was not edited since, from the first event alone.
 import { strict as assert } from "node:assert";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -68,13 +69,13 @@ async function publicServer(): Promise<string> {
   assert.equal(built.exitCode, 0, built.stderr.toString());
   await buildRoomRelease(release);
   let process_: Bun.Subprocess<"ignore", "pipe", "inherit"> | null = null, port = 0;
-  const up = async () => {
-    const p = Bun.spawn([process.execPath, join(release, "server", "server.js"), "--mode", "local", "--port", String(port), "--data", data], { stdin: "ignore", stdout: "pipe", stderr: "inherit", env: { ...process.env, SYNERGON_DEMO_CONTENT: "off" } });
+  const up = async (revision: string) => {
+    const p = Bun.spawn([process.execPath, join(release, "server", "server.js"), "--mode", "local", "--revision", revision, "--port", String(port), "--data", data], { stdin: "ignore", stdout: "pipe", stderr: "inherit", env: { ...process.env, SYNERGON_DEMO_CONTENT: "off" } });
     let told = ""; const reader = p.stdout.getReader();
     while (!/"listening":\d+/.test(told)) { const { value, done } = await reader.read(); if (done) throw new Error("the public server did not start: " + told); told += new TextDecoder().decode(value); }
     reader.releaseLock(); port = Number(/"listening":(\d+)/.exec(told)![1]); process_ = p;
   };
-  await up();
+  await up("one");
   /** what the page asked of the API, and each stream it opened: its query, the answer, when */
   const calls: string[] = [], opened: { query: string; status: number; at: number }[] = []; let ended = 0;
   const site = Bun.serve({ port: 0, hostname: "127.0.0.1", reusePort: false, idleTimeout: 0, async fetch(req) {
@@ -116,7 +117,12 @@ async function publicServer(): Promise<string> {
     assert(!calls.includes("state"), "the page asked what can be undone, though the events say it: " + calls.join());
     // the server stopped and started on its port; the token is not used again
     others.abort(); process_!.kill("SIGTERM"); await process_!.exited; await page.waitFor("document.querySelector('.rm-live')?.textContent === 'Reconnecting'", "Reconnecting on the public server");
-    await up(); const missed = await move(); await revision(missed, 40_000); await live();
+    await up("two"); const missed = await move(); await revision(missed, 40_000); await live();
+    // it came back to another release: the page is told, not reloaded under its reader's eyes; a hidden one would reload itself
+    await page.evaluate("window.before = true"); const reload = "[...document.querySelectorAll('.rm-notice:not([hidden]) button')].find(b => b.textContent === 'Reload this page')";
+    await page.waitFor(reload, "the offer to reload after a new release", 5000); assert.equal(await page.evaluate("window.before"), true);
+    await page.evaluate(reload + ".click()"); await page.waitFor("window.before === undefined && document.querySelector('.rm-live')?.textContent === 'Live'", "the page loaded again", 40_000); await revision(missed);
+    assert.equal(await page.evaluate("!!" + reload), false, "the new page is of the new release");
     assert.deepEqual(opened.slice(2).map(o => o.query).filter(Boolean), [], "a resume token was sent twice");
     // a scene whose revision is not 0 and which has nothing to undo: known from the first event, at the page's own revision
     await send("/api/projects/command", { id: "demo.open", args: { scene } }); await revision(missed + 1); assert.equal(await undoOff(), true, "Undo after the demo was reset");

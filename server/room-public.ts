@@ -61,7 +61,7 @@ interface Place { visitor: string; block: string; token?: string }
 const streams = new Set<Place>(), placeOf = new WeakMap<Request, Place>(), resumes = new Map<string, Place>();
 const free = (p: Place | undefined) => { if (!p) return; streams.delete(p); if (p.token) resumes.delete(p.token); };
 const api = createRoomApi({
-  dataDir: roomData, catalog, publicMode: true, apps: loadLiveApps({ public: true }), standardsPath: join(release, "server", "standards", "workstation-screening.md"),
+  dataDir: roomData, catalog, publicMode: true, revision, apps: loadLiveApps({ public: true }), standardsPath: join(release, "server", "standards", "workstation-screening.md"),
   checksPath: join(release, "server", "standards", "checks"),
   allowCreate: req => {
     const who = visitors.get(req);

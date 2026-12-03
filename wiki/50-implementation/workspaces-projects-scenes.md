@@ -86,6 +86,8 @@ Ten minutes, because a failed deploy switches back within the minute its checks 
 
 The stream sets `retry: 2000`, and `retry: 8000` as its last words when the server stops, so that a browser's own reconnect comes back after the restart.
 
+**A page of an older release.** Only the live release is on the server, so the files an old page may still want to load are gone. The first event of a stream (`viewer`) says the site's release. A page that reconnects to another one loads itself again: at once when its tab is hidden, else it says "Synergon has been updated" with *Reload this page*. It does not reload in front of somebody, because the live screens begin anew with the page. A local installation has no release number and says nothing.
+
 **Compression.** With `Accept-Encoding: gzip` (every browser) the stream is one gzip file, flushed after every event, and each event is compressed once for all viewers with the event before as its dictionary: about 135 bytes for a moved desk in the demo instead of 13,111. Chrome, Firefox and WebKit received all events within 16 ms (2026-12-02). Caddy passes it on at once, as any `text/event-stream`.
 
 **The place of an ended stream.** A stream that the server ended keeps its place in the limits for up to 45 s, because bytes given to a client that does not read stay in the kernel's memory ([host check H14](server-and-host-setup.md#host-check-h14-live-streams-that-do-not-read)). A client that connects again with `?resume=<token>` has read everything, and the place is free at once. A browser's own reconnect sends the same token by itself, as `Last-Event-ID`. A token counts once.

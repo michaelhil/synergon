@@ -48,6 +48,8 @@ interface RoomApiOptions {
   /** What a new installation's furnished example and its demo.open are: the demo (a control room, the default) or the
    *  small room (on the server of a check written for the small room's layout). */
   example?: "demo" | "small";
+  /** The site's release, told to every page that connects: a page that reconnects to another one runs code whose files are gone. */
+  revision?: string;
 }
 /** Commands that answer and store nothing, though they are posted. The assessment commands that may save stay edits. */
 const STORES = new Set(["assessment.configure", "assessment.run", "assessment.replay"]), PROJECT_READS = new Set(["project.list", "project.open", "project.compare", "project.export"]);
@@ -97,7 +99,7 @@ async function body(req: Request, limit: number = LIMITS.bodyBytes): Promise<unk
   } finally { clearTimeout(timer); reader.releaseLock(); }
 }
 
-export function createRoomApi({ dataDir, catalog, publicMode = false, standardsPath, checksPath, allowCreate, admit, liveLimit, visitorOf, apps = loadLiveApps({ public: publicMode }), example = "demo", houseAfterMs = publicMode ? LIMITS.houseAfterMs : undefined }: RoomApiOptions) {
+export function createRoomApi({ dataDir, catalog, publicMode = false, standardsPath, checksPath, allowCreate, admit, liveLimit, visitorOf, apps = loadLiveApps({ public: publicMode }), example = "demo", houseAfterMs = publicMode ? LIMITS.houseAfterMs : undefined, revision }: RoomApiOptions) {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const unlock = lockDataFolder(dataDir);   // a second process on the same folder is refused: the two would lose each other's edits
   // Each open scene's viewers, and the event they were last sent (the next one is compressed against it, once for all).
@@ -166,7 +168,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
         let first = snapshot(record);
         if (group.last && group.last.bytes.equals(first.bytes)) first = group.last; else group.last = first;
         // One chunk with the first snapshot, so a reader that takes a chunk per event still finds the snapshot first.
-        put(new LiveEvent("retry: " + LIMITS.retryMs + "\nevent: viewer\ndata: " + JSON.stringify({ viewer: token }) + "\n\n"), first);
+        put(new LiveEvent("retry: " + LIMITS.retryMs + "\nevent: viewer\ndata: " + JSON.stringify({ viewer: token, revision }) + "\n\n"), first);
       },
       async pull(controller) {
         while (!queue.length && !over) await new Promise<void>(go => { wake = go; });
