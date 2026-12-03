@@ -7,6 +7,7 @@ const VALUES = stripRuntime(raw) as {
   key: { fit_margin: number; bias: number; normal_bias: number; radius: number };
   lamp_shadow: { normal_bias: number; radius: number; count: number };
   area: { far_field: number; far_blend: number; clearcoat_near: number; own_depth: number; own_margin: number };
+  table: { spots: number; rects: number };
   ceiling_shadow: { bias: number; normal_bias: number; radius: number; contact: number; far_share: number; up: [number, number] };
   cabling: { floor_opacity: number };
   daylight: { key: number; sky: number; environment: number; exposure: number };

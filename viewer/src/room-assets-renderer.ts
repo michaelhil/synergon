@@ -317,15 +317,11 @@ export class PlacedAsset {
 // to the view's lighting; the picture shows the character of the light, not lux.
 interface LampSpec { kind: "spot" | "strip"; at: [number, number, number]; dir: [number, number, number]; colour: [number, number, number]; intensity: number; angle?: number; penumbra?: number; length?: number; width?: number }
 const SPOT_CANDELA = 24, STRIP_NITS = 70;
-let areaLightsReady = false;
 // three's light chunks as every material of the page has them (light-chunks.ts: the area lights' far field and back side, spot
 // lights only where they reach), before the first material is compiled
 patchLightChunks();
-function areaLightsInit() {
-  if (areaLightsReady) return;
-  RectAreaLightUniformsLib.init(); areaLightsReady = true;
-  patchLightChunks();
-}
+// every program reads the area lights' tables, also in a scene without one (light-table.ts)
+RectAreaLightUniformsLib.init();
 function makeLamp(spec: LampSpec): THREE.Light | null {
   // A black body of the lamp's colour temperature reads far warmer on screen than an LED of that rating looks to the eye
   // (which adapts): keep a third of the tint.
@@ -345,7 +341,6 @@ function makeLamp(spec: LampSpec): THREE.Light | null {
     return light;
   }
   if (spec.kind === "strip" && spec.length && spec.width) {
-    areaLightsInit();
     const light = new THREE.RectAreaLight(colour, spec.intensity * STRIP_NITS, spec.width, spec.length);
     light.position.copy(at);
     light.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
@@ -361,7 +356,6 @@ function screenLight(mesh: THREE.Mesh): THREE.RectAreaLight | null {
   const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
   // A screen sheet is flat in the node's y–z plane and faces -x (generator kit.sheet; curved sheets come close).
   if (!(size.y > 0.05 && size.z > 0.03)) return null;
-  areaLightsInit();
   const light = new THREE.RectAreaLight(new THREE.Color(0xa8c4e6), SCREEN_NITS, size.z, size.y);
   light.position.copy(centre).add(new THREE.Vector3(-0.01, 0, 0));
   light.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0));

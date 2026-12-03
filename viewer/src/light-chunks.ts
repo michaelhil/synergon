@@ -99,21 +99,90 @@ export function patchLightChunks() {
     // the ceiling's shadow: see CEILING below
     b = must(b, SPOT, "spot light loop").replace(SPOT, CEILING_SHADOW + SPOT);
     b = after(b, SPOT, "if ( directLight.visible ) " + DIRECT, "#if ( UNROLLED_LOOP_INDEX >= NUM_SPOT_LIGHT_SHADOWS )\n\t\tdirectLight.color *= synCeiling;\n\t\t#endif\n\t\tif ( directLight.visible ) " + DIRECT, "spot light loop (ceiling)");
+    b = after(b, SPOT, "#pragma unroll_loop_start", CASTING + "\t#pragma unroll_loop_start", "spot light loop start");
+    b = after(b, SPOT, "#pragma unroll_loop_end", "#pragma unroll_loop_end\n\t}", "spot light loop end");
+    b = must(b, SUN, "sun light loop").replace(SUN, TABLE_SPOTS + SUN);
     b = after(b, DIR, DIR_BODY, CEILING_SKIP + DIR_BODY, "directional light loop");
     b = after(b, DIR, DIRECT, DIRECT + "\n\t\t#endif", "directional light loop end");
     // the area lights as a real loop: three copies the body once per light (13 in the lighting view), and Direct3D's shader
     // compiler (Windows browsers) took seconds per copy of the inlined LTC integrals; the body indexes no sampler by i
     const AREA = /(#if \( NUM_RECT_AREA_LIGHTS > 0 \) && defined\( RE_Direct_RectArea \)\s*RectAreaLight rectAreaLight;\s*)#pragma unroll_loop_start(\s*for \( int i = 0; i < NUM_RECT_AREA_LIGHTS; i \+\+ \) \{[^}]*\}\s*)#pragma unroll_loop_end/;
     if (!AREA.test(b)) throw new Error("light chunks: three.js chunk changed (rect area loop)");
-    b = b.replace(AREA, "$1// synergon: area lights not unrolled$2");
+    b = b.replace(AREA, (_, head, loop) => head + TABLE_RECTS + "// synergon: area lights not unrolled" + loop + "#endif\n");
     C.lights_fragment_begin = b;
   }
+  if (!C.lights_pars_begin.includes("SynLights")) { C.lights_pars_begin += TABLE_PARS; tableShadows(); }
 }
-/** The ceiling's shadow (room-orbit-renderer.ts ceilingShadow): the lighting view's ceiling downlights (the spot lights without a
- *  shadow map of their own; the lamps' spot lights all have one) share one shadow map, straight down over the room, carried by a
+/** The light table (light-table.ts): the room's lights without a shadow of their own, in one uniform buffer, so that no program
+ *  follows from how many there are. The room's programs know it by its two shadowed directional lights, always there (the key and the
+ *  ceiling's shadow below); the asset renderer has one and keeps three's own loops. Buffer binding 0, which is what a block has that
+ *  nobody binds. Per spot light four vec4: position and range, direction and decay, colour and cone cosine, penumbra cosine; per area
+ *  light: position, colour, half width, half height; all in view space. `synUsed`: spot lights, area lights, 1 while the ceiling lights are on. */
+const TABLE = "defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 2", T = LIGHTING.table, SUN = "#if ( NUM_SUN_LIGHTS > 0 ) && defined( RE_Direct )";
+const TABLE_PARS = `
+#if ${TABLE}
+layout( std140 ) uniform SynLights { vec4 synUsed; vec4 synSpots[ ${4 * T.spots} ]; vec4 synRects[ ${4 * T.rects} ]; };
+#if NUM_SPOT_LIGHTS > 0
+SpotLight synSpot( const in int i ) { vec4 a = synSpots[ 4 * i ], b = synSpots[ 4 * i + 1 ], c = synSpots[ 4 * i + 2 ]; return SpotLight( a.xyz, b.xyz, c.xyz, a.w, b.w, c.w, synSpots[ 4 * i + 3 ].x ); }
+#endif
+#if NUM_RECT_AREA_LIGHTS > 0
+RectAreaLight synRect( const in int i ) { return RectAreaLight( synRects[ 4 * i + 1 ].xyz, synRects[ 4 * i ].xyz, synRects[ 4 * i + 2 ].xyz, synRects[ 4 * i + 3 ].xyz ); }
+#endif
+#endif
+`;
+/** The lamps with a shadow of their own (three's spot lights here): none lit, none looked at. */
+const CASTING = `#if ${TABLE}
+	if ( synUsed.w > 0.0 )
+	#endif
+	{
+`;
+/** The table's spot lights; the ceiling's shadow falls on all of them. One real loop, as the area lights: one copy of the light model
+ *  instead of one a light, and not slower to draw (2026-12-03, GPU ms in the demo at pixel ratio 2 / 1: 26.6 / 15.5, written out
+ *  27.1 / 16.2). Every loop has a constant bound and leaves at the number in use: with the number itself as its bound (a loop the
+ *  browser cannot prove to end) the same light cost 5 ms more. */
+const TABLE_SPOTS = `#if ${TABLE} && NUM_SPOT_LIGHTS > 0 && defined( RE_Direct )
+	int synN = int( synUsed.x );
+	for ( int i = 0; i < ${T.spots}; i ++ ) {
+		if ( i >= synN ) break;
+		getSpotLightInfo( synSpot( i ), geometryPosition, directLight ); directLight.color *= synCeiling;
+		if ( directLight.visible ) ${DIRECT}
+	}
+#endif
+`;
+const TABLE_RECTS = `#if ${TABLE}
+	for ( int i = 0; i < ${T.rects}; i ++ ) { if ( i >= int( synUsed.y ) ) break; RE_Direct_RectArea( synRect( i ), geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
+	#else
+	`;
+/** Where a point lies in the lamps' shadow maps and in the ceiling's, worked out in the fragment where the light is on: as varyings
+ *  (three's way) these three vec4 cost every frame 1 to 2 ms, lit or not (2026-12-03). The same sums, so the same shadows: the point and
+ *  the vertex normal are interpolated as the varying was. */
+function tableShadows() {
+  const swap = (chunk: string, list: [RegExp, string][]) => { for (const [a, b] of list) { if (!a.test(C[chunk]!)) throw new Error(`light chunks: three.js chunk changed (${chunk} ${a})`); C[chunk] = C[chunk]!.replace(a, b); } };
+  const SPOTS: [RegExp, string] = [/#if NUM_SPOT_LIGHT_COORDS > 0/g, `#if NUM_SPOT_LIGHT_COORDS > 0 && ! ( ${TABLE} )`], KEY: [RegExp, string] = [/varying vec4 vDirectionalShadowCoord\[ NUM_DIR_LIGHT_SHADOWS \];/, `#if ${TABLE}\n\t\tvarying vec4 vDirectionalShadowCoord[ 1 ];\n\t\t#else\n\t\tvarying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];\n\t\t#endif`];
+  swap("shadowmap_pars_vertex", [SPOTS, KEY]);
+  swap("shadowmap_vertex", [SPOTS, [/(shadowWorldPosition = worldPosition \+ vec4\( shadowWorldNormal \* directionalLightShadows[^;]*;\s*vDirectionalShadowCoord\[ i \][^;]*;)/, `#if !( ${TABLE} && UNROLLED_LOOP_INDEX == 1 )\n\t\t\t$1\n\t\t\t#endif`]]);
+  swap("shadowmap_pars_fragment", [SPOTS, KEY]);
+  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment! + `
+#if ${TABLE}
+	uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];
+	#if NUM_SPOT_LIGHT_COORDS > 0
+	uniform mat4 spotLightMatrix[ NUM_SPOT_LIGHT_COORDS ];
+	#endif
+	#ifdef FLAT_SHADED
+	#define SYN_NORMAL geometryNormal
+	#else
+	#define SYN_NORMAL vNormal
+	#endif
+	#define synCoord( m, bias ) ( m * vec4( transpose( mat3( viewMatrix ) ) * ( geometryPosition - viewMatrix[ 3 ].xyz + SYN_NORMAL * bias ), 1.0 ) )
+#endif
+`;
+  swap("lights_fragment_begin", [[/(directLight\.color \*= [^;]*getShadow\( spotShadowMap\[ i \], [^;]*, )vSpotLightCoord\[ i \]( \) : 1\.0;)/, `#if ${TABLE}\n\t\t$1synCoord( spotLightMatrix[ i ], spotLightShadow.shadowNormalBias )$2\n\t\t#else\n\t\t$1vSpotLightCoord[ i ]$2\n\t\t#endif`]]);
+}
+/** The ceiling's shadow (room-orbit-renderer.ts ceilingShadow): the lighting view's ceiling downlights (and the lamps without a
+ *  shadow map of their own: the light table's spot lights) share one shadow map, straight down over the room, carried by a
  *  second shadow-casting directional light of no light of its own. Looked up once per point (three's filter), it shades every
  *  ceiling light; the directional light itself is left out of the light loop. Only when the room has exactly two shadowed
- *  directional lights (the key and this): the rig viewer and daylight have one. */
+ *  directional lights (the key and this): the asset renderer has one. */
 const DIR = "#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )", DIR_BODY = "directionalLight = directionalLights[ i ];";
 const CS = LIGHTING.ceiling_shadow;
 /** Two looks: any blocker, and only blockers more than `contact` above the point (its depth bias moved that far toward the
@@ -122,12 +191,13 @@ const CS = LIGHTING.ceiling_shadow;
  *  face the straight-down map drew grey spots under the eyes (the lids above the cheeks); they still cast it onto the floor. */
 const CEILING_SHADOW = `float synCeiling = 1.0; // synergon: the ceiling's shadow
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 2 && ! defined( LAB_PERSON )
-	if ( receiveShadow ) {
+	if ( receiveShadow && synUsed.z > 0.0 ) {
 		float synUp = smoothstep( ${f(CS.up[0])}, ${f(CS.up[1])}, transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ).y );
 		if ( synUp > 0.0 ) {
 			DirectionalLightShadow synS = directionalLightShadows[ 1 ];
-			float synAny = getShadow( directionalShadowMap[ 1 ], synS.shadowMapSize, 1.0, synS.shadowBias, synS.shadowRadius, vDirectionalShadowCoord[ 1 ] );
-			float synFar = getShadow( directionalShadowMap[ 1 ], synS.shadowMapSize, 1.0, synS.shadowBias * ${f(1 + CS.contact / CS.bias)}, synS.shadowRadius, vDirectionalShadowCoord[ 1 ] );
+			vec4 synAt = synCoord( directionalShadowMatrix[ 1 ], synS.shadowNormalBias );
+			float synAny = getShadow( directionalShadowMap[ 1 ], synS.shadowMapSize, 1.0, synS.shadowBias, synS.shadowRadius, synAt );
+			float synFar = getShadow( directionalShadowMap[ 1 ], synS.shadowMapSize, 1.0, synS.shadowBias * ${f(1 + CS.contact / CS.bias)}, synS.shadowRadius, synAt );
 			synCeiling = 1.0 - synUp * synS.shadowIntensity * ( max( synFar - synAny, 0.0 ) + ${f(CS.far_share)} * ( 1.0 - synFar ) );
 		}
 	}

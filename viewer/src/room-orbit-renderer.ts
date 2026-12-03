@@ -4,6 +4,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { PERSON_SELECTION, effectiveLighting } from "../../shared/room.ts";
 import { cctColour } from "../../shared/light-colour.ts";
 import { LIGHTING } from "./room-lighting-params.ts";
+import { LightTable } from "./light-table.ts";
 /** Brightness of one ceiling light (visual; scaled so that the room reads alike for any grid and spread). */
 const CEILING_CANDELA = LIGHTING.ceiling.candela;
 /** The room's own light in daylight and in the lighting view (where it is dimmed so that the scene's lights show). */
@@ -157,6 +158,9 @@ export class RoomOrbit {
     this.cabling = new CablingMeshes(system => colour("--rv-cable-" + system), () => colour("--rv-path-3d"));
     this.cabling.group.visible = false;
     this.scene.add(this.cabling.group);
+    // after the objects' casting lamps in three's lists (light-table.ts)
+    this.scene.add(this.ceilingShadow, this.ceilingShadow.target, this.ceiling, this.table.spare);
+    this.scene.onBeforeRender = (_r, _s, camera) => this.table.write(camera);
     this.environment = this.buildEnvironment();
     this.scene.environmentIntensity = DAY.environment;
     // A lost graphics context (a GPU reset, or pages with maps running their own WebGL) comes back with the
@@ -165,7 +169,7 @@ export class RoomOrbit {
       e.preventDefault(); this.lost = true; cancelAnimationFrame(this.frame); this.frame = 0;
     });
     this.renderer.domElement.addEventListener("webglcontextrestored", () => {
-      this.lost = false; this.bufferValid = false;
+      this.lost = false; this.bufferValid = false; this.table.lost();
       // the renderer's own state starts again: an opaque background, then the environment
       this.renderer.setClearColor(this.clearColour, 1);
       this.environment.dispose(); this.environment = this.buildEnvironment();
@@ -574,14 +578,13 @@ export class RoomOrbit {
     this.drawing = d;
     if (scopeChanged) cast = true;
     this.room.visible = !d.focused;
-    // Switching the lighting view changes the number of lights, which needs new shaders: they are built in the background
-    // first (prepareLighting), and the view keeps drawing the current state meanwhile.
-    const want = d.lighting === "lamps";
-    if (want !== this.litShown && !this.preparing) this.prepareLighting(want);
-    if ((this.litShown ? "lamps" : "day") !== this.lighting) {
-      // Lamps: the room's own light is dimmed and the background darkened, so the assets' lamps show where light falls.
-      this.lighting = this.litShown ? "lamps" : "day"; cast = true;
-      const dim = this.lighting === "lamps";
+    const light = d.lighting ?? "day";
+    this.litShown = light === "lamps";
+    if (light !== this.lighting) {
+      // Lamps: the room's own light is dimmed and the background darkened, so the assets' lamps show where light falls. No program
+      // is built for it: their number of lights is fixed (light-table.ts).
+      this.lighting = light; cast = true;
+      const dim = this.litShown;
       this.sky.intensity = dim ? LIT.sky : DAY.sky; this.shadow.intensity = dim ? LIT.key : DAY.key; this.scene.environmentIntensity = dim ? LIT.environment : DAY.environment;
       this.clearColour = dim ? 0x262b28 : 0xeeeee8; this.renderer.setClearColor(this.clearColour);
       this.host.closest(".rv-stage")?.classList.toggle("rv-dim", dim);
@@ -608,6 +611,7 @@ export class RoomOrbit {
       model.applyLighting(effectiveLighting(d.scene), this.litShown);
     }
     this.lampShadows(d);
+    this.setTable(d);
     this.warmUp(arrived);
     const row = d.scene.instances.find(i => i.id === d.selected), rel = d.releases.find(r => r.id === row?.release);
     clearObjects(this.overlay);
@@ -754,27 +758,29 @@ export class RoomOrbit {
     this.frustum(); this.invalidate();
   }
 
-  /** The scene's grid of ceiling lights, lit in the lighting view only. Set again when its settings or the room change; the light
-   *  sources themselves are made anew, and the shaders with them, only when their number changes: their brightness, colour, spread
-   *  and places are plain values (until 2026-12-02 every step of a lighting slider rebuilt them all and drew without them). */
+  /** The scene's grid of ceiling lights, lit in the lighting view only. Set again when its settings or the room change. Their
+   *  number, brightness, colour, spread and places are plain values: no shader follows from them (light-table.ts). */
   private readonly ceiling = new THREE.Group();
   /** The ceiling lights' shared shadow (light-chunks.ts CEILING_SHADOW): a shadow-casting directional light of no light of its own,
-   *  straight down over the room, in the ceiling's group so that it is there exactly when the ceiling lights are. */
+   *  straight down over the room. Always there, so that no program follows from it (light-table.ts). */
   private readonly ceilingShadow = (() => {
-    const l = new THREE.DirectionalLight(0xffffff, 0), S = LIGHTING.ceiling_shadow;
-    l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.normalBias = S.normal_bias; l.shadow.radius = S.radius;
+    const l = new THREE.DirectionalLight(0x000000, 1), S = LIGHTING.ceiling_shadow;
+    l.castShadow = true; l.shadow.autoUpdate = false; l.shadow.mapSize.set(2048, 2048); l.shadow.normalBias = S.normal_bias; l.shadow.radius = S.radius;
     l.shadow.camera.up.set(0, 0, -1);      // straight down: the map's x is east, its y north
     return l;
   })();
   private ceilingKey = "";
   private ceilingSpots: THREE.SpotLight[] = [];
-  /** Whether the scene had the ceiling lights on when they were last set. */
-  private ceilingOn = false;
+  private readonly table = new LightTable(this.renderer);
+  /** The scene's lights into the light table; the ceiling's shadow map is drawn only while the ceiling lights are on. */
+  private setTable(d: Drawing) {
+    this.table.set([...d.scene.instances.flatMap(i => { const m = d.models.get(i.id); return m ? [...m.lamps, ...m.screenLights] : []; }), ...this.ceilingSpots]);
+    const on = this.table.ceiling = this.ceiling.visible && this.ceilingSpots.length > 0, shadow = this.ceilingShadow.shadow;
+    if (shadow.autoUpdate !== on) { shadow.autoUpdate = on; if (on) this.shadowsDirty = true; }
+  }
   private buildCeiling(d: Drawing) {
-    if (!this.ceiling.parent) this.scene.add(this.ceiling);
-    const c = effectiveLighting(d.scene).ceiling, r = d.scene.room, shown = this.litShown && c.on && c.intensity > 0 && !d.focused;
-    this.ceilingWanted = shown;
-    this.ceiling.visible = shown && !this.ceilingPending;
+    const c = effectiveLighting(d.scene).ceiling, r = d.scene.room;
+    this.ceiling.visible = this.litShown && c.on && c.intensity > 0 && !d.focused;
     const key = JSON.stringify([c, r.width, r.depth, r.height, r.outline ?? null]);
     if (key === this.ceilingKey) return;
     this.ceilingKey = key;
@@ -785,7 +791,6 @@ export class RoomOrbit {
       Object.assign(cam, { left: -r.width / 2 - m, right: r.width / 2 + m, top: r.depth / 2 + m, bottom: -r.depth / 2 - m, near: .5, far: r.height + 1.1 });
       cam.updateProjectionMatrix();
       sh.shadow.bias = -LIGHTING.ceiling_shadow.bias / (cam.far - cam.near);
-      this.ceiling.add(sh, sh.target);
     }
     // Spread: 0 a narrow downlight (15° half angle, a sharp edge), 1 a wide diffuse light (80°, a soft edge).
     const angle = THREE.MathUtils.degToRad(15 + 65 * c.spread), penumbra = .25 + .75 * c.spread;
@@ -802,8 +807,6 @@ export class RoomOrbit {
       const x = (i + .5) * r.width / lx, y = (j + .5) * r.depth / ly;
       if (insideRoom(r, x, y)) places.push([x, y]);   // not over a cut-off corner of the room's box
     }
-    const on = c.on && c.intensity > 0, rebuilt = places.length !== this.ceilingSpots.length || (on && !this.ceilingOn);
-    this.ceilingOn = on;
     while (this.ceilingSpots.length > places.length) { const old = this.ceilingSpots.pop()!; old.target.removeFromParent(); old.removeFromParent(); old.dispose(); }
     places.forEach(([x, y], k) => {
       let light = this.ceilingSpots[k];
@@ -812,21 +815,8 @@ export class RoomOrbit {
       light.position.set(x, height, -y);
       light.target.position.set(x, 0, -y);
     });
-    // another number of lights, or lights where none were: their shaders are built in the background, and they show when ready
-    if (shown && rebuilt && this.renderer.extensions.has("KHR_parallel_shader_compile")) {
-      this.ceiling.visible = true;
-      const pending = this.ceilingPending = key, ready = this.background(this.scene)!;
-      this.ceiling.visible = false;
-      void ready.catch(() => {}).finally(() => {
-        if (this.ceilingPending !== pending) return;
-        this.ceilingPending = ""; this.ceiling.visible = this.ceilingWanted; this.invalidate();
-      });
-    }
   }
   private litShown = false;
-  private preparing = false;
-  private ceilingPending = "";
-  private ceilingWanted = false;
   private activeCamera() { return this.eyeActive ? this.eyeCamera : this.camera; }
   /** Shaders can be built in the background only where the browser supports it (KHR_parallel_shader_compile); elsewhere
    *  objects are drawn at once, as before. */
@@ -834,7 +824,6 @@ export class RoomOrbit {
     if (!this.renderer.extensions.has("KHR_parallel_shader_compile")) return null;
     return this.renderer.compileAsync(objects, this.activeCamera(), target ?? null);
   }
-  /** Build the shaders for the lighting view (or daylight) in the background, then switch to it. */
   /** Only the first lamps of the scene, in its order, cast a shadow of their own (runtime-lighting.toml [lamp_shadow] count):
    *  each shadow map takes one of the texture units a material may use, and a second desk's lamps went past them. */
   private lampShadows(d: Drawing) {
@@ -844,24 +833,6 @@ export class RoomOrbit {
       if (cast) left--;
       if (l.castShadow !== cast) { l.castShadow = cast; this.shadowsDirty = true; }
     }
-  }
-  private prepareLighting(want: boolean) {
-    const d = this.drawing; if (!d) return;
-    this.preparing = true;
-    if (want) this.callbacks.onBusy?.("lighting", "Preparing the lighting.");
-    const l = effectiveLighting(d.scene), c = l.ceiling;
-    const apply = (shown: boolean) => {
-      for (const model of d.models.values()) model.applyLighting(l, shown);
-      this.ceiling.visible = shown && c.on && c.intensity > 0 && !d.focused;
-    };
-    apply(want);
-    const ready = this.background(this.scene);
-    apply(this.litShown);
-    if (!ready) { this.preparing = false; this.litShown = want; this.callbacks.onBusy?.("lighting", null); return; }
-    this.lightingReady = ready.catch(() => {}).finally(() => {
-      this.preparing = false; this.litShown = want; this.callbacks.onBusy?.("lighting", null);
-      if (this.drawing) this.update(this.drawing);
-    });
   }
   /** Models that have just arrived are drawn once their shaders are built in the background (with their lamps lit, as
    *  the lamps change every material's shaders); until then the view keeps drawing without them and does not stall.
@@ -937,22 +908,18 @@ export class RoomOrbit {
     if (!ready) { done(); return; }
     void ready.catch(() => {}).finally(done);
   }
-  /** Settles when a switch of the lighting view has been built and shown (prepareLighting). */
-  private lightingReady: Promise<unknown> = Promise.resolve();
   /** Build an object's shaders in the background before it is first drawn (a person), and `also`'s (the person's shadow-map
    *  and sink passes), for the lights its first frame will have: after a switch of the lighting view, and with the models
    *  whose own shaders are still being built (warmUp) and a ceiling grid waiting for its shaders shown meanwhile. three
    *  gathers the lights from the visible objects; with those hidden, every person program was built twice, the second time
    *  at the first draw, with the page waiting (seconds each on Windows). */
   async prepare(object: THREE.Object3D, also?: (scene: THREE.Scene) => Promise<unknown>) {
-    await this.lightingReady;
-    const d = this.drawing, was = object.visible, ceiling = this.ceiling.visible;
+    const d = this.drawing, was = object.visible;
     const held = d ? [...d.models.values()].filter(m => this.warming.has(m.holder) && !m.holder.visible && (!d.focused || m.id === d.focused)).map(m => m.holder) : [];
     object.visible = true; for (const h of held) h.visible = true;
-    if (this.ceilingPending) this.ceiling.visible = this.ceilingWanted;
     let jobs: (Promise<unknown> | null | undefined)[];
     try { jobs = [this.background(object, this.scene), also?.(this.scene)]; }
-    finally { object.visible = false; for (const h of held) h.visible = false; this.ceiling.visible = ceiling; }
+    finally { object.visible = false; for (const h of held) h.visible = false; }
     await Promise.all(jobs.map(j => j?.catch(() => {})));
     object.visible = was;
   }
@@ -1207,7 +1174,7 @@ export class RoomOrbit {
     this.visible=false; this.unwatchRatio();
     cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide); clearTimeout(this.settle); clearTimeout(this.holdTimer);
     this.controls.dispose(); clearObjects(this.room); clearObjects(this.overlay); this.cabling.dispose();
-    this.shadow.shadow.dispose(); this.ceilingShadow.shadow.dispose(); this.environment.dispose(); this.renderer.dispose();
+    this.shadow.shadow.dispose(); this.ceilingShadow.shadow.dispose(); this.environment.dispose(); this.table.dispose(); this.renderer.dispose();
     this.renderer.domElement.remove(); this.tags.remove();
   }
 }
