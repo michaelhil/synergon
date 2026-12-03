@@ -1617,3 +1617,14 @@ site afterwards: homepage and shared example open in 3D in headless Chrome witho
 From the first round (07:07) to 08:27 the site still said `done: false`, with nothing unreadable, nothing staying and 5 old builds kept. With this release that stands for an open scene that has
 something to move. Whose page it is cannot be seen from outside; it is not the shared example (no open page at 08:27). Checked against a fault of our own: on copies of 60 local scenes one
 round moved all of them, and a second look, also after a restart, found nothing more to move. The three commits that stop reading old data wait on `campaign-e`, rebased onto this release.
+
+## 2026-12-03 · Campaign: release E built
+
+At 09:48 the public site's housekeeping said `done: true`: nothing stopped, nothing unreadable, nothing staying, 4 old builds kept. That was the gate for the three commits that had waited since release B:
+
+1. the retired room database (`rooms-v1.sqlite`) is no longer read;
+2. only scene format `synergon-room/2` is read, from storage, named versions and project files;
+3. no copy of the project folders is made any more, and release B's (`before-<time>/`) is deleted in the first housekeeping round, ten minutes after the start. The owner said yes to
+   deleting it for good (2026-12-03).
+
+Local data folders that still hold format /1 or the retired database do not open any more. Saved assessments never went through the old reader, so nothing changes for them.
