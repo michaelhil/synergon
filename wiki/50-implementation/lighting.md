@@ -1,8 +1,8 @@
 ---
 title: The light in the 3D view
-tldr: Every light, shadow and per-material lighting trick of the scene viewer, what each costs and why it is set as it is: one look for the people whether the camera moves or not, soft shadows in the key light's real frustum, exact area lights only near the screens, one shared ceiling shadow, the Firefox and monitor-back fixes, and since 2026-12-02 more fill and ceiling light in the lighting view for demos.
+tldr: Every light, shadow and per-material lighting trick of the scene viewer, what each costs and why it is set as it is: one look for the people whether the camera moves or not, soft shadows in the key light's real frustum, exact area lights only near the screens, one shared ceiling shadow, the Firefox and monitor-back fixes, since 2026-12-02 more fill and ceiling light in the lighting view for demos, and since 2026-12-03 one table of lights for every program and a first look of the room on a first visit.
 status: draft
-updated: 2026-12-02
+updated: 2026-12-03
 tags: [viewer, rendering, performance, manikin, lighting]
 ---
 
@@ -35,6 +35,11 @@ tags: [viewer, rendering, performance, manikin, lighting]
   copy ([several people: loading on Windows](several-people.md#loading-on-windows)).
 - **Numbers:** `assets/manikin/params/runtime-lighting.toml` (the room's light), `runtime-person.toml` `[shadow]`,
   `[look]`, `[standing.contact]` (the people's).
+
+- **One table of lights** (2026-12-03): no shader program follows from how many lights a scene has, so that daylight, the
+  ceiling's settings and another desk build nothing ([below](#the-light-table-2026-12-03)).
+- **A first look** (2026-12-03): on a first visit one small program draws the room until the materials' own are built
+  ([below](#the-first-look-2026-12-03)).
 
 "The demo" on this page is the small room (8 × 6 m, four people, one operator desk), which was the demo when these
 measurements and reviews were made. The control-room demo of 2026-12-01 ([its page](control-room-demo.md)) has more
@@ -129,7 +134,7 @@ on average (0.4 % of pixels by more than 4).
 **The ceiling's shared shadow.** The lighting view's strongest light, the ceiling downlights, cast no shadow before: the rigs
 and the people floated. One map per downlight would cost a texture unit each (the people's materials are near the limit of
 16). They now share one: a second shadow-casting directional light, of no light of its own, straight down over the room
-(`light-chunks.ts` `CEILING_SHADOW`; it lives in the ceiling's group, so it exists exactly when the downlights do). A point
+(`light-chunks.ts` `CEILING_SHADOW`; since 2026-12-03 it is always there and its map is drawn only while the downlights are on). A point
 looks into it twice: blockers within 0.3 m above it shade it fully (a platform's edge, shoes on the floor), higher ones a
 third (the spread-out shadow of a 0.3 m disc 2.8 m up, which one straight-down map cannot draw). Only surfaces facing up
 take it (a wall below the wall display showed its column), and not the people themselves (grey spots under the eyes); they
@@ -169,6 +174,67 @@ metre, from higher up.
 
 Scenes saved with the earlier builds of the rig, the desks and the chair keep their colours until those objects are
 swapped to the new builds; the light changes for every scene at once.
+
+## The light table (2026-12-03)
+
+three.js builds every material's program for an exact number of lights. Daylight, the lighting view, every number of ceiling
+lights and every desk had programs of their own. On a first visit, with nothing in the browser's or the driver's cache
+(salted shaders, headless Chrome, M2, `work/campaign/d/switch.ts`, not committed):
+
+| In the control-room demo | Before | Now |
+|---|---|---|
+| lighting view → daylight | 19 programs linked, shown after 2.8 s, longest frame 2,972 ms | 0 programs, shown after 15 ms, longest frame 19 ms |
+| ceiling grid 4 × 3 → 3 × 2 | 43 programs, 9,682 ms | 0, 19 ms |
+| a third operator desk | 25 programs, drawn after 3.9 s, 1,948 ms | 0, drawn after 37 ms, 19 ms |
+| a fourth | 25 programs, drawn after 3.9 s, 1,980 ms | 0, drawn after 37 ms, 19 ms |
+
+How (`viewer/src/light-table.ts`, `light-chunks.ts`, numbers in `runtime-lighting.toml` `[table]`):
+
+- three sees the same few lights always: the sky, the key, the ceiling's shadow light, the two lamps that cast a shadow of
+  their own (black ones in the places nobody uses) and one black area light, which brings the area lights' code and tables.
+- Every other light (14 spot lights and 21 area lights in the demo) is in one uniform buffer, written once a drawing: 60
+  places for spot lights, 160 for area lights, 14.3 of the 16 KB every WebGL 2 browser gives. The shaders' loops end at the
+  number in use, so an empty place costs nothing, and more than twenty desks fit. There is therefore no growing of the table and no
+  build for it. A light past the last place stays dark.
+- The loops have a constant bound and a `break`: with the number itself as the bound the area lights cost 5 ms more a frame.
+- The spot lights are one loop too, not one copy of the light model each: 26.6 / 15.5 ms of GPU time at pixel ratio 2 / 1 in
+  the demo, written out 27.1 / 16.2.
+- Where a point lies in the lamps' and the ceiling's shadow maps is worked out in the fragment. As varyings, three's way, these
+  three cost every frame 1 to 2 ms, lit or not.
+
+Frame cost (`bench()`, 1600 × 1000 window, the demo, content off, ms a frame with the GPU waited for, best of three; CPU part in
+brackets):
+
+| | Before | Now |
+|---|---|---|
+| lighting view, pixel ratio 2 / 1 | 32.3 / 21.4 (3.4) | 29.7 / 18.5 (2.6) |
+| daylight, pixel ratio 2 / 1 | 14.2 / 12.0 (1.9) | 15.5 / 12.6 (2.3) |
+
+Daylight costs 5 to 9 % more than its own, smaller programs did; the lighting view, which a demo opens in, 8 to 13 % less. Of the
+campaign's 27 reference pictures none differs by more than one level but for single pixels: at most 14 of a picture's 4.4 million,
+where a shadow comparison falls on the other side of its threshold.
+
+## The first look (2026-12-03)
+
+A first visit waits for the browser and the graphics driver to build the programs of the view, seconds of work
+([the timeline](timeline-and-performance.md#a-first-visit-2026-12-03)). `viewer/src/first-look.ts` is one program of 0.2 s
+that draws the whole room meanwhile: the same lights, light table and shadows through the same chunks, every light evenly diffuse (no
+highlights, no exact area lights, no table look-ups), the studio environment as eighteen numbers; the grid, the door's swings, lines and
+the live screens' holes flat. Numbers: `runtime-lighting.toml` `[first_look]`.
+
+- **When.** Only if the materials' own programs are not ready 0.3 s after they are wanted: a returning visitor never sees it (checked).
+- **Never a person.** People keep their own path: somebody is left out until every program of theirs is there, at any distance, so
+  no face without brows or lashes, no wrong hair, and the contact shadow comes with its person.
+- **The cabling layer** waits until its own programs are there and the room has its full look.
+- **The change** waits until objects and people have come and nothing is being built (8 s at most); then the last picture of the first look
+  fades in 0.6 s over the full one, once two whole drawings came within 50 ms of each other, while no pipeline is made. A camera move, a
+  switch of the light or another size of the view ends the fade at once. With less motion asked for there is no fade.
+- **How near it is:** mean difference to the full look 2.4 of 255 levels in the whole-room view, 1.6 in daylight, 1.4 to 6.4 in close
+  views (`?look=first` on a local installation keeps it, for pictures). It lacks the highlights on metal and glass and the clear coat.
+
+![The demo a first time](../img/lighting/first-visit.jpg)
+*A first visit to the demo (headless Chrome, shaders new to the machine): the room after 0.7 s, the first person after 5.8 s, everybody
+after 8.7 s, then the fade to the full look.*
 
 ## The material tricks
 

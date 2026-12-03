@@ -46,6 +46,8 @@ export class ShaderQueue {
   private jobs: Job[] = [];
   private running = false;
   private width = 1;
+  /** This machine has seen the programs: they come from a cache (until one does not). */
+  private cached = false;
   /** The room's objects that wait for their own programs: how many calls of `want` are out, and since when. */
   private out = 0;
   private since = 0;
@@ -82,7 +84,7 @@ export class ShaderQueue {
     const t = performance.now(), probe = this.first.probe(), depth = new THREE.MeshDepthMaterial({ side: THREE.BackSide });
     await Promise.all([{ object: probe, material: probe.material as THREE.Material }, { object: probe, material: depth, shadow: true }].map(p => this.ask(p, Turn.First)));
     this.firstReady = true; this.dirty = true; this.frame(true);
-    return performance.now() - t < 1000 * F.wait / 2;
+    return this.cached = performance.now() - t < 1000 * F.wait / 2;
   }
   /** Settles when the room stands in the first look on the screen, or does not need it (2 s at most: a hidden page draws nothing). */
   async drawn() { for (const t = performance.now(); (!this.seen || performance.now() - this.came < 150) && performance.now() - t < 2000;) await sleep(20); await this.finished(); await sleep(50); }
@@ -156,12 +158,22 @@ export class ShaderQueue {
   /** Build the programs of these, and their pipelines: resolves when they can be drawn without a wait. */
   async want(passes: Pass[], turn: Turn): Promise<void> {
     if (turn !== Turn.First) await this.environment;
-    for (let left = passes, round = 0; left.length && round < 4; round++) {
+    if (this.cached) await this.together(passes);
+    for (let left = passes.filter(p => !this.sure.has(p.material)), round = 0; left.length && round < 4; round++) {
       const one = new Map(left.map(p => [kind(p), p]));
       await Promise.all([...one.values()].map(p => this.ask(p, turn, round > 0)));
       left = this.confirm(left);
     }
     for (const p of passes) this.sure.add(p.material);
+  }
+  /** From the caches: all asked for at once, their pipelines left to the first drawing (a few milliseconds each). What is not there
+   *  after a moment is new after all, and goes the way of a first visit. */
+  private async together(passes: Pass[]) {
+    const by = new Map<unknown, Pass[]>(); for (const p of passes) { const into = p.target ?? !!p.shadow; (by.get(into) ?? by.set(into, []).get(into)!).push(p); }
+    for (const group of by.values()) this.compile(group);
+    const there = (p: Pass) => this.programs(p.material).every(q => this.warm.has(q) || q.isReady());
+    for (const t = performance.now(); !passes.every(there);) { if (performance.now() - t > 1000 * Q.quick) { this.cached = false; break; } await sleep(4); }
+    for (const p of passes) if (there(p)) { for (const q of this.programs(p.material)) this.warm.add(q); this.kinds.add(kind(p)); this.sure.add(p.material); }
   }
   /** Shown with their own materials from now on (a person built by `want`). */
   show(passes: Pass[]) { for (const p of passes) if (!p.shadow && !p.target) this.shown.add(p.material); }
@@ -251,7 +263,7 @@ export class ShaderQueue {
   }
   /** The graphics context came back: every program is gone. */
   lost() {
-    this.warm = new WeakSet(); this.kinds = new Set(); this.sure = new WeakSet(); this.shown = new WeakSet(); this.wanted = new WeakSet(); this.firstReady = this.standing = this.seen = false; this.dirty = true; this.width = 1; this.unveil();
+    this.warm = new WeakSet(); this.kinds = new Set(); this.sure = new WeakSet(); this.shown = new WeakSet(); this.wanted = new WeakSet(); this.firstReady = this.standing = this.seen = false; this.dirty = true; this.width = 1; this.cached = false; this.unveil();
   }
   dispose() { clearTimeout(this.timer); this.unveil(); this.revealing++; for (const j of this.jobs.splice(0)) j.done(); this.map?.depthTexture?.dispose(); this.map?.dispose(); this.first.dispose(); }
 }

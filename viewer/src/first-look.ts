@@ -73,7 +73,7 @@ const WHITE = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255,
 
 /** A material of the room the first look can stand in for. */
 export const stands = (m: THREE.Material | THREE.Material[]): m is THREE.MeshStandardMaterial | THREE.MeshBasicMaterial | THREE.LineBasicMaterial =>
-  !Array.isArray(m) && ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial || (m as THREE.MeshBasicMaterial).isMeshBasicMaterial || (m as THREE.LineBasicMaterial).isLineBasicMaterial);
+  !Array.isArray(m) && !!((m as THREE.MeshStandardMaterial).isMeshStandardMaterial || (m as THREE.MeshBasicMaterial).isMeshBasicMaterial || (m as THREE.LineBasicMaterial).isLineBasicMaterial);
 
 export class FirstLook {
   /** What each object drawn in the first look is made of (set while a frame is drawn). */
