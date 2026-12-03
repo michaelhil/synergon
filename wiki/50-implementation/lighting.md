@@ -1,6 +1,6 @@
 ---
 title: The light in the 3D view
-tldr: Every light, shadow and per-material lighting trick of the scene viewer, what each costs and why it is set as it is: one look for the people whether the camera moves or not, soft shadows in the key light's real frustum, exact area lights only near the screens, one shared ceiling shadow, the Firefox and monitor-back fixes, since 2026-12-02 more fill and ceiling light in the lighting view for demos, and since 2026-12-03 one table of lights for every program and a first look of the room on a first visit.
+tldr: Every light, shadow and per-material lighting trick of the scene viewer, what each costs and why it is set as it is; one table of lights that no shader program follows from, and the first look a first visit's room is drawn in.
 status: draft
 updated: 2026-12-03
 tags: [viewer, rendering, performance, manikin, lighting]
@@ -207,12 +207,12 @@ brackets):
 
 | | Before | Now |
 |---|---|---|
-| lighting view, pixel ratio 2 / 1 | 32.3 / 21.4 (3.4) | 29.7 / 18.5 (2.6) |
-| daylight, pixel ratio 2 / 1 | 14.2 / 12.0 (1.9) | 15.5 / 12.6 (2.3) |
+| lighting view, pixel ratio 2 / 1 | 32.1 / 21.4 (3.5) | 30.3 / 18.2 (2.4) |
+| daylight, pixel ratio 2 / 1 | 14.2 / 11.3 (2.0) | 15.4 / 12.5 (2.1) |
 
-Daylight costs 5 to 9 % more than its own, smaller programs did; the lighting view, which a demo opens in, 8 to 13 % less. Of the
-campaign's 27 reference pictures none differs by more than one level but for single pixels: at most 14 of a picture's 4.4 million,
-where a shadow comparison falls on the other side of its threshold.
+Daylight costs 8 to 11 % more than its own, smaller programs did; the lighting view, which a demo opens in, 6 to 15 % less. Of the
+campaign's 27 reference pictures 18 differ by at most one level everywhere; the other nine in 1 to 14 of their 4.4 million pixels by
+up to 20 levels, where a shadow comparison falls on the other side of its threshold.
 
 ## The first look (2026-12-03)
 

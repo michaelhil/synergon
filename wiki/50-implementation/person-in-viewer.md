@@ -223,7 +223,7 @@ work and waiting came before the operator was seated.
 | Download order | the prefetch asks for the GLB, shape files, first parts, masks and transcoder at once and for the top parts only when those have arrived | `room-person-prefetch.ts` |
 | Body masks | fetched and decoded with `createImageBitmap` instead of `<img>`: the browser held the images back up to 0.4 s behind the top parts | `Avatar.combineMasks` |
 | Shape files, pose list | asked for at the start of `loadPackage`, beside the GLB, not one after another | `Avatar.loadPackage` |
-| Shaders | the contact's sink pass, the shadow-map pass and the drawn materials start building in the background (KHR_parallel_shader_compile) when the operator is placed, while the seated pose is solved; before, the first frames waited for the driver 40 to 140 ms each | `Avatar.prewarm`, `Contact.prewarm` |
+| Shaders | the contact's sink pass, the shadow-map pass and the drawn materials are built by the scene viewer's queue (`shader-queue.ts`) before the operator is posed and shown; before, the first frames waited for the driver 40 to 140 ms each | `Avatar.passes`, `Contact.passes` |
 | CPU at load | the skin's pore normal map by a grid search (83 → 24 ms) and the crease weights without string keys (`cavityOf`); both give exactly the earlier values (`cells.test.ts`, `cavity.test.ts`) | `materials.ts`, `avatar.ts` |
 
 **Since 2026-12-02** a package is loaded once for all its people, the room replaces the first parts only when a person is drawn large, and their top

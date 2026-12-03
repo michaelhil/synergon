@@ -2,7 +2,7 @@
 title: Timeline and performance
 tldr: How long everything took on 2026-11-23, phase by phase - about 3.5 hours of planning with 16 agents, then 2 hours 46 minutes from the first implementation step to the round-2 verdict with 14 agent runs - with every agent run's duration, tokens and tool calls, the measured run times of every tool, and the model's size at each stage. All figures come from one Apple M2 machine and one run.
 status: living
-updated: 2026-12-02
+updated: 2026-12-03
 tags: [performance, timeline, agents, implementation]
 ---
 
@@ -253,6 +253,40 @@ The price: a visitor who reads for about ten seconds and never opens the demo ha
 The homepage's seven pictures were 970 KB and loaded all at once, because the slides lie on each other and the browser takes each
 for visible. Now the shown one and the next are loaded, as AVIF at the same size in pixels: 154 KB at first, 309 KB for all seven
 (made with `sips -s format avif -s formatOptions 60`; at 50 thin light edges vanished). The JPEGs stay for a browser without AVIF.
+
+### A first visit (2026-12-03)
+
+On a machine that has never seen the demo its 3D view waits for shader programs, not for files: each costs a library, which the
+driver builds on a thread of its own, and at its first draw a pipeline, which the graphics process makes while every picture
+waits. All 50 were asked for at once, and the page showed an empty room, then stood still for up to 3.7 s at a time.
+
+Measured with shader text made unique per page (no cache helps), a fresh browser profile each, Open demo clicked on the homepage, the
+control-room demo, live content off, 1600 × 1000 at pixel ratio 2, M2 on mains, the code before (a8d5877) and after alternating;
+medians, seconds from the click to the picture on the screen (`work/campaign/d/first.ts`, `ab.sh`, not committed):
+
+| | headless (3 runs each) | in a window behind others (2) | 20 Mbit/s, 40 ms (2) |
+|---|---|---|---|
+| the whole room | 9.5 → **0.6** | 9.6 → 0.7 | 3.6 → 1.5 |
+| the first person | 9.5 → 5.6 | 9.6 → 5.7 | 11.8 → 8.9 |
+| all seven people | 11.6 → 8.5 | 11.6 → 8.6 | 15.4 → 12.8 |
+| the full look | 11.6 → 9.5 | 11.6 → 9.6 | 15.4 → 12.8 |
+| longest time without a frame | 3.7 → 0.46 | 3.7 → 0.47 | 4.1 → 0.5 to 0.9 |
+| all frames over 100 ms together | 9.9 → 4.6 | 9.8 → 4.6 | 8.4 → 4.6 |
+| programs linked, drawn before all people are there | 50, 41 → 38, 37 | the same | the same |
+
+The room was "drawn" after 5.8 s before, but that picture took 3.7 s more to reach the screen. A returning visit (every cache full, six
+runs each, alternating): the room 343 → 325 ms, the first person 724 → 612 ms, everybody 1,634 → 1,552 ms.
+
+What changed: `viewer/src/shader-queue.ts` builds the programs four at a time, the people's before the room's, and makes each pipeline by
+itself with a triangle outside the view, never while the camera moves (4 s at most) and never while the first look fades; until
+the room's own are there it stands in [the first look](lighting.md#the-first-look-2026-12-03); the lights no longer decide the
+programs ([the light table](lighting.md#the-light-table-2026-12-03)); both eyes share a program, and the wet line has one
+instead of two. A machine whose caches hold the programs is told by how fast the first one is there, and gets them all at once.
+`data-look="full"` on the stage says when all of it is done.
+
+Still a wait: 5 s to the first person, whose 8 materials and 5 shadow passes take 0.3 to 0.6 s each. The people have no first look:
+their vertex stage makes one as dear as a material of theirs (an estimate: about 1.8 s more to build, people about 3 s earlier). The studio environment's six
+programs still hold the page for 0.45 s right after the room has come. Not measured: Windows, phones, Safari.
 
 ### Editing and dragging (2026-12-02)
 

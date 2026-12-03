@@ -2,7 +2,7 @@
 title: Several people in a scene
 tldr: A scene holds several people, each seated at a station, seated in a task chair or standing on the floor with aims (look at, point at), addressed by id in the person.* commands, undone one by one and carried in saved and exported scenes (format synergon-room/2; older scenes migrate). The small room (the demo until 2026-12-01) starts with four; the control-room demo has seven.
 status: draft
-updated: 2026-12-02
+updated: 2026-12-03
 tags: [manikin, viewer, commands, scene-format, performance]
 ---
 
@@ -319,11 +319,12 @@ none of which changes the picture:
 3. **The joint indices are floats on the GPU** (`person/family.ts` `eightInfluences`): the package stores them as plain
    bytes, which Direct3D cannot feed to a float input, so the browser built a second copy of every person program at its
    first draw (1–5 s each, 18 programs).
-4. **A person's shaders are built for the lights its first frame has** (`RoomOrbit.prepare`, which now also runs the
-   person's shadow-map and sink-pass warm-up): three gathers the lights from visible objects, and models whose own
-   shaders were still being built were hidden, so every person program was built a second time at the first draw.
-   `prepare` now waits for a switch of the lighting view and shows those models (and a ceiling grid waiting for its
-   shaders) while it starts the build.
+4. **A person's shaders were built for the lights its first frame has**: three gathers the lights from visible objects, and
+   models whose own shaders were still being built were hidden, so every person program was built a second time at the first
+   draw. Since 2026-12-03 no program follows from the lights ([the light table](lighting.md#the-light-table-2026-12-03)), and
+   the room's queue builds a person's: the seat contact's pass (`Contact.passes`) before it is posed, its materials and shadow
+   passes (`Avatar.passes`) before it is shown. Nobody is shown before all of it is there
+   ([a first visit](timeline-and-performance.md#a-first-visit-2026-12-03)).
 5. **The geometry decoder's workers keep their script** (`makeLoaders`): it revoked their script URL at once, and Firefox,
    which fetches it later, lost all four workers during a long shader build; the people never appeared and nothing said
    so. A person not placed within `[runtime] place_watchdog` (90 s) is now reported in the view's status line.
@@ -340,7 +341,7 @@ value and cost WebKit about a second; they are copied whole now.
 Not measured here: the Windows numbers after the change itself (the Windows session can re-run its cold-profile loads
 against the public site), the watchdog, and 6. Still slow on Windows after these: Firefox and Zen keep no compiled shaders
 between visits and cannot build them in the background, so the page freezes for the whole build every time (about 50 s
-with 1 and 2); 18 person programs for four people; the demo opens in the lighting view, the most expensive set of lights.
+with 1 and 2; since 2026-12-03 the queue builds them one at a time there too, the room in the first look meanwhile: not measured on Windows); 18 person programs for four people; the demo opens in the lighting view, the most expensive set of lights.
 
 ### The people's look in the room
 

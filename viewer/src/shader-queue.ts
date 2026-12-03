@@ -4,7 +4,7 @@
 // 50 programs in the demo). So every program is asked for here, and drawn once here with a triangle outside the view, before anything
 // is shown with it.
 //
-//   new to the machine   two at a time, the most urgent first (the people, then the room), each pipeline on its own, none while the camera
+//   new to the machine   four at a time, the most urgent first (the people, then the room), each pipeline on its own, none while the camera
 //                        moves; the room is drawn in the first look meanwhile (first-look.ts)
 //   from the caches      a returning visitor: all together, in 0.1 s; nothing is shown before its own programs, as ever
 //
@@ -65,7 +65,8 @@ export class ShaderQueue {
   private readonly camera = new THREE.OrthographicCamera();
   /** The browser says when a program is built (Firefox does not: each is waited for, one at a time). */
   private readonly tells: boolean;
-  /** `frame`: draw the whole view at the next frame, with its shadow maps if what casts is another; `busy`: the camera moves or something is dragged; `loading`: objects or people are still to come; `changed`: `full` may be another. */
+  /** `frame`: draw the whole view at the next frame, with its shadow maps if what casts is another; `busy`: the camera moves or something
+   *  is dragged; `loading`: objects or people are still to come; `changed`: `full` may be another. */
   constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene, private roots: THREE.Object3D[], private frame: (cast: boolean) => void, private busy: () => boolean, private loading: () => boolean, private changed: () => void) {
     this.first = new FirstLook(scene); this.tells = r.extensions.has("KHR_parallel_shader_compile");
     this.camera.layers.set(LAYER);
@@ -74,7 +75,7 @@ export class ShaderQueue {
   /** Everything drawn is drawn with its own material, and nothing is fading. */
   get full() { return !this.missing && !this.revealing && !this.dirty; }
   /** Something is drawn in the first look, or not at all, for want of its program. */
-  get missing() { return (!!this.out || !!this.bodies || this.standing || !!this.veil); }
+  get missing() { return !!this.out || !!this.bodies || this.standing || !!this.veil; }
   /** The room's instances some part of which the last drawing left out. */
   readonly absent = new Set<string>();
 
@@ -247,8 +248,8 @@ export class ShaderQueue {
         if (there.length) continue;
         const ready = asked.filter(j => j.programs.every(p => p.isReady()));
         if (!ready.length) { await sleep(4); slice = performance.now(); if (performance.now() - asked[0]!.asked > 1000 * Q.quick) this.width = Q.ahead; continue; }
-        const quick = performance.now() - ready[0]!.asked <= 1000 * Q.quick;
-        const batch = quick && this.tells ? ready : ready.slice(0, 1), m = batch[0]!.material, one = batch.length === 1 && m.transparent && m.side === THREE.DoubleSide && !m.forceSinglePass;
+        const quick = this.tells && performance.now() - ready[0]!.asked <= 1000 * Q.quick;
+        const batch = quick ? ready : ready.slice(0, 1), m = batch[0]!.material, one = batch.length === 1 && m.transparent && m.side === THREE.DoubleSide && !m.forceSinglePass;
         let t = 0;
         for (const side of one ? [THREE.BackSide, THREE.FrontSide] : [undefined]) {
           // a pipeline holds every picture: not while the camera moves (for a while), not while the first look fades
