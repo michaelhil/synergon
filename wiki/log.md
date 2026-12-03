@@ -1618,6 +1618,28 @@ From the first round (07:07) to 08:27 the site still said `done: false`, with no
 something to move. Whose page it is cannot be seen from outside; it is not the shared example (no open page at 08:27). Checked against a fault of our own: on copies of 60 local scenes one
 round moved all of them, and a second look, also after a restart, found nothing more to move. The three commits that stop reading old data wait on `campaign-e`, rebased onto this release.
 
+## 2026-12-03 · Campaign: release E built
+
+At 09:48 the public site's housekeeping said `done: true`: nothing stopped, nothing unreadable, nothing staying, 4 old builds kept. That was the gate for the three commits that had waited since release B:
+
+1. the retired room database (`rooms-v1.sqlite`) is no longer read;
+2. only scene format `synergon-room/2` is read, from storage, named versions and project files;
+3. no copy of the project folders is made any more, and release B's (`before-<time>/`) is deleted in the first housekeeping round, ten minutes after the start. The owner said yes to
+   deleting it for good (2026-12-03).
+
+Local data folders that still hold format /1 or the retired database do not open any more. Saved assessments never went through the old reader, so nothing changes for them.
+
+## 2026-12-03 · Released: campaign release E, and the campaign ends
+
+Release **20261203T085150Z-a01ec0d**, live at 10:02. Full check 735 s, 59 results, 0 failures, on battery; pushed to `main`, `bun run deploy --prepared` (17.8 s; every live check passed). The new code,
+which reads only `synergon-room/2`, skipped no project or scene and found none unreadable. Homepage and shared example open in 3D in headless Chrome without page errors.
+
+The first housekeeping round was over at 10:12: `done: true`, nothing stopped, 4 old builds kept because stored files name them. The safety copy (`before-<time>/`) is deleted by the code's
+order: it is the round's first step, and an error there would have shown as `stopped`. It was not seen on the host itself, because the deploy key may not list that folder (one attempt, refused and
+in the host's log).
+
+Left for the next release: the line in `server/housekeeping.ts` that deletes `before-*` has nothing to do any more.
+
 ## 2026-12-03 · The finger drift, found and fixed (not released)
 
 The fault left open by release B: a person at a desk had its little fingers opened a little further every time it was posed again. Reproduced on the control-room demo, joint by joint: only the

@@ -1,16 +1,14 @@
 // The scene API of both installations. Workspace -> Project -> Scene, all in one folder-based store
 // (server/project-store.ts). A scene is the live layout: room, placed assets, optional seated operator, undo history.
 // An edit and its bounded undo history are written together in one synchronous step.
-import { Database } from "bun:sqlite";
 import { createHash, getRandomValues } from "node:crypto";
-import { existsSync, mkdirSync, renameSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync } from "node:fs";
 import { roomCommands } from "../shared/room-commands.ts";
 import { ROOM_SCHEMA, type RoomCatalog } from "../shared/room.ts";
 import { LIMITS } from "./limits.ts";
 import { NameError, isId } from "./names.ts";
 import { RateWindow } from "./http-guards.ts";
-import { RoomError, canUndo, parseRoom, roomCommand, type ContentCtx, type RoomRecord, type RoomWire, type SeenStore } from "./room-model.ts";
+import { RoomError, canUndo, roomCommand, type ContentCtx, type RoomRecord, type RoomWire, type SeenStore } from "./room-model.ts";
 import { LIVE, LIVE_PATTERNS, SEEN_STATES, type LiveApps, type SeenReport } from "../shared/room-content.ts";
 import { loadLiveApps } from "./live-apps.ts";
 import { PROJECT_BODY_BYTES } from "../shared/project.ts";
@@ -188,7 +186,6 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     for (const send of [...group.send]) send(e);
   }
   const projects = new ProjectStore(dataDir, catalog, publish, publicMode, apps, example);
-  migrateRooms(dataDir, projects, publicMode);
   if (projects.empty()) {
     // A new installation opens with one furnished example when the library has the parts for it.
     const demo = catalog.releases.some(r => r.kind === "station") && catalog.releases.some(r => r.variant === "wall") &&
@@ -378,40 +375,4 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   return { fetch, /** what was left out because it could not be read, as counts */ health, tidy,
     selfCheck: () => projects.selfCheck(LIMITS.selfCheckPauseMs, () => closed),
     close() { closed = true; for (const stop of [...ends]) stop(); unlock(); } };
-}
-
-/** Move scenes from the retired single-file room store into projects, once. Every scene keeps its ID (so its old link
- *  works), revision, undo history and saved assessments. The oldest room named "Control room" becomes the example in
- *  the default workspace (project "Examples"). The others go to project "Earlier layouts": in the default workspace
- *  locally, in an unlisted workspace "Earlier rooms" on the public site. A room with saved assessments gets a project
- *  of its own, because assessments are kept per project. "Untitled room" becomes "Untitled scene". The old file is
- *  renamed, never deleted. A room that cannot be read is left out and counted (it stays in the renamed file); a file
- *  that is not a database stays where it is. */
-function migrateRooms(dataDir: string, projects: ProjectStore, publicMode: boolean) {
-  const file = join(dataDir, "rooms-v1.sqlite");
-  if (!existsSync(file)) return;
-  let db: Database;
-  try { db = new Database(file, { readonly: true }); db.query("SELECT count(*) FROM rooms").get(); }
-  catch (e) { projects.skipped("rooms-v1.sqlite", e); return; }
-  try {
-    const hasAssessments = !!db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='room_assessments'").get();
-    const rows = db.query<{ id: string; doc: string }, []>("SELECT id, doc FROM rooms ORDER BY rowid").all().filter(r => !projects.owns(r.id));
-    const rooms = rows.flatMap(row => { try {
-      const record: RoomRecord = parseRoom(row.doc);
-      if (record.scene.name === "Untitled room") record.scene = { ...record.scene, name: "Untitled scene" };
-      const saved = hasAssessments ? db.query<{ attachment: string }, [string]>("SELECT attachment FROM room_assessments WHERE workspace=?").get(row.id) : null;
-      return [{ record, assessment: saved ? JSON.parse(saved.attachment) : undefined }];
-    } catch (e) { projects.skipped("room " + row.id, e); return []; } });
-    const example = rooms.find(r => r.record.scene.name === "Control room" && r.assessment === undefined);
-    if (example) projects.adopt("Examples", [example.record], DEFAULT_WORKSPACE);
-    const rest = rooms.filter(r => r !== example);
-    if (!rest.length) return;
-    const workspace = publicMode ? projects.addWorkspace("Earlier rooms") : DEFAULT_WORKSPACE;
-    for (const r of rest.filter(r => r.assessment !== undefined)) projects.adopt(r.record.scene.name, [r.record], workspace, r.assessment);
-    const plain = rest.filter(r => r.assessment === undefined).map(r => r.record);
-    if (plain.length) projects.adopt("Earlier layouts", plain, workspace);
-  } finally {
-    db.close();
-    for (const suffix of ["", "-wal", "-shm"]) if (existsSync(file + suffix)) renameSync(file + suffix, file + ".migrated" + suffix);
-  }
 }

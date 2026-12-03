@@ -10,6 +10,8 @@ tags: [overview, summary, results]
 
 **The campaign's results** (2026-12-03): measured before and after, what was not reached or tested, and what is left to the owner. [The campaign of December 2026](../70-results/performance-campaign.md)
 
+**Campaign, release E** (2026-12-03), the last: every stored scene is on the current format and builds, so the code that read the retired room database and scene format /1 is gone, and so is the safety copy of the project folders. [Log](../log.md), [the campaign's results](../70-results/performance-campaign.md)
+
 **Campaign, release D** (2026-12-03): a first visit to the demo shows the room after 0.6 s instead of 9.5 s (M2, nothing cached), the people complete and in their final pose from about 6 s on, and the view never stands still for more than about half a second. Another desk or light no longer builds programs. [A first visit](../50-implementation/timeline-and-performance.md#a-first-visit-2026-12-03), [D-75](../20-decisions/decision-log.md#d-75)
 
 **Campaign, release C** (2026-12-03): the single-station product is deleted, and its report of reach and clearance is the scene command `person.report`. [D-74](../20-decisions/decision-log.md#d-74)

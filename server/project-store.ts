@@ -3,13 +3,13 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, op
 import { dirname, join, relative, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { PROJECT_FORMAT, type ProjectDependency, type ProjectDetail, type ProjectSnapshot, type ProjectSummary, type NamedVersion, type ReleaseFiles, type ReleaseMode, type SceneLocation, type WorkspaceSummary, type WorkspaceTree } from "../shared/project.ts";
-import { migrateScene, ROOM_SCHEMA, sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
+import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
 import { currentBuilds, moveScene } from "./room-builds.ts";
 import { keepDemoRuns, newRoom, parseRoom, RoomError, storedRecord, type RoomRecord, type RoomTemplate } from "./room-model.ts";
 import type { LiveApps } from "../shared/room-content.ts";
 import { isId } from "./names.ts";
 import { LIMITS } from "./limits.ts";
-import { fields, id, inspectPackage, invalid, makePackage, markdown, name, object, ProjectError, projectPins, resolvePackage } from "./project-package.ts";
+import { id, inspectPackage, invalid, makePackage, markdown, name, object, ProjectError, projectPins, resolvePackage } from "./project-package.ts";
 
 export interface StoredScene { portableId: string; sourceRevision: number; record: RoomRecord }
 interface Location extends ProjectSummary { copiedFrom?:string; dir: string; device: number; inode: number; workspaces: string[] }
@@ -119,8 +119,6 @@ export class ProjectStore {
     if(this.logged.has(key+why) || this.logged.size>=1000) return;
     this.logged.add(key+why); console.error(JSON.stringify({skipped:kind,what,why}));
   }
-  /** A scene of the retired single-file store that could not be moved here. */
-  skipped(what:string,e:unknown) { this.skip("scenes",what,e); }
   /** Counts only: no name and no ID leaves the server this way. On the public site not the totals either (how much the site is
    *  used is nobody's business): what a release check needs is how many could not be read. */
   health() {
@@ -260,28 +258,6 @@ export class ProjectStore {
     if (this.publicMode && this.sceneCount()>=LIMITS.workspacesMax) throw new ProjectError("full","The public sandbox is full.","Try again later or use a local installation.",503);
     if (allow && !allow()) throw new ProjectError("rate_limited","The creation limit has been reached. Try again later.","Use a workspace or scene you already have, or a local installation.",429);
   }
-  /** Adopt scenes from the retired single-file room store into one new project, keeping each scene's ID, revision
-   *  and undo history. */
-  adopt(title:string, records:RoomRecord[], workspace:string, assessment?:unknown) {
-    this.atDestination(this.defaultFolder(title),dest=>{
-      const stage=mkdtempSync(join(this.dataDir,".project-stage-"));
-      try {
-        for(const sub of ["scenes","versions","dependencies"]) mkdir(join(stage,sub));
-        write(join(stage,"project.json"),{format:PROJECT_FORMAT,id:randomUUID(),name:name(title),workspace});
-        atom(join(stage,"project.md"),"# "+title+"\n");
-        for(const record of records) write(join(stage,"scenes",record.scene.id+".json"),{portableId:record.scene.id,sourceRevision:record.scene.version,record});
-        if(assessment!==undefined) write(join(stage,"assessment.json"),assessment);
-        renameSync(stage,dest);
-      } finally {rmSync(stage,{recursive:true,force:true});}
-    });
-    this.refresh();
-  }
-  /** A workspace for adopted scenes that the public list does not show. */
-  addWorkspace(title:string) {
-    const w={id:randomUUID(),name:name(title)};
-    this.register(listed=>[...listed,w]);
-    return w.id;
-  }
   private scene(p:Location, ws:string):StoredScene {
     if (!p.workspaces.includes(ws)) throw missing("scene");
     let raw;
@@ -302,8 +278,7 @@ export class ProjectStore {
    *  refuses, so that nothing is left out of a copy in silence. */
   private readableScenes(p:Location) {return p.workspaces.flatMap(ws=>this.readable(p,ws)??[]);}
   private versions(p:Location):NamedVersion[] {
-    // a version saved before several people (scene format /1) is read in the current format
-    return fileIds(join(p.dir,"versions")).map(v=>{ const raw=JSON.parse(load(join(p.dir,"versions",v+".json"))); return raw?.scene ? {...raw,scene:migrateScene(raw.scene)} : raw; });
+    return fileIds(join(p.dir,"versions")).map(v=>JSON.parse(load(join(p.dir,"versions",v+".json"))));
   }
   private attachment(p:Location) {
     const path=join(p.dir,"assessment.json");
@@ -345,7 +320,7 @@ export class ProjectStore {
   }
   /** Called with everything the store writes, until the returned function is called. */
   watch(look:(text:string)=>void) { watchers.add(look); return ()=>{watchers.delete(look);}; }
-  /** Every stored scene and named version, each with the step that brings it to the current format and the current builds. */
+  /** Every stored scene and named version, each with the step that brings it to the current builds. */
   renewals():{scene?:string;renew:(look?:boolean)=>{state:"same"|"moved"|"stays"|"unreadable"|"open";limited:number}}[] {
     return [...this.index.values()].flatMap(p=>[
       ...p.workspaces.map(ws=>({scene:ws,renew:(look?:boolean)=>this.renewScene(ws,look)})),
@@ -356,37 +331,31 @@ export class ProjectStore {
   private renewScene(ws:string,look=false) {
     const p=this.owner(ws), stored=p && this.readable(p,ws);
     if(!p || !stored) return {state:"unreadable" as const,limited:0};
-    const path=join(p.dir,"scenes",ws+".json"), put=(record:RoomRecord)=>atom(path,storedText({...stored,sourceRevision:record.scene.version},storedRecord(record).text));
-    const oldFormat=()=>JSON.parse(load(path)).record.scene.schema!==ROOM_SCHEMA;
-    if(look && oldFormat()) return {state:"open" as const,limited:0};
     try {
       const {record,limited}=currentBuilds(stored.record,this.catalog);
-      if(record!==stored.record && look) return {state:"open" as const,limited:0};
-      if(record!==stored.record) { put(record); return {state:"moved" as const,limited}; }
+      if(record===stored.record) return {state:"same" as const,limited:0};
+      if(look) return {state:"open" as const,limited:0};
+      atom(join(p.dir,"scenes",ws+".json"),storedText({...stored,sourceRevision:record.scene.version},storedRecord(record).text));
+      return {state:"moved" as const,limited};
     } catch(e) {
       if(!(e instanceof RoomError)) throw e;
       this.note("builds",ws,e);
-      if(oldFormat()) put(stored.record);
       return {state:"stays" as const,limited:0};
     }
-    // a scene of the old format is read in the current one; here it is also written in it
-    if(oldFormat()) { put(stored.record); return {state:"moved" as const,limited:0}; }
-    return {state:"same" as const,limited:0};
   }
   private renewVersion(p:Location, v:string) {
     const path=join(p.dir,"versions",v+".json");
     if(!existsSync(path)) return {state:"same" as const,limited:0};
     let raw; try { raw=JSON.parse(load(path)); } catch { return {state:"unreadable" as const,limited:0}; }
     if(!object(raw) || !object(raw.scene)) return {state:"unreadable" as const,limited:0};
-    const old=raw.scene.schema!==ROOM_SCHEMA, scene=migrateScene(raw.scene) as unknown as RoomScene;
     try {
-      const {scene:moved,limited}=moveScene(scene,this.catalog);
-      if(old || moved!==scene) write(path,{...raw,scene:moved});
-      return {state:old || moved!==scene?"moved" as const:"same" as const,limited};
+      const scene=raw.scene as unknown as RoomScene, {scene:moved,limited}=moveScene(scene,this.catalog);
+      if(moved===scene) return {state:"same" as const,limited};
+      write(path,{...raw,scene:moved});
+      return {state:"moved" as const,limited};
     } catch(e) {
       if(!(e instanceof RoomError)) throw e;
       this.note("builds",v,e);
-      if(old) write(path,{...raw,scene});
       return {state:"stays" as const,limited:0};
     }
   }

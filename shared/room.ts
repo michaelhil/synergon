@@ -11,8 +11,6 @@ import type { Manifest } from "./manifest.ts";
 import type { KNode } from "./kinematics.ts";
 
 export const ROOM_SCHEMA = "synergon-room/2" as const;
-/** The format before several people (one `person`, seated at a host); read and migrated (migrateScene), never written. */
-export const ROOM_SCHEMA_V1 = "synergon-room/1" as const;
 
 /** An opening in a wall. Without `wall`: the door on the south wall and the window on the north wall, the offset measured
  *  east from the west corner. With `wall` (a wall number of the outline, see shared/room-shape.ts): on that wall, the
@@ -69,18 +67,6 @@ export const seatedAt = (scene: Pick<RoomScene, "people">, instance: string) => 
  *  people on chairs. */
 export function sceneReleases(scene: Pick<RoomScene, "instances" | "people">): string[] {
   return [...new Set([...scene.instances.map(i => i.release), ...(scene.people ?? []).flatMap(p => p.stand ? [p.stand.release] : p.sit ? [p.sit.release] : [])])];
-}
-/** A scene of format /1 (one `person` at a host) in format /2 (`people`); a /2 scene unchanged. The one person becomes
- *  { id: "operator", label: "Operator", seat: host }. Throws on anything else. */
-export function migrateScene<T extends Record<string, unknown>>(raw: T): T {
-  if (!raw || raw.schema !== ROOM_SCHEMA_V1) return raw;
-  const { person, ...rest } = raw as Record<string, unknown> & { person?: { host?: unknown; state?: unknown } | null };
-  return { ...rest, schema: ROOM_SCHEMA, people: person ? [migratePerson(person)] : [] } as unknown as T;
-}
-/** The /1 person record ({host, state}) as a /2 person; null stays null. */
-export function migratePerson(p: { host?: unknown; state?: unknown } | null): RoomPerson {
-  if (!p || typeof p !== "object") return p as unknown as RoomPerson;
-  return { id: "operator", label: "Operator", seat: p.host as string, state: p.state as PersonState };
 }
 export interface RoomScene {
   schema: typeof ROOM_SCHEMA;

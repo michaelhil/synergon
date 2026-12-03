@@ -29,8 +29,8 @@ Since 2026-11-27 the public site serves one product, organised as Workspace → 
 ([workspaces, projects and scenes](workspaces-projects-scenes.md)). Caddy forwards `/api/*` unchanged to the
 service and rewrites `/workspaces/*` to the page of the release; the paths are the same as on a local installation.
 The service (`server/room-public.ts`, bundled as `server/server.js`) runs only the scene API; it no longer contains
-the single-station server. At its first start it moves the rooms of the retired room database into projects and
-renames that file `rooms-v1.sqlite.migrated`. The single-station data under the data folder is left untouched and is
+the single-station server. The retired room database was moved into
+projects in November (`rooms-v1.sqlite.migrated`) and is not read any more. The single-station data under the data folder is left untouched and is
 not served.
 
 | Address | Contents |
@@ -201,8 +201,8 @@ begins ten minutes after its start.
 
 **Later, deploy the older commit again**: `git switch --detach <commit>` in a clean checkout, then `bun run deploy` (about ten
 minutes with the check). `bun run deploy --rollback` and the older release folders are gone since 2026-12-02. The stored scenes
-have followed to the newer builds of the assets by then, and follow back to the older commit's builds the same way. One copy of
-the project folders from before the first such move, `before-<time>/` in the data folder, stays until release C.
+have followed to the newer builds of the assets by then, and follow back to the older commit's builds the same way. The copy of
+the project folders from before the first such move (`before-<time>/`) goes ten minutes after the start of release E.
 
 **When it does not go back by itself.** The failed release's `version.json` `writes` names something that the previous one's
 `reads` does not: a scene saved in between could not be opened there. The deploy says so before the switch, and the failed
