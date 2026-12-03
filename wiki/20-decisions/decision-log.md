@@ -633,7 +633,7 @@ project's working files.
 - **Decided by / status.** The owner's campaign request (check for orphaned, stale code and tech debt) and [D-73](#d-73); carried out by the coordinator. In force from release C.
 - **Context.** Scenes replaced the first product, one station in one page, but its server, page, commands, MCP, command line, checks and wiki pages were still in the repository, and the only report of reach and clearance for a seated person was inside it.
 - **What.** `person.report` gives that report for any person of a scene: at a station, in a task chair and standing, with the station's numbers unchanged and `not_applicable` where nothing is computed. The tests that guarded the public server were ported first. Then the product went: about 8,800 lines of code and six wiki pages; the lessons, failures, decisions and log stay.
-- **Consequences.** Nothing reads the old product's stored data any more; what is left of it on the host is untouched. Reading the scene format /1 and the retired room database goes in a later release, once the housekeeping of release B has finished.
+- **Consequences.** Nothing reads the old product's stored data any more; what is left of it on the host is untouched. Reading the scene format /1 and the retired room database goes with release E, once the housekeeping of release B has finished; so does release B's safety copy of the project folders (the owner's yes, 2026-12-03).
 
 <a id="d-75"></a>
 ### D-75 — A first visit: one light table, a build queue, and a first look of the room (2026-12-03)

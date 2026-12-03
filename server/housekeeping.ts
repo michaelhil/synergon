@@ -40,7 +40,7 @@ export async function keepHouse(o: { dataDir: string; catalog: RoomCatalog; stor
   const aside = (path: string) => path === archive.folder || path === join(dataDir, "build") || relative(dataDir, path).startsWith("rooms-v1.sqlite");
   try {
     // release B's one copy of the project folders from before the first move (its scenes have moved since and were looked at); goes
-    // with release C's first round, and this line with the release after it
+    // with release E's first round, and this line with the release after it
     for (const name of readdirSync(dataDir)) if (/^\.?before-/.test(name)) { rmSync(join(dataDir, name), { recursive: true, force: true }); log({ deleted: name }); }
     for (const item of store.renewals()) {
       await pause();
