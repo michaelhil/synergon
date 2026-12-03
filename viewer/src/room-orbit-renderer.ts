@@ -178,7 +178,7 @@ export class RoomOrbit {
     // A lost graphics context (a GPU reset, or pages with maps running their own WebGL) comes back with the
     // environment, shadows and textures rebuilt instead of a blank view.
     this.renderer.domElement.addEventListener("webglcontextlost", e => {
-      e.preventDefault(); this.lost = true; cancelAnimationFrame(this.frame); this.frame = 0;
+      e.preventDefault(); this.lost = true; cancelAnimationFrame(this.frame); this.frame = 0; this.onLook?.();
     });
     this.renderer.domElement.addEventListener("webglcontextrestored", () => {
       this.lost = false; this.bufferValid = false; this.table.lost();
@@ -902,7 +902,7 @@ export class RoomOrbit {
   /** Build the programs of these (a person), before they are first drawn. */
   async build(list: Pass[]) { await this.looks.want(list, Turn.Person); this.looks.show(list); }
   /** Everything in the view is drawn with its own look; `missing`: something is not (the two differ for a frame after a change). */
-  get look() { return { full: this.looks.full && !this.preparingCabling && !this.fullPending, missing: this.looks.missing || this.preparingCabling, first: this.looks.early }; }
+  get look() { return { full: this.looks.full && !this.preparingCabling && !this.fullPending, missing: this.lost || this.looks.missing || this.preparingCabling, first: this.looks.early }; }
   /** The full look is there: what may be needed next is built. */
   settled() { this.warmCabling(); }
   private buildRoom(r: RoomDimensions) {

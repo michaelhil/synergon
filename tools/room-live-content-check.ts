@@ -455,13 +455,16 @@ try {
     return { lit, plate: q ? [...q] : null }; })()`) as Promise<{ lit: number; plate: number[] | null }>;
   const before12 = await sample();
   await A.screenshot(join(temp, "context-before.png"));
-  await A.evaluate("window.__synergonLoseContext()");
-  await sleep(300);
+  // the programs are built anew, a few at a time: the view says when its full look is back (it took 0.6 s on a busy machine, and a fixed
+  // 0.3 s looked too early). It says so from the loss on, not only from the restore: the canvas is empty between the two
+  const said = await A.evaluate(`(async () => { let said = ''; document.querySelector('.rv-orbit canvas').addEventListener('webglcontextlost', () => { said = document.querySelector('.rv-stage').dataset.look; }, { once: true });
+    await window.__synergonLoseContext(); return said; })()`) as string;
+  await until(A, "document.querySelector('.rv-stage').dataset.look === 'full'", 10_000);
   const after12 = await sample();
   await A.screenshot(join(temp, "context-after.png"));
   const dark = (q: number[] | null) => !!q && q[3] === 255 && q[0]! < 70 && q[1]! < 70 && q[2]! < 80;
-  step(after12.lit > before12.lit * 0.9 && dark(before12.plate) && dark(after12.plate), "lost graphics context: the view is drawn again with its environment and plates",
-    `lit samples ${before12.lit} → ${after12.lit}; plate ${JSON.stringify(before12.plate)} → ${JSON.stringify(after12.plate)}`);
+  step(after12.lit > before12.lit * 0.9 && dark(before12.plate) && dark(after12.plate) && said === "loading", "lost graphics context: the view is drawn again with its environment and plates",
+    `said at the loss: ${said}; lit samples ${before12.lit} → ${after12.lit}; plate ${JSON.stringify(before12.plate)} → ${JSON.stringify(after12.plate)}`);
 
   // 14. pictures on the rig's curved monitor: Station A alone, from behind its seat. The second browser is closed first:
   // its own picture pages would otherwise keep sending (it sees the monitors) and be counted with A's.
