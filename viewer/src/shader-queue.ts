@@ -52,6 +52,10 @@ export class ShaderQueue {
   private out = 0;
   private since = 0;
   private bodies = 0;
+  /** Which graphics context this is (`lost`). */
+  private era = 0;
+  /** Changes of the view that come with the full look (`withFull`). */
+  private under: (() => void)[] = [];
   private timer = 0;
   private firstReady = false;
   private standing = false;
@@ -61,7 +65,7 @@ export class ShaderQueue {
   dirty = true;
   /** The lit programs read the studio environment: they wait for it. */
   private lit: () => void = () => {};
-  private environment = new Promise<void>(r => { this.lit = r; });
+  private environment: Promise<void> = new Promise(r => { this.lit = r; });
   private readonly camera = new THREE.OrthographicCamera();
   /** The browser says when a program is built (Firefox does not: each is waited for, one at a time). */
   private readonly tells: boolean;
@@ -75,6 +79,8 @@ export class ShaderQueue {
   /** Everything drawn is drawn with its own material, and nothing is fading. */
   get full() { return !this.missing && !this.revealing && !this.dirty; }
   /** Something is drawn in the first look, or not at all, for want of its program. */
+  /** The room stands in the first look, or that is fading. */
+  get early() { return this.standing || !!this.veil; }
   get missing() { return !!this.out || !!this.bodies || this.standing || !!this.veil; }
   /** The room's instances some part of which the last drawing left out. */
   readonly absent = new Set<string>();
@@ -97,8 +103,9 @@ export class ShaderQueue {
   /** The studio environment is built. */
   go() { this.lit(); }
 
-  /** Settles when nothing of the room is in the first look any more. */
-  async whole() { while (this.missing || this.revealing) await sleep(20); }
+  /** A change of the view that the first look must not show (the cabling's glass floor): made with the full look, under its fade; at once
+   *  where that is there. */
+  withFull(change: () => void) { if (this.out || this.standing) this.under.push(change); else change(); }
 
   // ---- what an object is drawn with
   /** Before a drawing: what is not sure of its program is drawn in the first look, or not at all. Returns how to undo it. */
@@ -114,11 +121,11 @@ export class ShaderQueue {
     // a person is left out until everything of it is there: the first look is the room's
     const person = (p: Pass) => (p.object as THREE.SkinnedMesh).isSkinnedMesh || p.object.name === "contact-shadow", unasked = left.filter(p => !this.wanted.has(p.material) && !this.sure.has(p.material));
     const body = unasked.filter(person), fresh = unasked.filter(p => !person(p));
-    if (body.length) { for (const p of body) this.wanted.add(p.material); this.bodies++; void this.want(body, Turn.Person).then(() => { this.bodies--; this.show(body); this.dirty = true; this.frame(true); }); }
+    if (body.length) { for (const p of body) this.wanted.add(p.material); this.bodies++; const { era } = this; void this.want(body, Turn.Person).then(() => { if (era !== this.era) return; this.bodies--; this.show(body); this.dirty = true; this.frame(true); }); }
     if (fresh.length) {
       this.came = performance.now(); if (!this.out++) this.since = this.came;
       for (const p of fresh) this.wanted.add(p.material);
-      void this.want(fresh, Turn.Room).then(() => { this.out--; if (!this.out) void this.reveal(); });
+      const { era } = this; void this.want(fresh, Turn.Room).then(() => { if (era !== this.era) return; this.out--; if (!this.out) void this.reveal(); });
     }
     const late = HOLD ? 0 : this.since + 1000 * F.wait - performance.now();
     if (!this.standing && this.firstReady && late <= 0) { this.standing = true; this.frame(true); this.changed(); }
@@ -132,8 +139,8 @@ export class ShaderQueue {
   }
   /** Everything the room was waiting for is there: the first look fades out over the full one, unless it was never shown. */
   private async reveal() {
-    const turn = ++this.revealing, over = () => turn !== this.revealing;
-    const show = () => { for (const root of this.roots) root.traverse(o => { const m = (o as Drawn).material; if (m && !Array.isArray(m) && this.sure.has(m)) this.shown.add(m); }); this.standing = false; this.dirty = true; this.frame(true); };
+    const turn = ++this.revealing, { era } = this, over = () => turn !== this.revealing || era !== this.era;
+    const show = () => { for (const change of this.under.splice(0)) change(); for (const root of this.roots) root.traverse(o => { const m = (o as Drawn).material; if (m && !Array.isArray(m) && this.sure.has(m)) this.shown.add(m); }); this.standing = false; this.dirty = true; this.frame(true); };
     if (!this.standing) show();
     else {
       // no pipeline is being made while it fades: the queue waits (see `run`), and what is being built, people above all, comes first
@@ -172,8 +179,9 @@ export class ShaderQueue {
   private async together(passes: Pass[]) {
     const by = new Map<unknown, Pass[]>(); for (const p of passes) { const into = p.target ?? !!p.shadow; (by.get(into) ?? by.set(into, []).get(into)!).push(p); }
     for (const group of by.values()) this.compile(group);
-    const there = (p: Pass) => this.programs(p.material).every(q => this.warm.has(q) || q.isReady());
-    for (const t = performance.now(); !passes.every(there);) { if (performance.now() - t > 1000 * Q.quick) { this.cached = false; break; } await sleep(4); }
+    const { era } = this, there = (p: Pass) => this.programs(p.material).every(q => this.warm.has(q) || q.isReady());
+    for (const t = performance.now(); era === this.era && !passes.every(there);) { if (performance.now() - t > 1000 * Q.quick) { this.cached = false; break; } await sleep(4); }
+    if (era !== this.era) return;
     for (const p of passes) if (there(p)) { for (const q of this.programs(p.material)) this.warm.add(q); this.kinds.add(kind(p)); this.sure.add(p.material); }
   }
   /** Shown with their own materials from now on (a person built by `want`). */
@@ -197,11 +205,13 @@ export class ShaderQueue {
   /** three's programs for these objects in their pass (all of one pass): linked now if they are new. */
   private compile(passes: Pass[]) {
     const { r } = this, p = passes[0]!, before = r.getRenderTarget(), own = passes.map(q => q.object.material);
+    if (this.gl.isContextLost()) return;
     this.light(); passes.forEach(q => { q.object.material = q.material; });
     r.setRenderTarget(p.target ?? (p.shadow ? this.shadowMap() : null));
     // a scene of just these objects, wherever they hang
     const these = { traverse: (f: (o: THREE.Object3D) => void) => passes.forEach(q => f(q.object)), traverseVisible: () => {} } as unknown as THREE.Scene;
-    try { r.compile(these, this.camera, p.target ? new THREE.Scene() : this.scene); } finally { r.setRenderTarget(before); passes.forEach((q, i) => { q.object.material = own[i]!; }); }
+    // what cannot be made into a program is said here and again by the drawing that needs it, and keeps nobody waiting
+    try { r.compile(these, this.camera, p.target ? new THREE.Scene() : this.scene); } catch (e) { console.error(e); } finally { r.setRenderTarget(before); passes.forEach((q, i) => { q.object.material = own[i]!; }); }
   }
   /** Every light three counts is seen by the queue's camera too: another number of lights would be another program. */
   private light() { this.scene.traverse(o => { if ((o as THREE.Light).isLight && o.layers.isEnabled(0)) o.layers.enable(LAYER); }); }
@@ -227,17 +237,19 @@ export class ShaderQueue {
   }
   /** Settles when the graphics process has done everything asked of it. */
   private async finished() {
-    const { gl } = this, s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (!s) return;
-    while (!gl.isContextLost() && gl.getSyncParameter(s, gl.SYNC_STATUS) !== gl.SIGNALED) await sleep(4);
+    const { gl, era } = this, s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (!s) return;
+    while (era === this.era && !gl.isContextLost() && gl.getSyncParameter(s, gl.SYNC_STATUS) !== gl.SIGNALED) await sleep(4);
     gl.deleteSync(s);
   }
   /** A pipeline is being made. */
   private making = false;
   private async run() {
     if (this.running) return; this.running = true;
-    const asked: Job[] = []; let slice = performance.now();
+    const asked: Job[] = []; let slice = performance.now(), { era } = this;
     try {
       while (this.jobs.length || asked.length) {
+        // the context was lost and came back: nothing is ever said of what was being built; who waits for it asks again (`want`)
+        if (era !== this.era) { era = this.era; for (const j of asked.splice(0)) j.done(); continue; }
         while (this.jobs.length && asked.length < this.width) {
           const j = this.jobs.reduce((a, b) => b.turn < a.turn ? b : a); this.jobs.splice(this.jobs.indexOf(j), 1); asked.push(j);
           this.compile([j]); j.programs = this.programs(j.material); j.asked = performance.now();
@@ -262,9 +274,13 @@ export class ShaderQueue {
       }
     } finally { this.running = this.making = false; }
   }
-  /** The graphics context came back: every program is gone. */
+  /** The graphics context came back: every program is gone, and so is what waited for them (each drawing asks for what it needs). */
   lost() {
-    this.warm = new WeakSet(); this.kinds = new Set(); this.sure = new WeakSet(); this.shown = new WeakSet(); this.wanted = new WeakSet(); this.firstReady = this.standing = this.seen = false; this.dirty = true; this.width = 1; this.cached = false; this.unveil();
+    this.era++; this.warm = new WeakSet(); this.kinds = new Set(); this.sure = new WeakSet(); this.shown = new WeakSet(); this.wanted = new WeakSet();
+    this.out = this.bodies = 0; this.revealing = 0; this.firstReady = this.standing = this.seen = this.cached = false; this.dirty = true; this.width = 1;
+    for (const j of this.jobs.splice(0)) j.done();
+    this.lit(); this.environment = new Promise(r => { this.lit = r; });
+    this.unveil();
   }
   dispose() { clearTimeout(this.timer); this.unveil(); this.revealing++; for (const j of this.jobs.splice(0)) j.done(); this.map?.depthTexture?.dispose(); this.map?.dispose(); this.first.dispose(); }
 }
