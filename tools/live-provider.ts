@@ -7,6 +7,7 @@
 //   /pictures?run=&item=&view=  the same page, which also sends pictures (ready {pixels: true}): after a hello with
 //                          pixels, a moving pattern (its hue turns, white bars slide) of exactly the asked size,
 //                          at most the told rate, with its mean colour; nothing at rate 0; live after its first picture.
+//                          clock=timer: the pictures come by a timer, not with the page's animation frames
 //                          view=card sends one plain colour instead, for a check that reads single pixels
 //                          view=red, green (any of these pages): the page is one plain colour; view=clear: the page
 //                          paints nothing at all, not even a background
@@ -70,8 +71,10 @@ const PAGE = String.raw`<!doctype html><html lang="en"><head><meta charset="utf-
   const pic = document.createElement("canvas"), pctx = pic.getContext("2d");
   const hsl = (h, s, l) => { const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)); return [f(0) * 255, f(8) * 255, f(4) * 255]; };
   let lastPicture = 0;
+  // clock=timer: pictures by a timer, as a camera page sends them whether or not the browser draws its frame
+  const timed = q.get("clock") === "timer", again = f => timed ? setTimeout(() => f(performance.now()), 10) : requestAnimationFrame(f);
   const picture = t => {
-    requestAnimationFrame(picture);
+    again(picture);
     if (!pixels || !pw || !ph || fps <= 0 || t - lastPicture < 1000 / fps - 2) return;
     lastPicture = t;
     if (pic.width !== pw || pic.height !== ph) { pic.width = pw; pic.height = ph; }
@@ -87,7 +90,7 @@ const PAGE = String.raw`<!doctype html><html lang="en"><head><meta charset="utf-
       if (!live) { live = true; document.getElementById("state").textContent = "Live"; send({ type: "status", state: "live", run: "run-ext-" + run, view }); }
     });
   };
-  if (pixels) requestAnimationFrame(picture);
+  if (pixels) again(picture);
   let count = 0;
   document.getElementById("ack").addEventListener("click", e => { count++; document.getElementById("count").textContent = count; log("click", { target: "ack", x: e.clientX, y: e.clientY }); });
   document.getElementById("fit").addEventListener("click", () => { zoom = 1; pan = [0, 0]; draw(); log("click", { target: "fit" }); });

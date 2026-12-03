@@ -767,7 +767,7 @@ export function mountLiveContent(o: LiveContentOptions) {
   function contentTick() {
     tickTimer = undefined; lastTick = performance.now(); ticks++;
     let redraw = false, relook = false, whole = false;
-    const rect = [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number];
+    const rect = [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number], sheets: THREE.Mesh[] = [];
     for (const entry of entries.values()) {
       const p = entry.el ? pictures.get(entry.el) : undefined;
       if (!p?.pending) continue;
@@ -776,6 +776,8 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (!p.shown || p.texture !== before) { p.shown = true; relook = true; }
       else if (entry.point && usingKey !== entry.key && entry.status?.hole) {
         redraw = true;
+        const mesh = sheet(entry)?.mesh;
+        if (mesh) sheets.push(mesh); else whole = true;
         // only the part of the view the picture screens cover is drawn again (their boxes at the last render)
         const b = entry.bounds;
         if (!b) whole = true;
@@ -783,7 +785,8 @@ export function mountLiveContent(o: LiveContentOptions) {
       }
     }
     if (relook) applyLooks();
-    else if (redraw) orbit?.invalidateContent(whole ? undefined : rect);
+    // nothing but these sheets' pictures changed: the view may draw them alone (picture-render.ts)
+    else if (redraw) orbit?.invalidateContent(whole ? undefined : rect, whole ? undefined : sheets);
   }
   /** Screen light from the pictures' mean colours: smoothed, at most twice a second, only when it moved, and a full
    *  redraw only when a screen light is on (the lamps view). No read-back: the colour is the page's own estimate. */
@@ -1010,6 +1013,9 @@ export function mountLiveContent(o: LiveContentOptions) {
         w.__synergonContent = (rect?: [number, number, number, number]) => next.invalidateContent(rect);
         w.__synergonBench = (n: number, opts?: Parameters<RoomOrbit["bench"]>[1]) => next.bench(n, opts);
         w.__synergonRenders = () => ({ ...next.counts(), ticks, uploads: uploadsDone, uploadMs });
+        // the picture-only render against a whole one, pixel by pixel (picture-render.ts)
+        w.__synergonProveAlone = (n: number) => next.proveAlone(n);
+        w.__synergonProofs = () => next.proofs.slice();
         w.__synergonLiveAt = (x: number, y: number) => { const any = next.pickAny(x, y); return { screen: screenAt(x, y), any: any ? String(any.object.userData.roomInstance) + "/" + String(any.object.userData.roomMember) + ":" + any.object.name : null }; };
       }
       sync();

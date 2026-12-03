@@ -1763,3 +1763,11 @@ Measured ([the room's memory](50-implementation/room-memory.md#measured-2026-12-
 The pictures of six views are the same to the byte in Chrome, and the room views in WebKit; WebKit varies its close views from run to run by itself, and those after are within one level of those before but for one pixel of a state the code before gives too. The four unexplained Int16Arrays (19.4 MB) are the operators' decoded shape files, which stay.
 A first version gave the lights their shadow maps too early, and Chrome drew every scene that opens in daylight empty; the existing checks of live screens and of the component controls caught it, the maps are now made when three would make them ([F-38](60-lessons/failures-and-fixes.md#f-38)).
 New: check C-118 (`room memory`, with a scene of one's own in daylight) and tests C-119. Not run: a real iPhone, Firefox. On branch `phone-room-memory`, not released.
+
+## 2026-12-03 · Pictures drawn alone (not released)
+
+Asked for by the owner after the measuring rig's "out of sight" still cost 28 to 33 % of a core. The cause: the rigs' two camera screens are pictures drawn inside the canvas, so hiding their frames hid nothing, and every picture (10 a second) cost a part render that walked the whole scene, 458 draw calls and 7 to 8 ms of script each.
+Now a redraw for pictures alone draws the picture screens alone (2 draw calls) over the kept picture and its depth wherever that gives the whole render's pixels, and the part render everywhere else; whether something blended shows over a picture screen is asked of the graphics chip with an occlusion query.
+Proved pixel for pixel against a whole render in 924 renders, 16 cases, Chrome at ratios 2 and 1 and WebKit at an iPhone's screen at 3 and 1 (antialiasing on); the control without the checks finds glass in front at once. With every frame hidden from outside: 38 → 31 % of a core (lighting view), 36 → 30 % (daylight), real pages 56 → 33 %; WebKit about 3 points. The room alone is 1.5 to 2.4 %.
+The screen light's two full renders a second in the lighting view (`lightTick`) were left alone. New: `viewer/src/picture-render.ts` with its tests, step *pictures alone* in `tools/room-live-content-check.ts`. Branch `live-content-idle-cost`, not pushed, not deployed.
+[Pictures drawn alone](50-implementation/pictures-drawn-alone.md).
