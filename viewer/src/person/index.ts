@@ -25,7 +25,7 @@ import { worldFrames, type KNode } from "../../../shared/kinematics.ts";
 import { rigBinding, rigViewFromFrames, modelAimReport } from "./rig-binding.ts";
 import type { RigView, RigBinding } from "./types.ts";
 
-const RT = section("runtime"), GROUND = section("ground"), LOOK = section("look"), SECTION_BINS = section("operator").handle.section_bins;
+const RT = section("runtime"), GROUND = section("ground"), LOOK = section("look");
 /** The person's own look in the product's light on ([look]; designer, REVIEW-11): look(false) or person_look=0 shows the materials as before. */
 let lookOn = true;
 /** The default person: the dressed operator package (MP, assets/manikin/), served under the asset folder; version.json names it
@@ -97,35 +97,8 @@ function rebind() {
   av.holder.position.copy(m2w(place.origin));
   av.holder.rotation.set(0, Math.PI / 2 + place.yawDeg * DEG, 0);
   av.holder.updateMatrixWorld(true);
-  // the handles' measured cross-sections into the grip targets (the fingers lie on the real front of the handle: gripSection)
-  if (b) for (const [s, S2] of [["l", "L"], ["r", "R"]] as const) { const g: any = (b.targets as any)?.grip?.[s], sec = g?.profile ? gripSection(S2, g.profile) : null; if (sec) { g.section = sec.rows; g.ref = sec.ref; } }
   bindMs = performance.now() - t0;
   dirty(); firstPerson();
-}
-/** The handle's real cross-section (designer, REVIEW-11: the fingers floated past the handle's front): the rig's profile is the largest
- *  radius round the grip axis at each height, but the handle is 22 to 26 mm deep at its front against 35 at its widest. At each of the
- *  profile's heights, the radius by direction round the axis ([operator.handle] section_bins, from the grip datum's x axis), measured
- *  on the lever's mesh in the D_grip_axis frame; `ref` is that x axis in the person's frame (as the holder stands now). Per rig build. */
-const sectionCache = new Map<string, { rows: number[][] }>();
-function gripSection(side: "L" | "R", profile: number[][]): { rows: number[][]; ref: number[] } | null {
-  const lever = S.objects.get(`C_joy_lever_${side}`), frame = S.objects.get(`D_grip_axis_${side}`); if (!lever || !frame || !av) return null;
-  scene.updateMatrixWorld();
-  const key = `${S.manifest?.glb?.sha256 ?? ""}:${side}:${profile.length}`;
-  let hit = sectionCache.get(key);
-  if (!hit) {
-    const N = SECTION_BINS, inv = frame.matrixWorld.clone().invert(), tris: THREE.Vector3[] = [];
-    lever.traverse((o: any) => { if (!o.isMesh) return; const P = o.geometry.attributes.position, I = o.geometry.index, n = I ? I.count : P.count, m = inv.clone().multiply(o.matrixWorld);
-      for (let k = 0; k < n; k++) tris.push(new THREE.Vector3().fromBufferAttribute(P, I ? I.getX(k) : k).applyMatrix4(m)); });
-    const rows = profile.map(([t]) => { const r = new Array(N).fill(0);
-      for (let k = 0; k < tris.length; k += 3) for (let e = 0; e < 3; e++) { const A = tris[k + e], B = tris[k + ((e + 1) % 3)], ha = A.z - t, hb = B.z - t; if ((ha > 0) === (hb > 0)) continue;
-        const u = ha / (ha - hb), x = A.x + (B.x - A.x) * u, y = A.y + (B.y - A.y) * u; let th = Math.atan2(y, x); if (th < 0) th += 2 * Math.PI; const i = Math.round((th / (2 * Math.PI)) * N) % N; r[i] = Math.max(r[i], Math.hypot(x, y)); }
-      for (let pass = 0; pass < N && r.some((x) => !x); pass++) { const c = r.slice(); for (let i = 0; i < N; i++) if (!c[i]) r[i] = Math.max(c[(i + N - 1) % N], c[(i + 1) % N]); }
-      return r; });
-    if (rows.every((r) => r.every((x) => !x))) return null;
-    hit = { rows }; sectionCache.set(key, hit);
-  }
-  const x = new THREE.Vector3().setFromMatrixColumn(frame.matrixWorld, 0).normalize().applyQuaternion(av.holder.getWorldQuaternion(new THREE.Quaternion()).invert());
-  return { rows: hit.rows, ref: x.toArray() };
 }
 /** Without a binding: the package's origin on the deck below the rig's live seat reference point. */
 function fallbackPlace() { const p = rigView().point("D_seat_ref_live") ?? [0, 0, 0]; return { origin: [p[0], p[1], 0], yawDeg: 0 }; }

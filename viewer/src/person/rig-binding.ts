@@ -30,7 +30,7 @@ import type { PersonAims } from "../../../shared/person-aims.ts";
 import type { Manifest } from "../../../shared/manifest.ts";
 import { worldFrames, type KNode } from "../../../shared/kinematics.ts";
 import { section } from "./params.ts";
-import { defaultTargets, hold, op_heelBack, type Targets, type Controls, type V3, type ContactPlane, type PanSolid, type Pedal, type Stick, type AimPoint, type AimResult, type Obstacle, type Operator } from "./operator.ts";
+import { defaultTargets, hold, op_heelBack, stickTurn, uprightDir, type Targets, type Controls, type V3, type ContactPlane, type PanSolid, type Pedal, type Stick, type AimPoint, type AimResult, type Obstacle, type Operator } from "./operator.ts";
 import type { PersonView, RigView, RigBinding } from "./types.ts";
 import { deriveBodyFit, weightsOf, hasModel, type Capsule } from "./body-fit.ts";
 
@@ -154,11 +154,12 @@ export type BindingPerson = Pick<PersonView, "op" | "measures"> & Partial<Pick<P
 
 /** The lever's radius along its handle axis, as the rig's build wrote it on D_grip_axis_L / _R (generator: a datum's
  *  `profile`, the lever's own mesh cut across the axis): [t, radius] pairs, t in metres from the grip centre, up positive;
- *  and `hold`, the handle section a closed hand wraps, [from, to] along the same axis. */
-export function gripProfile(manifest: RigView["manifest"], side: "L" | "R" = "L"): { profile: number[][]; hold: number[] | null } {
+ *  `hold`, the handle section a closed hand wraps, [from, to] along the same axis; and `section`, at each of these heights the
+ *  radius by direction round the axis. */
+export function gripProfile(manifest: RigView["manifest"], side: "L" | "R" = "L"): { profile: number[][]; hold: number[] | null; section: number[][] | null } {
   const d = manifest.datums.find((x) => x.id === `D_grip_axis_${side}`);
   if (!d?.profile?.length) throw new Error(`rig binding: the description file has no grip profile on D_grip_axis_${side} (rebuild the rig: bun run build)`);
-  return { profile: d.profile, hold: d.hold ?? null };
+  return { profile: d.profile, hold: d.hold ?? null, section: d.section ?? null };
 }
 
 export function rigBinding(person: BindingPerson, rig: RigView, aims?: PersonAims): FullRigBinding {
@@ -216,8 +217,14 @@ export function rigBinding(person: BindingPerson, rig: RigView, aims?: PersonAim
     const local = [gripPalm[0], sy * gripPalm[1], gripPalm[2] - pivotH], pivotModel = sub(gl.origin, add(add(mul(gl.x, local[0]), mul(gl.y, local[1])), mul(gl.z, local[2])));
     const L = len(sub(C, pk(pivotModel)));
     const gp = gripProfile(m, S);
-    grip[s] = { pivot: sub(C, mul(u, L)), length: L, radius: gripR, profile: gp.profile, ...(gp.hold ? { hold: gp.hold } : {}) } as Stick;
-    stickLean[s] = [Math.atan2(u[2], u[1]) / RAD, Math.asin(clamp(-u[0], -1, 1)) / RAD];
+    const leanOf = (v: V3): [number, number] => [Math.atan2(v[2], v[1]) / RAD, Math.asin(clamp(-v[0], -1, 1)) / RAD];
+    stickLean[s] = leanOf(u);
+    // a hand takes its place on the handle with the stick let go (neutral) and keeps it however the stick leans
+    const g0 = rig.neutralFrame(`D_grip_axis_${S}`)!, s0 = rig.neutralFrame("D_seat_ref_live")!, at0: Place = { origin: place.origin, yawDeg: Math.atan2(s0.x[1], s0.x[0]) / RAD };
+    const own = [g0.x, g0.y, g0.z].map((v) => norm(dirModelToPkg(at0, v))), kd = section("operator").arm.knuckle_dir as number[], knuckles0 = qrot(stickTurn(leanOf(own[2])), norm([sy * kd[0], kd[1], kd[2]]));
+    const now = [ga.x, ga.y, ga.z].map(pkd).reduce<V3>((sum, v, i) => add(sum, mul(v, dot(own[i], knuckles0))), [0, 0, 0]);
+    grip[s] = { pivot: sub(C, mul(u, L)), length: L, radius: gripR, profile: gp.profile, ...(gp.hold ? { hold: gp.hold } : {}), knuckles: uprightDir(stickLean[s], now),
+      ...(gp.section ? { section: gp.section, ref: uprightDir(stickLean[s], pkd(ga.x)) } : {}) } as Stick;
     gripCentre[s] = C;
   }
 

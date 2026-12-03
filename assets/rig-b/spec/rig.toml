@@ -260,7 +260,7 @@ parent = "C_joy_lever_L"
 label = "Left grip handle axis (centre of the handle section a closed hand wraps, z along the handle's centre line there; moves with the lever)"
 pos = ["pods.grip_centre[0]", "pods.grip_centre[1]", "pods.grip_centre[2] - pods.joy_pivot_height"]
 rpy = ["pods.grip_axis_rp[0]", "pods.grip_axis_rp[1]", "0"]
-profile = { of = "C_joy_lever_L", span = "pods.grip_profile_span", step = "pods.grip_profile_step", hold = "pods.grip_hold_span" }
+profile = { of = "C_joy_lever_L", span = "pods.grip_profile_span", step = "pods.grip_profile_step", hold = "pods.grip_hold_span", bins = "pods.grip_profile_bins" }
 
 [nodes.C_pod_keyswitch_L]
 parent = "C_pod_L"
@@ -360,7 +360,7 @@ parent = "C_joy_lever_R"
 label = "Right grip handle axis (centre of the handle section a closed hand wraps, z along the handle's centre line there; moves with the lever)"
 pos = ["pods.grip_centre[0]", "-pods.grip_centre[1]", "pods.grip_centre[2] - pods.joy_pivot_height"]
 rpy = ["-pods.grip_axis_rp[0]", "pods.grip_axis_rp[1]", "0"]
-profile = { of = "C_joy_lever_R", span = "pods.grip_profile_span", step = "pods.grip_profile_step", hold = "pods.grip_hold_span" }
+profile = { of = "C_joy_lever_R", span = "pods.grip_profile_span", step = "pods.grip_profile_step", hold = "pods.grip_hold_span", bins = "pods.grip_profile_bins" }
 
 [nodes.C_pod_estop_R]
 parent = "C_pod_R"

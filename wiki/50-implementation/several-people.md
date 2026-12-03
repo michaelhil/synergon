@@ -224,7 +224,7 @@ The pass covers the finger, not the hands as a whole, which are still below the 
 - The stand-in joystick also pushed resting **palms** aside; fixed on the same day: [resting palms](seated-in-a-chair.md#resting-palms-2026-12-03).
 - At a rig, a hand resting on the armrest while the joystick leans as far as it goes toward it: the middle fingertip lies 7 to 15 mm in the lever. It used to open in steps of 8°.
 - The moving scripts' hands between grip and touchscreen use an allowance recorded from the grips held before. No scene uses these scripts.
-- The designer's next point: seen from outside and above, the fingers at the rig's joysticks cup the air beside the handle (70 mm thick, [the grip finding](person-in-viewer.md)).
+- The designer's next point, the fingers at the rig's joysticks: done on the same day, [hands on the joysticks](person-in-viewer.md#hands-on-the-joysticks-in-a-room-2026-12-03).
 
 Found beside it and fixed: the packages' hand poses lay in one table of the module, filled whenever any person's solver was made. A man whose hands were fitted again later (a
 joystick moved) got the thumb of whoever came last. Each solver now keeps its own (`hand-poses.test.ts`).

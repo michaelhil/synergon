@@ -1739,3 +1739,10 @@ Page: [workspaces, projects, scenes](50-implementation/workspaces-projects-scene
 Asked for by the owner. A hand resting at a desk was pushed aside by the solver's stand-in joystick, which a task chair does not have. The chair binding now says that there is none ([D-77](20-decisions/decision-log.md#d-77)).
 Compared before and after: 63,814 numbers, 604 differ, all of them hand, wrist, elbow and forearm values of people in chairs; 67 resting hands were up to 45 mm off their place and are 0 now, none is further away.
 The new test fails on the code before. A fresh designer agent, shown both versions unlabelled, passed it and vetoed the version before (third round; a crease at the thumb's web stays). [Resting palms](50-implementation/seated-in-a-chair.md#resting-palms-2026-12-03).
+
+## 2026-12-03 · The operators' fingers lie on the joysticks (not released)
+
+Asked for by the owner with the palms. In rooms the fingers wrapped the handle's largest radius and stood beside it, because only the asset viewer knew its real shape. The rig's build now writes the cross-section into the description
+file, the hand keeps its place on the handle at every lean, and a hand whose arm is too short lies beside the handle instead of in it ([D-78](20-decisions/decision-log.md#d-78)). The deepest overlap over 280 hands is 4.4 mm, against 17.
+With the joysticks let go no measured number moves; with them leaned a few do, all listed. New tests (C-117) fail on the code before. A fresh designer agent, shown both versions unlabelled, passed it in all three groups and vetoed the version before (third round).
+[Hands on the joysticks](50-implementation/person-in-viewer.md#hands-on-the-joysticks-in-a-room-2026-12-03).

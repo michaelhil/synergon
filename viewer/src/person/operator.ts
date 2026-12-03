@@ -60,7 +60,15 @@ export interface BodyFit {
     hip_above_pan_m?: number; compress_m?: number; pan_drop_m?: number; depth_m?: number; buttock_popliteal_m?: number; heel_back_m?: number;
     hip_above_pan_compression_m?: number; compress_rule_m?: number; cushion_compress_m?: number };
 }
-export interface Stick { pivot: V3; length: number; radius: number; profile?: number[][]; hold?: number[]; section?: number[][]; ref?: V3 }   // section: per profile height, the radius by direction round the axis (bins from ref, counter-clockwise about the axis; index.ts gripSection)   // hold: [from, to] along the axis, the handle section a closed hand wraps (the rig's D_grip_axis_*.hold)   // pivot at the base; grip centre `length` up the stick; profile: [t, radius] pairs, t metres along the stick from the grip centre (up positive), the real handle's radius there (the rig binding's); without it a cylinder of `radius`
+/** pivot: at the base; grip centre `length` up the stick. profile: [t, radius] pairs, t metres along the stick from the grip centre (up
+ *  positive), the real handle's. hold: [from, to] along the axis, the handle section a closed hand wraps (the rig's D_grip_axis_*.hold). section: per profile height,
+ *  the radius by direction round the axis (the rig's D_grip_axis_*.section: bins from `ref`, counter-clockwise about the axis). ref and
+ *  knuckles (where the knuckles of a hand on it point) are directions fixed to the handle, given with the stick upright. */
+export interface Stick { pivot: V3; length: number; radius: number; profile?: number[][]; hold?: number[]; section?: number[][]; ref?: V3; knuckles?: V3 }
+/** A stick's turn from upright: pitch about x, then roll about z (degrees), as Controls.stick and the binding's stickLean. */
+export const stickTurn = ([pitch, roll]: [number, number] | number[]): Q => qmul(qaxis([1, 0, 0], pitch), qaxis([0, 0, 1], roll));
+/** A direction fixed to the handle, as it is with the stick upright. */
+export const uprightDir = (lean: [number, number], v: V3): V3 => qrot(qinv(stickTurn(lean)), v);
 /** The handle's radius at height t in the direction d (from the axis, any length) round the axis `axis`, from its measured cross-section
  *  (`section`, `ref`); without one, radiusAt. The profile is the largest radius at each height, but the handle is narrower at its front,
  *  where the fingers lie (designer, REVIEW-11: the fingers floated 10 mm above it). */
@@ -171,6 +179,7 @@ const OWN = /^(root|pelvis|spine_0\d|neck_0\d|head|eye_[lr]|(clavicle|upperarm|l
 interface Hand { pointDir: V3; pointFingers: { name: string; joints: V3[] }[]; palmT?: number; palmR?: number; wrap?: { middle_wrap_deg: number; circumference_mm: number; fingertip_to_thumb_mm: number }; f: V3; n: V3; across: V3; axes: Record<string, V3>; gripPoint: V3; tip: V3; palm: V3; power: HandPose; padPoint: V3; lib: Record<GripName, PoseQ>; tipRest?: Record<string, V3>; segR?: Record<string, number[]> }
 const SEG_R: Record<string, number[]> = { thumb: HAND.segment_radius[0], index: HAND.segment_radius[1], middle: HAND.segment_radius[2], ring: HAND.segment_radius[3], pinky: HAND.segment_radius[4] };
 const CHAINS: string[][] = [["thumb_01", "thumb_02", "thumb_03"], ...FINGERS.map((f) => [`${f}_metacarpal`, `${f}_01`, `${f}_02`, `${f}_03`])];
+const fingerOf = (chain: string[]) => chain[chain.length - 1].split("_")[0];
 /** RR's hand poses from the manifest, per pose and side, as joint rotations (filled by adoptHandPoses). */
 const ADOPTED: Partial<Record<GripName, { l: PoseQ; r: PoseQ }>> = {};
 
@@ -207,6 +216,18 @@ export class Operator {
   dir0(a: string, b: string): V3 { return norm(sub(this.r0(b), this.r0(a))); }
   len0(a: string, b: string) { return len(sub(this.r0(b), this.r0(a))); }
 
+  /** The turn of a hand that holds this stick (`tilt`: the stick's turn from upright): the handle across the palm, the knuckles as they lie
+   *  on the handle (Stick.knuckles), so the hand holds the same place on it however the stick leans. */
+  private gripTurn(s: "l" | "r", H: Pick<Hand, "across" | "f">, stick: Stick | undefined, tilt: Q = QI): Q {
+    const kd = ARM.knuckle_dir, sg = s === "l" ? 1 : -1;                                     // knuckles point forward, a little up and inward
+    return qframes(H.across, H.f, mul(qrot(tilt, [0, 1, 0]), -1), norm(qrot(tilt, stick?.knuckles ?? [sg * kd[0], kd[1], kd[2]])));
+  }
+  /** The handle's radius where a point of the held hand (its rest frame; `c` the grip centre there) lies: its measured cross-section in that
+   *  direction when the rig gives one, else its largest radius at that height. */
+  private handleAt(s: "l" | "r", H: Hand, stick: Stick | undefined, c: V3): (p: V3) => number {
+    const turn = stick?.section ? this.gripTurn(s, H, stick) : null;
+    return (p) => { const d = sub(p, c), t = -dot(d, H.across); return turn ? radiusAround(stick, t, qrot(turn, d), [0, 1, 0], this.gripRadius) : radiusAt(stick, t, this.gripRadius); };
+  }
   // ---- hand geometry from the rest pose: palm frame, finger flexion axes, the point of the palm that sits on a grip -----------
   buildHand(s: "l" | "r", tips?: Record<string, number[]>, stick?: Stick): Hand {
     const g = (n: string) => this.r0(`${n}_${s}`), h = g("hand"), Rg = radiusAt(stick, 0, this.gripRadius);
@@ -245,30 +266,13 @@ export class Operator {
     }
     hand.palmT = tc; hand.palmR = Rpalm;
     hand.gripPoint = sub(add(add(crease, mul(n, thick + Rpalm)), mul(across, tc)), h);         // where the grip centre's axis point is, relative to the wrist (the axis runs along -across in the held hand)
-    hand.power = this.wrapGrip(s, hand, tipOf, stick);
     // what the finger clamp needs: each tip's offset from its last joint (rest) and the joint-centre-to-skin radius of each finger
     hand.tipRest = Object.fromEntries([...FINGERS, "thumb"].map((fn) => [fn, sub(fn === "thumb" ? add(g("thumb_03"), mul(sub(g("thumb_03"), g("thumb_02")), HAND.tip_extension)) : tipOf(fn), g(`${fn}_03`))]));
     // each finger segment's capsule radius, measured on the hand mesh, median man's values per unit hand size
     hand.segR = Object.fromEntries(Object.entries(SEG_R).map(([fn, r]) => [fn, r.map((x) => x * hs)]));
     // the library as joint rotations: RR's poses where the manifest has them (opposed thumb, rest-curl offsets), the built-in angles otherwise
-    const fromAngles = (p: HandPose): PoseQ => { const o: PoseQ = {}; for (const fn of [...FINGERS, "thumb"] as const) for (let k = 1; k <= 3; k++) { let e = qaxis(axes[`${fn}_0${k}`], p[fn][k - 1]); if (k === 1 && fn !== "thumb") e = qmul(qaxis(n, ((FINGERS.indexOf(fn as any) - 1.5) * p.spread + (p.dev?.[fn as "index"] ?? 0)) * (s === "l" ? -1 : 1)), e); o[`${fn}_0${k}`] = e; } return o; };
-    for (const k of Object.keys(GRIPS) as GripName[]) hand.lib[k] = this.adopted[k]?.[s] ?? fromAngles(k === "power" ? hand.power : GRIPS[k]);
-    if (this.adopted.power) { const wrapped = fromAngles(hand.power), rr = this.adopted.power[s]; hand.lib.power = { ...rr, ...Object.fromEntries(Object.entries(wrapped).filter(([j]) => !j.startsWith("thumb"))) }; for (const fn of FINGERS) if (hand.power[fn] === GRIPS.power[fn]) for (let k = 1; k <= 3; k++) if (rr[`${fn}_0${k}`]) hand.lib.power[`${fn}_0${k}`] = rr[`${fn}_0${k}`]; }
-    // the thumb of the power grip: RR's opposed pose, opened about the stick's own direction until it clears the cylinder by the
-    // thumb pad's measured depth inside it (a pad the joints do not show)
-    if (this.adopted.power) {
-      const c = add(h, hand.gripPoint), dAx = (p: V3) => { const d = sub(p, c); return len(sub(d, mul(across, dot(d, across)))); }, ch = ["thumb_01", "thumb_02", "thumb_03"];
-      const pts = (pre: Q): V3[] => { let Dacc: Q = QI, p = g("thumb_01"); const out: V3[] = []; ch.forEach((jn, i) => { Dacc = qmul(Dacc, i === 0 ? qmul(pre, hand.lib.power[jn] ?? QI) : hand.lib.power[jn] ?? QI); p = add(p, qrot(Dacc, sub(i < 2 ? g(ch[i + 1]) : tipOf("thumb"), g(jn)))); out.push(p); }); return out; };
-      const probe = HAND.thumb_open[0], most = HAND.thumb_open[1];
-      // a handle wider than the lab's cylinder where the thumb lies (the real lever's profile) opens the thumb by the difference
-      // on a real handle: the clearance of each thumb point from the handle's surface at its height (pad radius of its segment); in the lab's
-      // cylinder: the distance from the axis, opened by the thumb pad's measured depth (the lab's rule exactly)
-      const tr = SEG_R.thumb.map((x) => x * hs), prof = !!stick?.profile;
-      const near = (pre: Q) => Math.min(...pts(pre).map((p, i) => dAx(p) - (prof ? radiusAt(stick, -dot(sub(p, c), across), this.gripRadius) + tr[i] : 0)));
-      const want = prof ? HDL.thumb_margin : near(QI) + HAND.thumb_clear * hs, sgn = near(qaxis(across, probe)) > near(qaxis(across, -probe)) ? 1 : -1;
-      let lo = 0, hi = most; if (near(qaxis(across, sgn * hi)) > want) { for (let it = 0; it < HAND.thumb_iterations; it++) { const mid = (lo + hi) / 2; if (near(qaxis(across, sgn * mid)) < want) lo = mid; else hi = mid; } } else lo = hi;
-      hand.lib.power = { ...hand.lib.power, thumb_01: qmul(qaxis(across, sgn * hi), hand.lib.power.thumb_01 ?? QI) };
-    }
+    for (const k of Object.keys(GRIPS) as GripName[]) hand.lib[k] = this.adopted[k]?.[s] ?? this.fromAngles(s, hand, GRIPS[k]);
+    hand.lib.power = this.closedHand(s, hand, stick);
     // On a real handle, facts of the held hand (no judgement): how far round the axis the middle finger wraps from the palm's contact, the
     // handle's circumference under the palm, and how far the middle fingertip stays from the thumb tip
     if (stick?.profile) {
@@ -296,27 +300,90 @@ export class Operator {
     }
     return hand;
   }
+  /** A hand pose's angles as joint turns. */
+  private fromAngles(s: "l" | "r", H: Hand, p: HandPose): PoseQ {
+    const o: PoseQ = {};
+    for (const fn of [...FINGERS, "thumb"] as const) for (let k = 1; k <= 3; k++) { let e = qaxis(H.axes[`${fn}_0${k}`], p[fn][k - 1]); if (k === 1 && fn !== "thumb") e = qmul(qaxis(H.n, ((FINGERS.indexOf(fn as any) - 1.5) * p.spread + (p.dev?.[fn as "index"] ?? 0)) * (s === "l" ? -1 : 1)), e); o[`${fn}_0${k}`] = e; }
+    return o;
+  }
+  /** The hand closed on the grip that lies at H.gripPoint: the fingers wrapped (wrapGrip, kept as H.power), the thumb opposed beside it. */
+  private closedHand(s: "l" | "r", H: Hand, stick?: Stick): PoseQ {
+    const g = (n: string) => this.r0(`${n}_${s}`), tipOf = (fn: string) => add(g(`${fn}_03`), H.tipRest![fn]), hs = len(sub(g("middle_01"), g("hand"))) / HAND.reference_length, across = H.across;
+    H.power = this.wrapGrip(s, H, tipOf, stick);
+    const wrapped = this.fromAngles(s, H, H.power), rr = this.adopted.power?.[s]; if (!rr) return wrapped;
+    const out: PoseQ = { ...rr, ...Object.fromEntries(Object.entries(wrapped).filter(([j]) => !j.startsWith("thumb"))) };
+    for (const fn of FINGERS) if (H.power[fn] === GRIPS.power[fn]) for (let k = 1; k <= 3; k++) if (rr[`${fn}_0${k}`]) out[`${fn}_0${k}`] = rr[`${fn}_0${k}`];
+    // the thumb: RR's opposed pose, opened about the stick's own direction until it clears the cylinder by the thumb pad's measured
+    // depth inside it (a pad the joints do not show)
+    const c = add(g("hand"), H.gripPoint), dAx = (p: V3) => { const d = sub(p, c); return len(sub(d, mul(across, dot(d, across)))); }, ch = ["thumb_01", "thumb_02", "thumb_03"];
+    const pts = (pre: Q): V3[] => { let Dacc: Q = QI, p = g("thumb_01"); const o: V3[] = []; ch.forEach((jn, i) => { Dacc = qmul(Dacc, i === 0 ? qmul(pre, out[jn] ?? QI) : out[jn] ?? QI); p = add(p, qrot(Dacc, sub(i < 2 ? g(ch[i + 1]) : tipOf("thumb"), g(jn)))); o.push(p); }); return o; };
+    const probe = HAND.thumb_open[0], most = HAND.thumb_open[1];
+    // on a real handle: the clearance of each thumb point from the handle's surface where it lies (pad radius of its segment); in the lab's
+    // cylinder: the distance from the axis, opened by the thumb pad's measured depth (the lab's rule exactly)
+    const tr = SEG_R.thumb.map((x) => x * hs), prof = !!stick?.profile, at = this.handleAt(s, H, stick, c);
+    const near = (pre: Q) => Math.min(...pts(pre).map((p, i) => dAx(p) - (prof ? at(p) + tr[i] : 0)));
+    const want = prof ? HDL.thumb_margin : near(QI) + HAND.thumb_clear * hs, sgn = near(qaxis(across, probe)) > near(qaxis(across, -probe)) ? 1 : -1;
+    let lo = 0, hi = most; if (near(qaxis(across, sgn * hi)) > want) { for (let it = 0; it < HAND.thumb_iterations; it++) { const mid = (lo + hi) / 2; if (near(qaxis(across, sgn * mid)) < want) lo = mid; else hi = mid; } } else lo = hi;
+    return { ...out, thumb_01: qmul(qaxis(across, sgn * hi), out.thumb_01 ?? QI) };
+  }
+  private short: Record<string, { off: V3; power: PoseQ } | null> = { l: null, r: null };
+  private slid: { l?: number; r?: number } = {};                                             // how far a hand that falls short is drawn back beside the handle, in this run
+  private shortFits = new Map<string, PoseQ>();
+  /** A hand that reaches for the handle and does not hold it: from the flat hand each finger closes toward the held grip until it touches the
+   *  handle, no finger more than `short_step_fingers` ahead of its neighbour, the thumb about `short_thumb` ahead of the index. */
+  private reachingHand(s: "l" | "r", H: Hand, stick: Stick): PoseQ {
+    const h = this.r0(`hand_${s}`), c = add(h, H.gripPoint), at = this.handleAt(s, H, stick, c), g = (n: string) => this.r0(`${n}_${s}`);
+    const part = (j: string, k: number) => qslerp(H.lib.flat[j] ?? QI, H.lib.power[j] ?? QI, k);
+    /** the finger's least gap to the handle's surface, closed by the share k */
+    const gap = (chain: string[], k: number) => { const fn = fingerOf(chain), off = chain.length - 3; let Dp: Q = QI, p = g(chain[0]), least = Infinity;
+      chain.forEach((j, n) => { Dp = qmul(Dp, part(j, k)); const q = add(p, qrot(Dp, n < chain.length - 1 ? sub(g(chain[n + 1]), g(j)) : H.tipRest![fn]));
+        if (n >= off) for (const u of [0.5, 1]) { const m = lerp(p, q, u), d = sub(m, c); least = Math.min(least, len(sub(d, mul(H.across, dot(d, H.across)))) - at(m) - H.segR![fn][n - off]); }
+        p = q; });
+      return least; };
+    const clear = (chain: string[], k: number) => gap(chain, k) > -CLAMP.allow_min, shares = Array.from({ length: Math.round(1 / HDL.short_curl) + 1 }, (_, n) => n * HDL.short_curl);
+    const closed: Record<string, number> = {};
+    for (const chain of CHAINS.slice(1)) { let k = 0; while (k < 1 && clear(chain, k + HDL.short_curl)) k += HDL.short_curl; closed[fingerOf(chain)] = Math.min(1, k); }
+    for (const order of [FINGERS, [...FINGERS].reverse()]) order.forEach((f, n) => { if (n) closed[f] = Math.min(closed[f], closed[order[n - 1]] + HDL.short_step_fingers); });
+    // the thumb, which may lie in the handle's place in the flat hand: the clear share nearest to its own, else the least deep
+    const want = Math.min(1, closed.index + HDL.short_thumb), free = shares.filter((k) => clear(CHAINS[0], k));
+    closed.thumb = free.length ? free.reduce((b, k) => (Math.abs(k - want) < Math.abs(b - want) ? k : b)) : shares.reduce((b, k) => (gap(CHAINS[0], k) > gap(CHAINS[0], b) ? k : b));
+    return Object.fromEntries(CHAINS.flatMap((chain) => chain.map((j) => [j, part(j, closed[fingerOf(chain)])])));
+  }
+  /** The closed hand where the arm is too short for the grip (the small woman with the stick leaned away): the fingers laid on the handle from
+   *  where the hand is, `off` (its rest frame) being how far the grip lies beyond its place in a held hand. How far she is short stays
+   *  reported (handErr); without this her fingers went through the handle. A still is fitted at its own place, to `short_step`; a run that
+   *  goes on keeps its fit while the hand moves less than `short_refit` (a breath), so the fingers hold still. */
+  private shortHand(s: "l" | "r", H: Hand, stick: Stick, off: V3, still: boolean): PoseQ {
+    const was = this.short[s]; if (!still && was && len(sub(was.off, off)) <= HDL.short_refit) return was.power;
+    const at = off.map((x) => Math.round(x / HDL.short_step) * HDL.short_step) as V3, key = [s, this.gripSig[s], ...at.map((x) => x.toFixed(4))].join("|");
+    let power = this.shortFits.get(key);
+    if (!power) {
+      power = this.reachingHand(s, { ...H, gripPoint: add(H.gripPoint, at) }, stick);
+      if (this.shortFits.size >= 32) this.shortFits.clear(); this.shortFits.set(key, power);
+    }
+    this.short[s] = { off, power }; return power;
+  }
   /** Power grip solved on this hand: each finger joint flexes until the next joint (then the tip) touches the cylinder. */
   wrapGrip(s: "l" | "r", hand: Hand, tipOf: (f: string) => V3, stick?: Stick): HandPose {
     const h = this.r0(`hand_${s}`), c = add(h, hand.gripPoint), a = hand.across, out: any = { spread: 0 }, hs = len(sub(this.r0(`middle_01_${s}`), h)) / HAND.reference_length;
     const pad: Record<string, number> = { index: WRAP.finger_pad[0], middle: WRAP.finger_pad[1], ring: WRAP.finger_pad[2], pinky: WRAP.finger_pad[3] };   // joint centre to finger pad, measured on the skinned hand
     const distAxis = (p: V3) => { const d = sub(p, c); return len(sub(d, mul(a, dot(d, a)))); };
-    const lim: number[][] = WRAP.limits;
-    // the handle's real cross-section where the finger lies, once the hand has been solved on it (its rotation maps the rest hand onto the stick)
-    const Dh = stick?.section && this.gripNow[s] ? this.D[this.j(`hand_${s}`)] : null, axW = this.gripNow[s]?.axis;
-    const Rat = (p: V3, t: number) => (Dh && axW ? radiusAround(stick, t, qrot(Dh, sub(p, c)), axW, this.gripRadius) : radiusAt(stick, t, this.gripRadius));
+    let lim: number[][] = WRAP.limits;
+    const at = this.handleAt(s, hand, stick, c);
     if (stick?.profile) {
       // On a real handle (MV-core): each finger's three joints solved together so that every joint centre beyond the knuckle and the tip
       // lie on the handle's surface at their own height plus the finger's pad (this person's phalanx lengths and pad radii), never
       // inside it; a joint stops at its limits, and what cannot reach the handle is left short (the wrap report says so).
       for (const fn of FINGERS) {
+        // the little finger goes with the ring finger: alone it also "fits" folded double behind the handle's neck
+        if (fn === "pinky") lim = (WRAP.limits as number[][]).map((l, k) => [l[0], Math.max(l[0], Math.min(l[1], out.ring[k] + HDL.little_ahead[k]))]);
         const chain = [1, 2, 3].map((k) => this.r0(`${fn}_0${k}_${s}`)).concat([tipOf(fn)]), pd = pad[fn] * hs;
         // A = knuckle, middle and tip flexion, then (A[3]) the finger turned toward the little finger about the palm's normal at its knuckle,
         // as fromAngles composes it: flexed first, then turned
         const place = (A: number[]) => { let pts = chain.map((p) => [...p] as V3); for (let k = 0; k < 3; k++) { const q = qaxis(hand.axes[`${fn}_0${k + 1}`], A[k]); pts = pts.map((p, i) => (i <= k ? p : add(pts[k], qrot(q, sub(p, pts[k]))))); }
           if (A[3]) { const q = qaxis(hand.n, A[3] * (s === "l" ? -1 : 1)); pts = pts.map((p, i) => (i === 0 ? p : add(pts[0], qrot(q, sub(p, pts[0]))))); } return pts; };
         // every point on the surface, never inside; and the nearest one touching (a finger that rests on the handle: REVIEW-11)
-        const cost = (A: number[]) => { const pts = place(A); let e = 0, near = Infinity; for (let i = 1; i < pts.length; i++) { const R = Rat(pts[i], -dot(sub(pts[i], c), a)) + pd - (i === 3 ? WRAP.tip_clear : 0), d = distAxis(pts[i]) - R; e += d < 0 ? -d * HDL.inside_weight : d; near = Math.min(near, d); } return e + HDL.contact_weight * Math.max(near, 0); };
+        const cost = (A: number[]) => { const pts = place(A); let e = 0, near = Infinity; for (let i = 1; i < pts.length; i++) { const R = at(pts[i]) + pd - (i === 3 ? WRAP.tip_clear : 0), d = distAxis(pts[i]) - R; e += d < 0 ? -d * HDL.inside_weight : d; near = Math.min(near, d); } return e + HDL.contact_weight * Math.max(near, 0); };
         // first a coarse search over the knuckle and the middle joint, the tip joint following at its share of the middle one, so that
         // a finger whose straight start lies by the button head is not held there by the joint-by-joint search (REVIEW-11: the index
         // pointed into the air past the handle on every person); then that search from the best of the grid
@@ -690,10 +757,9 @@ export class Operator {
       const aim = T.aims?.[`${s}Hand`], reachAim = aim?.mode === "point" || aim?.mode === "touch" ? aim : undefined;
       const sg = s === "l" ? 1 : -1, H = this.hands[s], w = aim ? aim.mode === "rest" ? { armrest: 1 } : { grip: 1 } : c.hand[s], wg = w.grip ?? 0, wt = w.touch ?? 0, wa = w.armrest ?? 0, W = wg + wt + wa || 1;
       // (a) joystick: the stick tilts about its pivot; the palm stays wrapped on it, so the wrist and forearm follow
-      const st = T.grip[s], tilt = qmul(qaxis([1, 0, 0], c.stick[s][0]), qaxis([0, 0, 1], c.stick[s][1])), axis = qrot(tilt, [0, 1, 0]);
+      const st = T.grip[s], tilt = stickTurn(c.stick[s]), axis = qrot(tilt, [0, 1, 0]);
       const centre = add(st.pivot, mul(axis, st.length));
-      const kd = ARM.knuckle_dir, fwd = norm(qrot(tilt, [sg * kd[0], kd[1], kd[2]]));          // knuckles point forward, a little up and inward
-      const Dg = qframes(H.across, H.f, mul(axis, -1), fwd), Pg = sub(centre, qrot(Dg, H.gripPoint));
+      const Dg = this.gripTurn(s, H, st, tilt), Pg = sub(centre, qrot(Dg, H.gripPoint));
       // (b) touchscreen: index tip on the point, finger along the screen's inward normal, palm down
       const into = norm(mul(T.touchNormal, -1)), tipDir = norm(H.tip), Dt = qframes(tipDir, H.n, norm(add(into, v3(ARM.touch_finger_tilt))), v3(ARM.touch_palm));
       const Pt = sub(T.touch, qrot(Dt, H.tip));
@@ -746,6 +812,17 @@ export class Operator {
         const cl = this.j(`clavicle_${s}`), toGoal = norm(sub(P, this.P[cl])), cur = norm(sub(sh, this.P[cl])), ax = cross(cur, toGoal);
         if (len(ax) > 1e-6) { D[cl] = qmul(qaxis(ax, Math.min(ARM.clavicle_max, over * ARM.clavicle_gain)), D[cl]); this.fk(cl); }
       }
+      // a hand that the arm does not bring to a real handle is drawn back along its knuckles, beside the handle, until the arm reaches, instead
+      // of stopping on the line to the shoulder, which lies inside the handle; how far the arm is short (`lacks`) stays what it is. It leaves
+      // `short_give` of reach, so that the elbow takes the breath of a moving person and the hand keeps its place (`slid`) on the handle
+      let lacks = 0;
+      if (wg / W > held && st.section) {
+        const A = this.P[this.j(`upperarm_${s}`)], most = (this.len0(`upperarm_${s}`, `lowerarm_${s}`) + this.len0(`lowerarm_${s}`, `hand_${s}`)) * IK.reach_max, d = sub(A, P), back = qrot(Dh, norm(sub(mul(H.n, dot(H.f, H.n)), H.f))), along = dot(d, back), short = len(d) - most, was = this.slid[s];
+        const near = most - HDL.short_give, room = along * along - (dot(d, d) - near * near);    // |A - (P + t back)| = near, the nearer t
+        let t = was ?? 0;
+        if (!(t > 0 && len(sub(d, mul(back, t))) <= most)) t = short > (was === undefined ? HDL.short_from : HDL.short_refit) && short < HDL.short_most && along > 0 && room >= 0 ? along - Math.sqrt(room) : 0;
+        this.slid[s] = t; if (t > 0) { lacks = Math.max(short, 0); P = add(P, mul(back, t)); }
+      }
       const po = ARM.pole_offset, pole = lerp(T.elbow[s], add(this.P[this.j(`upperarm_${s}`)], [sg * po[0], po[1], po[2]]), ARM.pole_mix[0] * mix + ARM.pole_mix[1] * wt / W);
       this.report.reach[s] = this.twoBone(`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, P, pole);
       // a comfortable wrist at the screen: the finger keeps its point, the hand swings no more than wristLimit off the forearm
@@ -773,6 +850,7 @@ export class Operator {
         this.twoBone(ua, la, hd, P, pole); const [, m] = at(out * th, P);
         this.report.reach[s] = this.twoBone(ua, la, hd, P, m); this.report.armPen[s] = this.armPen(s, this.P[this.j(la)], this.P[this.j(hd)], Dh);
       }
+      if (lacks) this.report.reach[s] = lacks;
       delete this.handStatus[s];
       let aimed = false;
       if (reachAim?.point) {
@@ -782,7 +860,7 @@ export class Operator {
       const hj = this.j(`hand_${s}`); D[hj] = Dh;
       { const elb = this.P[this.j(`lowerarm_${s}`)], wr = this.P[hj]; this.elbowPrev[s] = [...elb] as V3;
         if (wg / W > held) { const [, v, d] = segSeg(wr, add(wr, mul(norm(sub(elb, wr)), ARM.forearm_test_length)), pA0, pA1); this.foreBase[s] = Math.max(this.foreBase[s], radiusAt(st, (2 * v - 1) * HAND.grip_half_length, this.gripRadius) + foreR + ARM.grip_clear - d); } }
-      const gripNow = add(this.P[hj], qrot(Dh, H.gripPoint)), tipNow = add(this.P[hj], qrot(Dh, H.tip)), padNow = add(this.P[hj], qrot(Dh, H.padPoint));
+      const gripNow = add(this.P[hj], qrot(Dh, H.gripPoint)), short = len(sub(centre, gripNow)), tipNow = add(this.P[hj], qrot(Dh, H.tip)), padNow = add(this.P[hj], qrot(Dh, H.padPoint));
       this.report.handErr[s] = wg / W > held ? len(sub(gripNow, centre)) : wt / W > held ? len(sub(tipNow, T.touch)) : wa / W > held ? len(sub(padNow, T.armrest[s])) : 0;
       this.gripNow[s] = { centre, axis, on: !aimed && wg / W > held };
       // forearm twist joints take the hand's twist about the forearm, by their place along it
@@ -795,7 +873,8 @@ export class Operator {
       // between grip and touchscreen the fingers take the pointing shape only as the hand leaves the stick (the same phase as the
       // hand's travel above): while the fist slides up or down the stick it keeps the grip's shape
       let fg = wg, ft = wt; if (wa === 0 && wg > 0 && wt > 0) { const u = wt / (wg + wt), k = Math.min(1, Math.max(0, (u - SL.travel[0]) / (SL.travel[1] - SL.travel[0]))), e = k * k * (3 - 2 * k); fg = (wg + wt) * (1 - e); ft = (wg + wt) * e; }
-      const parts: [PoseQ, number][] = aimed ? [[H.lib.point, 1]] : [[H.lib.power, fg * (1 - c.open[s])], [H.lib.point, ft * (1 - c.open[s])], [H.lib.flat, wa * (1 - c.open[s])], [H.lib.relaxed, W * c.open[s] + 1e-6]];
+      const power = !aimed && wg / W > held && st.section && short > HDL.short_from && short < HDL.short_most ? this.shortHand(s, H, st, qrot(qinv(Dh), sub(centre, gripNow)), still) : H.lib.power;
+      const parts: [PoseQ, number][] = aimed ? [[H.lib.point, 1]] : [[power, fg * (1 - c.open[s])], [H.lib.point, ft * (1 - c.open[s])], [H.lib.flat, wa * (1 - c.open[s])], [H.lib.relaxed, W * c.open[s] + 1e-6]];
       for (const chain of CHAINS) {
         let Dp = Dh;
         for (const base of chain) {
@@ -821,23 +900,23 @@ export class Operator {
   }
   /** The hands fitted to the targets' grips (their radius and the real handle's profile): the wrap and the grip point. Without a
    *  profile or a radius of their own the grips are the lab's 40 mm cylinder and nothing changes. */
-  /** The hands fitted to the grips of the targets; true when a hand was fitted anew. Fitted again only when the grip's place or shape
-   *  changed (or `again`: once more on the measured cross-section, the hand's orientation on it now solved): a rebinding for a joint
-   *  elsewhere in the rig (the monitor panned) costs nothing here (a fit takes about 15 ms). */
+  /** The hands fitted to the grips of the targets; true when a hand was fitted anew. Fitted again only when the grip's shape or the hand's
+   *  place on it changed (or `again`): a rebinding for another joint (the stick leaned, the monitor panned) costs nothing here (a fit
+   *  takes about 15 ms). */
   private gripSig: Record<string, string> = {};
   fitGrips(tips?: Record<string, number[]>, again = false): boolean {
     let fitted = false;
     for (const s of ["l", "r"] as const) {
       const g = this.targets?.grip?.[s]; if (!(g?.profile || (g && g.radius !== this.gripRadius))) continue;
       const f = (v: number[] | undefined, k = 4) => (v ?? []).map((x) => x.toFixed(k)).join(",");
-      const sig = [f(g.pivot), g.length.toFixed(4), g.radius, g.profile?.length ?? 0, f(g.hold), g.section ? f(g.ref, 3) + ":" + g.section.length : "", tips ? JSON.stringify(tips) : ""].join("|");
+      const sig = [f(g.pivot), g.length.toFixed(4), g.radius, g.profile?.length ?? 0, f(g.hold), g.section ? f(g.ref, 2) + f(g.knuckles, 2) + ":" + g.section.length : "", tips ? JSON.stringify(tips) : ""].join("|");
       if (!again && this.gripSig[s] === sig && this.hands[s]) continue;
       this.gripSig[s] = sig; this.hands[s] = this.buildHand(s, tips, g); fitted = true;
     }
     return fitted;
   }
   /** Run state back to the start (a new rig, a new body, a still): what defaultTargets resets, in one place. */
-  resetRun() { this.fingerOpen = { l: {}, r: {} }; this.aimSearch.clear(); this.time = 0; this.head = [0, 0]; this.headV = [0, 0]; this.leanNow = 0; this.swivel = { l: 0, r: 0 }; this.shift = { l: 0, r: 0 }; this.elbowPrev = { l: null, r: null }; this.foreBase = { l: 0, r: 0 }; }
+  resetRun() { this.fingerOpen = { l: {}, r: {} }; this.short = { l: null, r: null }; this.slid = {}; this.aimSearch.clear(); this.time = 0; this.head = [0, 0]; this.headV = [0, 0]; this.leanNow = 0; this.swivel = { l: 0, r: 0 }; this.shift = { l: 0, r: 0 }; this.elbowPrev = { l: null, r: null }; this.foreBase = { l: 0, r: 0 }; }
 }
 
 // ---- a stand-in rig sized to the body: the fallback when no rig binding supplies the real rig's points -------------------------

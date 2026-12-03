@@ -27,6 +27,7 @@ tags: [decisions, log, platform]
 - [D-75](#d-75) (2026-12-03) puts the room's lights in one fixed table and shows the room in a first look until its programs are built.
 - [D-76](#d-76) (2026-12-03) lets fingers give way to a grip only while a hand moves onto or off it.
 - [D-77](#d-77) (2026-12-03) lets nothing keep a resting hand away from its place in a seat without joysticks.
+- [D-78](#d-78) (2026-12-03) puts the joystick handle's cross-section into the rig's description file and lays the operator's fingers on it.
 - New decisions get the next free number. To retire one, mark it "superseded by D-xx"; never delete or renumber.
 
 ## How to read an entry
@@ -664,3 +665,12 @@ project's working files.
 - **What.** The chair binding marks its targets `noSticks`, and the solver then skips keeping the palm and the forearm out of the grips.
 - **Alternatives.** Moving the stand-in far away: the same effect by a trick, and a pointing hand starts from it. Giving a chair no grips at all: every reader of `Targets.grip` would have to allow for it.
 - **Consequences.** Distances in `person.report` move by up to 8 mm for people at desks, and their hands lie where the report says. Rigs are unchanged.
+
+<a id="d-78"></a>
+### D-78 — The handle's cross-section is in the rig's description file, and a hand keeps its place on it (2026-12-03)
+
+- **Decided by / status.** The owner asked for the fix ("fix the resting palms and rig operators' fingers next"); an AI agent chose how; a fresh designer agent, shown both versions unlabelled, passed it in all three groups and vetoed the version before (third round). In the code since 2026-12-03; whether it is released is the owner's decision.
+- **Context.** Only the asset viewer knew the handle's real shape, measured from the drawn mesh; in rooms the operators' fingers stood 5 to 9 mm beside the joystick ([hands on the joysticks](../50-implementation/person-in-viewer.md#hands-on-the-joysticks-in-a-room-2026-12-03)).
+- **What.** The rig's build writes the cross-section beside the profile; the solver fits the fingers on it from the hand's fixed place on the handle; a hand whose arm is too short is drawn beside the handle and the shortfall stays reported.
+- **Alternatives.** Measuring the mesh in the room as well: the server has no meshes, and there would be two copies of the same shape. Letting the hand turn behind the handle, or the trunk lean, so that a small woman reaches: it would hide a real reach finding.
+- **Consequences.** A new build of `rig-b@1` (same edition, new digest). Nothing measured moves with the joysticks let go.

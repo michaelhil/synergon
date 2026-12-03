@@ -38,6 +38,9 @@ export interface ManifestDatum {
   id: string; parent: string; label: string; origin: number[]; x_axis: number[]; z_axis: number[];
   /** a component's radius about this datum's z axis: [t, radius] pairs, t along z from the origin (spec `profile`), metres */
   profile?: number[][];
+  /** the same by direction: at each height of `profile` the radius in so many directions evenly round the axis, from this datum's
+   *  x axis counter-clockwise about z (spec `profile.bins`), metres */
+  section?: number[][];
   /** a parameter list [from, to] along z copied beside the profile (spec `profile.hold`), metres */
   hold?: number[];
   /** how far a component stands out along this datum's z at each x: [x, height, y from, y to], counting the part between

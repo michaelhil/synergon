@@ -2,7 +2,7 @@
 title: The person in the viewer
 tldr: The designer-passed manikin runs in the product viewer as its own script, after the rig is ready; in a room the operator is drawn first from half-size textures and completed a quarter of a second later (cold 2.6 → 1.8 s at 48 Mbit/s). Its shader changes are confined to its materials; it idles at 30 frames a second only in a live view.
 status: draft
-updated: 2026-12-02
+updated: 2026-12-03
 tags: [viewer, manikin, implementation, rendering, performance]
 ---
 
@@ -201,6 +201,34 @@ in the pods is `viewer.person.shells()`.
 **Grip, a finding (facts, no standard claimed):** the handle at the hold is 70 mm across (220 mm round). Held there, the middle finger wraps
 116° (P5 woman, hand breadth 75 mm, length 171 mm), 124° (P50 man, 89 mm, 194 mm) and 133° (P95 man, 92 mm, 205 mm) round it, and the
 middle fingertip stays 76, 67 and 59 mm from the thumb tip: for all three the handle is thicker than a full power grip can close around.
+
+## Hands on the joysticks in a room (2026-12-03)
+
+**The fault.** In the scene editor the fingers of a rig's operator cupped the air beside the joystick. The fix of 2026-11-25 above (fingers on the handle's measured cross-section) lived in the asset viewer only: the room and the
+server never had the cross-section, so the fingers wrapped the handle's largest radius at each height (35 mm) where its front is 22 to 26 mm. *Measured* against the lever's mesh for 28 bodies, both hands and five positions of
+the stick (280 hands): index and middle 9 mm off, ring 5 mm (medians). And a hand whose arm was too short (the P5 woman, stick leaned away) stopped on the line to the shoulder, which lies inside the handle: up to 17 mm of finger in it.
+
+**What changed** ([D-78](../20-decisions/decision-log.md#d-78)):
+
+- The rig's build writes the lever's cross-section into the description file (`D_grip_axis_*` `section`, [asset contract](../40-method/asset-contract.md)). Page, server and tests read the same shape; the asset viewer's own measurement of it is deleted.
+- The hand takes its place on the handle with the stick let go and keeps it however the stick leans (`Stick.knuckles`); it slipped round the handle by 7° at a limit. So one fit of the fingers serves every lean.
+- An arm that is too short still says by how much (`out_of_reach_mm` as before). Its hand is drawn back along its knuckles, beside the handle, with 5 mm of reach in reserve so that breathing does not move it on the handle. Its fingers
+  close from the flat hand until they touch the handle, none much further than its neighbour: one open hand that reaches (`reachingHand`).
+- The little finger of a held hand goes with the ring finger (`little_ahead`): in 14 of 56 hands the search had folded it double behind the handle's neck.
+
+| 280 hands, nearest skin to the lever (mm, negative: inside) | before: median, deepest | now: median, deepest |
+|---|---|---|
+| thumb | 5.8, none inside | 1.0, −3.0 |
+| index | 8.7, −11.9 | −0.4, −1.5 |
+| middle | 9.1, −16.6 | −0.2, −1.0 |
+| ring | 4.9, −14.0 | −0.1, −0.7 |
+| little finger | 2.9, −9.7 | 2.5, −4.4 |
+
+20 s of live breathing: no fingertip moves on the handle. **Measured values** (63,814 numbers, as for the palms): nothing with the joysticks let go. With them leaned: the right grip's distance from the shoulder by up to 3.6 mm, its share of the
+arm's length by up to 0.6 %, the forearm's height over the pad by up to 17 mm (the hand no longer slips round the handle), and for the P5 woman the hand's distance from the grip by up to 20 mm more (it lies beside the handle now, not in it).
+The rig is a new build of the same edition, so the viewing check names another release and fingerprint; its findings are the same. **The designer** (fresh agents, versions unlabelled, three rounds) vetoed the version before and passed the new one for the man, for the small woman within reach and for her falling short (the weakest of the three: sideways the hand is flat and stiff). The pass covers the fingers' pose. Their next points: the thumb still hovers off the buttons; contact shadows between hand and handle; the wrist's torn edge in the cuff; a jagged gap in the small woman's trousers at the thighs.
+
+**Not changed:** a hand resting on the armrest with the stick leaned fully toward it has its middle fingertip 7 to 15 mm in the lever. That has another cause (a resting hand's fingers look for no joystick, [D-76](../20-decisions/decision-log.md#d-76)); every joint is as it was (8,568 compared).
 
 ## Seated gaze and named limb targets
 

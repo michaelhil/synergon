@@ -579,9 +579,9 @@ function operatorPlugin(av: Avatar): Plugin {
         op.targets = defaultTargets(op);
         const b = av.binding;
         if (b) { Object.assign(op.targets, b.targets); if (b.contactPlanes?.length) op.contactPlanes = b.contactPlanes; }
-        const fitted = op.fitGrips();                                  // the hands wrap the real handles (their radius and profile, when the binding gives them)
+        op.fitGrips();                                  // the hands wrap the real handles (their radius and profile, when the binding gives them)
         if (!b?.contactPlanes?.length) standInProps(op);              // the stand-in pan's solid onto the seat plane (no rig binding)
-        op.resetRun(); st._bound = b; st._t = 0; st._refit = fitted && !!(op.targets.grip?.l?.section || op.targets.grip?.r?.section);
+        op.resetRun(); st._bound = b; st._t = 0;
       }
       av.seated = true;
       const op: Operator = st._op, lean = av.binding?.stickLean, script = SCRIPTS[av.binding?.script ?? st.script] ?? SCRIPTS.hold;
@@ -591,8 +591,6 @@ function operatorPlugin(av: Avatar): Plugin {
       const steps = Math.max(1, Math.round(ctx.dt * IDLE_FPS));
       const run = () => { if (st.time !== undefined) solveStill(op, controls, t); else for (let i = 0; i < steps; i++) op.solve(c, ctx.dt / steps); };
       run();
-      // The fingers are fitted again once the hand's orientation on the real cross-section is known.
-      if (st._refit) { st._refit = false; op.fitGrips(undefined, true); op.resetRun(); run(); }
       const L = op.locals();
       (st._order as THREE.Bone[]).forEach((bn, j) => bn.quaternion.set(L.q[j][0], L.q[j][1], L.q[j][2], L.q[j][3]));
       bones.get("pelvis")!.position.set(L.pelvis[0], L.pelvis[1], L.pelvis[2]);

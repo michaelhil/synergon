@@ -44,8 +44,9 @@ export function portProblems(port: unknown): string[] {
  *  component stands within `edge` of that height. */
 export interface SurfaceSpec { of: string; step: string; band: string; edge: string }
 /** On a D_ node: the radius of component `of` about the datum's z axis, sampled along it (t from the datum's origin) over the
- *  parameter list `span` [from, to] every `step` metres; `hold` names a parameter list [from, to] copied beside it. */
-export interface ProfileSpec { of: string; span: string; step: string; hold?: string }
+ *  parameter list `span` [from, to] every `step` metres; `hold` names a parameter list [from, to] copied beside it, `bins` a
+ *  parameter with the number of directions round the axis in which the radius is written too (`section`). */
+export interface ProfileSpec { of: string; span: string; step: string; hold?: string; bins?: string }
 export interface JointSpec {
   type: "revolute" | "prismatic" | "ball"; axis?: number[]; pos?: (string | number)[]; rpy?: (string | number)[];
   lower: string | number; upper: string | number; neutral: string | number | (string | number)[];
@@ -295,9 +296,16 @@ export async function assemble(spec: Spec, params: ParamTable, opts: { srcDir: s
       if (n.profile) {
         const pr = n.profile, span = params.arr(pr.span, id) as number[], step = params.num(pr.step, id);
         if (!(span.length === 2 && span[0] < span[1] && step > 0)) throw new Error(`profile: ${pr.span} must be [from, to] with from < to and ${pr.step} > 0`);
-        const profile: number[][] = [];
-        for (let k = 0, t = span[0]; t <= span[1] + 1e-9; k++, t = span[0] + k * step) { let r = 0; for (const sg of cut(2, t)) for (const q of sg) r = Math.max(r, Math.hypot(q[0], q[1])); profile.push([r6(t), r6(r)]); }
-        rec.profile = profile;
+        const profile: number[][] = [], section: number[][] = [], bins = pr.bins ? params.num(pr.bins, id) : 0;
+        if (pr.bins && !(Number.isInteger(bins) && bins >= 8)) throw new Error(`profile: ${pr.bins} must be a whole number, at least 8`);
+        for (let k = 0, t = span[0]; t <= span[1] + 1e-9; k++, t = span[0] + k * step) {
+          const segs = cut(2, t); let r = 0; for (const sg of segs) for (const q of sg) r = Math.max(r, Math.hypot(q[0], q[1])); profile.push([r6(t), r6(r)]);
+          // by direction: where the ray from the axis leaves the outline (0: the axis is outside the component at this height)
+          section.push(Array.from({ length: bins }, (_, i) => { const a = 2 * Math.PI * i / bins, c = Math.cos(a), s = Math.sin(a); let out = 0;
+            for (const [p, q] of segs) { const sp = c * p[1] - s * p[0], sq = c * q[1] - s * q[0]; if (sp * sq > 0 || sp === sq) continue; const f = sp / (sp - sq); out = Math.max(out, c * (p[0] + (q[0] - p[0]) * f) + s * (p[1] + (q[1] - p[1]) * f)); }
+            return r6(out); }));
+        }
+        rec.profile = profile; if (bins) rec.section = section;
         if (pr.hold) rec.hold = (params.arr(pr.hold, id) as number[]).map(r6);
       }
       if (n.surface) {
