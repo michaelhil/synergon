@@ -275,7 +275,7 @@ medians, seconds from the click to the picture on the screen (`work/campaign/d/f
 | programs linked, drawn before all people are there | 50, 41 → 38, 37 | the same | the same |
 
 The room was "drawn" after 5.8 s before, but that picture took 3.7 s more to reach the screen. A returning visit (every cache full, six
-runs each, alternating): the room 343 → 325 ms, the first person 724 → 612 ms, everybody 1,634 → 1,552 ms.
+runs each, alternating): the room 342 → 344 ms, the first person 797 → 685 ms, everybody 1,639 → 1,584 ms.
 
 What changed: `viewer/src/shader-queue.ts` builds the programs four at a time, the people's before the room's, and makes each pipeline by
 itself with a triangle outside the view, never while the camera moves (4 s at most) and never while the first look fades; until
