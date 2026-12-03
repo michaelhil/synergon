@@ -1,6 +1,6 @@
 ---
 title: Checks
-tldr: Every automatic check of the asset and the platform, C-01 to C-116, with what each verifies, the real failure it exists to catch and its result. 
+tldr: Every automatic check of the asset and the platform, C-01 to C-119, with what each verifies, the real failure it exists to catch and its result. 
 status: living
 updated: 2026-12-03
 tags: [checks, quality, method, viewer]
@@ -219,6 +219,15 @@ view should show is drawn with its own look and nothing fades.
 | `viewer/src/light-table.test.ts` | A light's numbers in the table are three's own; only what is lit is in use; what does not fit is left out; the loops' constant bounds | lights drawn elsewhere or twice |
 | `viewer/src/shader-queue.test.ts` | What the queue takes for one program, each feature that makes another; the first look's text | an object shown before its program is there |
 
+### What the room holds only while it needs it (2026-12-03)
+
+In the full run only, about 70 s ([the room's memory](../50-implementation/room-memory.md)).
+
+| ID | Where | Verifies, and how | The failure it exists to catch |
+|---|---|---|---|
+| C-118 | `room memory` (`tools/room-memory-check.ts`, headless Chromium) | The control-room demo with `decoders_keep=2`: every decoder worker made for the seven people has ended 2 s after the last file, started once for all of them; all 56 pictures behind the textures drawn are let go of after their upload and none was ever uploaded empty; both 2,048² shadow maps have a one-byte colour picture and none has a four-byte one; a click selects the standing person and the wall display; a graphics context lost in the full look gives the same picture again, every picture let go of is back before the view is drawn, no model file is fetched again, and the decoders start and end again; lost twice in a row, the same picture; a person of another package added afterwards starts the decoders once, is drawn and can be selected by a click; a close view makes a package whole and its new levels go too; a scene of one's own, which opens in daylight, is drawn (not the bare background), with the key's one-byte map and no ceiling map; no page error | decoder workers kept for the life of the page (55 MB on a phone); a picture kept beside its upload; a texture drawn empty, after a lost context or a later change of its settings; a shadow map's unread four-byte picture coming back with a three.js update; a shadow map made before three draws into it, which drew every scene opening in daylight empty ([F-38](../60-lessons/failures-and-fixes.md#f-38)); picking or adding people broken by what was let go of |
+| C-119 | `viewer tests`: `lean-pictures.test.ts` (8), `person/on-need.test.ts` (4), `shadow-target.test.ts` (3) | What makes one texture on the chip is three's own list (`getTextureCacheKey`), three still calls `onUpdate` and still makes room without data; a picture goes only when every form its textures ask for is on the chip; a lost context brings everything back before it is drawn; an upload while a picture is gone is noticed, fetched and drawn again; a failed fetch is tried again; the decoders start with the first use and end only after the last and the time kept; the shadow map's depth map is three's own | the same, without a browser |
+
 ### The scene page's edit path, its reconnect and the homepage (2026-12-02)
 
 Three browser checks for the full run and three unit tests in the `viewer` line ([what an edit and a drag
@@ -292,6 +301,6 @@ To `bun run check` (`tools/check.ts`):
    (a time limit and a message) and Chrome with `Browser.launch` or `launchChrome`, never by yourself.
 5. **Prove it can fail.** Break the model on purpose once and see the check go red with a useful
    message (the infrastructure agent did this with a zero-height cylinder and a misspelt key).
-6. Add a row here with the next free id (`C-117`), and say what it exists to catch.
+6. Add a row here with the next free id (`C-120`), and say what it exists to catch.
 
 To the scene page: a script `tools/room-*-check.ts` like the others, added to the list in the last block of `tools/check.ts`.

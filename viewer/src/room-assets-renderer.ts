@@ -8,8 +8,10 @@ import { poseFromRest, type JointValue, type Trs } from "../../shared/pose.ts";
 import type { RoomInstance, RoomLighting, RoomRelease } from "../../shared/room.ts";
 import { LIGHTING } from "./room-lighting-params.ts";
 import { patchLightChunks } from "./light-chunks.ts";
+import { LeanPictures, dropImage } from "./lean-pictures.ts";
+import { HOLD } from "./hold.ts";
 
-export interface RoomAsset { source: THREE.Group; manifest: Manifest; nodes: KNode[] }
+export interface RoomAsset { source: THREE.Group; manifest: Manifest; nodes: KNode[]; /** its decoded pictures, let go of once the chip has them */ pictures?: LeanPictures }
 /** What a screen sheet draws: its built-in picture, a depth-correct hole for the live page under the canvas, or a
  *  texture in the sheet's own material as its glowing picture (a status plate, or a live page's picture), so the
  *  screen glow, the lamps view and tone mapping apply, the curve is followed and nearer things hide it. */
@@ -22,6 +24,37 @@ const own = (mesh: THREE.Mesh) => (mesh.userData.liveOriginal ?? mesh.material) 
 const ownList = (mesh: THREE.Mesh) => { const m = own(mesh); return Array.isArray(m) ? m : [m]; };
 export interface PlanPart { id: string; path: string; fill: string; top: number }
 
+/** A release's model file, parsed. */
+const parseModel = async (release: RoomRelease, data: ArrayBuffer) => (await new GLTFLoader().parseAsync(data, new URL(".", new URL(release.modelUrl, location.href)).href)).scene;
+/** Every texture of a parsed model, each once, in an order that is the same every time the file is parsed. */
+export function modelTextures(root: THREE.Object3D): THREE.Texture[] {
+  const all = new Set<THREE.Texture>();
+  root.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) for (const k of Object.keys(m).sort()) { const v = (m as unknown as Record<string, unknown>)[k]; if (v instanceof THREE.Texture) all.add(v); }
+  });
+  return [...all];
+}
+const isBitmap = (image: unknown): image is ImageBitmap => typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap;
+/** The file's decoded pictures (the screens' built-in pictures above all) are let go of once the graphics chip has them
+ *  (lean-pictures.ts); when the chip needs them again (a lost graphics context), the file is parsed again, as it was the first
+ *  time, and its pictures are taken in the same order. The file itself is kept for it, encoded (the demo's five files with
+ *  pictures are 1.5 MB, their pictures decoded 19 MB): no line is needed then, and a release that changed the library on the
+ *  server meanwhile cannot change the picture. Only pictures three decoded to ImageBitmaps (every current browser). */
+function leanModel(release: RoomRelease, data: ArrayBuffer, textures: THREE.Texture[]): LeanPictures | undefined {
+  if (HOLD.has("bitmaps") || !textures.some(t => isBitmap(t.image))) return undefined;
+  const pictures = new LeanPictures(async sources => {
+    const fresh = modelTextures(await parseModel(release, data));
+    if (fresh.length !== textures.length) throw new Error(`${release.label} ${release.version} has other pictures than when it was first read.`);
+    const taken = new Set<unknown>();
+    textures.forEach((t, i) => { if (sources.includes(t.source) && isBitmap(fresh[i]!.image) && !taken.has(fresh[i]!.image)) { t.source.data = fresh[i]!.image; taken.add(fresh[i]!.image); } });
+    for (const t of fresh) if (isBitmap(t.image) && !taken.has(t.image)) t.image.close();
+    for (const s of sources) if (!isBitmap(s.data)) throw new Error(`${release.label} ${release.version}: a picture did not come back.`);
+  });
+  for (const t of textures) if (isBitmap(t.image)) pictures.add(t, dropImage);
+  return pictures;
+}
+
 export async function loadRoomAsset(release: RoomRelease): Promise<RoomAsset> {
   const [model, description] = await Promise.all([fetch(release.modelUrl), fetch(release.manifestUrl)]);
   if (!model.ok || !description.ok) throw new Error(`Cannot load ${release.label} ${release.version} (${model.status}/${description.status}).`);
@@ -30,11 +63,12 @@ export async function loadRoomAsset(release: RoomRelease): Promise<RoomAsset> {
     const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), b => b.toString(16).padStart(2, "0")).join("");
     if (hash !== manifest.glb.sha256) throw new Error(`Geometry and manifest disagree for ${release.label} ${release.version}.`);
   }
-  const parsed = await new GLTFLoader().parseAsync(data, new URL(".", new URL(release.modelUrl, location.href)).href);
-  return { source: parsed.scene, manifest, nodes: nodesFromGlb(new Uint8Array(data)) };
+  const source = await parseModel(release, data);
+  return { source, manifest, nodes: nodesFromGlb(new Uint8Array(data)), pictures: leanModel(release, data, modelTextures(source)) };
 }
 
 export function disposeRoomAsset(asset: RoomAsset) {
+  asset.pictures?.dispose();
   const materials = new Set<THREE.Material>(), geometry = new Set<THREE.BufferGeometry>(), textures = new Set<THREE.Texture>();
   asset.source.traverse(o => {
     if (o instanceof THREE.Mesh) {

@@ -202,6 +202,12 @@ colours, pixel ratio 1, a moving frame) differ from the build before by at most 
 pixels, in both builds alike: the browser's own drawing of the plan varies between runs.) **Values:** 42 `person.measure` answers and two viewing
 checks of the demo, as it is and with every person's sex and tone changed: 4,642 numbers, none different.
 
+### What the page lets go of (2026-12-03)
+
+The people's decoder workers end 10 s after the last file they decoded, and the pictures behind their textures go once the graphics chip has
+them; both come back by themselves (a person added, a close view, a lost graphics context). How, what it saves, and the four Int16Arrays of
+19.4 MB that stay (the operators' shape files): [the room's memory](room-memory.md).
+
 ### The little finger that kept opening
 
 **The fault.** Every time a person at a desk was posed again (a chair turned, or a few seconds of breathing seen from near), its little fingers opened a little more, until they bent up the wrong way.

@@ -15,5 +15,6 @@ const VALUES = stripRuntime(raw) as {
   ceiling: { candela: number };
   first_look: { env_irradiance: number[]; env_reflection: number[]; reflection: [number, number]; highlight: number; wait: number; fade: number; timely: number; timely_wait: number };
   queue: { quick: number; ahead: number; quiet: number; quiet_wait: number; moving_wait: number };
+  context: { pictures_wait: number };
 };
 export const LIGHTING = VALUES;

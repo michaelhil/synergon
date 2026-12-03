@@ -13,6 +13,7 @@
 import * as THREE from "three";
 import { LIGHTING } from "./room-lighting-params.ts";
 import { FirstLook, stands } from "./first-look.ts";
+import { shadowTarget } from "./shadow-target.ts";
 
 const Q = LIGHTING.queue, F = LIGHTING.first_look, LAYER = 30, sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 /** `?look=first` on a local installation keeps the first look (pictures for the designer). */
@@ -227,8 +228,8 @@ export class ShaderQueue {
   /** Every light three counts is seen by the queue's camera too: another number of lights would be another program. */
   private light() { this.scene.traverse(o => { if ((o as THREE.Light).isLight && o.layers.isEnabled(0)) o.layers.enable(LAYER); }); }
   private map: THREE.WebGLRenderTarget | null = null;
-  /** A target like a shadow map (WebGLShadowMap): a pipeline is made for what it draws into. */
-  private shadowMap() { return this.map ??= new THREE.WebGLRenderTarget(8, 8, { depthTexture: new THREE.DepthTexture(8, 8, THREE.UnsignedIntType) }); }
+  /** A target like the lights' shadow maps (shadow-target.ts): a pipeline is made for what it draws into. */
+  private shadowMap() { return this.map ??= shadowTarget(8, 8); }
   /** Draw a triangle of each, outside the view: the pipelines are made now. `side`: one of the two glass is drawn from (two programs). */
   private draw(jobs: Pass[], side?: THREE.Side) {
     const { r } = this, auto = r.autoClear, sh = [r.shadowMap.autoUpdate, r.shadowMap.needsUpdate] as const, target = r.getRenderTarget(), port = r.getViewport(new THREE.Vector4());

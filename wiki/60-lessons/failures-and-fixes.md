@@ -1,6 +1,6 @@
 ---
 title: Failures and fixes
-tldr: Every failure of the project as a numbered incident (F-01 to F-37), each with what happened, who found it, the cause, the fix, the guard that now prevents it and its status. Starts with the missing left joystick.
+tldr: Every failure of the project as a numbered incident (F-01 to F-38), each with what happened, who found it, the cause, the fix, the guard that now prevents it and its status. Starts with the missing left joystick.
 status: living
 updated: 2026-12-03
 tags: [lessons, failures, checks, review, planning, viewer]
@@ -66,6 +66,7 @@ IDs are stable. Check names refer to the list printed by `bun run check` (see [.
 | F-35 | Two operator desks in one scene asked the lighting view for 17 texture units where a GPU gives 16 | coordinator | viewer | fixed (released 2026-12-01) |
 | F-36 | The wall display's page was drawn over the screens of a desk in front of it | owner | viewer | fixed |
 | F-37 | The release check failed now and then with a 502 nobody had sent | coordinator | deployment | fixed |
+| F-38 | Shadow maps made too early drew a scene that opens in daylight empty (not released) | check | viewer | fixed |
 
 ---
 
@@ -469,3 +470,13 @@ IDs are stable. Check names refer to the list printed by `bun run check` (see [.
 - **Fix.** A request the page gave up is answered 499 and not logged (`serveFolder` in `tools/dist.ts`). A server that does not answer is still 502 and still fails. Two sessions fixed it within minutes of each other; the finger fix's version was kept.
 - **Guard.** The case "the stand-in site" in `tools/gate.test.ts`, for both.
 - **Status.** Fixed.
+
+<a id="f-38"></a>
+### F-38 — Shadow maps made too early drew a scene that opens in daylight empty (not released)
+
+- **What happened.** To save the shadow maps' unread four-byte colour pictures ([the room's memory](../50-implementation/room-memory.md)), the first version gave the key and ceiling lights their maps when the 3D view was made. In Chrome every scene of one's own was then drawn as the bare background: own scenes open in daylight, where the ceiling's map is never drawn.
+- **Found by.** `bun run check`: `live screen content` (plates and pictures on the screens) and `room component controls` (a held slider did not move the drawn seat) failed; both passed on the code before. The pictures and the memory check had used the demo only, which opens in the lighting view, and did not see it.
+- **Cause.** A map that three has not yet drawn into has nothing on the graphics chip. three then binds its colour placeholder to the shadow sampler, and Chrome refuses every draw whose program samples it. With no map, three binds an empty depth texture, which is allowed.
+- **Fix.** The lean map is made at the moment three would make its own, in the drawing whose shadow pass draws it (`leanShadows` in `viewer/src/shadow-target.ts`). A map nobody draws is not made, as before.
+- **Guard.** `room memory` ([C-118](../40-method/checks.md#what-the-room-holds-only-while-it-needs-it-2026-12-03)) opens a scene of one's own in daylight and fails when the view is the bare background or the ceiling's map exists; `viewer/src/shadow-target.test.ts` holds three's order (the scene's `onBeforeRender` before the shadow pass). Found by bisecting the change file by file, part by part.
+- **Status.** Fixed before any release. Lesson: a check of a change's pictures needs a scene that starts in each look, not only the demo ([L-56](lessons-learned.md#l-56) again).

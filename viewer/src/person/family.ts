@@ -16,10 +16,16 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { NO_MASK } from "./materials.ts";
 import { section } from "./params.ts";
 import { joinKtx2 } from "../../../shared/ktx2-levels.ts";
+import { OnNeed } from "./on-need.ts";
+import { HOLD } from "../hold.ts";
+import { LeanPictures, dropImage, dropLevels, type Picture } from "../lean-pictures.ts";
 
 const LOOK = section("look"), STYLE = section("materials").style;
 /** `?person_keep=<s>` on a local installation: the check of the memory given back does not wait a minute for it. */
-const KEEP_MS: number = 1000 * (typeof location !== "undefined" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) && Number(new URLSearchParams(location.search).get("person_keep")) || section("runtime").family_keep);
+const LOCAL = typeof location !== "undefined" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+const KEEP_MS: number = 1000 * (LOCAL && Number(new URLSearchParams(location.search).get("person_keep")) || section("runtime").family_keep);
+/** How long the decoders' workers stay after the last file they decoded; `?decoders_keep=<s>` on a local installation (checks). */
+const DECODERS_KEEP_MS: number = HOLD.has("decoders") ? Infinity : 1000 * (LOCAL && Number(new URLSearchParams(location.search).get("decoders_keep")) || section("runtime").decoders_keep);
 
 /** Every file of a person package, and the KTX2 transcoder, is fetched with the release's revision appended (`?v=`): the live site
  *  sends no-cache on pages and data only, so a browser that kept one release's textures or shape files would otherwise pair them
@@ -52,29 +58,61 @@ class PartsLoader extends KTX2Loader {
   async _createTexture(buffer: ArrayBuffer, config: object = {}): Promise<THREE.CompressedTexture> {
     const dv = new DataView(buffer), w = buffer.byteLength >= 28 ? dv.getUint32(20, true) : 4, h = buffer.byteLength >= 28 ? dv.getUint32(24, true) : 4;
     const copy = w % 4 || h % 4 ? buffer.slice(0) : null;      // the transcoder's worker takes the buffer itself
-    const t: THREE.CompressedTexture = await (KTX2Loader.prototype as any)._createTexture.call(this, buffer, config);
-    if (!copy || !BLOCK_FORMATS.has(t.format as number)) return t;
-    t.dispose();
-    if (!plainLoader) {
-      plainLoader = new KTX2Loader(manager).setTranscoderPath(this.transcoderPath).setWorkerLimit(1);
-      plainLoader.workerConfig = { astcSupported: false, astcHDRSupported: false, etc1Supported: false, etc2Supported: false, dxtSupported: false, bptcSupported: false, pvrtcSupported: false };
-    }
-    return (plainLoader as any)._createTexture(copy);
+    // every texture is transcoded here, so the workers are up for it (decoders)
+    return decoders.use(async () => {
+      const t: THREE.CompressedTexture = await (KTX2Loader.prototype as any)._createTexture.call(this, buffer, config);
+      if (!copy || !BLOCK_FORMATS.has(t.format as number)) return t;
+      t.dispose();
+      if (!plainLoader) {
+        plainLoader = new KTX2Loader(manager).setTranscoderPath(this.transcoderPath).setWorkerLimit(1);
+        plainLoader.workerConfig = { astcSupported: false, astcHDRSupported: false, etc1Supported: false, etc2Supported: false, dxtSupported: false, bptcSupported: false, pvrtcSupported: false };
+      }
+      return (plainLoader as any)._createTexture(copy) as Promise<THREE.CompressedTexture>;
+    });
   }
 }
 let ktx2: KTX2Loader | null = null;
+// ---- the decoders' workers: up to four meshopt decoders (geometry, shape files) and up to four KTX2 transcoders (and one more where
+// textures are transcoded to plain RGBA), each with the memory of its WebAssembly program. Until 2026-12-03 they were started with
+// the first person and stayed for the life of the page. They are there while something is decoded and [runtime] decoders_keep
+// after; whoever decodes next starts them again, off the main thread (a close view's whole textures, their files in the cache,
+// came 0.08 s later in Chrome and 0.2 s in a phone-sized WebKit: runtime-person.toml decoders_keep).
+let meshoptUrl = "";
+function startDecoders() {
+  // geometry is decoded off the main thread (GLTFLoader and readShape use the async decode). The decoder revokes its workers'
+  // script URL at once; Firefox fetches a worker's script from the main thread and keeps a revoked URL about 5 s, and a long
+  // shader build on Windows outlasted that: every worker failed silently and the people never appeared. So the URL is kept
+  // while the workers are, and revoked with them.
+  const revoke = URL.revokeObjectURL, create = URL.createObjectURL;
+  URL.revokeObjectURL = () => {}; URL.createObjectURL = (o: Blob | MediaSource) => (meshoptUrl = create.call(URL, o));
+  try { MeshoptDecoder.useWorkers(Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) >> 1))); } finally { URL.revokeObjectURL = revoke; URL.createObjectURL = create; }
+  // the KTX2 transcoders: started now, not with the first texture, so that their programs are compiled while the files come
+  // (a close view fetches its whole textures first)
+  const loader = ktx2;
+  void loader?.init().then(() => {
+    const pool = (loader as unknown as { workerPool?: { pool?: number; _initWorker?: (id: number) => void } }).workerPool;
+    if (decoders.running) for (let i = 0; i < (pool?.pool ?? 0); i++) pool?._initWorker?.(i);
+  }).catch(() => {});
+}
+function stopDecoders() {
+  MeshoptDecoder.useWorkers(0);      // each worker ends itself
+  if (meshoptUrl) { URL.revokeObjectURL(meshoptUrl); meshoptUrl = ""; }
+  for (const l of [ktx2, plainLoader]) {
+    const pool = (l as unknown as { workerPool?: { workerStatus: number; queue: unknown[]; dispose(): void } } | null)?.workerPool;
+    if (pool && !pool.workerStatus && !pool.queue.length) pool.dispose();
+  }
+}
+/** Everything that decodes a person's file does it inside `decoders.use`: with no workers the meshopt decoder would decode on the main thread. */
+export const decoders = new OnNeed({ start: startDecoders, stop: stopDecoders, keepMs: DECODERS_KEEP_MS });
+/** The meshopt decoder as GLTFLoader and the shape files use it. */
+const MESHOPT: typeof MeshoptDecoder = {
+  ...MeshoptDecoder,
+  decodeGltfBufferAsync: (count: number, size: number, source: Uint8Array, mode: string, filter?: string): Promise<Uint8Array> => decoders.use(() => (MeshoptDecoder as any).decodeGltfBufferAsync(count, size, source, mode, filter)),
+};
 /** The loaders, made once per page: three's own decoders (the KTX2 transcoder is served at `transcoder`, the meshopt decoder is in this chunk). */
 export function makeLoaders(renderer: THREE.WebGLRenderer, transcoder: string) {
-  if (!ktx2) {      // geometry decoded off the main thread (GLTFLoader and loadBakes use the async decode)
-    // the decoder revokes its workers' script URL at once; Firefox fetches a worker's script from the main thread and keeps a
-    // revoked URL about 5 s, and a long shader build on Windows outlasted that: every worker failed silently and the people
-    // never appeared. The URL is kept (one small script).
-    const revoke = URL.revokeObjectURL;
-    URL.revokeObjectURL = () => {};
-    try { MeshoptDecoder.useWorkers(Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) >> 1))); } finally { URL.revokeObjectURL = revoke; }
-  }
   ktx2 ??= new PartsLoader(manager).setTranscoderPath(transcoder).detectSupport(renderer);
-  const gltf = new GLTFLoader(manager); gltf.setMeshoptDecoder(MeshoptDecoder); gltf.setKTX2Loader(ktx2);
+  const gltf = new GLTFLoader(manager); gltf.setMeshoptDecoder(MESHOPT); gltf.setKTX2Loader(ktx2);
   return { gltf, ktx2 };
 }
 
@@ -84,10 +122,11 @@ let warmed = false;
 export function warmLoaders(renderer: THREE.WebGLRenderer, transcoder: string) {
   if (warmed) return; warmed = true;
   const { ktx2: loader } = makeLoaders(renderer, transcoder);
-  void loader.init().then(() => {
+  // as a use of the decoders: with nobody to load after all, the workers started here end like any others
+  void decoders.use(() => loader.init().then(() => {
     const pool = (loader as unknown as { workerPool?: { pool?: number; _initWorker?: (id: number) => void } }).workerPool;
     for (let i = 0; i < (pool?.pool ?? 0); i++) pool?._initWorker?.(i);
-  }).catch(() => {});
+  })).catch(() => {});
 }
 
 /** Eight influences per vertex (lab dqs.ts loadSecondInfluences): a package keeps a complete four-influence set in JOINTS_0 /
@@ -193,9 +232,37 @@ export interface Member {
 /** A side texture of the packages (a tone, a weave, the trousers' seated folds) by address, and the families that use it: the
  *  weaves are both operators'. `now`: the texture once it has arrived. */
 interface Side { texture: Promise<THREE.Texture>; now: THREE.Texture | null; users: Set<Family> }
-interface Page { families: Map<string, Family>; sides: Map<string, Side>; turn: Promise<unknown> }
+interface Page { families: Map<string, Family>; sides: Map<string, Side>; turn: Promise<unknown>; pictures: LeanPictures }
 const PAGES = new WeakMap<THREE.WebGLRenderer, Page>();
-const pageOf = (r: THREE.WebGLRenderer) => { let p = PAGES.get(r); if (!p) PAGES.set(r, p = { families: new Map(), sides: new Map(), turn: Promise.resolve() }); return p; };
+const pageOf = (r: THREE.WebGLRenderer) => { let p = PAGES.get(r); if (!p) PAGES.set(r, p = { families: new Map(), sides: new Map(), turn: Promise.resolve(), pictures: new LeanPictures(remakePictures) }); return p; };
+// ---- the textures' pictures in the page go once the graphics chip has them (lean-pictures.ts): every level of a compressed texture
+// (the demo's two packages: 10 MB) and the canvas a body mask was combined in (4 MB each). When the chip needs one again (the graphics
+// context was lost; a texture's settings changed), its file is fetched and transcoded again, exactly as it was the first time.
+/** How a picture is made again, and the levels (shared by every texture of the picture) its data go back into. */
+const REMAKE = new WeakMap<Picture, () => Promise<THREE.Texture>>(), LEVELS = new WeakMap<Picture, { data: unknown; width: number; height: number }[]>();
+function lean(pictures: LeanPictures, t: THREE.Texture, make: () => Promise<THREE.Texture>) {
+  const source = t.source as Picture, levelled = !!(t as THREE.CompressedTexture).isCompressedTexture;
+  if (HOLD.has(levelled ? "levels" : "masks")) return;
+  if (levelled) {
+    if (!t.mipmaps?.length) return;
+    if (!LEVELS.has(source)) LEVELS.set(source, t.mipmaps as { data: unknown; width: number; height: number }[]);
+    const levels = LEVELS.get(source)!;
+    if (!REMAKE.has(source)) REMAKE.set(source, make);
+    pictures.add(t, () => dropLevels(levels));
+  } else { if (!REMAKE.has(source)) REMAKE.set(source, make); pictures.add(t, dropImage); }
+}
+async function remakePictures(sources: Picture[]) {
+  await Promise.all(sources.map(async (source) => {
+    const make = REMAKE.get(source); if (!make) throw new Error("a person's texture has no file to come back from");
+    const fresh = await make(), levels = LEVELS.get(source);
+    if (!levels) { source.data = fresh.image; return; }
+    const got = fresh.mipmaps as { data: unknown; width: number; height: number }[];
+    if (got.length !== levels.length || got.some((l, i) => l.width !== levels[i]!.width || l.height !== levels[i]!.height || !l.data)) throw new Error("a person's texture came back in another size");
+    levels.forEach((l, i) => { l.data = got[i]!.data; });
+  }));
+}
+/** A texture file that can be read again: not one inside the model file. */
+const again = (url: string | undefined): url is string => !!url && !/^(data|blob):/i.test(url);
 /** The next frame (or, in a page that draws none, soon). */
 const frame = () => new Promise<void>((done) => { const t = setTimeout(done, 50); requestAnimationFrame(() => { clearTimeout(t); done(); }); });
 /** How long one slice of texture uploads may take the main thread (ms): the exchange of a family's textures is spread over frames. */
@@ -230,7 +297,11 @@ export class Family {
   /** The families a renderer has now, for checks: their names, how many people each draws, whether its textures are whole. */
   static list(renderer: THREE.WebGLRenderer) { return [...pageOf(renderer).families.values()].map((f) => ({ name: f.manifest?.name as string | undefined, people: f.members.size, whole: f.complete })); }
   /** The view is closed: what nobody uses goes now. */
-  static close(renderer: THREE.WebGLRenderer) { for (const f of [...pageOf(renderer).families.values()]) if (!f.members.size) f.end(); }
+  static close(renderer: THREE.WebGLRenderer) {
+    const page = PAGES.get(renderer); if (!page) return;
+    for (const f of [...page.families.values()]) if (!f.members.size) f.end();
+    if (!page.families.size && !page.sides.size) { page.pictures.dispose(); PAGES.delete(renderer); }
+  }
 
   private constructor(private renderer: THREE.WebGLRenderer, private transcoder: string, private url: string, private page: Page) {
     this.base = url.slice(0, url.lastIndexOf("/") + 1);
@@ -249,7 +320,8 @@ export class Family {
     const early = (file: string) => { const p = this.bytes(this.base + file); p.catch(() => {}); return p; };
     const bakes: any[] = [m.shape?.bake ?? []].flat().filter((b: any) => b?.file), files = bakes.map((b) => early(b.file)), poses = m.posesFile && !m.poses ? early(m.posesFile) : null;
     await MeshoptDecoder.ready;
-    const gltf = await makeLoaders(this.renderer, this.transcoder).gltf.loadAsync(this.base + m.glb);
+    // one use of the decoders for the whole model: its buffers and textures come one after the other
+    const gltf = await decoders.use(() => makeLoaders(this.renderer, this.transcoder).gltf.loadAsync(this.base + m.glb));
     this.root = gltf.scene; this.root.updateMatrixWorld(true);
     const own = new Set<THREE.Texture>();
     this.root.traverse((o: any) => {
@@ -259,6 +331,7 @@ export class Family {
       if (o.isSkinnedMesh) this.meshes.push(o);
     });
     this.own = [...own];
+    for (const t of this.own) { const file = fileOf.get(t.source); if (again(file)) lean(this.page.pictures, t, () => makeLoaders(this.renderer, this.transcoder).ktx2.loadAsync(file)); }
     await eightInfluences(gltf, this.meshes); contactMasks(m, this.meshes);
     for (const me of this.meshes) if (!me.geometry.attributes._cavity) me.geometry.setAttribute("_cavity", new THREE.BufferAttribute(cavityOf(me.geometry), 1));   // shading in its own creases (shaders.ts)
     for (const [i, b] of bakes.entries()) await this.readShape(b, await files[i]!);
@@ -272,7 +345,7 @@ export class Family {
   private async readShape(b: any, buf: ArrayBuffer) {
     const N = b.vertices, K = b.targets.length, lids = this.lids(); let base: Float32Array, deltas: Int16Array;
     if (b.encoding === "meshopt") {
-      const D: any = MeshoptDecoder, src = (v: any) => new Uint8Array(buf, v.byteOffset, v.byteLength);
+      const D = MESHOPT, src = (v: any) => new Uint8Array(buf, v.byteOffset, v.byteLength);
       const [B, T]: Uint8Array[] = await Promise.all([D.decodeGltfBufferAsync(N, 12, src(b.base), "ATTRIBUTES"), D.decodeGltfBufferAsync(K * N, 8, src(b.deltas), "ATTRIBUTES")]);
       base = new Float32Array(B!.buffer, B!.byteOffset, N * 3).slice(); const t4 = new Int16Array(T!.buffer, T!.byteOffset, K * N * 4);
       deltas = new Int16Array(K * N * 3); for (let i = 0, j = 0; i < K * N; i++, j += 4) { deltas[i * 3] = t4[j]; deltas[i * 3 + 1] = t4[j + 1]; deltas[i * 3 + 2] = t4[j + 2]; }
@@ -353,9 +426,11 @@ export class Family {
     const url = this.at(path), { sides } = this.page;
     let side = sides.get(url);
     if (!side) {
-      const s: Side = side = { users: new Set(), now: null, texture: !/\.ktx2(\?|$)/i.test(url) ? new THREE.TextureLoader(manager).loadAsync(url) : this.complete && this.tops.has(url) ? this.whole(url) : makeLoaders(this.renderer, this.transcoder).ktx2.loadAsync(url) };
+      const ktx = /\.ktx2(\?|$)/i.test(url), whole = ktx && this.complete && this.tops.has(url);
+      const make = (): Promise<THREE.Texture> => (whole ? this.whole(url) : makeLoaders(this.renderer, this.transcoder).ktx2.loadAsync(url));
+      const s: Side = side = { users: new Set(), now: null, texture: ktx ? make() : new THREE.TextureLoader(manager).loadAsync(url) };
       sides.set(url, s);
-      s.texture.then((t) => { s.now ??= t; }, () => { if (sides.get(url) === s) sides.delete(url); });
+      s.texture.then((t) => { s.now ??= t; if (ktx && sides.get(url) === s) lean(this.page.pictures, t, make); }, () => { if (sides.get(url) === s) sides.delete(url); });
     }
     side.users.add(this);
     const s = side;
@@ -366,7 +441,7 @@ export class Family {
   mask(paths: string[]): Promise<THREE.Texture> {
     if (!paths.length) return Promise.resolve(NO_MASK);
     const key = paths.join("|"); let p = this.masks.get(key);
-    if (!p) { this.masks.set(key, p = this.combineMasks(paths)); p.catch(() => this.masks.delete(key)); }
+    if (!p) { this.masks.set(key, p = this.combineMasks(paths)); p.then((t) => { if (this.masks.get(key) === p) lean(this.page.pictures, t, () => this.combineMasks(paths)); }, () => this.masks.delete(key)); }
     return p;
   }
   private async combineMasks(paths: string[]): Promise<THREE.Texture> {
@@ -401,7 +476,8 @@ export class Family {
     if (this.complete) return Promise.resolve();
     if (!this.completing) {
       // one family after the other: they share side textures
-      const run = this.completing = this.page.turn.then(() => this.exchangeParts()).finally(() => { if (this.completing === run) this.completing = null; });
+      // the decoders are up while the whole textures are fetched (startDecoders)
+      const run = this.completing = this.page.turn.then(() => decoders.use(() => this.exchangeParts())).finally(() => { if (this.completing === run) this.completing = null; });
       this.page.turn = run.catch(() => {});
     }
     return this.completing;
@@ -413,13 +489,20 @@ export class Family {
       await Promise.all([...this.page.sides.values()].map((s) => (s.users.has(this) ? s.texture.catch(() => null) : null)));
       const left = this.parts().filter((t) => !swap.has(t)); if (!left.length) break;
       await Promise.all([...new Set(left.map((t) => this.partOf(t)!))].map(async (u) => { if (!whole.has(u)) whole.set(u, await this.whole(u)); }));
-      let t0 = performance.now();
+      // every texture of a whole picture is made before the first is given to the chip: the picture's levels go once the chip has it in every form
+      const made: THREE.Texture[] = [];
       for (const t of left) {
-        const w: any = whole.get(this.partOf(t)!)!, n: any = t.clone(); n.source = w.source; n.mipmaps = w.mipmaps; n.format = w.format; n.type = w.type; n.needsUpdate = true;
-        swap.set(t, n); this.renderer.initTexture(n);
+        const u = this.partOf(t)!, w: any = whole.get(u)!, n: any = t.clone(); n.source = w.source; n.mipmaps = w.mipmaps; n.format = w.format; n.type = w.type; n.needsUpdate = true;
+        swap.set(t, n); made.push(n); lean(this.page.pictures, n, () => this.whole(u));
+      }
+      let t0 = performance.now();
+      for (const n of made) {
+        this.renderer.initTexture(n);
         if (performance.now() - t0 > UPLOAD_MS) { await frame(); t0 = performance.now(); }
       }
     }
+    // a whole picture that was let go of before a later round asked for it again (a tone that arrived meanwhile): there before anything is exchanged
+    await this.page.pictures.settled(); for (const n of swap.values()) this.renderer.initTexture(n);
     for (const s of this.page.sides.values()) { const n = s.now && swap.get(s.now); if (n) { s.now = n; s.texture = Promise.resolve(n); } }
     for (const f of this.page.families.values()) {
       f.own = f.own.map((t) => swap.get(t) ?? t);

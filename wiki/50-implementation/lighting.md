@@ -282,6 +282,23 @@ view on 208 → 191 ms, operator seated 1.10 → 1.12 s, ready 1.58 → 1.65 s (
 A moving camera at pixel ratio 1.5 or 2 instead of 1: the default view holds 57.9 fps at 2, the zoomed pair drops to 42
 (1.5) and 29 fps (2), all of it the people's fragments; so the moving camera keeps ratio 1.
 
+## The shadow maps' colour picture (2026-12-03)
+
+three.js draws a shadow map into a render target of its own: a depth map, which the shaders sample, and beside it a colour
+picture of four bytes a texel, which the depth pass writes and nothing ever reads. The key's and the ceiling's maps are
+2,048 × 2,048, so each carried 16 MB on the graphics chip for nothing (found by the WebGL ledger of a phone-sized WebKit,
+[the room's memory](room-memory.md)). Since 2026-12-03 every
+casting light is given its target at the moment three would make its own, in the drawing whose shadow pass draws it
+(`viewer/src/shadow-target.ts` `leanShadows`, from the scene's `onBeforeRender`; three keeps a map a light already has): the depth
+map exactly as three makes it for a directional or spot light and the PCF filter, the colour picture one byte a texel. Not earlier:
+a map not yet drawn into has nothing on the chip, three then binds a colour texture to the shadow sampler, and Chrome refuses every
+draw that samples it. A first version made the maps with the lights, and a scene of one's own, which opens in daylight and never draws
+the ceiling's map, was drawn empty ([F-38](../60-lessons/failures-and-fixes.md#f-38)). A map nobody draws (the ceiling's in daylight)
+is still not made at all. The shader queue warms its pipelines on a target of the same kind. The maps' sizes are unchanged, and so is every pixel in Chrome
+(pictures before and after, both lights; WebKit within its own run-to-run spread, [the room's memory](room-memory.md#measured-2026-12-03)). On the chip the room's textures went from 149.6 to 124.1 MB.
+`viewer/src/shadow-target.test.ts` holds the depth map against three's own source, so a three.js update that makes it otherwise
+fails the tests.
+
 ## Still open
 
 - The people's fragment cost at close range (13 area lights through the skin's and the cloth's full model, 8 spot lights):

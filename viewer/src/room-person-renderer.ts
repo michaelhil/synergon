@@ -2,7 +2,7 @@
 import type { WebGLRenderer } from "three";
 import type { Pass } from "./shader-queue.ts";
 import { Avatar } from "./person/avatar.ts";
-import { Family, warmLoaders } from "./person/family.ts";
+import { Family, decoders, warmLoaders } from "./person/family.ts";
 import { rigBinding, rigViewFromNodes } from "./person/rig-binding.ts";
 import { chairBinding, type ChairAround } from "./person/chair-binding.ts";
 import { section } from "./person/params.ts";
@@ -40,6 +40,8 @@ export function warmPersonLoaders(renderer: WebGLRenderer) { warmLoaders(rendere
 /** The packages the people are drawn from, each held once (checks), and what nobody is drawn from given back at once (the view closes). */
 export const peopleFamilies = (renderer: WebGLRenderer) => Family.list(renderer);
 export const closeFamilies = (renderer: WebGLRenderer) => Family.close(renderer);
+/** The decoders' workers: whether they are up now, and how often they were started (checks). */
+export const decodersState = () => ({ running: decoders.running, starts: decoders.starts });
 
 export class RoomAvatar {
   private avatar?: Avatar;

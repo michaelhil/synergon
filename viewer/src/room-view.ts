@@ -1,5 +1,6 @@
 // Local camera and selection never write to the room. A pointer gesture commits one placement through the caller's scene writer.
 import { disposeRoomAsset, loadRoomAsset, PlacedAsset, type RoomAsset } from "./room-assets-renderer.ts";
+import { lastRefill, pictureCounts } from "./lean-pictures.ts";
 import { RoomPlan, type Drawing, type Lighting, type RoomMeasurement, type RoomViewCallbacks } from "./room-plan-renderer.ts";
 import type { Change, RoomOrbit } from "./room-orbit-renderer.ts";
 import { mountLiveContent } from "./room-frames.ts";
@@ -60,6 +61,9 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     /** the person packages held now, each once: how many people each draws, whether its textures are whole; what the graphics
      *  chip holds for the whole view (counts) */
     families:()=>orbit ? {held:personCode?.peopleFamilies(orbit.renderer) ?? [],memory:{...orbit.renderer.info.memory}} : null,
+    /** what the page holds only while it is needed: the pictures behind the textures (watched, and let go of after their upload)
+     *  and the people's decoder workers */
+    memory:()=>({pictures:pictureCounts(),refill:{...lastRefill},decoders:personCode?.decodersState() ?? null}),
     /** a person's drawn skin as check sums per mesh */
     skin:(id:string)=>figures.get(id)?.avatar?.skin() ?? null,
     eye:(from:RoomPoint,to:RoomPoint,fov=40)=>{ if(!orbit) throw new Error("no 3D view"); orbit.eye(from,to); orbit.restoreLook({yaw:0,pitch:0,fov}); eye=true; eyeOf=null; for(const f of figures.values()) if(up(f)) f.avatar?.show(true); },

@@ -6,6 +6,8 @@ import { cctColour } from "../../shared/light-colour.ts";
 import { LIGHTING } from "./room-lighting-params.ts";
 import { LightTable } from "./light-table.ts";
 import { ShaderQueue, Turn, type Pass } from "./shader-queue.ts";
+import { leanShadows } from "./shadow-target.ts";
+import { pictureCounts, refillPictures, whenPicturesBack } from "./lean-pictures.ts";
 /** Brightness of one ceiling light (visual; scaled so that the room reads alike for any grid and spread). */
 const CEILING_CANDELA = LIGHTING.ceiling.candela;
 /** The room's own light in daylight and in the lighting view (where it is dimmed so that the scene's lights show). */
@@ -131,6 +133,10 @@ export class RoomOrbit {
   private using = false;
   private clearColour = 0xeeeee8;
   private lost = false;
+  /** How often the graphics context was lost; who waits for it to be drawn again (loseContext). */
+  private losses = 0;
+  private afterRestore: (() => void)[] = [];
+  private picturesBack = () => {};
   private glide = 0;
   /** where a running glide ends (animate); undefined when the camera stands */
   private glideGoal: { position: THREE.Vector3; target: THREE.Vector3; zoom: number } | undefined;
@@ -171,16 +177,17 @@ export class RoomOrbit {
     this.scene.add(this.cabling.group);
     // after the objects' casting lamps in three's lists (light-table.ts)
     this.scene.add(this.ceilingShadow, this.ceilingShadow.target, this.ceiling, this.table.spare);
-    this.scene.onBeforeRender = (_r, _s, camera) => this.table.write(camera);
+    // (and the shadow maps three would make in this drawing are made without their unread colour picture: shadow-target.ts)
+    this.scene.onBeforeRender = (_r, _s, camera) => { leanShadows(this.renderer, this.scene, camera); this.table.write(camera); };
     this.looks = new ShaderQueue(this.renderer, this.scene, [this.room, this.furniture, this.people, this.overlay], cast => { if (cast) this.shadowsDirty = true; this.fullPending = true; this.schedule(); },
       () => this.moving || !!this.grab, () => this.buildingCabling || !!this.loading?.(), () => this.onLook?.());
     this.scene.environmentIntensity = DAY.environment;
     // A lost graphics context (a GPU reset, or pages with maps running their own WebGL) comes back with the
     // environment, shadows and textures rebuilt instead of a blank view.
     this.renderer.domElement.addEventListener("webglcontextlost", e => {
-      e.preventDefault(); this.lost = true; cancelAnimationFrame(this.frame); this.frame = 0; this.onLook?.();
+      e.preventDefault(); this.lost = true; this.losses++; cancelAnimationFrame(this.frame); this.frame = 0; this.onLook?.();
     });
-    this.renderer.domElement.addEventListener("webglcontextrestored", () => {
+    const restored = () => {
       this.lost = false; this.bufferValid = false; this.table.lost();
       // the renderer's own state starts again: an opaque background, then the environment
       this.renderer.setClearColor(this.clearColour, 1);
@@ -195,7 +202,17 @@ export class RoomOrbit {
       });
       this.onContextRestored?.();
       this.invalidate();
+      for (const tell of this.afterRestore.splice(0)) tell();
+    };
+    this.renderer.domElement.addEventListener("webglcontextrestored", () => {
+      // The pictures the page let go of once the chip had them (lean-pictures.ts) come back first, so that the first drawing
+      // gives the chip everything again; the view counts as lost until then. A line too slow for that: the view comes back
+      // without them after [context] pictures_wait, and they are drawn as they arrive.
+      if (!pictureCounts().gone) { restored(); return; }
+      const loss = this.losses, back = () => { if (loss === this.losses && this.lost && !this.ended) restored(); };
+      void Promise.race([refillPictures(), new Promise(r => setTimeout(r, 1000 * LIGHTING.context.pictures_wait))]).then(back, back);
     });
+    this.picturesBack = whenPicturesBack(() => this.invalidate());
     this.shadow.castShadow = true;
     this.shadow.shadow.mapSize.set(2048,2048);
     // bias set with the frustum (buildRoom); offset and filter radius: runtime-lighting.toml [key]
@@ -562,7 +579,7 @@ export class RoomOrbit {
     const ext = this.renderer.getContext().getExtension("WEBGL_lose_context");
     if (!ext) return Promise.reject(new Error("WEBGL_lose_context is not available"));
     return new Promise(resolve => {
-      this.renderer.domElement.addEventListener("webglcontextrestored", () => requestAnimationFrame(() => requestAnimationFrame(() => resolve())), { once: true });
+      this.afterRestore.push(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       ext.loseContext(); setTimeout(() => ext.restoreContext(), 120);
     });
   }
@@ -1158,7 +1175,7 @@ export class RoomOrbit {
   dispose() {
     this.finishGrab(false);
     this.visible=false; this.unwatchRatio();
-    cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide); clearTimeout(this.settle); this.ended = true; this.looks.dispose();
+    cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide); clearTimeout(this.settle); this.ended = true; this.looks.dispose(); this.picturesBack();
     this.controls.dispose(); clearObjects(this.room); clearObjects(this.overlay); this.cabling.dispose();
     this.shadow.shadow.dispose(); this.ceilingShadow.shadow.dispose(); this.environment?.dispose(); this.table.dispose(); this.renderer.dispose();
     this.renderer.domElement.remove(); this.tags.remove();

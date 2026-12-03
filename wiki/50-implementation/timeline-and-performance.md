@@ -297,6 +297,7 @@ machine): the first person after 9.1 s and everybody after 12.9 s (before the qu
 Still a wait: 5 s to the first person, whose 8 materials and 5 shadow passes take 0.3 to 0.6 s each. The people have no first look:
 their vertex stage makes one as dear as a material of theirs (an estimate: about 1.8 s more to build, people about 3 s earlier). The studio environment's six
 programs still hold the page for 0.45 s right after the room has come. Not measured: Windows, phones, Safari.
+What the room holds in memory, in WebKit at a phone's screen and in Chrome, and what it lets go of: [the room's memory](room-memory.md).
 
 ### Editing and dragging (2026-12-02)
 

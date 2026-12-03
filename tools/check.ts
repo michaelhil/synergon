@@ -428,6 +428,7 @@ if (!fast) {
     ["control-room demo", "room-control-room-check.ts"],
     ["people move", "room-people-motion-check.ts"],
     ["shader programs", "room-programs-check.ts"],
+    ["room memory", "room-memory-check.ts"],
     ["edit and drag path", "room-edit-path-check.ts"],
     ["reconnect", "room-reconnect-check.ts"],
     ["release of the page", "room-release-check.ts"],
