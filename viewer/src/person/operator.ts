@@ -38,8 +38,10 @@ export interface Targets {
   seat: V3;                                  // seat reference point: where the hip centre goes
   recline: number;                           // trunk lean back from vertical, degrees
   grip: { l: Stick; r: Stick };              // joysticks
+  noSticks?: boolean;                        // a seat without joysticks (chair-binding.ts): `grip` is only the solver's stand-in then, and a hand keeps out of nothing there
   elbow: { l: V3; r: V3 };                   // armrest points the elbows swivel toward (IK poles)
   armrest: { l: V3; r: V3 };                 // where a flat palm rests
+  restTop?: { l?: number; r?: number };      // the height of what a resting hand lies over (the key tops, the worktop): its thumb is laid on it, not into it
   touch: V3; touchNormal: V3;                // touchscreen point and the direction the screen faces
   feet: { l: V3; r: V3 };                    // resting place of each sole's centre under the ankle, on the floor
   pedals: Pedal[]; kneeOut: number;          // pedals; how far the knees fall outward, metres
@@ -391,6 +393,19 @@ export class Operator {
     }
   }
 
+  /** A thumb that hangs below what the hand rests over (`top`, package height) is raised until it lies there: its base by `thumb_lift_share`
+   *  of the turn, the rest from its middle joint on (all at the base the web of the thumb broke into an edge). The pose of a resting hand
+   *  lets the thumb hang 17 to 34 mm below the key tops, where the men's was buried in the keys (designer, 2026-12-03). */
+  private liftThumb(s: "l" | "r", H: Hand, top: number) {
+    const D = this.D, ids = CHAINS[0].map((b) => this.j(`${b}_${s}`)), hj = this.j(`hand_${s}`), base = add(this.P[hj], qrot(D[hj], sub(this.P0[ids[0]], this.P0[hj])));
+    const reach = (ax: V3, deg: number) => { let p = base; return ids.map((j, i) => (p = add(p, qrot(qmul(qaxis(ax, i ? deg : deg * FING.thumb_lift_share), D[j]), i < 2 ? sub(this.P0[ids[i + 1]], this.P0[j]) : H.tipRest!.thumb)))); };
+    const ax = cross(sub(reach([0, 1, 0], 0)[2], base), [0, 1, 0]); if (len(ax) < 1e-6) return;
+    const low = (deg: number) => Math.min(...reach(ax, deg).map((p, i) => p[1] - H.segR!.thumb[i])) - top + FING.thumb_sink;
+    if (low(0) >= 0) return;
+    let lo = 0, hi = FING.thumb_lift_most as number; if (low(hi) > 0) for (let it = 0; it < HAND.thumb_iterations; it++) { const m = (lo + hi) / 2; if (low(m) < 0) lo = m; else hi = m; }
+    ids.forEach((j, i) => { D[j] = qmul(qaxis(ax, i ? hi : hi * FING.thumb_lift_share), D[j]); });
+  }
+
   // ---- forward kinematics in delta space ---------------------------------------------------------------------------------------
   fk(from = 0) {
     const pv = this.ix["pelvis"];
@@ -699,7 +714,7 @@ export class Operator {
         return [P, Dh2];
       };
       let [P, Dh] = blend(Dt, Pt);
-      // whenever the hand is not holding the grip, the palm and the forearm keep out of it. The palm is three capsules, wrist to
+      // whenever the hand is not holding the grip, the palm and the forearm keep out of it (a seat with joysticks). The palm is three capsules, wrist to
       // the index, middle and little-finger knuckles; the forearm is its last stretch toward last frame's elbow. The hand is pushed
       // off the grip's axis until they clear its radius by a little more than the held grip itself has them; toward the
       // touchscreen the fingertip keeps its point: that share of the correction turns the hand about the fingertip instead.
@@ -715,7 +730,7 @@ export class Operator {
       const palmBase = Math.max(0, contact(Pg, Dg, true, 0)[0]) * (1 - away);                  // what the held grip itself has (accepted contact)
       const held = ARM.held;
       const palmClear = (P_: V3, D_: Q): [V3, Q] => {
-        if (!(wg < W * held)) return [P_, D_];
+        if (T.noSticks || !(wg < W * held)) return [P_, D_];
         const f = wt / (wg + wt + 1e-9); let out = P_, Dq = D_;
         for (let it = 0; it < ARM.clear_iterations; it++) { const [push, dir, at] = contact(out, Dq, false, palmBase); if (push <= ARM.clear_done) break;
           if (f > 0) { const tip = add(out, qrot(Dq, H.tip)), arm = sub(at, tip), w = cross(arm, mul(dir, push * f)), a = len(w) / Math.max(dot(arm, arm), 1e-6);
@@ -792,6 +807,7 @@ export class Operator {
         }
       }
       if (!aimed) this.clampFingers(s, H, centre, axis, dt, wg / W);
+      const top = T.restTop?.[s]; if (!aimed && top !== undefined && wa / W > held) this.liftThumb(s, H, top);
     }
     for (const s of ["l", "r"]) for (const seg of ["thigh", "calf"]) for (const k of [1, 2]) { const n = `${seg}_twist_0${k}_${s}`; if (this.ix[n] !== undefined) D[this.ix[n]] = D[this.j(`${seg}_${s}`)]; }
     for (let j = 0; j < this.names.length; j++) if (!OWN.test(this.names[j]) && this.parent[j] >= 0) D[j] = D[this.parent[j]];     // helper joints beyond the 82 ride on their parent (the rig's drivers pose them afterwards)

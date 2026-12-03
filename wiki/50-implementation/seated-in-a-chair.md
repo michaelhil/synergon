@@ -180,10 +180,33 @@ reach as strained but passing; it is what this desk and chair give.
 ![Operator D, a man in a cap, seated in a task chair at operator desk A seen from the side and above, his right hand on the keyboard and his left arm down at his side](../img/control-room/demo-operator-d-seated.jpg)
 *Operator D at operator desk A (daylight). Look at the right forearm laid over the worktop to the keyboard and the left hand resting in the lap.*
 
+## Resting palms (2026-12-03)
+
+A task chair has no joysticks, but the solver keeps a stand-in pair for everybody, and a hand that does not hold its joystick keeps its palm and forearm out of it. So a hand resting at a desk was
+pushed off its place by a joystick that is not there. The chair binding now says so (`Targets.noSticks`), and the solver keeps such a hand out of nothing ([D-77](../20-decisions/decision-log.md#d-77)). At a rig
+everything is as it was: there the joysticks are real.
+
+**Measured** (*tested*, 2,304 answers with 63,814 numbers, before and after: the demo as it is and with seven other sets of bodies, each with hands on armrests, in the lap and on the desk top, chairs low, high and turned):
+
+| What moved | How much | Why the new value is right |
+|---|---|---|
+| distance of a resting hand from its place (`hand_error_mm`), 67 hands | by up to 45 mm, every one to 0 | the hand lies where the report says it rests |
+| gap between a forearm and the desk or the parts around, 31 reports (26 of them visible in `person.report`'s text) | by up to 7 mm | measured on the forearm as it lies now |
+| elbow above the armrest pad, forearm above the worktop, wrist angle | by up to 11 mm, 13 mm and 4° | the same |
+| the release ids and fingerprints the viewing check names (the rig's release carries the person's parameters, which got three records) | 24 answers | its findings are the same |
+| everything else: eyes, sight lines, reach shares, legs, rigs, standing people | nothing | |
+
+At a worktop without a keyboard, which the library's desks do not have, the push was 74 mm (median man) and 78 mm (tall heavy man). One resting hand still keeps its distance on purpose: over a worktop 66 cm high the
+115 kg man's own body holds his hands 18 mm further out.
+
+**The thumb.** The first version failed in pictures: with the push gone the thumb tips were buried in the keys (a designer agent, shown both versions unlabelled, chose the old one). The resting pose lets the thumb hang 17 to 34 mm
+below the key tops; the old push had hidden that for one hand. A thumb over a desk is now raised as far as a whole thumb needs, a little over half of the turn at its base and the rest from its middle joint on (`operator.ts` `liftThumb`,
+`Targets.restTop`, `[operator.fingers] thumb_*`); raised to the key tops, and all at the base, its web broke into an edge (second round). It moves no measured value. **The designer** (fresh agents, versions unlabelled): round 1 chose the old one (thumbs); round 2 passed the new one narrowly; round 3 passed it and vetoed the old one, whose thumb tips read as cut off. The next point: a crease at the web of the raised thumb ("the best result is the old web with the thumb lifted clear of the keys"). As before, the hands as a whole are below the benchmark: palms hover, cuffs gape, operator C's skin is chalky under lamps.
+
 ## Checks made
 
-- `viewer/src/person/chair-binding.test.ts`, 9 tests: what makes a chair a seat; the cushion line; the seat rule for
-  three bodies; feet and armrest hands; the chair's adjustments; hands at a desk; a person posed again and again has every finger
+- `viewer/src/person/chair-binding.test.ts`, 10 tests: what makes a chair a seat; the cushion line; the seat rule for
+  three bodies; feet and armrest hands; the chair's adjustments; hands at a desk; a resting palm lies where it is told; a person posed again and again has every finger
   where it was ([the little finger](several-people.md#the-little-finger-that-kept-opening)); what cannot be done is said.
 - `server/control-room.test.ts`: the demo's seven people; the three reports; the viewing check at five seats; a person
   seated, aimed, stood up and seated again by command; storing and transferring.

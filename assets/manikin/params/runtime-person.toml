@@ -130,6 +130,9 @@ shift_max = { value = 0.06, unit = "m", range = 0.02, class = "assumed", basis =
 shift_rate = { value = 0.25, unit = "m_per_s", range = 0.1, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "Lab operator.ts solve: how fast that outward shift follows." }
 
 [operator.fingers]
+thumb_sink = { value = 0.012, unit = "m", range = 0.005, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "2026-12-03: how far the thumb's outermost capsule may lie below the surface a resting hand is over. The capsule is wider than the thumb, the keyboards are lower in front than at their key tops, and in pictures thumbs at 17 to 21 mm were whole and those at 29 to 34 mm buried (designer, rounds 1 and 2)." }
+thumb_lift_share = { value = 0.55, unit = "ratio", range = 0.2, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "2026-12-03 (designer, round 2: 'a hard, straight-edged ledge, as if the thumb were glued on'): this share of the raise at the thumb's base joint, the rest from its middle joint on." }
+thumb_lift_most = { value = 40, unit = "deg", range = 10, class = "assumed", basis = "by_eye", tier = "cosmetic", evidence = "2026-12-03 (designer: thumbs buried in the keys): the most the thumb of a hand resting over a desk is raised at its base so that it lies on the key tops or the worktop; the demo's hands need up to 25 degrees." }
 life_deg = { value = 2.5, unit = "deg", range = 1, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "Lab operator.ts solve: idle finger movement when not gripping." }
 life_rate = { value = 1.9, unit = "per_s", range = 0.5, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "Lab operator.ts solve: angular rate (rad/s) of the finger life." }
 thumb_share = { value = 0.4, unit = "ratio", range = 0.2, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "Lab operator.ts solve: the thumb takes this share of the finger life." }

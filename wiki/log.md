@@ -1733,3 +1733,9 @@ the demo's scene page reaches its full look with no live frames and no page erro
 Not verified: Safari on an iPhone restoring a tab. A page from before this release names no release and is not compared.
 
 Page: [workspaces, projects, scenes](50-implementation/workspaces-projects-scenes.md).
+
+## 2026-12-03 · Resting palms lie where they are told (not released)
+
+Asked for by the owner. A hand resting at a desk was pushed aside by the solver's stand-in joystick, which a task chair does not have. The chair binding now says that there is none ([D-77](20-decisions/decision-log.md#d-77)).
+Compared before and after: 63,814 numbers, 604 differ, all of them hand, wrist, elbow and forearm values of people in chairs; 67 resting hands were up to 45 mm off their place and are 0 now, none is further away.
+The new test fails on the code before. A fresh designer agent, shown both versions unlabelled, passed it and vetoed the version before (third round; a crease at the thumb's web stays). [Resting palms](50-implementation/seated-in-a-chair.md#resting-palms-2026-12-03).

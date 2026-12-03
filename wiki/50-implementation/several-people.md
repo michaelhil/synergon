@@ -221,8 +221,7 @@ The pass covers the finger, not the hands as a whole, which are still below the 
 
 **Left as it is, and known:**
 
-- The stand-in joystick also pushes a resting **palm** aside (`operator.ts` `palmClear`; it does not drift). *Measured* against the stand-in moved away, where each is 0 mm: 3 to 4 mm at the supervisor's keyboard,
-  up to 18 mm for a woman at a low one, 74 and 80 mm for the median and the tall man at a worktop without a keyboard. Not changed here, because `person.report` gives those distances.
+- The stand-in joystick also pushed resting **palms** aside; fixed on the same day: [resting palms](seated-in-a-chair.md#resting-palms-2026-12-03).
 - At a rig, a hand resting on the armrest while the joystick leans as far as it goes toward it: the middle fingertip lies 7 to 15 mm in the lever. It used to open in steps of 8°.
 - The moving scripts' hands between grip and touchscreen use an allowance recorded from the grips held before. No scene uses these scripts.
 - The designer's next point: seen from outside and above, the fingers at the rig's joysticks cup the air beside the handle (70 mm thick, [the grip finding](person-in-viewer.md)).

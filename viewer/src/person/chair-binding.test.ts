@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { build } from "../../../generator/build.ts";
 import { Operator, SCRIPTS, defaultTargets, sit, solveStill, type Controls, type Targets } from "./operator.ts";
 import { nodesFromGlb, type KNode } from "../../../shared/kinematics.ts";
+import { quatRotate } from "../../../shared/math.ts";
 import type { Manifest } from "../../../shared/manifest.ts";
 import { rigViewFromNodes, pkgToModel } from "./rig-binding.ts";
 import { chairBinding, cushionLine, isChair, CHAIR_RECORD, type ChairAround, type ChairBinding } from "./chair-binding.ts";
@@ -150,6 +151,20 @@ describe("a person seated at a desk", () => {
     expect([plain.targets.aims!.lHand!.id, plain.targets.aims!.rHand!.id]).toEqual(["desk-x/D_desk_front_edge", "desk-x/D_desk_front_edge"]);
     expect(plain.targets.aims!.lHand!.point![0]).toBeGreaterThan(0.1); expect(plain.targets.aims!.rHand!.point![0]).toBeLessThan(-0.1);
   });
+  test("a resting palm lies where it is told: in a chair there is no joystick to keep out of", () => {
+    // the solver's stand-in joystick pushed palms aside: by 74 and 80 mm at a worktop without a keyboard (until 2026-12-03)
+    for (const who of Object.keys(PERSONS)) for (const top of [0.66, 0.7, 0.74, 0.78]) for (const onto of [0.14, null]) {
+      if (who === "M95H" && top === 0.66 && onto === null) continue;                                         // the 115 kg man's own body keeps his hands 18 mm further out over a worktop this low
+      const { op, b } = bind(who, {}, { desk: desk(0.12, top, onto) }), r = b.report as any;
+      for (const side of ["left", "right"]) expect([who, top, onto, side, r.hands[side].hand_error_mm]).toEqual([who, top, onto, side, 0]);
+      // the same in the pose the page draws and the server measures
+      op.targets = { ...defaultTargets(op), ...b.targets } as Targets; solveStill(op, SCRIPTS[b.script], 0);
+      for (const s of ["l", "r"] as const) expect(op.report.handErr[s]).toBeLessThan(0.0005);
+      // the thumb lies on the keys (the worktop), not in them: the resting pose let its capsule hang 17 to 34 mm below the key tops
+      const aim = b.targets.aims!, surface = onto === null ? top : top + 0.015;
+      for (const s of ["l", "r"] as const) if (/^desk-x/.test(aim[`${s}Hand`]!.id)) { const j = op.j(`thumb_03_${s}`), tip = op.P[j][1] + quatRotate(op.D[j], op.hands[s].tipRest!.thumb)[1]; expect([who, top, onto, s, tip - op.hands[s].segR!.thumb[2] > surface - 0.0125 ? "on it" : "in it"]).toEqual([who, top, onto, s, "on it"]); }
+    }
+  }, 60_000);
   test("posed again and again, every joint is where it was: the fingers of a resting hand give way to nothing", () => {
     // as the page does it: one solver per person, the chair bound anew at every change, then the still (one step of 1/30 s)
     const round = (q: number[]) => q.map((x) => Math.round(x * 1e6) / 1e6);
@@ -166,7 +181,7 @@ describe("a person seated at a desk", () => {
       // no joystick in a chair: the fingers are as the hand's own pose has them (the clamp had opened them by up to 40 degrees)
       expect([...Object.values(op.fingerOpen.l), ...Object.values(op.fingerOpen.r)].filter((x) => x > 0)).toEqual([]);
     }
-  });
+  }, 60_000);
   test("a hand does what it is told: armrest, lap, a rest on a point, a pointing finger; what cannot be done rests and is said", () => {
     const around: ChairAround = { desk: desk(0.12, 0.74, 0.14), hands: { l: { mode: "lap" }, r: { mode: "armrest" } }, look: { id: "wall/S_screen", point: [6, 1.5, 2.2] } };
     const { op, b } = bind("M50", {}, around), s = posed(op, b), r = b.report as any;

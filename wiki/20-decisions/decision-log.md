@@ -26,6 +26,7 @@ tags: [decisions, log, platform]
 - [D-74](#d-74) (2026-12-03) deletes the single-station product; its ergonomic report is now `person.report` for scenes.
 - [D-75](#d-75) (2026-12-03) puts the room's lights in one fixed table and shows the room in a first look until its programs are built.
 - [D-76](#d-76) (2026-12-03) lets fingers give way to a grip only while a hand moves onto or off it.
+- [D-77](#d-77) (2026-12-03) lets nothing keep a resting hand away from its place in a seat without joysticks.
 - New decisions get the next free number. To retire one, mark it "superseded by D-xx"; never delete or renumber.
 
 ## How to read an entry
@@ -654,3 +655,12 @@ project's working files.
 - **Reason.** A finger can only be in the way of a grip it is moving to or from. The result then depends on the pose, not on how often a person was posed, and the first picture no longer needs a second solve.
 - **Alternatives.** Emptying the opening at every start while keeping the clamp for resting hands: no drift, but the fingers still give way to a joystick that is not there (8° in a drawn still, up to 40° in a solve with a time step of 0). A mark on task chairs alone ("no joysticks here"): keeps the clamp for hands resting at a rig, which would bend their middle finger back when the stick leans toward them. Working out the clamp's allowance from the hand instead of recording it: changes the OPERATE clip in the asset viewer, which the designer had passed.
 - **Consequences.** The supervisor's little fingers are 16° less open at two joints than in release D. No measured value changes. The same stand-in joystick still pushes resting palms aside; that is a separate change, because it moves reported distances.
+
+<a id="d-77"></a>
+### D-77 — In a seat without joysticks nothing keeps a resting hand away from its place (2026-12-03)
+
+- **Decided by / status.** The owner asked for the fix ("fix the resting palms and rig operators' fingers next"); an AI agent chose the rule; a fresh designer agent, shown both versions unlabelled, passed it and vetoed the version before (third round; a crease at the thumb's web stays). In the code since 2026-12-03; whether it is released is the owner's decision.
+- **Context.** The solver's stand-in joysticks, there for a person not bound to any seat, pushed the palms of people in task chairs aside ([resting palms](../50-implementation/seated-in-a-chair.md#resting-palms-2026-12-03)).
+- **What.** The chair binding marks its targets `noSticks`, and the solver then skips keeping the palm and the forearm out of the grips.
+- **Alternatives.** Moving the stand-in far away: the same effect by a trick, and a pointing hand starts from it. Giving a chair no grips at all: every reader of `Targets.grip` would have to allow for it.
+- **Consequences.** Distances in `person.report` move by up to 8 mm for people at desks, and their hands lie where the report says. Rigs are unchanged.

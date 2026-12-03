@@ -163,7 +163,7 @@ export function chairBinding(person: BindingPerson, chair: RigView, around: Chai
 
   // ---- the hip: survey-true height above the cushion, back on the backrest (rig-binding.ts, the same rule) -----------------------
   const base = defaultTargets(op), savedIdle = op.idle;
-  const T: Targets = { ...base, elbow: { l: armElbow.l, r: armElbow.r }, armrest: { l: armrest.l, r: armrest.r }, recline };
+  const T: Targets = { ...base, noSticks: true, restTop: {}, elbow: { l: armElbow.l, r: armElbow.r }, armrest: { l: armrest.l, r: armrest.r }, recline };
   const still: Controls = { ...sit(), headOverride: [0, 0] }, seated: Controls = sit();
   const solveWith = (t: Targets, c: Controls) => { op.targets = t; op.idle = null; op.resetRun(); op.solve(c, 0); };
   const at = (n: string): V3 => op.P[op.j(n)];
@@ -224,12 +224,12 @@ export function chairBinding(person: BindingPerson, chair: RigView, around: Chai
   const pole = (s: "l" | "r"): V3 => { const e = CB.desk.elbow_pole as number[]; return add(shoulder[s], [(s === "l" ? 1 : -1) * e[0], e[1], e[2]]); };
   const desk = around.desk, up: V3 = [0, 0, 1];
   /** where a hand rests on the desk the chair stands at: at the keyboard, else on the worktop in front of the person */
-  const deskRest = (s: "l" | "r"): { id: string; point: V3 } | null => {
+  const deskRest = (s: "l" | "r"): { id: string; point: V3; top: number } | null => {
     if (!desk) return null;
     const sg = s === "l" ? 1 : -1, D = CB.desk;
-    if (desk.keyboard) { const k = desk.keyboard; return { id: `${desk.id}/${k.id}`, point: pk(add(add(add(k.origin, mul(k.x, -D.keyboard_palm_back)), mul(k.y, sg * D.keyboard_hands_apart / 2)), mul(up, D.keyboard_palm_above))) }; }
+    if (desk.keyboard) { const k = desk.keyboard; return { id: `${desk.id}/${k.id}`, point: pk(add(add(add(k.origin, mul(k.x, -D.keyboard_palm_back)), mul(k.y, sg * D.keyboard_hands_apart / 2)), mul(up, D.keyboard_palm_above))), top: pk(k.origin)[1] }; }
     const e = desk.edge, along = dot(sub(place.origin, e.origin), e.y), apart = Math.abs(shoulder.l[0] - shoulder.r[0]) * D.worktop_hands_share;
-    return { id: `${desk.id}/D_desk_front_edge`, point: pk(add(add(add(e.origin, mul(e.y, along + sg * apart / 2)), mul(e.x, D.worktop_palm_ahead)), mul(up, D.worktop_palm_above))) };
+    return { id: `${desk.id}/D_desk_front_edge`, point: pk(add(add(add(e.origin, mul(e.y, along + sg * apart / 2)), mul(e.x, D.worktop_palm_ahead)), mul(up, D.worktop_palm_above))), top: pk(e.origin)[1] };
   };
   const reaches = (s: "l" | "r", p: V3) => p[2] > shoulder[s][2] && len(sub(p, shoulder[s])) <= armLen(s) * CB.desk.reach_share;
   const lapRest = (s: "l" | "r"): V3 => {
@@ -240,11 +240,11 @@ export function chairBinding(person: BindingPerson, chair: RigView, around: Chai
   const handRep: Record<string, unknown> = {}, choice: Record<string, ChairHandAim | { mode: "auto" }> = { l: around.hands?.l ?? { mode: "auto" }, r: around.hands?.r ?? { mode: "auto" } };
   const place1 = (s: "l" | "r", want: ChairHandAim | { mode: "auto" }) => {
     const S = s.toUpperCase(), key = `${s}Hand` as "lHand" | "rHand", side = s === "l" ? "left" : "right";
-    const onArmrest = () => { T.armrest[s] = armrest[s]; T.elbow[s] = armElbow[s]; named[key] = { mode: "rest", id: `D_armrest_${S}`, point: armrest[s] }; };
-    const onPoint = (id: string, p: V3) => { T.armrest[s] = p; T.elbow[s] = pole(s); named[key] = { mode: "rest", id, point: p }; };
+    const onArmrest = () => { delete T.restTop![s]; T.armrest[s] = armrest[s]; T.elbow[s] = armElbow[s]; named[key] = { mode: "rest", id: `D_armrest_${S}`, point: armrest[s] }; };
+    const onPoint = (id: string, p: V3, top?: number) => { if (top === undefined) delete T.restTop![s]; else T.restTop![s] = top; T.armrest[s] = p; T.elbow[s] = pole(s); named[key] = { mode: "rest", id, point: p }; };
     if (want.mode === "armrest") return onArmrest();
     if (want.mode === "lap") return onPoint("lap", lapRest(s));
-    if (want.mode === "auto") { const d = deskRest(s); if (d && reaches(s, d.point)) return onPoint(d.id, d.point); if (d) notes.push(`the ${side} hand does not reach ${d.id} from this chair (${mm(len(sub(d.point, shoulder[s])))} mm from the shoulder, arm ${mm(armLen(s))} mm): it rests on the armrest`); return onArmrest(); }
+    if (want.mode === "auto") { const d = deskRest(s); if (d && reaches(s, d.point)) return onPoint(d.id, d.point, d.top); if (d) notes.push(`the ${side} hand does not reach ${d.id} from this chair (${mm(len(sub(d.point, shoulder[s])))} mm from the shoulder, arm ${mm(armLen(s))} mm): it rests on the armrest`); return onArmrest(); }
     if (!want.point) { notes.push(`the ${side} hand's target ${want.id} is not in the scene: it rests as it would without one`); return place1(s, { mode: "auto" }); }
     const p = pk(want.point);
     if (want.mode === "rest") { if (reaches(s, p)) return onPoint(want.id, p); notes.push(`the ${side} hand does not reach ${want.id} to rest on it: it rests as it would without a target`); return place1(s, { mode: "auto" }); }

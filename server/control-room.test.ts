@@ -110,7 +110,7 @@ describe("the demo: a control room", () => {
       for (const side of ["left", "right"]) {
         expect([id, side, r.hands[side].out_of_reach_mm]).toEqual([id, side, 0]);
         if (r.hands[side].on === "lap") { expect(r.hands.over_desk[side]).toBeUndefined(); expect(r.hands[side].hand_error_mm).toBeLessThan(40); }
-        else { expect(r.hands[side].hand_error_mm).toBeLessThan(12); expect(r.hands.over_desk[side].forearm_underside_above_worktop_mm).toBeGreaterThanOrEqual(8); }     // [chair_binding.desk] forearm_clear
+        else { expect(r.hands[side].hand_error_mm).toBeLessThan(1); expect(r.hands.over_desk[side].forearm_underside_above_worktop_mm).toBeGreaterThanOrEqual(8); }     // [chair_binding.desk] forearm_clear
         expect(r.feet.leg_short_of_floor_mm[side]).toBe(0);
         expect(r.feet.foot_error_mm[side]).toBeLessThan(1);
       }
