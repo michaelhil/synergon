@@ -1,6 +1,6 @@
 ---
 title: Lessons learned
-tldr: Fifty-five numbered lessons (L-01 to L-55) from building a 3D asset from photos with a team of AI agents, each one sentence with its evidence and how it is now applied, grouped by topic, with a top ten and a map to the failures and patterns behind them.
+tldr: Fifty-seven numbered lessons (L-01 to L-57) from building a 3D asset from photos with a team of AI agents, each one sentence with its evidence and how it is now applied, grouped by topic, with a top ten and a map to the failures and patterns behind them.
 status: living
 updated: 2026-11-23
 tags: [lessons, measurement, modelling, review, agents, viewer, planning]
@@ -62,7 +62,8 @@ tags: [lessons, measurement, modelling, review, agents, viewer, planning]
 | [L-25](#l-25) | F-01, F-11, F-12 | P-13 | | [L-50](#l-50) | F-27 | — |
 | [L-51](#l-51) | F-30 | P-20 | | [L-53](#l-53) | F-30 | — |
 | [L-52](#l-52) | F-30, F-31 | — | | [L-54](#l-54) | F-29 | — |
-| [L-55](#l-55) | F-32 | — | | | | |
+| [L-55](#l-55) | F-32 | — | | [L-56](#l-56) | — | P-15 |
+| [L-57](#l-57) | — | — | | | | |
 
 ---
 
@@ -329,6 +330,20 @@ tags: [lessons, measurement, modelling, review, agents, viewer, planning]
 
 - The redesign was built in a copy of the viewer while modellers kept rendering with the old one. Fourteen address-parameter sets give pixel-identical pictures in both (one deliberate change: the operator's-eye view now sits exactly on the eye point).
 - Now: the comparison is acceptance test T49.
+
+<a id="l-56"></a>
+**L-56. A new "not ready yet" state needs its own ugly cases: a second edit, a lost graphics context, somebody who never stops moving.**
+
+- The first look of release D (2026-12-03) passed every browser check and three engines. A fresh reviewer then proved three dead ends in it within 40 minutes: the first look came back and never ended, a lost and restored context left an empty view for good, and whoever kept turning the view saw nobody.
+- The designer, from a film and not from stills, found the fourth: a man shown for 3 s with his arms down before he pointed. The release before had it too.
+- Now: each is a named case of `tools/room-programs-check.ts` that fails on the code before.
+
+<a id="l-57"></a>
+**L-57. What a shader program costs depends on small things that the source does not show: measure the first visit with no cache.**
+
+- A program costs a library and a pipeline, and every cache hides both from a developer's machine; the check makes each shader text unique.
+- A loop whose bound is the number of lights, not a constant with a `break`, cost 5 ms a frame. A see-through material that is drawn from both sides makes two programs.
+- Now: the number of programs of the demo is checked (`tools/room-programs-check.ts`), and the lights cannot change it ([the light table](../50-implementation/lighting.md#the-light-table-2026-12-03)).
 
 ## Planning and documentation
 

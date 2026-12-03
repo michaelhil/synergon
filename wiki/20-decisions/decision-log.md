@@ -24,6 +24,7 @@ tags: [decisions, log, platform]
 - [D-71](#d-71) (2026-12-02) lightens the chairs', desks' and rig's dark colours and the lighting view, for demos, over the photos' colours.
 - The campaign of December 2026 added [D-72](#d-72) (what it changes first, and which ideas were dropped after an adversarial review) and [D-73](#d-73) (no old releases and no backward compatibility from its release B on).
 - [D-74](#d-74) (2026-12-03) deletes the single-station product; its ergonomic report is now `person.report` for scenes.
+- [D-75](#d-75) (2026-12-03) puts the room's lights in one fixed table and shows the room in a first look until its programs are built.
 - New decisions get the next free number. To retire one, mark it "superseded by D-xx"; never delete or renumber.
 
 ## How to read an entry
@@ -633,3 +634,12 @@ project's working files.
 - **Context.** Scenes replaced the first product, one station in one page, but its server, page, commands, MCP, command line, checks and wiki pages were still in the repository, and the only report of reach and clearance for a seated person was inside it.
 - **What.** `person.report` gives that report for any person of a scene: at a station, in a task chair and standing, with the station's numbers unchanged and `not_applicable` where nothing is computed. The tests that guarded the public server were ported first. Then the product went: about 8,800 lines of code and six wiki pages; the lessons, failures, decisions and log stay.
 - **Consequences.** Nothing reads the old product's stored data any more; what is left of it on the host is untouched. Reading the scene format /1 and the retired room database goes in a later release, once the housekeeping of release B has finished.
+
+<a id="d-75"></a>
+### D-75 — A first visit: one light table, a build queue, and a first look of the room (2026-12-03)
+
+- **Decided by / status.** The coordinator, after the campaign's look review had set conditions, a designer agent with a veto had judged pictures and films, and a fresh reviewer had read the code. In force from release D.
+- **Context.** On a machine that has never seen the demo the 3D view waits for about 50 shader programs. The stage stayed empty for 9.5 s and stood still for up to 3.7 s; a third desk cost 25 programs and 1.9 s, because three.js builds the number of lights into every program.
+- **What.** The renderer always sees the same few lights; the others are in one table of 60 spot and 160 area places. A queue builds the programs a few at a time, people first. Until the room's own programs are there it stands in a cheaper first look, then the full look fades in over 0.6 s. People are left out of the first look and appear complete, in the pose they keep. `data-look` says when the full look is there.
+- **Alternatives.** A first look for people: left out, because their vertex stage makes one as dear as a material of theirs. Dropping lights or lobes: changes the picture. WebGPU: synthetic pipelines were built about three times faster in the campaign's audit (one machine), but three.js's WebGPU renderer was not tried here, a public report has it slower on scenes with many meshes, and the light and people shaders would have to be rewritten.
+- **Consequences.** Daylight costs 8 to 11 % more per frame, because its programs read the table too. Of 27 fixed views, 17 are within 1 level of the pictures from before and 10 differ in 1 to 14 pixels of 4.4 million, which the designer accepted. The light table changes three.js's own shader text, and throws when that text changes. An old page of an earlier release is offered a reload ([the live channel](../50-implementation/workspaces-projects-scenes.md#the-live-channel-and-the-public-limits)).

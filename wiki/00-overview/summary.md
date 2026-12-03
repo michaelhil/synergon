@@ -8,6 +8,8 @@ tags: [overview, summary, results]
 
 # Summary
 
+**Campaign, release D** (2026-12-03): a first visit to the demo shows the room after 0.6 s instead of 9.5 s (M2, nothing cached), the people complete and in their final pose from about 6 s on, and the view never stands still for more than about half a second. Another desk or light no longer builds programs. [A first visit](../50-implementation/timeline-and-performance.md#a-first-visit-2026-12-03), [D-75](../20-decisions/decision-log.md#d-75)
+
 **Campaign, release C** (2026-12-03): the single-station product is deleted, and its report of reach and clearance is the scene command `person.report`. [D-74](../20-decisions/decision-log.md#d-74)
 
 **Campaign, release B** (2026-12-02): the people of a scene share one copy of their model and textures, and the large textures come only when someone is drawn close. The whole browser needs about 1,020 MB for the demo instead of 1,830. On the server only the live release stays, stored scenes follow the current builds of their assets, and the builds nothing names any more are deleted. [What the people share](../50-implementation/several-people.md), [housekeeping](../50-implementation/workspaces-projects-scenes.md), [D-73](../20-decisions/decision-log.md#d-73)

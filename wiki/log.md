@@ -1569,3 +1569,16 @@ Release **20261202T233507Z-4416532**, live at 00:44. `bun run deploy --dry-run` 
 example, `/api/session`, `/api/doc`, `/mcp` and `/workspaces` answer 404, and the example opens in 3D without page errors.
 
 Housekeeping of release B: at 00:33 still not `done`, with 5 old builds kept; the restart begins a new ten-minute wait. A scene that someone has open is not moved.
+
+## 2026-12-03 · Campaign: release D built (not yet live)
+
+A first visit to the 3D view: the light table, the build queue, the first look of the room and the "full look is there" signal ([D-75](20-decisions/decision-log.md#d-75),
+[numbers](50-implementation/timeline-and-performance.md#a-first-visit-2026-12-03)). A fresh designer judged the pictures and vetoed one thing: the pointing man was shown with his
+arms down for 3 s (the release before did it too); fixed, and the veto lifted from new pictures. A fresh reviewer proved three dead ends in the queue; fixed, each with a case
+in `tools/room-programs-check.ts` that fails on the code before ([L-56](60-lessons/lessons-learned.md#l-56)).
+
+Also: the live channel's first event says the site's release, and a page that reconnects to another one offers to load itself again. The message card moves to the lower edge once
+the room is drawn. "Save picture" says that it waits for the full look.
+
+Left as they are: about 7 s of empty chair when a link opens on a face; a ragged dark fringe under one monitor in the first look; the finger drift ([release B's entry](#2026-12-02--campaign-release-b-built-not-yet-live) has it).
+Not verified: a phone, Windows, real Safari.

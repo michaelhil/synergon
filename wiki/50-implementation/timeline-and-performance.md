@@ -274,6 +274,9 @@ medians, seconds from the click to the picture on the screen (`work/campaign/d/f
 | all frames over 100 ms together | 9.9 → 4.6 | 9.8 → 4.6 | 8.4 → 4.6 |
 | programs linked, drawn before all people are there | 50, 41 → 38, 37 | the same | the same |
 
+These are from d5e04b7. After the designer's and the reviewer's corrections (ecf36af), two headless runs each on a busier machine: the room 10.1 → 0.6 s, the first
+person 10.1 → 6.2, everybody 12.2 → 9.2, the full look 12.2 → 10.1, the longest time without a frame 3.9 → 0.5; 38 programs linked and drawn.
+
 The room was "drawn" after 5.8 s before, but that picture took 3.7 s more to reach the screen. A returning visit (every cache full, five
 runs each, alternating, the machine busy): the room 404 → 370 ms, the first person 842 → 896 ms, everybody 1,749 → 1,670 ms, the longest
 time without a frame 151 → 143 ms.
