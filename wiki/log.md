@@ -1687,3 +1687,10 @@ looks like WebKit's screenshots leaving out the perspective part; real Safari wa
 
 The first release check of it failed in the distribution's own verification, with 502 for two texture files. The new overlap check passed. The 502 was the stand-in site's: it logged requests that the page
 itself had given up as a server that did not answer ([F-37](60-lessons/failures-and-fixes.md#f-37)); the finger fix's release, above, corrects it.
+
+## 2026-12-03 · Released: live screens that overlap
+
+Release **20261203T100606Z-6a51043**, live at 11:20. Full check 1,311 s on a busy Mac, 60 results, 0 failures, on mains; pushed to `main`, `bun run deploy --prepared` (22.8 s; every live check passed). The live
+site's `room-entry.js` is the built one. The shared example, which has no live pages on its screens, opened three times in headless Chrome without page errors, both people there, full look after 4.6 to 12.0 s;
+"Placing people" did not stay. The overlap itself was looked at on the furnished demo from the same code on a local server with the real Leitbild pages, from near the owner's viewpoint: the desk's dashboard
+covers the wall's map. Not looked at: the owner's own scene on the live site, real Safari, phones.
