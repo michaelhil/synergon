@@ -6,6 +6,10 @@
 //   a first visit with a driver made slow (each program "ready" only SLOW_MS after it was asked for): the whole room in the first look
 //                 before the first person, its grid included; nobody in it before everything of them is built; the fade, and a camera
 //                 move that ends it at once; then the full look, and nothing drawn at rest
+//   poses         whoever is drawn stands or sits as they stay: no joint of anybody moves after the drawing they first appear in, also of two
+//                 who look at each other and of one who points at a screen (until 2026-12-03 the pointing man of the demo stood with his
+//                 arms down for 2 to 3 s on a first visit and then jumped)
+//   a lost graphics context, in the full look and in the middle of a first visit, and a program that cannot be built: the full look comes
 //   a returning one, its browser's caches full: never a drawing in the first look (not on a CI runner, which compiles in software)
 // Says its counts in the last line; a release that needs more programs changes LINKED and DRAWN with its reason.
 import { strict as assert } from "node:assert";
@@ -17,6 +21,11 @@ import { serveRoom } from "./room-serve.ts";
 process.env.SYNERGON_DEMO_CONTENT ??= "off";
 
 const LINKED = 39, DRAWN = 38, SLOW_MS = 120;
+/** Every drawing of the view: where each drawn person's joints are; kept when one moved by more than 0.05 mm. */
+const POSES = String.raw`(() => { if (window.top !== window) return; const X = window.__poses = {}, hook = () => { const s = window.__synergonView?.scene?.(); if (!s) { setTimeout(hook, 5); return; }
+  s.onAfterRender = (r, _s, camera) => { if (!camera.layers.isEnabled(0)) return; s.traverseVisible(o => { const id = o.userData.roomPerson ?? o.userData.roomOperator; if (id === undefined || o.name !== 'person') return;
+    let drawn = false; const now = {}; o.traverse(b => { if (b.isSkinnedMesh && b.visible && b.layers.mask) drawn = true; if (b.isBone) now[b.name] = b.matrixWorld.elements.slice(12, 15); }); if (!drawn) return;
+    const l = X[id] ??= [], last = l.at(-1)?.now; let far = 0, joint = ''; if (last) for (const n in now) { const d = Math.hypot(...now[n].map((v, k) => v - last[n][k])); if (d > far) { far = d; joint = n; } } if (!last || far > 5e-5) l.push({ joint, mm: Math.round(far * 1000), now }); }); }; }; hook(); })()`;
 const HOOK = (slow: number) => String.raw`(() => { if (window.top !== window) return;
   const P = WebGL2RenderingContext.prototype, X = window.__programs = { linked: 0, drawn: 0, early: [], before: null }, at = new WeakMap(), seen = new WeakSet(), names = new WeakMap(), text = new WeakMap(); let cur = null;
   const wrap = (n, f) => { const g = P[n]; P[n] = function (...a) { return f.call(this, g, a); }; }, DONE = 0x91B1, status = P.getProgramParameter;
@@ -37,9 +46,15 @@ const FULL = "document.querySelector('.rv-stage')?.dataset.people?.split(' ').le
 const programs = (page: Page) => page.evaluate("window.__programs") as Promise<{ linked: number; drawn: number; early: string[]; before: { linked: number; drawn: number }; room?: { people: number; look: string }; veil?: { people: number } }>;
 const counts = (page: Page) => page.evaluate("window.__synergonView.counts()") as Promise<{ renders: number; first: number }>;
 const still = (page: Page) => page.waitFor(`(async () => { const n = window.__synergonView.counts().renders; await new Promise(r => setTimeout(r, 500)); return window.__synergonView.counts().renders === n && ${FULL}; })()`, "a view at rest", 60_000);
-async function open(scene: string, slow = 0, query = "") {
+/** Nobody's joints moved after the drawing they first appeared in. */
+async function posed(page: Page, what: string) {
+  const all = await page.evaluate("Object.fromEntries(Object.entries(window.__poses).map(([id, l]) => [id, l.slice(1).map(p => p.joint + ' ' + p.mm + ' mm')]))") as Record<string, string[]>;
+  assert.equal(Object.keys(all).length, 7, what + ": seven people drawn"); assert.deepEqual(Object.entries(all).filter(([, l]) => l.length), [], what + ": somebody was drawn in another pose first");
+}
+const LOSE = "(() => { const c = document.querySelector('.rv-orbit canvas'), x = window.__lose ??= c.getContext('webgl2').getExtension('WEBGL_lose_context'); x.loseContext(); setTimeout(() => x.restoreContext(), 150); })()";
+async function open(scene: string, slow = 0, query = "", script = "") {
   const page = await browser.page("about:blank"); await page.viewport(1280, 860);
-  await page.call("Page.addScriptToEvaluateOnNewDocument", { source: HOOK(slow) }); await page.call("Page.navigate", { url: `${site}/workspaces/${scene}?person_idle=0${query}` });
+  await page.call("Page.addScriptToEvaluateOnNewDocument", { source: HOOK(slow) }); await page.call("Page.addScriptToEvaluateOnNewDocument", { source: POSES + ";" + script }); await page.call("Page.navigate", { url: `${site}/workspaces/${scene}?person_idle=0${query}` });
   return page;
 }
 try {
@@ -55,7 +70,18 @@ try {
   assert(!await slow.evaluate("document.querySelector('.rv-first-look')"), "the first look's last picture stays over the view");
   const early = s.early.filter(n => !/^PMREM/.test(n));
   assert(early.length <= 3, "drawn with programs that were not finished: " + s.early.join(", "));      // the studio environment's three lit ones
+  await posed(slow, "a first visit");
   await slow.close();
+
+  // two who look at each other and one who points, the graphics context lost and given back while they are built
+  const other = await post("/api/projects/command", { id: "demo.open", args: {} }), set = (person: string, aims: object) => post(`/api/scenes/${other.scene}/command`, { id: "person.set", args: { person, aims } });
+  await set("standing-1", { look: { person: "standing-2" } }); await set("standing-2", { look: { person: "standing-1" } });
+  const pair = await open(other.scene, SLOW_MS);
+  await pair.waitFor("document.querySelector('.rv-stage')?.dataset.people?.split(' ').length >= 2", "two people behind a slow driver", 180_000);
+  await pair.evaluate(LOSE); await pair.waitFor("document.querySelector('.rv-stage').dataset.look !== 'full'", "the view building again", 10_000);
+  await pair.waitFor(FULL, "the full look after a context lost in the middle of a first visit", 180_000); await still(pair);
+  await posed(pair, "two who look at each other");
+  await pair.close();
 
   // a camera move ends the fade at once
   const moved = await open(scene, SLOW_MS);
@@ -77,6 +103,7 @@ try {
   await page.waitFor(FULL, "the demo", 120_000); await still(page);
   const p = await programs(page), { linked, drawn } = p.before;
   assert(linked <= LINKED && drawn <= DRAWN, `${linked} programs linked and ${drawn} drawn before all seven people are there (${LINKED} and ${DRAWN} allowed)`);
+  await posed(page, "a returning visit");
   const n0 = (await counts(page)).renders; await Bun.sleep(1200); assert.equal((await counts(page)).renders, n0, "the view at rest draws nothing");
   const state = await (await fetch(`${site}/api/scenes/${scene}/state`)).json() as any, desk = state.instances.find((i: any) => i.id === "desk-a").release, command = (id: string, args: object) => post(`/api/scenes/${scene}/command`, { id, args });
   const before = (await programs(page)).linked, dim = (on: boolean) => page.waitFor(`document.querySelector('.rv-stage').classList.contains('rv-dim') === ${on}`, on ? "the lighting view" : "daylight", 3000);
@@ -88,6 +115,16 @@ try {
   // a returning visitor: a scene opened again, every cache full; a busy machine gets three tries
   if (!process.env.CI) { let seen = 1; for (let k = 0; k < 3 && seen; k++) { const again = await open(scene); await again.waitFor(FULL, "the demo again", 120_000); seen = (await counts(again)).first; await again.close(); } assert.equal(seen, 0, "a returning visitor saw the first look three times"); }
   const errors = [...new Set(page.errors)]; assert.deepEqual(errors, []);
+  // the context lost in the full look: the same picture again
+  const picture = "(() => { const f = window.__synergonView.frame(), o = []; for (let i = 0; i < f.px.length; i += 4 * 997) o.push(f.px[i], f.px[i + 1], f.px[i + 2]); return o; })()";
+  const was = await page.evaluate(picture) as number[]; await page.evaluate(LOSE); await page.waitFor("document.querySelector('.rv-stage').dataset.look !== 'full'", "the view building again", 10_000);
+  await page.waitFor(FULL, "the full look after a lost context", 120_000); await still(page);
+  const is = await page.evaluate(picture) as number[], off = is.filter((v, i) => Math.abs(v - was[i]!) > 2).length;
+  assert(off < is.length * .001, `${off} of ${is.length} values differ after a lost context`);
+  // a program that cannot be built keeps nobody waiting
+  const broken = await open(scene, 0, "", "(() => { const P = WebGL2RenderingContext.prototype, f = P.shaderSource; P.shaderSource = function (s, t) { return f.call(this, s, /SHADER_NAME wood_light/.test(t) && /fragColor|FragColor/.test(t) ? 'broken' : t); }; })()");
+  await broken.waitFor(FULL, "the full look with a program that cannot be built", 120_000);
+  assert(broken.errors.some(e => /wood_light|Shader Error/.test(e)), "the broken program is reported");
   console.log(`Programs: ${linked} linked, ${drawn} drawn before all seven people are there (${LINKED}, ${DRAWN} allowed); none for daylight, the ceiling, a third and a fourth desk; a slow driver's room stood in the first look before the first person (${drawnFirst} drawings), and a returning visitor never saw it`);
 } finally { await browser.close(); service.close(); rmSync(temp, { recursive: true, force: true }); }
 process.exit(0);
