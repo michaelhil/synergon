@@ -99,13 +99,15 @@ try {
   await held.close();
 
   // counts, and what a change of the light or another desk builds
-  const page = await open(scene);
-  await page.waitFor(FULL, "the demo", 120_000); await still(page);
+  // (the wall display's model comes late: whoever looks and points at it waits for it)
+  const state = await (await fetch(`${site}/api/scenes/${scene}/state`)).json() as any, release = (id: string) => state.instances.find((i: any) => i.id === id).release as string, wall = release("wall-display").split("#")[1]!;
+  const page = await open(scene, 0, "", `(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (String(u.url ?? u).includes("${wall}/model.glb")) { window.__late = true; await new Promise(d => setTimeout(d, 1500)); } return r; }; })()`);
+  await page.waitFor(FULL, "the demo", 120_000); assert(await page.evaluate("window.__late"), "the wall display's model was not held back"); await still(page);
   const p = await programs(page), { linked, drawn } = p.before;
   assert(linked <= LINKED && drawn <= DRAWN, `${linked} programs linked and ${drawn} drawn before all seven people are there (${LINKED} and ${DRAWN} allowed)`);
   await posed(page, "a returning visit");
   const n0 = (await counts(page)).renders; await Bun.sleep(1200); assert.equal((await counts(page)).renders, n0, "the view at rest draws nothing");
-  const state = await (await fetch(`${site}/api/scenes/${scene}/state`)).json() as any, desk = state.instances.find((i: any) => i.id === "desk-a").release, command = (id: string, args: object) => post(`/api/scenes/${scene}/command`, { id, args });
+  const desk = release("desk-a"), command = (id: string, args: object) => post(`/api/scenes/${scene}/command`, { id, args });
   const before = (await programs(page)).linked, dim = (on: boolean) => page.waitFor(`document.querySelector('.rv-stage').classList.contains('rv-dim') === ${on}`, on ? "the lighting view" : "daylight", 3000);
   await page.evaluate("document.querySelector('.rw-lighting').click()"); await dim(false); await page.evaluate("document.querySelector('.rw-lighting').click()"); await dim(true);
   await command("lighting.set", { ceiling: { countX: 3, countY: 2 } }); await command("lighting.set", { ceiling: { on: false } }); await command("lighting.set", { ceiling: { on: true } });
