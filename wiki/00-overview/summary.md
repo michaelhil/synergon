@@ -2,11 +2,13 @@
 title: Summary
 tldr: Synergon supports work environment layout, design and evaluation, organised as Workspace → Project → Scene. Its first example is a photo-estimated remote operator’s station with an adjustable rig and a seated person, placed in scenes that people and AI agents edit together.
 status: living
-updated: 2026-12-02
+updated: 2026-12-03
 tags: [overview, summary, results]
 ---
 
 # Summary
+
+**The campaign's results** (2026-12-03): measured before and after, what was not reached or tested, and what is left to the owner. [The campaign of December 2026](../70-results/performance-campaign.md)
 
 **Campaign, release D** (2026-12-03): a first visit to the demo shows the room after 0.6 s instead of 9.5 s (M2, nothing cached), the people complete and in their final pose from about 6 s on, and the view never stands still for more than about half a second. Another desk or light no longer builds programs. [A first visit](../50-implementation/timeline-and-performance.md#a-first-visit-2026-12-03), [D-75](../20-decisions/decision-log.md#d-75)
 

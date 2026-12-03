@@ -1594,3 +1594,8 @@ On the live site afterwards: homepage and shared example open in 3D in headless 
 pages of this release will notice: they offer to reload.
 
 Housekeeping of release B is still not `done` (someone has an old scene open), so the three commits that stop reading old data still wait.
+
+## 2026-12-03 · Campaign: the final measurement
+
+The code the campaign started from against release D, in pairs on the same Mac, written up with the corrections, what was not reached or tested and the owner's open decisions in
+[the campaign's results](70-results/performance-campaign.md). The first run used the wrong starting commit (`5405363`); repeated against `0a719a8`.
