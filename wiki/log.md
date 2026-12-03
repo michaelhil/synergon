@@ -1754,3 +1754,11 @@ Release **20261203T130551Z-6f089c0**, live at 14:16, on the owner's yes ("Yes, r
 
 It is a new build of `rig-b@1`. The first housekeeping round was through at 14:27: `done` true, 0 stay, 0 limited, 0 unreadable, 4 builds kept (as before). The shared example moved by itself from the old build to the new one (version 43).
 On the live site in headless Chrome: the example opened three times without page errors, both people there, full look; with the new build the seated operator's fingers close round the right joystick, seen from close. Not looked at: the owner's own scenes, a phone, real Safari.
+
+## 2026-12-03 · Pictures drawn alone (not released)
+
+Asked for by the owner after the measuring rig's "out of sight" still cost 28 to 33 % of a core. The cause: the rigs' two camera screens are pictures drawn inside the canvas, so hiding their frames hid nothing, and every picture (10 a second) cost a part render that walked the whole scene, 458 draw calls and 7 to 8 ms of script each.
+Now a redraw for pictures alone draws the picture screens alone (2 draw calls) over the kept picture and its depth wherever that gives the whole render's pixels, and the part render everywhere else; whether something blended shows over a picture screen is asked of the graphics chip with an occlusion query.
+Proved pixel for pixel against a whole render in 924 renders, 16 cases, Chrome at ratios 2 and 1 and WebKit at an iPhone's screen at 3 and 1 (antialiasing on); the control without the checks finds glass in front at once. With every frame hidden from outside: 38 → 31 % of a core (lighting view), 36 → 30 % (daylight), real pages 56 → 33 %; WebKit about 3 points. The room alone is 1.5 to 2.4 %.
+The screen light's two full renders a second in the lighting view (`lightTick`) were left alone. New: `viewer/src/picture-render.ts` with its tests, step *pictures alone* in `tools/room-live-content-check.ts`. Branch `live-content-idle-cost`, not pushed, not deployed.
+[Pictures drawn alone](50-implementation/pictures-drawn-alone.md).

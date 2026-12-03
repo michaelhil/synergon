@@ -4,8 +4,9 @@
 // agent commands without reloading frames, Restart and Undo, the loading rule, Not answering, the viewers' reports,
 // the Settings switch, Save picture without tab capture, and a lost graphics context; then the picture path on the
 // rig's curved monitor: pictures drawn into the screen and hidden behind the seat, one redraw per content tick with a
-// still camera, screen light, Save picture with the pictures, rate 0 out of sight, Use on a picture screen, a lost
-// context, and the plate for pages without pictures on a curved screen. Prints `ok <step>` or `FAIL <step>: …`; exit
+// still camera, the sheets drawn alone and pixel-identical to a whole render, screen light, Save picture with the
+// pictures, rate 0 out of sight, Use on a picture screen, a lost context, and the plate for pages without pictures on a
+// curved screen. Prints `ok <step>` or `FAIL <step>: …`; exit
 // code 1 on any failure.
 //   bun tools/room-live-content-check.ts
 // As on the CI runner (software WebGL; 8 to 15 min): CI=1 SYNERGON_CHROME_FLAGS="--use-angle=swiftshader
@@ -517,6 +518,22 @@ try {
   await A.screenshot(join(temp, "curved.png"));
   // no redraw storm: with a still camera, one redraw per content tick (10 a second), also with a second picture screen
   const still1 = await rendersPerS(A, 2000);
+  // the picture-only render (picture-render.ts), the monitor seen from behind its seat: with a still camera and nothing but
+  // pictures changing, the sheet is drawn alone and the whole scene is not walked once per picture (until 2026-12-03 every
+  // content tick walked all 458 meshes of the demo, 7 to 8 ms of script each); and what the sheet alone draws is, pixel for
+  // pixel, what a whole render draws then
+  type Counted = { walks: number; screens: number; content: number; fallbacks: Record<string, number> };
+  const a16 = await A.evaluate("window.__synergonRenders()") as Counted;
+  await sleep(3000);
+  const b16 = await A.evaluate("window.__synergonRenders()") as Counted;
+  const walks16 = (b16.walks - a16.walks) / 3, alone16 = (b16.screens - a16.screens) / 3;
+  await A.evaluate("window.__synergonProveAlone(12)");
+  const alone = `window.__synergonProofs().filter(p => p.kind === "alone")`;
+  const proofs16 = (await until<{ differ: number; drawn: number; most: number }[]>(A, `(() => { const p = ${alone}; return p.filter(q => q.drawn > 0).length >= 3 ? p : null; })()`, 6000)) ?? await A.evaluate(alone) as { differ: number; drawn: number; most: number }[];
+  await A.evaluate("window.__synergonProveAlone(0)");
+  step(alone16 >= 5 && walks16 <= 3 && proofs16.length >= 3 && proofs16.every(p => p.differ === 0) && proofs16.filter(p => p.drawn > 0).length >= 2,
+    "pictures alone: a still camera draws the picture sheets alone, walks the scene at most 3 times a second, and the sheets alone are pixel-identical to a whole render",
+    `${alone16.toFixed(1)} drawn alone/s, ${walks16.toFixed(1)} walks/s, fallbacks ${JSON.stringify(b16.fallbacks)}; proofs ${proofs16.map(p => `${p.differ} of ${p.drawn} drawn px differ (most ${p.most})`).join("; ")}`);
   await command("content.show", { instance: "station-b", screen: "S_mon_screen", item: "pictures", app: "fake" });
   await A.evaluate(`document.querySelector('[aria-label="Return to whole scene"]')?.click()`);
   await until(A, `!document.querySelector('.rv-stage').dataset.focusedAsset`, 5000);
