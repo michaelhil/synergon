@@ -431,11 +431,12 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     const now=!missing && !loading() && (!detail || detail.full) && (full || stage.dataset.look==="full") ? "full" : first ? "first" : "loading";
     if (stage.dataset.look===now) return;
     stage.dataset.look=now;
-    if (now==="full") { orbit.settled(); for (const done of fullWaits.splice(0)) done(); }
+    if (now==="full") { orbit.settled(); for (const done of fullWaits.splice(0)) done(true); }
   }
-  const fullWaits:(()=>void)[]=[];
-  /** Settles when the full look is there (at once in the plan). */
-  const fullLook=()=>{ markLook(); return mode!=="3d" || stage.dataset.look==="full" ? Promise.resolve() : new Promise<void>(done=>fullWaits.push(done)); };
+  const fullWaits:((there:boolean)=>void)[]=[];
+  /** Settles when the full look is there (at once in the plan): false when another view was chosen first, or the page closes. */
+  const fullLook=()=>{ markLook(); return mode!=="3d" || stage.dataset.look==="full" ? Promise.resolve(true) : new Promise<boolean>(done=>fullWaits.push(done)); };
+  const otherView=()=>{ for (const done of fullWaits.splice(0)) done(false); };
   function markPeople() {
     const shown=scene?.people.filter(p=>up(figures.get(p.id))) ?? [];
     const first=shown.find(p=>p.seat!==undefined);
@@ -567,7 +568,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   async function switchView(next:RoomViewMode) {
     if (disposed) return;
     if(next==="plan")leaveEye();
-    mode=next; live.viewChanged(); plan.cancel(); plan.svg.style.display=mode==="plan" ? "block" : "none";
+    otherView(); mode=next; live.viewChanged(); plan.cancel(); plan.svg.style.display=mode==="plan" ? "block" : "none";
     stage.dataset.view=mode; orbitHost.hidden=mode!=="3d";
     orbit?.show(mode==="3d");
     if (next==="3d") warmPerson();
@@ -709,7 +710,9 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     },
     async picture(){flush();if(shownInstances().some(i=>failures.has(i.release)))throw new Error("Resolve the missing asset before saving its picture.");
       if(shownInstances().some(i=>!models.has(i.id)) || personWaiting)throw new Error("The scene is still loading. Try again after its assets appear.");
-      await fullLook();
+      if (stage.dataset.look!=="full" && mode==="3d") setBusy("picture","Saving the picture once the view has its full look.");
+      const there=await fullLook(); setBusy("picture",null);
+      if (!there) throw new Error("The view changed before the picture was saved. Save it again.");
       const withLive=mode==="3d" && live.liveVisible();
       const {roomPicture}=await import("./room-picture.ts");return roomPicture(stage,mode,withLive?{plates:()=>live.plates()}:undefined);},
     /** Live screen content (room-frames.ts): states, Use and the Settings switch for the configurator. */
@@ -718,7 +721,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     setViewer(token:string){live.setViewer(token);},
     dispose() {
       if (disposed) return;
-      disposed=true;cancelAnimationFrame(poseFrame);clearTimeout(restTimer); peopleEpoch++; observer.disconnect(); plan.cancel(); for (const f of figures.values()) f.avatar?.dispose(); figures.clear(); live.dispose();
+      disposed=true;otherView();cancelAnimationFrame(poseFrame);clearTimeout(restTimer); peopleEpoch++; observer.disconnect(); plan.cancel(); for (const f of figures.values()) f.avatar?.dispose(); figures.clear(); live.dispose();
       detail?.dispose(); if (orbit) personCode?.closeFamilies(orbit.renderer);
       for (const model of models.values()) model.dispose();
       motion?.dispose(); assessLayer?.dispose(); orbit?.dispose();

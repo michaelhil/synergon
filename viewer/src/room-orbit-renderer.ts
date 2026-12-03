@@ -184,7 +184,7 @@ export class RoomOrbit {
       this.lost = false; this.bufferValid = false; this.table.lost();
       // the renderer's own state starts again: an opaque background, then the environment
       this.renderer.setClearColor(this.clearColour, 1);
-      this.looks.lost(); this.environment?.dispose(); void this.start();
+      this.looks.lost(); void this.start();
       this.renderer.shadowMap.needsUpdate = true;
       this.scene.traverse(o => {
         const materials = o instanceof THREE.Mesh || o instanceof THREE.Line ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
@@ -268,10 +268,13 @@ export class RoomOrbit {
   /** The first look's program first, then the studio environment, which every lit program reads: at once where the first came from a
    *  cache; on a first visit (its six programs hold the graphics process for half a second) once the room is drawn. */
   private async start() {
-    const cached = await this.looks.begin(); this.told(!cached);
+    const turn = ++this.starts, cached = await this.looks.begin(); this.told(!cached);
     if (!cached) await this.looks.drawn();
-    if (!this.lost && !this.ended) { this.environment = this.buildEnvironment(); this.looks.go(); this.invalidate(); }
+    // (the graphics context was lost meanwhile: its return starts again)
+    if (turn !== this.starts || this.lost || this.ended) return;
+    this.environment?.dispose(); this.environment = this.buildEnvironment(); this.looks.go(); this.invalidate();
   }
+  private starts = 0;
   private ended = false;
   /** `fresh`: whether this machine has yet to build the view's programs (a first visit). */
   private told: (fresh: boolean) => void = () => {};
@@ -288,8 +291,8 @@ export class RoomOrbit {
   /** The element the canvas and what is laid over it stand in. */
   get overlayHost() { return this.host; }
   private readonly layers: OrbitLayer[] = [];
-  /** Attach a layer: its group joins the scene, and the shaders of what is in it now are built in the
-   *  background. Settles when they are ready (at once where the browser cannot build in the background). */
+  /** Attach a layer: its group joins the scene, and the shaders of what is in it now are built by the
+   *  queue (shader-queue.ts). Settles when they are ready. */
   addLayer(layer: OrbitLayer): Promise<void> {
     this.layers.push(layer); this.scene.add(layer.group);
     return this.looks.want(passes(layer.group), Turn.Room).then(() => { layer.update(!this.drawing?.focused); this.invalidate(); });
@@ -798,7 +801,8 @@ export class RoomOrbit {
   private readonly table = new LightTable(this.renderer);
   /** The scene's lights into the light table; the ceiling's shadow map is drawn only while the ceiling lights are on. */
   private setTable(d: Drawing) {
-    this.table.set([...d.scene.instances.flatMap(i => { const m = d.models.get(i.id); return m ? [...m.lamps, ...m.screenLights] : []; }), ...this.ceilingSpots]);
+    // (the ceiling first: what finds no place any more is the last desk's lamps)
+    this.table.set([...this.ceilingSpots, ...d.scene.instances.flatMap(i => { const m = d.models.get(i.id); return m ? [...m.lamps, ...m.screenLights] : []; })]);
     const on = this.table.ceiling = this.ceiling.visible && this.ceilingSpots.length > 0, shadow = this.ceilingShadow.shadow;
     if (shadow.autoUpdate !== on) { shadow.autoUpdate = on; if (on) this.shadowsDirty = true; }
   }
