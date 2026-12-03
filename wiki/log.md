@@ -1656,3 +1656,10 @@ shown three unlabelled versions, passed the new one and vetoed the one after fiv
 
 Found beside it and left: the same stand-in pushes resting palms off their place (3 to 4 mm for the supervisor, up to 80 mm at a worktop without a keyboard). Details:
 [the little finger](50-implementation/several-people.md#the-little-finger-that-kept-opening).
+
+## 2026-12-03 · The finger fix merged with release E; a false 502 in the check
+
+`main` (release E) merged into the finger fix; only the end of this log conflicted. The first full check of the merged code had one failure, `dist`: two large textures of a person "failed with 502".
+The site and the finger fix had no part in it. The check's stand-in site (`tools/dist.ts`) passes the browser's abort on to the server and wrote every broken request down as a server that does not answer, also
+when the browser had only left the page. A person's large textures come after the full look, so closing the scene page could cut them off. A request the browser left is not logged any more; a server that does not answer
+still is 502. The new case in `tools/gate.test.ts` fails on the code before; `bun run dist` passed three times in a row without the fix too, so it was a race.

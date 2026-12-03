@@ -4,6 +4,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { serveFolder } from "./dist.ts";
 import { distDigest, failedChecks, holdLock, lockHolder, receiptRefusal, receiptsFor, runTool, sleepsIn, workingTree, writeReceipt, type CheckReceipt } from "./gate.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "gate-test-"));
@@ -109,3 +110,17 @@ test("the hash of the working folder is the commit's tree when nothing changed, 
   expect(tree).toMatch(/^[0-9a-f]{40}$/); expect(git("diff", "--cached", "--name-only")).toBe(staged);
   expect(tree === git("rev-parse", "HEAD^{tree}")).toBe(git("status", "--porcelain") === "");
 });
+
+test("the stand-in site: a request the browser left is not a failure of the server's, a server that does not answer is", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "synergon-stand-in-")), up = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch() { await Bun.sleep(1000); return new Response("texture"); } });
+  const site = serveFolder(dir, "/", { api: "http://127.0.0.1:" + up.port });
+  try {
+    const leave = new AbortController(), left = fetch(site.origin + "/api/library/x/a.top.bin", { signal: leave.signal }).catch((e) => e.name);
+    await Bun.sleep(200); leave.abort(); expect(await left).toBe("AbortError"); await Bun.sleep(300);
+    expect(site.log).toEqual([]);
+    expect((await fetch(site.origin + "/api/library/x/b.top.bin")).status).toBe(200);
+    await up.stop(true);
+    expect((await fetch(site.origin + "/api/library/x/c.top.bin")).status).toBe(502);
+    expect(site.log.map((l) => l.status)).toEqual([200, 502]);
+  } finally { await site.server.stop(true); await up.stop(true); rmSync(dir, { recursive: true, force: true }); }
+}, 20_000);

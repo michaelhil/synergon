@@ -44,6 +44,8 @@ export function serveFolder(dir: string, base = "/", opts: { api?: string; idleT
       headers.set("x-forwarded-for", srv.requestIP(req)?.address ?? "127.0.0.1");
       const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
       const up = await fetch(opts.api + url.pathname.slice(base.length - 1) + url.search, { method: req.method, headers, body, redirect: "manual", signal: req.signal }).catch(() => null);
+      // the browser left the page while this was loading (a person's large textures come after the full look): no answer of the server's, so not in the log
+      if (!up && req.signal.aborted) return new Response(null, { status: 499 });
       if (!up) return answer(502, "the Synergon server did not answer");
       const out = new Headers(up.headers);
       for (const h of ["content-encoding", "content-length", "connection", "transfer-encoding"]) out.delete(h);
