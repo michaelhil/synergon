@@ -173,6 +173,7 @@ export class ShaderQueue {
   async want(passes: Pass[], turn: Turn): Promise<void> { for (let era = -1; era !== this.era;) { ({ era } = this); await this.build(passes, turn, era); } }
   private async build(passes: Pass[], turn: Turn, era: number) {
     if (turn !== Turn.First) await this.environment;
+    passes = passes.filter(p => !this.sure.has(p.material)); if (!passes.length) return;
     if (this.cached) await this.together(passes);
     for (let left = passes.filter(p => !this.sure.has(p.material)), round = 0; era === this.era && left.length && round < 4; round++) {
       const one = new Map(left.map(p => [kind(p), p]));
