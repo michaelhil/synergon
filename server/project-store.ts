@@ -346,27 +346,31 @@ export class ProjectStore {
   /** Called with everything the store writes, until the returned function is called. */
   watch(look:(text:string)=>void) { watchers.add(look); return ()=>{watchers.delete(look);}; }
   /** Every stored scene and named version, each with the step that brings it to the current format and the current builds. */
-  renewals():{scene?:string;renew:()=>{state:"same"|"moved"|"stays"|"unreadable";limited:number}}[] {
+  renewals():{scene?:string;renew:(look?:boolean)=>{state:"same"|"moved"|"stays"|"unreadable"|"open";limited:number}}[] {
     return [...this.index.values()].flatMap(p=>[
-      ...p.workspaces.map(ws=>({scene:ws,renew:()=>this.renewScene(ws)})),
+      ...p.workspaces.map(ws=>({scene:ws,renew:(look?:boolean)=>this.renewScene(ws,look)})),
       ...fileIds(join(p.dir,"versions")).map(v=>({renew:()=>this.renewVersion(p,v)})),
       {renew:()=>this.renewEmbedded(p)}]);
   }
-  private renewScene(ws:string) {
+  /** `look`: someone has the scene open. Nothing is written then; "open" says that something would have been. */
+  private renewScene(ws:string,look=false) {
     const p=this.owner(ws), stored=p && this.readable(p,ws);
     if(!p || !stored) return {state:"unreadable" as const,limited:0};
     const path=join(p.dir,"scenes",ws+".json"), put=(record:RoomRecord)=>atom(path,storedText({...stored,sourceRevision:record.scene.version},storedRecord(record).text));
+    const oldFormat=()=>JSON.parse(load(path)).record.scene.schema!==ROOM_SCHEMA;
+    if(look && oldFormat()) return {state:"open" as const,limited:0};
     try {
       const {record,limited}=currentBuilds(stored.record,this.catalog);
+      if(record!==stored.record && look) return {state:"open" as const,limited:0};
       if(record!==stored.record) { put(record); return {state:"moved" as const,limited}; }
     } catch(e) {
       if(!(e instanceof RoomError)) throw e;
       this.note("builds",ws,e);
-      if(JSON.parse(load(path)).record.scene.schema!==ROOM_SCHEMA) put(stored.record);
+      if(oldFormat()) put(stored.record);
       return {state:"stays" as const,limited:0};
     }
     // a scene of the old format is read in the current one; here it is also written in it
-    if(JSON.parse(load(path)).record.scene.schema!==ROOM_SCHEMA) { put(stored.record); return {state:"moved" as const,limited:0}; }
+    if(oldFormat()) { put(stored.record); return {state:"moved" as const,limited:0}; }
     return {state:"same" as const,limited:0};
   }
   private renewVersion(p:Location, v:string) {

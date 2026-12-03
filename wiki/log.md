@@ -1599,3 +1599,12 @@ Housekeeping of release B is still not `done` (someone has an old scene open), s
 
 The code the campaign started from against release D, in pairs on the same Mac, written up with the corrections, what was not reached or tested and the owner's open decisions in
 [the campaign's results](70-results/performance-campaign.md). The first run used the wrong starting commit (`5405363`); repeated against `0a719a8`.
+
+## 2026-12-03 · Campaign: the housekeeping counted every open scene
+
+At 06:42 the public site still said `done: false`, two hours after release D. The entries above explained it with an old scene that someone has open. That was inferred, not seen, and
+the code did not support it: a round skipped **every** scene with an open page before looking at it, so one open scene that was current already was enough. On a site in use `done` could
+stay false for good, and the three commits that wait for it with it.
+
+Now an open scene is looked at without being written, and counts as open only when something of it would be moved (an older build in the scene or its Undo history, or the old scene
+format). The new case in `server/housekeeping.test.ts` fails on the code before. Nothing was lost by the fault: an open scene was never written, and builds that a file names were kept.

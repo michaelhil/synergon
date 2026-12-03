@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Manifest } from "../shared/manifest.ts";
-import { currentBuild, sceneReleases, type RoomInstance, type RoomScene } from "../shared/room.ts";
+import { currentBuild, ROOM_SCHEMA_V1, sceneReleases, type RoomInstance, type RoomScene } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
 import { currentBuilds, moveScene } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
@@ -198,6 +198,21 @@ describe("a round of housekeeping", () => {
     expect(s.archived(s.rig.digest)).toBe(true);
     await reader.cancel();
     expect(await s.api().tidy()).toMatchObject({ moved: 1, open: 0, deleted: 1, kept: 0, done: true });
+    s.close();
+  }, 60_000);
+  test("an open scene that is current already holds nothing up; one that would be written does, and is not written", async () => {
+    const s = await installation(), live = async () => { const r = (await s.api().fetch(new Request("http://localhost/api/scenes/" + s.scene + "/live"))).body!.getReader(); await r.read(); return r; };
+    let reader = await live(), text = readFileSync(s.file(s.scene), "utf8");
+    expect(await s.api().tidy()).toMatchObject({ moved: 0, stay: 0, open: 0, done: true });
+    expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
+    await reader.cancel();
+    // on current builds, but stored in the old format: still something to write
+    const d = JSON.parse(text); d.record.scene.schema = ROOM_SCHEMA_V1; text = JSON.stringify(d); writeFileSync(s.file(s.scene), text);
+    reader = await live();
+    expect(await s.api().tidy()).toMatchObject({ moved: 0, open: 1, done: false });
+    expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
+    await reader.cancel();
+    expect(await s.api().tidy()).toMatchObject({ moved: 1, open: 0, done: true });
     s.close();
   }, 60_000);
   test("a saved assessment is never changed: its scene moves, its build stays, and it replays to the same report", async () => {

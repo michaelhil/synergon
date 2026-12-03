@@ -18,7 +18,7 @@ export interface House {
   moved: number; limited: number;
   /** Scenes that stay on their builds because something of them would be lost. */
   stay: number;
-  /** Scenes not looked at because someone has them open: moved at a later round. */
+  /** Scenes with something to move that someone has open: moved at a later round. An open scene that is current does not count. */
   open: number;
   /** Builds deleted, and builds kept because a scene, a saved assessment or a package still names them. */
   deleted: number; kept: number;
@@ -79,13 +79,13 @@ export async function keepHouse(o: { dataDir: string; catalog: RoomCatalog; stor
     for (const item of store.renewals()) {
       await pause();
       if (stopped()) return house;
-      if (item.scene && o.viewers(item.scene)) { house.open++; continue; }
       let r: ReturnType<typeof item.renew>;
-      try { r = item.renew(); } catch (e) {
+      try { r = item.renew(!!item.scene && o.viewers(item.scene) > 0); } catch (e) {
         if ((e as { code?: string }).code === "ENOSPC") throw e;
         console.error("housekeeping:", e); r = { state: "stays", limited: 0 };   // one damaged file stops nobody else
       }
       if (r.state === "moved") house.moved++;
+      if (r.state === "open") house.open++;
       if (r.state === "stays") house.stay++;
       house.limited += r.limited;
     }
