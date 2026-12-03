@@ -1715,3 +1715,21 @@ itself again, once per release. `viewer/release-entry.js`, `tools/room-dist.ts`,
 **Not verified.** Safari on an iPhone restoring a tab. A page from before this release has no release number and is not compared.
 
 Page: [workspaces, projects, scenes](50-implementation/workspaces-projects-scenes.md), [checks](40-method/checks.md).
+
+## 2026-12-03 · Released: a page checks on every open that it is of the live release
+
+The owner: "Yes, release it". Release **20261203T114746Z-4378644**, on top of the live screens that overlap
+(20261203T100606Z-6a51043, deleted from the server as every earlier release is).
+
+How: the commit rebased onto `origin/main` (only this log conflicted; both entries kept); `bun run deploy --dry-run` from
+the clean commit (61 results, none failed; 837 s); pushed to `main`; `bun run deploy --prepared` (18 s; the server
+answers revision 4378644, nothing switched back).
+
+Then on the public site (*tested*, once each, headless WebKit at an iPhone 15 Pro's screen and headless Chromium at
+1280 × 800): the page names release 4378644 and loads once; a page handed out with another release's name, as a
+browser's kept copy would be, loads itself again once and then starts its app, with no loop. At the phone's screen
+the demo's scene page reaches its full look with no live frames and no page error.
+
+Not verified: Safari on an iPhone restoring a tab. A page from before this release names no release and is not compared.
+
+Page: [workspaces, projects, scenes](50-implementation/workspaces-projects-scenes.md).
