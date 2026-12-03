@@ -1746,3 +1746,11 @@ Asked for by the owner with the palms. In rooms the fingers wrapped the handle's
 file, the hand keeps its place on the handle at every lean, and a hand whose arm is too short lies beside the handle instead of in it ([D-78](20-decisions/decision-log.md#d-78)). The deepest overlap over 280 hands is 4.4 mm, against 17.
 With the joysticks let go no measured number moves; with them leaned a few do, all listed. New tests (C-117) fail on the code before. A fresh designer agent, shown both versions unlabelled, passed it in all three groups and vetoed the version before (third round).
 [Hands on the joysticks](50-implementation/person-in-viewer.md#hands-on-the-joysticks-in-a-room-2026-12-03).
+
+## 2026-12-03 · Released: resting palms and the operators' fingers
+
+Release **20261203T130551Z-6f089c0**, live at 14:16, on the owner's yes ("Yes, release"). `bun run deploy --dry-run` (its check 785.6 s, 61 results, 0 failures, on mains), pushed to `main`, `bun run deploy --prepared`
+(15.8 s; every live check passed, nothing switched back). It holds [D-77](20-decisions/decision-log.md#d-77) and [D-78](20-decisions/decision-log.md#d-78), both passed by designer agents.
+
+It is a new build of `rig-b@1`. The first housekeeping round was through at 14:27: `done` true, 0 stay, 0 limited, 0 unreadable, 4 builds kept (as before). The shared example moved by itself from the old build to the new one (version 43).
+On the live site in headless Chrome: the example opened three times without page errors, both people there, full look; with the new build the seated operator's fingers close round the right joystick, seen from close. Not looked at: the owner's own scenes, a phone, real Safari.
