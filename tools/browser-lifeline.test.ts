@@ -65,7 +65,7 @@ test("what cannot hold a pipe of ours ends with us all the same, and is left alo
   const killed = await run("await new Promise(() => setInterval(() => {}, 1000));"); expect(killed.alive()).toBe(true); killed.p.kill("SIGKILL"); await killed.p.exited;
   for (let i = 0; i < 100 && killed.alive(); i++) await Bun.sleep(20); expect(killed.alive()).toBe(false);
   const calledOff = await run("off(); await new Promise((r) => setTimeout(r, 300));"); await calledOff.p.exited; await Bun.sleep(300);
-  expect(calledOff.alive()).toBe(true); Bun.spawnSync(["pkill", "-9", "-P", String(calledOff.pid)]); process.kill(calledOff.pid, "SIGKILL");
+  expect(calledOff.alive()).toBe(true); process.kill(-calledOff.pid, "SIGKILL");   // its whole group at once: bash ends by itself when its sleep does
 }, 30_000);
 
 test("a page that hangs, and a browser that dies, end the wait with a message", async () => {
