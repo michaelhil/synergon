@@ -192,8 +192,10 @@ everything is as it was: there the joysticks are real.
 |---|---|---|
 | distance of a resting hand from its place (`hand_error_mm`), 67 hands | by up to 45 mm, every one to 0 | the hand lies where the report says it rests |
 | gap between a forearm and the desk or the parts around, 31 reports (26 of them visible in `person.report`'s text) | by up to 7 mm | measured on the forearm as it lies now |
-| elbow above the armrest pad, forearm above the worktop, wrist angle | by up to 11 mm, 13 mm and 4° | the same |
-| the release ids and fingerprints the viewing check names (the rig's release carries the person's parameters, which got three records) | 24 answers | its findings are the same |
+| elbow above the armrest pad, forearm above the worktop, wrist angle | by up to 10.6 mm, 13.4 mm and 3.6° | the same |
+| a hand's result against its target (`aims` `status`) | 30 from "short" to "contact" (15 left, 15 right) | the palm now reaches the place it was pushed off |
+| "elbow over the pad" | 3 from true to false | the elbow follows the hand to its place |
+| the release ids and fingerprints the viewing check names (the rig's release carries the person's parameters, which got three records) | 32 values: 16 release ids, 8 fingerprints and the 8 texts that print them | compared line by line: its findings are the same |
 | everything else: eyes, sight lines, reach shares, legs, rigs, standing people | nothing | |
 
 At a worktop without a keyboard, which the library's desks do not have, the push was 74 mm (median man) and 78 mm (tall heavy man). One resting hand still keeps its distance on purpose: over a worktop 66 cm high the

@@ -664,7 +664,7 @@ project's working files.
 - **Context.** The solver's stand-in joysticks, there for a person not bound to any seat, pushed the palms of people in task chairs aside ([resting palms](../50-implementation/seated-in-a-chair.md#resting-palms-2026-12-03)).
 - **What.** The chair binding marks its targets `noSticks`, and the solver then skips keeping the palm and the forearm out of the grips.
 - **Alternatives.** Moving the stand-in far away: the same effect by a trick, and a pointing hand starts from it. Giving a chair no grips at all: every reader of `Targets.grip` would have to allow for it.
-- **Consequences.** Distances in `person.report` move by up to 8 mm for people at desks, and their hands lie where the report says. Rigs are unchanged.
+- **Consequences.** The hands of people at desks lie where the report says. *Measured*, at most: a hand's distance from its place 45.4 mm (67 hands, all now 0), the forearm's underside above the worktop 13.4 mm, the elbow above the armrest pad 10.6 mm, the forearm's gap to the parts around 7.1 mm, the wrist 3.6°. 30 hand results go from "short" to "contact", and 3 elbows are no longer over their pad. Rigs are unchanged.
 
 <a id="d-78"></a>
 ### D-78 — The handle's cross-section is in the rig's description file, and a hand keeps its place on it (2026-12-03)
