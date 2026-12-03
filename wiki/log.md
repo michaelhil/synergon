@@ -1663,3 +1663,12 @@ Found beside it and left: the same stand-in pushes resting palms off their place
 The site and the finger fix had no part in it. The check's stand-in site (`tools/dist.ts`) passes the browser's abort on to the server and wrote every broken request down as a server that does not answer, also
 when the browser had only left the page. A person's large textures come after the full look, so closing the scene page could cut them off. A request the browser left is not logged any more; a server that does not answer
 still is 502. The new case in `tools/gate.test.ts` fails on the code before; `bun run dist` passed three times in a row without the fix too, so it was a race.
+
+## 2026-12-03 · Released: the finger fix
+
+Release **20261203T094523Z-4d4b72e**, live at 10:55. Full check 750.7 s, 59 results, 0 failures, on battery; pushed to `main`, `bun run deploy --prepared` (17.6 s; every live check passed). The bundle with
+the solver that the live site serves has the released file's hash. The shared example opened five times in headless Chrome without page errors. The first visit, about half a minute after the deploy,
+still showed "Placing people (0 of 2)" after 12 s; in the four after it both people were complete, in the three timed ones after 1.9 to 5.9 s. The cause of the slow one was not found.
+
+Not looked at on the live site: the supervisor's hands themselves. The shared example has nobody in a task chair, and a demo scene would have been stored on the server. The control-room check of the
+full check covers them on the same code.
