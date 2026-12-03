@@ -660,7 +660,7 @@ project's working files.
 <a id="d-77"></a>
 ### D-77 — In a seat without joysticks nothing keeps a resting hand away from its place (2026-12-03)
 
-- **Decided by / status.** The owner asked for the fix ("fix the resting palms and rig operators' fingers next"); an AI agent chose the rule; a fresh designer agent, shown both versions unlabelled, passed it and vetoed the version before (third round; a crease at the thumb's web stays). In the code since 2026-12-03; whether it is released is the owner's decision.
+- **Decided by / status.** The owner asked for the fix ("fix the resting palms and rig operators' fingers next"); an AI agent chose the rule; a fresh designer agent, shown both versions unlabelled, passed it and vetoed the version before (third round; a crease at the thumb's web stays). In force; the owner said yes to the release ("Yes, release", 2026-12-03).
 - **Context.** The solver's stand-in joysticks, there for a person not bound to any seat, pushed the palms of people in task chairs aside ([resting palms](../50-implementation/seated-in-a-chair.md#resting-palms-2026-12-03)).
 - **What.** The chair binding marks its targets `noSticks`, and the solver then skips keeping the palm and the forearm out of the grips.
 - **Alternatives.** Moving the stand-in far away: the same effect by a trick, and a pointing hand starts from it. Giving a chair no grips at all: every reader of `Targets.grip` would have to allow for it.
@@ -669,7 +669,7 @@ project's working files.
 <a id="d-78"></a>
 ### D-78 — The handle's cross-section is in the rig's description file, and a hand keeps its place on it (2026-12-03)
 
-- **Decided by / status.** The owner asked for the fix ("fix the resting palms and rig operators' fingers next"); an AI agent chose how; a fresh designer agent, shown both versions unlabelled, passed it in all three groups and vetoed the version before (third round). In the code since 2026-12-03; whether it is released is the owner's decision.
+- **Decided by / status.** The owner asked for the fix ("fix the resting palms and rig operators' fingers next"); an AI agent chose how; a fresh designer agent, shown both versions unlabelled, passed it in all three groups and vetoed the version before (third round). In force; the owner said yes to the release ("Yes, release", 2026-12-03).
 - **Context.** Only the asset viewer knew the handle's real shape, measured from the drawn mesh; in rooms the operators' fingers stood 5 to 9 mm beside the joystick ([hands on the joysticks](../50-implementation/person-in-viewer.md#hands-on-the-joysticks-in-a-room-2026-12-03)).
 - **What.** The rig's build writes the cross-section beside the profile; the solver fits the fingers on it from the hand's fixed place on the handle; a hand whose arm is too short is drawn beside the handle and the shortfall stays reported.
 - **Alternatives.** Measuring the mesh in the room as well: the server has no meshes, and there would be two copies of the same shape. Letting the hand turn behind the handle, or the trunk lean, so that a small woman reaches: it would hide a real reach finding.
