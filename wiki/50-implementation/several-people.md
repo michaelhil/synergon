@@ -106,8 +106,15 @@ holds for every body. Numbers: `runtime-person.toml` `[standing.*]`.
 
 ## In the viewer
 
-- One figure per person (`room-view.ts`), posed one at a time, the first seated person first (cold startup), the others
-  after it; a person whose target is another person is posed again once that one is drawn.
+- One figure per person (`room-view.ts`), posed one at a time: who the view shows before who it does not (a link to a face
+  shows that face first), then the seated ones in the scene's order, then the standing ones; on a
+  [first visit](timeline-and-performance.md#a-first-visit-2026-12-03) the standing ones first, who need fewest shader programs.
+- **Nobody is shown in another pose than the one they keep** (2026-12-03, the designer's veto). Somebody who stands is posed once
+  what they look and point at has loaded, somebody in a task chair once the scene's objects have; who looks at another person
+  comes after that person, and of two who look at each other the first is posed, kept hidden and posed again. Before, the
+  demo's pointing man was posed without the wall display on a first visit: his arms down for 2 to 3 s, then pointing from one picture
+  to the next (release a8d5877 the same). Who is there already stays as they are while a new target loads. The
+  `shader programs` check watches every joint of every drawing.
 - People of one package share everything they have in common ([what the people share](#what-the-people-share)).
 - **Each person's eye uniforms are its own** (`materials.ts` `eyeShell`, `opts.eyeUniforms`): one table for the page made
   every eye take the last-built tone's iris and the last-posed person's lids (the designer's REVIEW-P1 "iris regression";

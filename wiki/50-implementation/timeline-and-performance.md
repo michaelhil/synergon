@@ -282,7 +282,9 @@ itself with a triangle outside the view, never while the camera moves (4 s at mo
 the room's own are there it stands in [the first look](lighting.md#the-first-look-2026-12-03); the lights no longer decide the
 programs ([the light table](lighting.md#the-light-table-2026-12-03)); both eyes share a program, and the wet line has one
 instead of two. A machine whose caches hold the programs is told by how fast the first one is there, and gets them all at once.
-`data-look="full"` on the stage says when all of it is done.
+`data-look` on the stage says how far it is: "loading", "first" while the room stands in the first look (or that fades), "full" when all of it
+is done. The progress card moves from the middle to the lower edge once something is drawn, and counts the people in the picture. A
+graphics context that is lost and comes back, and a program that cannot be built, end in the full look too (checked).
 
 Still a wait: 5 s to the first person, whose 8 materials and 5 shadow passes take 0.3 to 0.6 s each. The people have no first look:
 their vertex stage makes one as dear as a material of theirs (an estimate: about 1.8 s more to build, people about 3 s earlier). The studio environment's six
