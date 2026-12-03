@@ -173,7 +173,7 @@ export class RoomOrbit {
     this.scene.add(this.ceilingShadow, this.ceilingShadow.target, this.ceiling, this.table.spare);
     this.scene.onBeforeRender = (_r, _s, camera) => this.table.write(camera);
     this.looks = new ShaderQueue(this.renderer, this.scene, [this.room, this.furniture, this.people, this.overlay], cast => { if (cast) this.shadowsDirty = true; this.fullPending = true; this.schedule(); },
-      () => this.moving || !!this.grab, () => !!this.loading?.(), () => this.onLook?.());
+      () => this.moving || !!this.grab, () => this.buildingCabling || !!this.loading?.(), () => this.onLook?.());
     this.scene.environmentIntensity = DAY.environment;
     // A lost graphics context (a GPU reset, or pages with maps running their own WebGL) comes back with the
     // environment, shadows and textures rebuilt instead of a blank view.
@@ -184,7 +184,7 @@ export class RoomOrbit {
       this.lost = false; this.bufferValid = false; this.table.lost();
       // the renderer's own state starts again: an opaque background, then the environment
       this.renderer.setClearColor(this.clearColour, 1);
-      this.looks.lost(); this.environment?.dispose(); void this.start();
+      this.looks.lost(); void this.start();
       this.renderer.shadowMap.needsUpdate = true;
       this.scene.traverse(o => {
         const materials = o instanceof THREE.Mesh || o instanceof THREE.Line ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
@@ -268,10 +268,17 @@ export class RoomOrbit {
   /** The first look's program first, then the studio environment, which every lit program reads: at once where the first came from a
    *  cache; on a first visit (its six programs hold the graphics process for half a second) once the room is drawn. */
   private async start() {
-    if (!await this.looks.begin()) await this.looks.drawn();
-    if (!this.lost && !this.ended) { this.environment = this.buildEnvironment(); this.looks.go(); this.invalidate(); }
+    const turn = ++this.starts, cached = await this.looks.begin(); this.told(!cached);
+    if (!cached) await this.looks.drawn();
+    // (the graphics context was lost meanwhile: its return starts again)
+    if (turn !== this.starts || this.lost || this.ended) return;
+    this.environment?.dispose(); this.environment = this.buildEnvironment(); this.looks.go(); this.invalidate();
   }
+  private starts = 0;
   private ended = false;
+  /** `fresh`: whether this machine has yet to build the view's programs (a first visit). */
+  private told: (fresh: boolean) => void = () => {};
+  readonly fresh = new Promise<boolean>(done => { this.told = done; });
   private buildEnvironment() {
     const pmrem = new THREE.PMREMGenerator(this.renderer), studio = new RoomEnvironment();
     const target = pmrem.fromScene(studio,.04);
@@ -284,8 +291,8 @@ export class RoomOrbit {
   /** The element the canvas and what is laid over it stand in. */
   get overlayHost() { return this.host; }
   private readonly layers: OrbitLayer[] = [];
-  /** Attach a layer: its group joins the scene, and the shaders of what is in it now are built in the
-   *  background. Settles when they are ready (at once where the browser cannot build in the background). */
+  /** Attach a layer: its group joins the scene, and the shaders of what is in it now are built by the
+   *  queue (shader-queue.ts). Settles when they are ready. */
   addLayer(layer: OrbitLayer): Promise<void> {
     this.layers.push(layer); this.scene.add(layer.group);
     return this.looks.want(passes(layer.group), Turn.Room).then(() => { layer.update(!this.drawing?.focused); this.invalidate(); });
@@ -381,6 +388,8 @@ export class RoomOrbit {
   /** The camera of the current view (the room's orbit camera, or the operator's eye). */
   currentCamera(): THREE.Camera { return this.eyeActive ? this.eyeCamera : this.camera; }
   inEye() { return this.eyeActive; }
+  /** Whether a room point lies in the view now. */
+  sees(p: RoomPoint) { const v = world(p).project(this.currentCamera()); return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 && v.z >= -1 && v.z <= 1; }
   /** The renderer's own size in CSS px (frames are placed in this space, never from getBoundingClientRect). */
   size(): [number, number] { return [this.width, this.height]; }
   /** The first of `objects` under a viewport point (client px), or null. */
@@ -792,7 +801,8 @@ export class RoomOrbit {
   private readonly table = new LightTable(this.renderer);
   /** The scene's lights into the light table; the ceiling's shadow map is drawn only while the ceiling lights are on. */
   private setTable(d: Drawing) {
-    this.table.set([...d.scene.instances.flatMap(i => { const m = d.models.get(i.id); return m ? [...m.lamps, ...m.screenLights] : []; }), ...this.ceilingSpots]);
+    // (the ceiling first: what finds no place any more is the last desk's lamps)
+    this.table.set([...this.ceilingSpots, ...d.scene.instances.flatMap(i => { const m = d.models.get(i.id); return m ? [...m.lamps, ...m.screenLights] : []; })]);
     const on = this.table.ceiling = this.ceiling.visible && this.ceilingSpots.length > 0, shadow = this.ceilingShadow.shadow;
     if (shadow.autoUpdate !== on) { shadow.autoUpdate = on; if (on) this.shadowsDirty = true; }
   }
@@ -853,6 +863,8 @@ export class RoomOrbit {
   private floorSlab: THREE.Mesh | undefined;
   private glassFloor: THREE.Mesh | undefined;
   private preparingCabling = false;
+  /** The cabling layer's programs are being built: the full look waits for them, so that the layer comes with it. */
+  private buildingCabling = false;
   private cablingWarmed = false;
   private layerShown(release: RoomRelease) { return shownRelease(release, this.cablingShown ? new Set([CABLING]) : undefined); }
   /** Checks on a local installation: what the cabling layer draws now. */
@@ -863,28 +875,34 @@ export class RoomOrbit {
     this.cablingWarmed = true;
     void this.looks.want(passes(this.cabling.warm), Turn.Later);
   }
-  /** Switch the cabling layer: on, its equipment and drawing get their shaders in the background first, and show when they are ready
-   *  and the room has its full look (through the first look's floor its cables did not read); off, they hide at once. */
+  /** Switch the cabling layer: on, its equipment and drawing get their shaders in the background first, and show when they are ready;
+   *  while the room stands in the first look (through whose floor the cables did not read) with the full one, in the same fade; off, they
+   *  hide at once. */
   private prepareCabling(want: boolean) {
     const d = this.drawing;
     if (!d) return;
     if (!want) { this.cablingShown = false; return; }
-    this.preparingCabling = true;
+    this.preparingCabling = this.buildingCabling = true;
     const busy = setTimeout(() => this.callbacks.onBusy?.("cabling", "Preparing the cabling."), 300);
     this.cabling.build(d.cabling ?? null);
-    const equipment = [...d.models.values()].filter(m => m.release.layer === CABLING && (!d.focused || m.id === d.focused)).map(m => m.holder);
-    const all = [...equipment, ...(this.glassFloor ? [this.glassFloor] : []), this.cabling.group].flatMap(passes);
-    void this.looks.want(all, Turn.Room).then(() => this.looks.whole()).then(() => {
-      clearTimeout(busy); this.callbacks.onBusy?.("cabling", null);
-      this.looks.show(all);
-      this.preparingCabling = false; this.cablingShown = !!this.drawing?.layers?.has(CABLING);
-      if (this.drawing) this.update(this.drawing);
-    });
+    const all = () => [...[...this.drawing!.models.values()].filter(m => m.release.layer === CABLING && (!d.focused || m.id === d.focused)).map(m => m.holder), ...(this.glassFloor ? [this.glassFloor] : []), this.cabling.group].flatMap(passes);
+    void (async () => {
+      // a link that opens with the layer: its equipment is still on its way (5 s at most: one may have failed)
+      for (const t = performance.now(); performance.now() - t < 5000 && this.drawing!.scene.instances.some(i => !this.drawing!.models.has(i.id) && this.drawing!.releases.some(r => r.id === i.release));) await new Promise(done => setTimeout(done, 50));
+      await this.looks.want(all(), Turn.Room);
+      this.buildingCabling = false;
+      this.looks.withFull(() => {
+        clearTimeout(busy); this.callbacks.onBusy?.("cabling", null);
+        this.looks.show(all());
+        this.preparingCabling = false; this.cablingShown = !!this.drawing?.layers?.has(CABLING);
+        if (this.drawing) this.update(this.drawing);
+      });
+    })();
   }
   /** Build the programs of these (a person), before they are first drawn. */
   async build(list: Pass[]) { await this.looks.want(list, Turn.Person); this.looks.show(list); }
   /** Everything in the view is drawn with its own look; `missing`: something is not (the two differ for a frame after a change). */
-  get look() { return { full: this.looks.full && !this.preparingCabling && !this.fullPending, missing: this.looks.missing || this.preparingCabling }; }
+  get look() { return { full: this.looks.full && !this.preparingCabling && !this.fullPending, missing: this.looks.missing || this.preparingCabling, first: this.looks.early }; }
   /** The full look is there: what may be needed next is built. */
   settled() { this.warmCabling(); }
   private buildRoom(r: RoomDimensions) {

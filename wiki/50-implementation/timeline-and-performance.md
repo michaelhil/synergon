@@ -274,15 +274,22 @@ medians, seconds from the click to the picture on the screen (`work/campaign/d/f
 | all frames over 100 ms together | 9.9 → 4.6 | 9.8 → 4.6 | 8.4 → 4.6 |
 | programs linked, drawn before all people are there | 50, 41 → 38, 37 | the same | the same |
 
-The room was "drawn" after 5.8 s before, but that picture took 3.7 s more to reach the screen. A returning visit (every cache full, six
-runs each, alternating): the room 342 → 344 ms, the first person 797 → 685 ms, everybody 1,639 → 1,584 ms.
+The room was "drawn" after 5.8 s before, but that picture took 3.7 s more to reach the screen. A returning visit (every cache full, five
+runs each, alternating, the machine busy): the room 404 → 370 ms, the first person 842 → 896 ms, everybody 1,749 → 1,670 ms, the longest
+time without a frame 151 → 143 ms.
 
 What changed: `viewer/src/shader-queue.ts` builds the programs four at a time, the people's before the room's, and makes each pipeline by
-itself with a triangle outside the view, never while the camera moves (4 s at most) and never while the first look fades; until
+itself with a triangle outside the view, not while the camera moves (2 s in all, then it goes on: below) and never while the first look fades; until
 the room's own are there it stands in [the first look](lighting.md#the-first-look-2026-12-03); the lights no longer decide the
 programs ([the light table](lighting.md#the-light-table-2026-12-03)); both eyes share a program, and the wet line has one
 instead of two. A machine whose caches hold the programs is told by how fast the first one is there, and gets them all at once.
-`data-look="full"` on the stage says when all of it is done.
+`data-look` on the stage says how far it is: "loading", "first" while the room stands in the first look (or that fades), "full" when all of it
+is done. The progress card moves from the middle to the lower edge once something is drawn, and counts the people in the picture. A
+graphics context that is lost and comes back, and a program that cannot be built, end in the full look too (checked).
+
+Whoever turns the view from the start and never rests (salted, 20 s of turning, `work/campaign/d/turn.ts`, one run each on a quiet
+machine): the first person after 9.1 s and everybody after 12.9 s (before the queue 6.9 and 13.5), the turning held for over 100 ms
+20 times, 6.9 s together, at most 0.87 s at a time (9 times, 10.3 s, 4.2 s). The first pipeline waits 2 s for the camera to rest.
 
 Still a wait: 5 s to the first person, whose 8 materials and 5 shadow passes take 0.3 to 0.6 s each. The people have no first look:
 their vertex stage makes one as dear as a material of theirs (an estimate: about 1.8 s more to build, people about 3 s earlier). The studio environment's six

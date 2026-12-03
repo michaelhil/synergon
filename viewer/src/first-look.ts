@@ -36,13 +36,17 @@ uniform vec3 uColor, uEmissive; uniform float uMetal, uRough, uFlat, uOpacity, u
 vec3 firstLight = vec3( 0.0 );
 struct FirstMaterial { float none; };
 void RE_First( const in IncidentLight l, const in vec3 p, const in vec3 normal, const in vec3 v, const in vec3 c, const in FirstMaterial m, inout ReflectedLight r ) { firstLight += saturate( dot( normal, l.direction ) ) * l.color; }
-/** An area light as its far field (light-chunks.ts), at every distance; its own sheet and housing are left out as there. */
+/** An area light as the far field (light-chunks.ts) of its four quarters, at every distance (as one, the wall display's light was missing
+ *  on the floor before it); its own sheet and housing are left out as there. */
 void RE_FirstArea( const in RectAreaLight a, const in vec3 p, const in vec3 normal, const in vec3 v, const in vec3 c, const in FirstMaterial m, inout ReflectedLight r ) {
 	vec3 face = cross( - 2.0 * a.halfWidth, 2.0 * a.halfHeight ), to = a.position - p; if ( dot( face, - to ) < 0.0 ) return;
 	if ( dot( face, - to ) < ${n(A.own_depth)} * length( face ) && abs( dot( to, a.halfWidth ) ) < dot( a.halfWidth, a.halfWidth ) + ${n(A.own_margin)} * length( a.halfWidth )
 		&& abs( dot( to, a.halfHeight ) ) < dot( a.halfHeight, a.halfHeight ) + ${n(A.own_margin)} * length( a.halfHeight ) ) return;
-	float d2 = dot( to, to ), g2 = 4.0 * ( dot( a.halfWidth, a.halfWidth ) + dot( a.halfHeight, a.halfHeight ) ); vec3 l = to / sqrt( d2 );
-	firstLight += saturate( dot( normal, l ) ) * a.color * ( dot( face, - l ) / ( d2 + g2 / 6.0 ) );
+	float g2 = dot( a.halfWidth, a.halfWidth ) + dot( a.halfHeight, a.halfHeight );
+	for ( int i = 0; i < 4; i ++ ) {
+		vec3 q = to + ( i < 2 ? 0.5 : - 0.5 ) * a.halfWidth + ( i % 2 == 0 ? 0.5 : - 0.5 ) * a.halfHeight; float d2 = dot( q, q ); vec3 l = q / sqrt( d2 );
+		firstLight += saturate( dot( normal, l ) ) * a.color * ( 0.25 * dot( face, - l ) / ( d2 + g2 / 6.0 ) );
+	}
 }
 #define RE_Direct RE_First
 #define RE_Direct_RectArea RE_FirstArea
@@ -64,7 +68,7 @@ void main() {
 		firstLight += uEnvironment * PI * firstSky( IRRADIANCE, transformNormalByInverseViewMatrix( normal, viewMatrix ) );
 		vec3 albedo = uColor * map.rgb, f0 = mix( vec3( 0.04 ), albedo, uMetal ), even = firstLight * RECIPROCAL_PI;
 		float sky = uEnvironment * mix( ${n(F.reflection[0])}, ${n(F.reflection[1])}, uRough ) * firstSky( REFLECTION, transformNormalByInverseViewMatrix( reflect( - geometryViewDir, normal ), viewMatrix ) );
-		gl_FragColor = vec4( albedo * ( 1.0 - uMetal ) * ( 1.0 - f0 ) * even + f0 * ( sky + ${n(F.highlight)} * even ) + uEmissive * texture2D( uGlow, vUvF ).rgb, uOpacity );
+		gl_FragColor = vec4( albedo * ( 1.0 - uMetal ) * ( 1.0 - f0 ) * even + f0 * ( sky + ${n(F.highlight)} * mix( uRough, 1.0, uMetal ) * even ) + uEmissive * texture2D( uGlow, vUvF ).rgb, uOpacity );
 	}
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>

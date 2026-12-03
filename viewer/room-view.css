@@ -97,7 +97,10 @@
 @media(max-width:600px){.rw-cameras { bottom:8px; right:8px; }.rw-pop { max-height:58dvh; }}
 
 /* The central progress card (loading, seating the operator, preparing the lighting). The view stays movable. */
-.rv-progress { position: absolute; z-index: 7; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 12px; max-width: min(86%, 440px); padding: 12px 10px 12px 16px; border: 1px solid #d3dbd0; border-radius: 10px; background: #fdfdf8f2; box-shadow: 0 8px 28px #233b2722; font-size: 13px; color: #2f4238; pointer-events: auto; }
+.rv-progress { position: absolute; z-index: 7; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 12px; width: max-content; max-width: min(86%, 480px); padding: 12px 10px 12px 16px; border: 1px solid #d3dbd0; border-radius: 10px; background: #fdfdf8f2; box-shadow: 0 8px 28px #233b2722; font-size: 13px; color: #2f4238; pointer-events: auto; }
+/* once the room is drawn the card would cover what it talks about: it goes to the lower edge, beside the view's buttons (above them where the view is narrow) */
+.rv-stage[data-drawn] .rv-progress { top: auto; bottom: 12px; transform: translateX(-50%); }
+@media (max-width: 1000px) { .rv-stage[data-drawn] .rv-progress { bottom: 64px; } }
 .rv-spinner { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #c9d4c9; border-top-color: #12695c; animation: rv-spin .8s linear infinite; }
 @keyframes rv-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rv-spinner { animation-duration: 2.4s; } }

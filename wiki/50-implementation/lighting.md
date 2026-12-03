@@ -225,12 +225,12 @@ the live screens' holes flat. Numbers: `runtime-lighting.toml` `[first_look]`.
 - **When.** Only if the materials' own programs are not ready 0.3 s after they are wanted: a returning visitor never sees it (checked).
 - **Never a person.** People keep their own path: somebody is left out until every program of theirs is there, at any distance, so
   no face without brows or lashes, no wrong hair, and the contact shadow comes with its person.
-- **The cabling layer** waits until its own programs are there and the room has its full look.
+- **The cabling layer** of a link that opens with it comes with the full look, in the same fade (its glass floor, cables and equipment).
 - **The change** waits until objects and people have come and nothing is being built (8 s at most); then the last picture of the first look
   fades in 0.6 s over the full one, once two whole drawings came within 50 ms of each other, while no pipeline is made. A camera move, a
   switch of the light or another size of the view ends the fade at once. With less motion asked for there is no fade.
-- **How near it is:** mean difference to the full look 2.4 of 255 levels in the whole-room view, 1.6 in daylight, 1.4 to 6.4 in close
-  views (`?look=first` on a local installation keeps it, for pictures). It lacks the highlights on metal and glass and the clear coat.
+- **How near it is:** mean difference to the full look 1.7 of 255 levels in the whole-room view, 1.3 in daylight, 1.6 to 4.2 in close
+  views (an area light counts as four quarters, so that the wall display's cool light lies on the floor before it; `?look=first` on a local installation keeps it, for pictures). It lacks the highlights on metal and glass and the clear coat.
 
 ![The demo a first time](../img/lighting/first-visit.jpg)
 *A first visit to the demo (headless Chrome, shaders new to the machine): the room after 0.7 s, the first person after 5.8 s, everybody

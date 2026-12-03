@@ -56,13 +56,13 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   if (local) (window as unknown as Record<string,unknown>).__synergonLive=live.debug;
   // checks and review pictures on a local installation: the people as drawn, and a perspective view from anywhere
   if (local) (window as unknown as Record<string,unknown>).__synergonView={
-    people:()=>[...figures].map(([id,f])=>({id,shown:!!f.key,loading:f.loading,eyes:f.avatar?.eyes ?? null,whole:!!f.avatar?.complete,px_m:f.avatar && detail ? Math.round(detail.scale(f.avatar)) : null})),
+    people:()=>[...figures].map(([id,f])=>({id,shown:up(f),loading:f.loading,eyes:f.avatar?.eyes ?? null,whole:!!f.avatar?.complete,px_m:f.avatar && detail ? Math.round(detail.scale(f.avatar)) : null})),
     /** the person packages held now, each once: how many people each draws, whether its textures are whole; what the graphics
      *  chip holds for the whole view (counts) */
     families:()=>orbit ? {held:personCode?.peopleFamilies(orbit.renderer) ?? [],memory:{...orbit.renderer.info.memory}} : null,
     /** a person's drawn skin as check sums per mesh */
     skin:(id:string)=>figures.get(id)?.avatar?.skin() ?? null,
-    eye:(from:RoomPoint,to:RoomPoint,fov=40)=>{ if(!orbit) throw new Error("no 3D view"); orbit.eye(from,to); orbit.restoreLook({yaw:0,pitch:0,fov}); eye=true; eyeOf=null; for(const f of figures.values()) if(f.key) f.avatar?.show(true); },
+    eye:(from:RoomPoint,to:RoomPoint,fov=40)=>{ if(!orbit) throw new Error("no 3D view"); orbit.eye(from,to); orbit.restoreLook({yaw:0,pitch:0,fov}); eye=true; eyeOf=null; for(const f of figures.values()) if(up(f)) f.avatar?.show(true); },
     leaveEye:()=>leaveEye(),
     /** the room camera as a view link carries it (measurements: start an orbit from a given view) */
     camera:()=>orbit?.cameraState(),
@@ -84,7 +84,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     counts:()=>orbit?.counts() ?? null,
     /** who moves now and the renders asked for it (room-people-motion.ts); per person the eyes, lids and a chest point as posed */
     motion:()=>motion?.state() ?? null,
-    bodies:()=>[...figures].flatMap(([id,f])=>f.key && f.avatar ? [{id,...f.avatar.pose()}] : []),
+    bodies:()=>[...figures].flatMap(([id,f])=>up(f) && f.avatar ? [{id,...f.avatar.pose()}] : []),
     /** the viewing check as drawn in the room: in 3D (the layer's objects, marks and labels) and in the plan */
     assessment:()=>({shown:!!assess,finding:assess?.selection?.index ?? null,orbit:assessLayer?.state() ?? null,
       plan:{eyes:plan.svg.querySelectorAll(".as-plan .as-eye").length,limits:plan.svg.querySelectorAll(".as-plan .as-limit").length}}),
@@ -139,7 +139,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
         return nearest(t,local.x,local.y,local.z);
       };
       for (const [id,f] of figures) {
-        const p=scene?.people.find(q=>q.id===id); if(!f.key || !(p?.stand || p?.sit)) continue;
+        const p=scene?.people.find(q=>q.id===id); if(!up(f) || !(p?.stand || p?.sit)) continue;
         const probe=f.avatar!.probe()!, inside:Record<string,number>={}, deepest:Record<string,number>={}, where:Record<string,unknown>={}, own=p.sit ? p.seat : undefined;
         const p0=new THREE.Vector3();
         for (const [n,skin] of probe.skin.entries()) for (let k=0;k<skin.length;k+=3*7) for (const b of boxes) {     // every 7th point
@@ -267,7 +267,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     }
   }
   const cameraChanged=()=>stage.dispatchEvent(new Event("room-camera-change",{bubbles:true}));
-  const leaveEye=()=>{live.viewChanged();eye=false;eyeOf=null;orbit?.leaveEye();for(const f of figures.values())if(f.key)f.avatar?.show(true);cameraChanged();};
+  const leaveEye=()=>{live.viewChanged();eye=false;eyeOf=null;orbit?.leaveEye();for(const f of figures.values())if(up(f))f.avatar?.show(true);cameraChanged();};
   let focused:string|null=null, paintedScope:string|null=null, focusEpoch=0;
   let roomReturn:RoomViewLink|undefined;
   const shownInstances=()=>focused ? scene?.instances.filter(i=>i.id===focused)??[] : scene?.instances??[];
@@ -276,27 +276,30 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   let orbitLoading:Promise<void>|undefined;
   // One figure per person of the scene (by id): its avatar, the key of what it shows, the key it should show. People are
   // posed one at a time, the first seated person first (cold startup: the first is not slowed by the others).
-  interface Figure { avatar?: RoomAvatar; key: string; loading: boolean; epoch: number }
+  // `up`: shown since it came. Somebody is shown only as they stay: posed but not up while what they aim at is still to come.
+  interface Figure { avatar?: RoomAvatar; key: string; up: boolean; loading: boolean; epoch: number }
+  const up=(f?:Figure)=>!!f?.up && !!f.key;
   const figures=new Map<string,Figure>();
   /** The people's breathing, blinks and eye movement (room-people-motion.ts) and their whole textures on need
    *  (room-people-detail.ts), loaded with the first person. */
   let motion:PeopleMotion|undefined, detail:PeopleDetail|undefined, personCode:typeof import("./room-person-renderer.ts")|undefined;
-  const shownPeople=()=>[...figures].flatMap(([id,f])=>f.key && !f.loading && f.avatar ? [{id,avatar:f.avatar}] : []);
+  const shownPeople=()=>[...figures].flatMap(([id,f])=>up(f) && !f.loading && f.avatar ? [{id,avatar:f.avatar}] : []);
+  /** This machine has yet to build the 3D view's programs (RoomOrbit.fresh), once that is known. */
+  let fresh:boolean|undefined;
   let peopleEpoch=0, pumping=false, eyeOf:string|null=null, personWaiting=false;
   const notice = (message?:string) => { status.textContent=message ?? ""; status.hidden=!message; };
   const report = (e:unknown) => {
     const message=e instanceof Error ? e.message : String(e);
     notice(message); callbacks.onError?.(message);
   };
-  /** `want`: the people to show, where the caller has just worked them out. */
-  function statusLine(want?:ReturnType<typeof wantedPeople>) {
+  function statusLine() {
     if (!scene) return;
     for (const i of shownInstances()) if (failures.has(i.release)) { notice(failures.get(i.release)); return; }
     const missing=shownInstances().filter(i => !models.has(i.id)).length, total=shownInstances().length;
     setBusy("objects", missing ? "Loading the scene." : null, missing ? (total-missing) + " of " + total : "");
-    want??=wantedPeople();
-    const shown=want.filter(w=>figures.get(w.person.id)?.key===w.key).length;
-    setBusy("operator", personWaiting && mode === "3d" ? (shown ? "Placing people (" + shown + " of " + want.length + "). You can already move the view." : "Seating the operator. You can already move the view.") : null);
+    const due=scene.people.filter(p=>(!focused || p.seat===focused) && placeOf(p).release);
+    const what=due.length!==1 ? "Placing people ("+due.filter(p=>up(figures.get(p.id))).length+" of "+due.length+")." : due[0]!.seat!==undefined ? "Seating the operator." : "Placing the person.";
+    setBusy("operator", personWaiting && mode === "3d" ? what+" You can already move the view." : null);
     notice();
   }
   function size() {
@@ -376,6 +379,15 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     return {...(look?{look}:{}),...(left?{left}:{}),...(right?{right}:{})};
   }
   const mm=(p?:RoomPoint)=>p?.map(x=>Math.round(x*1000));
+  /** Whom or what a person's aims name. */
+  const aimed=(p:RoomPerson)=>{ const a=p.stand?.aims ?? p.sit?.aims ?? {}; return [a.look,a.left_hand,a.right_hand].flatMap(h=>!h ? [] : "mode" in h ? ("target" in h && h.target ? [h.target] : []) : [h]); };
+  /** An object of the scene whose model is on its way. */
+  const coming=(id:string)=>{ const i=scene?.instances.find(i=>i.id===id); return !!i && !models.has(id) && !failures.has(i.release); };
+  /** A person aims at somebody who is still to be posed, and does not stand as they will stay. */
+  const awaits=(p:RoomPerson)=>aimed(p).some(t=>{
+    const q="person" in t ? scene?.people.find(q=>q.id===t.person) : undefined;
+    return !!q && q.id!==p.id && !figures.get(q.id)?.key && (!focused || q.seat===focused) && !!placeOf(q).release && (q.seat===undefined || models.has(q.seat) || coming(q.seat));
+  });
   /** The people to show now, each with the key of what it should show (empty in plan, or outside the shown asset). */
   function wantedPeople() {
     const out:{person:RoomPerson;key:string;release:RoomRelease;around?:ChairAround}[]=[];
@@ -386,8 +398,13 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       if (!release) continue;
       if (focused && p.seat!==focused) continue;
       if (p.seat!==undefined && (!host || !model)) continue;
-      // a person on a chair waits for the scene's models: the desk its chair stands at decides where its hands rest
-      if (p.sit && !focused && shownInstances().some(i=>!models.has(i.id) && !failures.has(i.release))) continue;
+      // a person on a chair waits for the scene's models: the desk its chair stands at decides where its hands rest; one who stands
+      // waits for what it looks and points at. Who is there already stays as they are meanwhile.
+      if (!focused && (p.sit ? shownInstances().some(i=>coming(i.id)) : p.stand && aimed(p).some(t=>"instance" in t && coming(t.instance)))) {
+        const f=figures.get(p.id);
+        if (up(f)) out.push({person:p,release,key:f!.key});
+        continue;
+      }
       const pts=p.stand ? standPoints(p) : undefined, around=p.sit && host ? sitAroundOf(p,host) : undefined;
       out.push({person:p,release,around,key:JSON.stringify([release.id,p.seat ?? null,host?.pose ?? null,p.stand ?? null,p.state,pts && [mm(pts.look),mm(pts.left),mm(pts.right)],around && rounded(around)])});
     }
@@ -404,27 +421,40 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   /** Objects or people to be shown are still to come. */
   const loading=()=>shownInstances().some(i=>!models.has(i.id) && !failures.has(i.release)) || personWaiting || pumping;
   /** data-look on the stage, for scripts, checks and pictures, while the 3D view is shown: "full" once everything the view should show
-   *  is drawn with its own look (objects, people, their textures, cables; a first visit builds that behind the first look, first-look.ts),
-   *  "first" until then and whenever something is missing again. */
+   *  is drawn with its own look (objects, people, their textures, cables), "first" while the room stands in the first look of a first
+   *  visit (first-look.ts) or that fades, "loading" while something else is missing. */
   function markLook() {
+    // the progress card leaves the middle once there is something to see behind it (room-view.css)
+    stage.toggleAttribute("data-drawn",mode==="3d" && !!orbitHost.dataset.objects);
     if (mode!=="3d" || !orbit || !scene) { delete stage.dataset.look; return; }
-    const {full,missing}=orbit.look;
-    const now=missing || loading() || (!!detail && !detail.full) ? "first" : full || stage.dataset.look==="full" ? "full" : "first";
+    const {full,missing,first}=orbit.look;
+    const now=!missing && !loading() && (!detail || detail.full) && (full || stage.dataset.look==="full") ? "full" : first ? "first" : "loading";
     if (stage.dataset.look===now) return;
     stage.dataset.look=now;
-    if (now==="full") { orbit.settled(); for (const done of fullWaits.splice(0)) done(); }
+    if (now==="full") { orbit.settled(); for (const done of fullWaits.splice(0)) done(true); }
   }
-  const fullWaits:(()=>void)[]=[];
-  /** Settles when the full look is there (at once in the plan). */
-  const fullLook=()=>{ markLook(); return mode!=="3d" || stage.dataset.look==="full" ? Promise.resolve() : new Promise<void>(done=>fullWaits.push(done)); };
+  const fullWaits:((there:boolean)=>void)[]=[];
+  /** Settles when the full look is there (at once in the plan): false when another view was chosen first, or the page closes. */
+  const fullLook=()=>{ markLook(); return mode!=="3d" || stage.dataset.look==="full" ? Promise.resolve(true) : new Promise<boolean>(done=>fullWaits.push(done)); };
+  const otherView=()=>{ for (const done of fullWaits.splice(0)) done(false); };
   function markPeople() {
-    const shown=scene?.people.filter(p=>figures.get(p.id)?.key) ?? [];
+    const shown=scene?.people.filter(p=>up(figures.get(p.id))) ?? [];
     const first=shown.find(p=>p.seat!==undefined);
     if (first) { stage.dataset.seatedHost=first.seat!; stage.dataset.seatedPerson=first.id; stage.dataset.operatorPosture=first.state.posture; }
     else { delete stage.dataset.seatedHost; delete stage.dataset.seatedPerson; delete stage.dataset.operatorPosture; }
     if (shown.length) stage.dataset.people=shown.map(p=>p.id).join(" "); else delete stage.dataset.people;
     markDetail();
   }
+  /** Who is posed as they will stay, and not shown yet, is shown. */
+  function appear(list:ReturnType<typeof wantedPeople>) {
+    for (const w of list) {
+      const id=w.person.id, f=figures.get(id);
+      if (!f?.avatar || f.up || f.key!==w.key || awaits(w.person)) continue;
+      f.up=true; f.avatar.show(!(eye && eyeOf===id)); markPeople(); orbit?.invalidate();
+    }
+  }
+  /** The view shows the place where a person sits or stands. */
+  const inView=(p:RoomPerson)=>{ const at=p.stand ?? scene?.instances.find(i=>i.id===p.seat); return !!at && !!orbit?.sees([at.x,at.y,1.1]); };
   async function syncPerson() {
     // Working the people out resolves every chair's surroundings (1.6 ms in the demo): once a change while nothing is posed
     // meanwhile and nobody left (whose eyes another person may look at), not four times.
@@ -432,20 +462,28 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     const first=want, wanted=new Set(want.map(w=>w.person.id));
     for (const [id,f] of figures) if (!wanted.has(id)) {
       if (f.key) want=undefined;
-      f.epoch=++peopleEpoch; f.key="";
+      f.epoch=++peopleEpoch; f.key=""; f.up=false;
       if (!scene?.people.some(p=>p.id===id)) { f.avatar?.dispose(); figures.delete(id); } else f.avatar?.hide();
     }
     markPeople();
     personWaiting=first.some(w=>figures.get(w.person.id)?.key!==w.key);
-    if (pumping) { statusLine(want); return; }
+    if (pumping) { statusLine(); return; }
     pumping=true;
     let error:unknown, slow=0, posed=false;
     try {
       for (;;) {
-        const next=(want??wantedPeople()).find(w=>figures.get(w.person.id)?.key!==w.key);
+        // A first visit builds every program a person needs, and one who stands needs fewest: there the first one waits for the scene's
+        // models (what they look at), which are there before anybody's programs could be.
+        if (fresh===undefined && orbit) { fresh=await orbit.fresh; want=undefined; }      // (the scene may have moved on meanwhile)
+        if (fresh && ![...figures.values()].some(up) && !disposed && shownInstances().some(i=>coming(i.id))) { want=undefined; await new Promise(done=>setTimeout(done,30)); continue; }
+        const now=want??wantedPeople();
+        appear(now);
+        // who is looked at before who looks at them; then who the view shows, so that a link to a face shows that face first
+        const rank=(w:typeof now[number])=>(awaits(w.person) ? 4 : 0)+(inView(w.person) ? 0 : 2)+(fresh && !w.person.stand ? 1 : 0), due=now.filter(w=>figures.get(w.person.id)?.key!==w.key);
+        const next=due.reduce<typeof due[number]|undefined>((a,b)=>a && rank(a)<=rank(b) ? a : b,undefined);
         if (!next || disposed || !orbit) break;
         want=undefined; posed=true;
-        const id=next.person.id, f=figures.get(id) ?? {key:"",loading:false,epoch:0};
+        const id=next.person.id, f=figures.get(id) ?? {key:"",up:false,loading:false,epoch:0};
         figures.set(id,f);
         const epoch=f.epoch=++peopleEpoch, current=()=>!disposed && f.epoch===epoch && figures.get(id)===f;
         f.key=""; f.loading=true; statusLine();
@@ -456,7 +494,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
           motion??=new PeopleMotion(orbit,shownPeople,()=>!!posePreview);
           detail??=new PeopleDetail(orbit,shownPeople,()=>{ if (disposed) return; markDetail(); orbit?.invalidate(); });
           clearTimeout(slow); slow=window.setTimeout(()=>{ if (current()) report(new Error("A person is taking unusually long to appear. Reloading the page may help.")); },PLACE_WATCHDOG_S*1000);
-          const arrives=!f.avatar;
+          const arrives=!f.up;
           const view=orbit;
           f.avatar ??= new RoomAvatar(view.renderer,list=>view.build(list));
           if (next.person.stand) await f.avatar.stand(orbit.people,next.release,next.person,standPoints(next.person),current);
@@ -468,8 +506,8 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
           if (current()) await detail.ready(f.avatar);
           if (current()) {
             const k=orbit!.personKey(); f.avatar.setKey(k.colour,k.intensity,k.dimmed,k.shadow);
-            f.key=next.key; f.avatar.show(!(eye && eyeOf===id));
-            markPeople();
+            f.key=next.key; if (f.up) f.avatar.show(!(eye && eyeOf===id)); appear([next]);
+            markPeople(); statusLine();
             if (next.person.seat) orbit?.operatorReady(next.person.seat);
             orbit?.invalidate();
             // the others' packages and tones: only now, so that they did not share the line with the first person's
@@ -478,14 +516,15 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
             // lets the page draw in between: the first two came up together, 0.2 s after the first was ready (2026-12-02).
             if (arrives) await new Promise<void>(done=>{ const t=setTimeout(done,50); requestAnimationFrame(()=>{ clearTimeout(t); done(); }); });
           }
-        } catch (e) { if (current()) { f.key=next.key; error=e; } }
+        } catch (e) { if (current()) { f.key=next.key; f.up=true; error=e; } }
         finally { f.loading=false; clearTimeout(slow); }
       }
     } finally {
       pumping=false; personWaiting=false;
       if (!disposed) {
+        appear(want??wantedPeople());
         if ((want??wantedPeople()).some(w=>figures.get(w.person.id)?.key!==w.key)) void syncPerson();
-        statusLine(want); if (error) report(error); if (posed) orbit?.invalidate();
+        statusLine(); if (error) report(error); if (posed) orbit?.invalidate();
         // the first full picture stands: what going closer will need may be fetched
         if (!personWaiting && shownInstances().every(i=>models.has(i.id) || failures.has(i.release))) detail?.fetchAhead();
       }
@@ -529,7 +568,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   async function switchView(next:RoomViewMode) {
     if (disposed) return;
     if(next==="plan")leaveEye();
-    mode=next; live.viewChanged(); plan.cancel(); plan.svg.style.display=mode==="plan" ? "block" : "none";
+    otherView(); mode=next; live.viewChanged(); plan.cancel(); plan.svg.style.display=mode==="plan" ? "block" : "none";
     stage.dataset.view=mode; orbitHost.hidden=mode!=="3d";
     orbit?.show(mode==="3d");
     if (next==="3d") warmPerson();
@@ -631,7 +670,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     eye(from:RoomPoint,to:RoomPoint,person?:string) {
       if(!orbit || mode!=="3d") throw new Error("Open the 3D view to use the operator’s eye.");
       flush();live.viewChanged();orbit.eye(from,to);eye=true;eyeOf=person ?? null;
-      for(const [id,f] of figures) if(f.key) f.avatar?.show(id!==eyeOf);
+      for(const [id,f] of figures) if(up(f)) f.avatar?.show(id!==eyeOf);
       cameraChanged();
     },
     leaveEye,
@@ -671,7 +710,9 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     },
     async picture(){flush();if(shownInstances().some(i=>failures.has(i.release)))throw new Error("Resolve the missing asset before saving its picture.");
       if(shownInstances().some(i=>!models.has(i.id)) || personWaiting)throw new Error("The scene is still loading. Try again after its assets appear.");
-      await fullLook();
+      if (stage.dataset.look!=="full" && mode==="3d") setBusy("picture","Saving the picture once the view has its full look.");
+      const there=await fullLook(); setBusy("picture",null);
+      if (!there) throw new Error("The view changed before the picture was saved. Save it again.");
       const withLive=mode==="3d" && live.liveVisible();
       const {roomPicture}=await import("./room-picture.ts");return roomPicture(stage,mode,withLive?{plates:()=>live.plates()}:undefined);},
     /** Live screen content (room-frames.ts): states, Use and the Settings switch for the configurator. */
@@ -680,7 +721,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     setViewer(token:string){live.setViewer(token);},
     dispose() {
       if (disposed) return;
-      disposed=true;cancelAnimationFrame(poseFrame);clearTimeout(restTimer); peopleEpoch++; observer.disconnect(); plan.cancel(); for (const f of figures.values()) f.avatar?.dispose(); figures.clear(); live.dispose();
+      disposed=true;otherView();cancelAnimationFrame(poseFrame);clearTimeout(restTimer); peopleEpoch++; observer.disconnect(); plan.cancel(); for (const f of figures.values()) f.avatar?.dispose(); figures.clear(); live.dispose();
       detail?.dispose(); if (orbit) personCode?.closeFamilies(orbit.renderer);
       for (const model of models.values()) model.dispose();
       motion?.dispose(); assessLayer?.dispose(); orbit?.dispose();

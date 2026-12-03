@@ -100,8 +100,8 @@ asks the server for `layer.list` at each scene version and draws:
   it is drawn first and keeps no depth, so what lies under it shows through it (the cables there in a paler colour), while
   the rigs, the furniture and the people still cover the cables behind and beneath them, as in the room. Cables of different systems in one tray are drawn a few
   millimetres apart so each shows; cords on the floor are lifted by their radius. The shaders are built in the background
-  once the scene has its full look, so the first switch does not wait; the layer shows only then, also when a link opens with it
-  (through [the first look's](lighting.md#the-first-look-2026-12-03) floor the cables did not read).
+  once the scene has its full look, so the first switch does not wait; when a link opens with the layer it comes with the full look,
+  in the fade of [the first look](lighting.md#the-first-look-2026-12-03), through whose floor the cables did not read.
 
 Colours are colour-blind safe (Okabe–Ito). Adding cabling equipment turns the layer on. A saved picture does not yet
 include the legend. The ceiling lights' fixtures are not drawn (since 2026-11-30); their light is.

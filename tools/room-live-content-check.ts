@@ -137,6 +137,7 @@ const frames = (p: Page, n = 2) => p.evaluate(`new Promise(r => { let k = ${n}; 
 /** The opened scene is fully drawn: the seated operator (when the scene has one) is bound and has been drawn. */
 async function drawn(p: Page, person: boolean) {
   if (person && !await until(p, `!!document.querySelector('.rv-stage').dataset.seatedHost`, 60_000)) throw new Error("the operator was not seated");
+  if (person && !await until(p, "document.querySelector('.rv-stage').dataset.look === 'full'", 120_000)) throw new Error("the view never had its full look");
   await frames(p);
 }
 /** Records every text the notice shows from now on: a notice hides itself after 12 s, which one stalled frame on a
