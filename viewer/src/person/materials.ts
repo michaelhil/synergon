@@ -266,7 +266,7 @@ float labCornea = 0.0; float labOcc = 1.0; vec2 labQ = vec2( 0.0 );`)
 	#include <opaque_fragment>`);
     if (!sh.fragmentShader.includes("labOcc, K_EYE_LID_OCCLUSION.x")) throw new Error("eye shader patch did not apply (three.js chunk changed)");
   };
-  m.customProgramCacheKey = () => "lab-eye-b5-" + key;
+  m.customProgramCacheKey = () => "lab-eye-b5";      // both eyes: the mesh's name in it built the same program twice (0.66 s on a first visit)
   return m;
 }
 /** The tear line on the lower lid (and any other wet glint mesh): nothing but reflections, added over what is behind. */
@@ -333,6 +333,8 @@ export function build(cls: MatClass, src: any, key: string, opts: any, U: Person
     case "hair": m = hair(src, opts); break; case "cloth": m = cloth(src, opts, load); break; case "leather": m = leather(src, opts); break; case "rubber": m = rubber(src); break;
     default: m = src;
   }
+  // a see-through card or lens drawn in one pass: three's way, its back and then its front, is two programs (0.6 s each on a first visit)
+  m.forceSinglePass = true;
   return personShader(m, U, "-" + cls);
 }
 /** One material for every shown mesh of a style (the clay figure): MeshPhysicalMaterial from the style's block. */

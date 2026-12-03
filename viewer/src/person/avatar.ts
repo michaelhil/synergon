@@ -12,6 +12,7 @@
 // Left out of the port: the debug views (gltf, clay, wire, checker, skeleton, weights), the plain stool, the stand-in props, and
 // since 2026-12-02 a garment in a GLB of its own (no package had one).
 import * as THREE from "three";
+import type { Pass } from "../shader-queue.ts";
 import * as MAT from "./materials.ts";
 import { Contact, closestOnSegments, type Capsule } from "./contact.ts";
 import { newPersonUniforms, personDepthMaterial, CAPSULES, type PersonUniforms } from "./shaders.ts";
@@ -517,29 +518,20 @@ export class Avatar implements Member {
     }
     return pos(a[name] ?? name.replace(/^joint:/, ""));
   }
-  /** Start building, in the background, the shaders the person's first frame would otherwise build while the page waits
-   *  (KHR_parallel_shader_compile): the contact's sink pass and the shadow-map pass of each mesh (three draws a mesh into the
-   *  shadow map with its customDepthMaterial, given the drawn material's side, map and alpha test and the shadow map as target;
-   *  the same here, so the programs are the ones that pass asks for). `scene` is the scene the person is drawn in, for its
-   *  lights. Called once the person is placed; resolves when the shaders are built. */
-  prewarm(scene: THREE.Scene): Promise<unknown> {
-    const r = this.renderer; if (!r.extensions.has("KHR_parallel_shader_compile")) return Promise.resolve();
-    const shown = this.meshes.filter((me) => me.visible && !me.userData.hidden);
-    const jobs: Promise<unknown>[] = [this.contact.prewarm(shown, r, this.U), r.compileAsync(this.holder, new THREE.PerspectiveCamera(), scene).catch(() => {})];   // the drawn materials too (the room's prepare then finds them built)
-    let light: any = null; scene.traverse((o: any) => { if (!light && o.isLight && o.castShadow && o.shadow?.map && !o.isPointLight) light = o; });
-    if (light && r.shadowMap.enabled && r.shadowMap.type !== THREE.VSMShadowMap) {
-      const sides: Record<number, THREE.Side> = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
-      const proxies = new THREE.Scene();
-      for (const me of shown) {
-        const dm: any = me.customDepthMaterial, mat: any = me.material; if (!me.castShadow || !dm || Array.isArray(mat)) continue;
-        dm.side = mat.shadowSide !== null && mat.shadowSide !== undefined ? mat.shadowSide : sides[mat.side]; dm.alphaMap = mat.alphaMap; dm.alphaTest = mat.alphaToCoverage === true ? 0.5 : mat.alphaTest; dm.map = mat.map;
-        const px = new THREE.SkinnedMesh(me.geometry, dm); px.bind(me.skeleton, me.bindMatrix); px.morphTargetInfluences = me.morphTargetInfluences; px.morphTargetDictionary = me.morphTargetDictionary; px.receiveShadow = me.receiveShadow; px.castShadow = me.castShadow; px.frustumCulled = false; px.layers.mask = me.layers.mask;
-        proxies.add(px);
-      }
-      const prev = r.getRenderTarget(); r.setRenderTarget(light.shadow.map);
-      try { if (proxies.children.length) jobs.push(r.compileAsync(proxies, light.shadow.camera, scene).catch(() => {})); } finally { r.setRenderTarget(prev); }
+  /** What the room's queue builds before this person is posed (the sink pass: the first seat contact draws it) and before it is drawn:
+   *  its materials, and the shadow-map pass of each mesh (three draws it with its customDepthMaterial, given the drawn material's side,
+   *  map and alpha test; the same here, so the programs are the ones that pass asks for). */
+  passes(): { sink: Pass[]; drawn: Pass[] } {
+    const shown = this.meshes.filter((me) => me.visible && !me.userData.hidden), drawn: Pass[] = [];
+    const sides: Record<number, THREE.Side> = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
+    for (const me of shown) {
+      const dm: any = me.customDepthMaterial, mat: any = me.material;
+      drawn.push({ object: me, material: mat });
+      if (!me.castShadow || !dm) continue;
+      dm.side = mat.shadowSide !== null && mat.shadowSide !== undefined ? mat.shadowSide : sides[mat.side]; dm.alphaMap = mat.alphaMap; dm.alphaTest = mat.alphaToCoverage === true ? 0.5 : mat.alphaTest; dm.map = mat.map;
+      drawn.push({ object: me, material: dm, shadow: true });
     }
-    return Promise.all(jobs);
+    return { sink: this.contact.passes(shown, this.U), drawn };
   }
   dispose() {
     if (this.disposed) return; this.disposed = true;

@@ -1,5 +1,6 @@
 // This chunk is requested only for an occupied station in 3D. The solver receives host-local frames and targets.
 import type { WebGLRenderer } from "three";
+import type { Pass } from "./shader-queue.ts";
 import { Avatar } from "./person/avatar.ts";
 import { Family, warmLoaders } from "./person/family.ts";
 import { rigBinding, rigViewFromNodes } from "./person/rig-binding.ts";
@@ -7,7 +8,7 @@ import { chairBinding, type ChairAround } from "./person/chair-binding.ts";
 import { section } from "./person/params.ts";
 import type { RoomInstance, RoomPerson, RoomPoint, RoomRelease, StandPoints } from "../../shared/room.ts";
 import { Stander, roomToPackage, packageToRoom } from "./person/standing.ts";
-import { Box3, CanvasTexture, Color, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, type Scene, Vector3 } from "three";
+import { Box3, CanvasTexture, Color, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, Vector3 } from "three";
 import type { PlacedAsset } from "./room-assets-renderer.ts";
 import { personPackageUrl, TRANSCODER } from "./room-person-prefetch.ts";
 
@@ -47,7 +48,12 @@ export class RoomAvatar {
   /** The person was posed once since its figure was made (settle). */
   private settled = false;
   private retired = false;
-  constructor(private renderer: WebGLRenderer) {}
+  /** `build`: the room's queue (shader-queue.ts): settles when these can be drawn without a wait. */
+  constructor(private renderer: WebGLRenderer, private build: (list: Pass[]) => Promise<void>) {}
+  /** The sink pass's programs: a seated person is posed once they are there (drawn while they are missing, they hold the page). */
+  private sink: Promise<void> = Promise.resolve();
+  /** Everything this person is drawn with, its shadow and the one on the floor. */
+  passes(): Pass[] { return [...this.avatar?.passes().drawn ?? [], ...(this.blob ? [{ object: this.blob, material: this.blob.material as MeshBasicMaterial }] : [])]; }
 
   /** The package and the body, wardrobe and tone of a person (loaded once per package; the rest only when changed). */
   private async dress(release: RoomRelease, person: RoomPerson, current: () => boolean): Promise<Avatar | null> {
@@ -75,6 +81,8 @@ export class RoomAvatar {
         await av.wear(wear);
       }
       this.appearance=appearance; this.stander=undefined;
+      // asked for now, while the person is posed
+      const list = av.passes(); this.sink = this.build(person.stand ? [] : list.sink); void this.build(list.drawn);
     }
     return current() ? av : null;
   }
@@ -149,7 +157,8 @@ export class RoomAvatar {
 
   async seat(station: PlacedAsset, instance: RoomInstance, person: RoomPerson, current: () => boolean) {
     const av = await this.dress(station.release, person, current);
-    if (!av) return;
+    await this.sink;
+    if (!av || !current()) return;
     this.hold(); this.base = null;
     const state = person.state;
     av.gaze = null; delete av.holder.userData.roomPerson; if (this.blob) this.blob.visible = false;
@@ -185,7 +194,8 @@ export class RoomAvatar {
    *  person package draws the person. */
   async sit(chair: PlacedAsset, instance: RoomInstance, person: RoomPerson, release: RoomRelease, around: ChairAround, current: () => boolean) {
     const av = await this.dress(release, person, current);
-    if (!av) return;
+    await this.sink;
+    if (!av || !current()) return;
     this.hold(); this.base = null;
     av.gaze = null; delete av.holder.userData.roomPerson; if (this.blob) this.blob.visible = false;
     const op = av.state("operator");
@@ -348,8 +358,6 @@ export class RoomAvatar {
   family() { return this.avatar?.family ?? null; }
   /** The figure's root in the scene (null before it has loaded). */
   object() { return this.avatar?.holder ?? null; }
-  /** The person's shadow-map and sink-pass shaders, built in the background for `scene`'s lights (RoomOrbit.prepare). */
-  prewarm(scene: Scene): Promise<unknown> { return this.avatar?.prewarm(scene) ?? Promise.resolve(); }
   hide() { if (this.avatar) this.avatar.holder.visible=false; }
   dispose() { this.retired=true; this.avatar?.dispose(); this.avatar=undefined; }
 }

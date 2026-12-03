@@ -5,14 +5,13 @@ import { PERSON_SELECTION, effectiveLighting } from "../../shared/room.ts";
 import { cctColour } from "../../shared/light-colour.ts";
 import { LIGHTING } from "./room-lighting-params.ts";
 import { LightTable } from "./light-table.ts";
+import { ShaderQueue, Turn, type Pass } from "./shader-queue.ts";
 /** Brightness of one ceiling light (visual; scaled so that the room reads alike for any grid and spread). */
 const CEILING_CANDELA = LIGHTING.ceiling.candela;
 /** The room's own light in daylight and in the lighting view (where it is dimmed so that the scene's lights show). */
 const DAY = LIGHTING.daylight, LIT = LIGHTING.lighting_view;
 /** The most real light sources a ceiling grid uses; a denser grid is approximated (see buildCeiling). */
 const MAX_CEILING_LIGHTS = 12;
-/** How long models that have arrived wait for the scene's other models before their shaders are built (warmUp). */
-const HOLD_MS = 1200;
 import { insideRoom, openingSpan, outlineOutside, roomChords, roomWalls, wallRuns, type RoomWall } from "../../shared/room-shape.ts";
 import { DOUBLE_DOOR } from "./room-plan-renderer.ts";
 import { roomPoint, type RoomDimensions, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
@@ -31,7 +30,10 @@ const LINES = new Map<number, THREE.LineBasicMaterial>();
 function line(points: THREE.Vector3[], color: number) {
   let material = LINES.get(color);
   if (!material) { LINES.set(color, material = new THREE.LineBasicMaterial({ color })); material.userData.kept = true; }
-  return new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material);
+  const g = new THREE.BufferGeometry().setFromPoints(points);
+  // the first look draws everything with one program, and a line without normals would be another (first-look.ts)
+  g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(3 * points.length), 3));
+  return new THREE.Line(g, material);
 }
 function clearObjects(parent: THREE.Group) {
   parent.traverse(o => {
@@ -69,6 +71,9 @@ export interface OrbitLayer {
   afterRender(camera: THREE.Camera, width: number, height: number): void;
 }
 
+/** Every mesh and line of an object, as the view draws it. */
+export const passes = (root: THREE.Object3D): Pass[] => { const out: Pass[] = []; root.traverse(o => { const m = o as THREE.Mesh; if ((m.isMesh || (o as THREE.Line).isLine) && m.material && !Array.isArray(m.material)) out.push({ object: m, material: m.material }); }); return out; };
+
 export class RoomOrbit {
   readonly renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true, preserveDrawingBuffer:true });
   private readonly scene = new THREE.Scene();
@@ -92,7 +97,11 @@ export class RoomOrbit {
   private readonly shadow = new THREE.DirectionalLight(0xffffff, RoomOrbit.keyDay);
   private readonly sky = new THREE.HemisphereLight(0xebf1f3,0x9da697,DAY.sky);
   private lighting = "day";
-  private environment: THREE.WebGLRenderTarget;
+  private environment: THREE.WebGLRenderTarget | undefined;
+  /** Builds the programs, and says what is drawn with what until they are there (shader-queue.ts). */
+  private readonly looks: ShaderQueue;
+  /** Whether everything is drawn with its own look may be another now. */
+  onLook?: () => void;
   private readonly tags = document.createElement("div");
   private readonly pointer = new THREE.Vector2();
   private readonly ray = new THREE.Raycaster();
@@ -161,7 +170,8 @@ export class RoomOrbit {
     // after the objects' casting lamps in three's lists (light-table.ts)
     this.scene.add(this.ceilingShadow, this.ceilingShadow.target, this.ceiling, this.table.spare);
     this.scene.onBeforeRender = (_r, _s, camera) => this.table.write(camera);
-    this.environment = this.buildEnvironment();
+    this.looks = new ShaderQueue(this.renderer, this.scene, [this.room, this.furniture, this.people, this.overlay], cast => { if (cast) this.shadowsDirty = true; this.fullPending = true; this.schedule(); },
+      () => this.moving || !!this.grab, () => this.onLook?.());
     this.scene.environmentIntensity = DAY.environment;
     // A lost graphics context (a GPU reset, or pages with maps running their own WebGL) comes back with the
     // environment, shadows and textures rebuilt instead of a blank view.
@@ -172,7 +182,7 @@ export class RoomOrbit {
       this.lost = false; this.bufferValid = false; this.table.lost();
       // the renderer's own state starts again: an opaque background, then the environment
       this.renderer.setClearColor(this.clearColour, 1);
-      this.environment.dispose(); this.environment = this.buildEnvironment();
+      this.looks.lost(); this.environment?.dispose(); void this.start();
       this.renderer.shadowMap.needsUpdate = true;
       this.scene.traverse(o => {
         const materials = o instanceof THREE.Mesh || o instanceof THREE.Line ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
@@ -250,8 +260,16 @@ export class RoomOrbit {
       }
       callbacks.onSelect(hit?.userData.roomInstance ?? this.drawing?.focused ?? null, hit?.userData.roomMember, e.shiftKey);
     });
+    void this.start();      // the lights are as they stay
   }
 
+  /** The first look's program first, then the studio environment, which every lit program reads: at once where the first came from a
+   *  cache; on a first visit (its six programs hold the graphics process for half a second) once the room is drawn. */
+  private async start() {
+    if (!await this.looks.begin()) await this.looks.drawn();
+    if (!this.lost && !this.ended) { this.environment = this.buildEnvironment(); this.looks.go(); this.invalidate(); }
+  }
+  private ended = false;
   private buildEnvironment() {
     const pmrem = new THREE.PMREMGenerator(this.renderer), studio = new RoomEnvironment();
     const target = pmrem.fromScene(studio,.04);
@@ -264,12 +282,11 @@ export class RoomOrbit {
   /** The element the canvas and what is laid over it stand in. */
   get overlayHost() { return this.host; }
   private readonly layers: OrbitLayer[] = [];
-  /** Attach a layer: its group joins the scene, and the shaders of what is visible in it now are built in the
+  /** Attach a layer: its group joins the scene, and the shaders of what is in it now are built in the
    *  background. Settles when they are ready (at once where the browser cannot build in the background). */
   addLayer(layer: OrbitLayer): Promise<void> {
     this.layers.push(layer); this.scene.add(layer.group);
-    const ready = this.background(layer.group, this.scene) ?? Promise.resolve();
-    return ready.catch(() => {}).then(() => { layer.update(!this.drawing?.focused); this.invalidate(); });
+    return this.looks.want(passes(layer.group), Turn.Room).then(() => { layer.update(!this.drawing?.focused); this.invalidate(); });
   }
   /** Glide the room camera, within `ms`, to look at a box of the room (room metres), the box filling the part of the
    *  view that `cover` (pixels at the left and right edge) leaves free. `along` is a horizontal room direction the
@@ -389,7 +406,7 @@ export class RoomOrbit {
     this.moving = moving;
   }
   /** Renders so far: all, and those only for live pictures (test hook and measurements). */
-  counts() { return { renders: this.renders, content: this.contentRenders, part: this.partRenders, shadows: this.shadowRenders, renderMs: this.renderMs }; }
+  counts() { return { renders: this.renders, content: this.contentRenders, part: this.partRenders, shadows: this.shadowRenders, first: this.looks.drawings, programs: this.renderer.info.programs?.length ?? 0, renderMs: this.renderMs }; }
   /** Measurement hook (local installations): `n` renders, each waited for on the GPU (a one-pixel read), with the
    *  given pixel ratio and shadow-map updates on or off; ms per render and the last render's counts. */
   bench(n: number, o: { pixelRatio?: number; shadows?: boolean; hide?: string[]; antialias?: boolean; clip?: [number, number, number, number] } = {}) {
@@ -399,7 +416,7 @@ export class RoomOrbit {
     for (const l of hidden) l.visible = false;
     const gl = this.renderer.getContext(), px = new Uint8Array(4), ratio = this.renderer.getPixelRatio();
     if (o.pixelRatio) this.renderer.setPixelRatio(o.pixelRatio), this.renderer.setSize(this.width, this.height, true);
-    const camera = this.currentCamera();
+    const camera = this.currentCamera(), undo = this.looks.swap();
     this.renderer.info.autoReset = false;
     if (o.clip) { this.renderer.setScissor(...o.clip); this.renderer.setScissorTest(true); }
     const one = () => {
@@ -434,7 +451,7 @@ export class RoomOrbit {
     cpuMs = +(performance.now() - cpuMs).toFixed(2);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     if (o.clip) this.renderer.setScissorTest(false);
-    this.renderer.info.autoReset = true; this.bufferValid = false;
+    undo(); this.renderer.info.autoReset = true; this.bufferValid = false;
     for (const l of hidden) l.visible = true;
     if (o.pixelRatio) this.renderer.setPixelRatio(ratio), this.renderer.setSize(this.width, this.height, true), this.bufferValid = false;
     this.invalidate();
@@ -583,7 +600,7 @@ export class RoomOrbit {
     if (light !== this.lighting) {
       // Lamps: the room's own light is dimmed and the background darkened, so the assets' lamps show where light falls. No program
       // is built for it: their number of lights is fixed (light-table.ts).
-      this.lighting = light; cast = true;
+      this.lighting = light; cast = true; this.looks.unveil();
       const dim = this.litShown;
       this.sky.intensity = dim ? LIT.sky : DAY.sky; this.shadow.intensity = dim ? LIT.key : DAY.key; this.scene.environmentIntensity = dim ? LIT.environment : DAY.environment;
       this.clearColour = dim ? 0x262b28 : 0xeeeee8; this.renderer.setClearColor(this.clearColour);
@@ -594,7 +611,6 @@ export class RoomOrbit {
     const key = JSON.stringify(d.scene.room), first = !this.lastRoom;
     if (this.lastRoom !== key) { this.lastRoom = key; this.buildRoom(d.scene.room); cast = true; }
     this.buildCeiling(d);
-    const arrived: THREE.Object3D[] = [];
     // the cabling layer: its equipment and drawing are shown once their shaders are built (prepareCabling)
     const wantCabling = !!d.layers?.has(CABLING);
     if (wantCabling !== this.cablingShown && !this.preparingCabling) this.prepareCabling(wantCabling);
@@ -604,15 +620,15 @@ export class RoomOrbit {
     // bodies) shows dimmed through it, and the assets and people still cover what is behind them, as in the room.
     if (this.floorSlab && this.glassFloor) { const see = this.cabling.group.visible; this.floorSlab.visible = !see; this.glassFloor.visible = see; }
     for (const model of d.models.values()) {
-      if (model.holder.parent !== this.furniture) { this.furniture.add(model.holder); arrived.push(model.holder); }
-      const visible=(!d.focused || model.id===d.focused) && !this.warming.has(model.holder) && this.layerShown(model.release);
+      if (model.holder.parent !== this.furniture) this.furniture.add(model.holder);
+      const visible=(!d.focused || model.id===d.focused) && this.layerShown(model.release);
       if (model.holder.visible!==visible) { model.holder.visible=visible; cast=true; }
       model.select(model.id === d.selected ? d.member : null);
       model.applyLighting(effectiveLighting(d.scene), this.litShown);
     }
     this.lampShadows(d);
     this.setTable(d);
-    this.warmUp(arrived);
+    this.looks.dirty = true;
     const row = d.scene.instances.find(i => i.id === d.selected), rel = d.releases.find(r => r.id === row?.release);
     clearObjects(this.overlay);
     if (!d.focused && row && rel) {
@@ -634,7 +650,7 @@ export class RoomOrbit {
   }
   resize(w: number,h: number) {
     if (w!==this.width || h!==this.height) this.finishGrab(false);
-    this.width=w; this.height=h; this.bufferValid = false;
+    this.width=w; this.height=h; this.bufferValid = false; this.looks.unveil();
     // the canvas's CSS size is the renderer's own integer size, so live frames placed in it register with the picture
     this.renderer.setSize(w,h,true);
     this.eyeCamera.aspect=w/h; this.eyeCamera.updateProjectionMatrix();
@@ -818,12 +834,6 @@ export class RoomOrbit {
   }
   private litShown = false;
   private activeCamera() { return this.eyeActive ? this.eyeCamera : this.camera; }
-  /** Shaders can be built in the background only where the browser supports it (KHR_parallel_shader_compile); elsewhere
-   *  objects are drawn at once, as before. */
-  private background(objects: THREE.Object3D, target?: THREE.Scene): Promise<unknown> | null {
-    if (!this.renderer.extensions.has("KHR_parallel_shader_compile")) return null;
-    return this.renderer.compileAsync(objects, this.activeCamera(), target ?? null);
-  }
   /** Only the first lamps of the scene, in its order, cast a shadow of their own (runtime-lighting.toml [lamp_shadow] count):
    *  each shadow map takes one of the texture units a material may use, and a second desk's lamps went past them. */
   private lampShadows(d: Drawing) {
@@ -833,35 +843,6 @@ export class RoomOrbit {
       if (cast) left--;
       if (l.castShadow !== cast) { l.castShadow = cast; this.shadowsDirty = true; }
     }
-  }
-  /** Models that have just arrived are drawn once their shaders are built in the background (with their lamps lit, as
-   *  the lamps change every material's shaders); until then the view keeps drawing without them and does not stall.
-   *  While the scene's other models are still loading, arrivals wait for them (at most HOLD_MS), so the shaders are built
-   *  once for the final set of lights instead of once per arrival. */
-  private readonly warming = new Set<THREE.Object3D>();
-  private held: THREE.Object3D[] = [];
-  private holdTimer = 0;
-  private warmUp(arrived: THREE.Object3D[]) {
-    const d = this.drawing;
-    if (!d || !this.renderer.extensions.has("KHR_parallel_shader_compile")) return;
-    for (const h of arrived) { h.visible = false; this.warming.add(h); this.held.push(h); }
-    if (!this.held.length) return;
-    const loading = d.scene.instances.some(i => !d.models.has(i.id) && (!d.focused || i.id === d.focused) && d.releases.some(r => r.id === i.release));
-    if (loading && !this.holdTimer) this.holdTimer = window.setTimeout(() => { this.holdTimer = 0; this.flushWarm(); }, HOLD_MS);
-    if (!loading) this.flushWarm();
-  }
-  private flushWarm() {
-    clearTimeout(this.holdTimer); this.holdTimer = 0;
-    const batch = this.held; this.held = [];
-    if (!batch.length) return;
-    for (const h of batch) h.visible = true;
-    const ready = this.background(this.scene);
-    for (const h of batch) h.visible = false;
-    void (ready ?? Promise.resolve()).catch(() => {}).finally(() => {
-      for (const h of batch) this.warming.delete(h);
-      if (this.drawing) this.update(this.drawing);
-      if (!this.warming.size) this.warmCabling();
-    });
   }
   // ---- the cabling layer (room-cabling-3d.ts): its equipment is hidden while the layer is off ------------------------------
   private readonly cabling: CablingMeshes;
@@ -874,55 +855,36 @@ export class RoomOrbit {
   private layerShown(release: RoomRelease) { return shownRelease(release, this.cablingShown ? new Set([CABLING]) : undefined); }
   /** Checks on a local installation: what the cabling layer draws now. */
   cablingState() { return { shown: this.cablingShown && this.cabling.group.visible, ...this.cabling.counts() }; }
-  /** The cabling's shaders, built in the background once the scene has loaded, so that the first switch does not wait. */
+  /** The cabling's shaders, built once everything else is, so that the first switch does not wait. */
   private warmCabling() {
     if (this.cablingWarmed || this.cablingShown || this.preparingCabling) return;
     this.cablingWarmed = true;
-    this.cabling.warm.visible = true;
-    const ready = this.background(this.cabling.warm, this.scene);
-    this.cabling.warm.visible = false;
-    void ready?.catch(() => {});
+    void this.looks.want(passes(this.cabling.warm), Turn.Later);
   }
-  /** Switch the cabling layer: on, its equipment and drawing get their shaders for the lights of now in the background
-   *  first (as the lighting view does), and show when they are ready; off, they hide at once. */
+  /** Switch the cabling layer: on, its equipment and drawing get their shaders in the background first, and show when they are ready
+   *  and the room has its full look (through the first look's floor its cables did not read); off, they hide at once. */
   private prepareCabling(want: boolean) {
     const d = this.drawing;
     if (!d) return;
     if (!want) { this.cablingShown = false; return; }
     this.preparingCabling = true;
     const busy = setTimeout(() => this.callbacks.onBusy?.("cabling", "Preparing the cabling."), 300);
-    const equipment = [...d.models.values()].filter(m => m.release.layer === CABLING && !this.warming.has(m.holder) && (!d.focused || m.id === d.focused)).map(m => m.holder);
-    for (const h of equipment) h.visible = true;
-    if (this.glassFloor) this.glassFloor.visible = true;
-    this.cabling.group.visible = true; this.cabling.warm.visible = true;
     this.cabling.build(d.cabling ?? null);
-    const ready = this.background(this.scene);
-    for (const h of equipment) h.visible = false;
-    if (this.glassFloor) this.glassFloor.visible = false;
-    this.cabling.group.visible = false; this.cabling.warm.visible = false;
-    const done = () => {
+    const equipment = [...d.models.values()].filter(m => m.release.layer === CABLING && (!d.focused || m.id === d.focused)).map(m => m.holder);
+    const all = [...equipment, ...(this.glassFloor ? [this.glassFloor] : []), this.cabling.group].flatMap(passes);
+    void this.looks.want(all, Turn.Room).then(() => this.looks.whole()).then(() => {
       clearTimeout(busy); this.callbacks.onBusy?.("cabling", null);
+      this.looks.show(all);
       this.preparingCabling = false; this.cablingShown = !!this.drawing?.layers?.has(CABLING);
       if (this.drawing) this.update(this.drawing);
-    };
-    if (!ready) { done(); return; }
-    void ready.catch(() => {}).finally(done);
+    });
   }
-  /** Build an object's shaders in the background before it is first drawn (a person), and `also`'s (the person's shadow-map
-   *  and sink passes), for the lights its first frame will have: after a switch of the lighting view, and with the models
-   *  whose own shaders are still being built (warmUp) and a ceiling grid waiting for its shaders shown meanwhile. three
-   *  gathers the lights from the visible objects; with those hidden, every person program was built twice, the second time
-   *  at the first draw, with the page waiting (seconds each on Windows). */
-  async prepare(object: THREE.Object3D, also?: (scene: THREE.Scene) => Promise<unknown>) {
-    const d = this.drawing, was = object.visible;
-    const held = d ? [...d.models.values()].filter(m => this.warming.has(m.holder) && !m.holder.visible && (!d.focused || m.id === d.focused)).map(m => m.holder) : [];
-    object.visible = true; for (const h of held) h.visible = true;
-    let jobs: (Promise<unknown> | null | undefined)[];
-    try { jobs = [this.background(object, this.scene), also?.(this.scene)]; }
-    finally { object.visible = false; for (const h of held) h.visible = false; }
-    await Promise.all(jobs.map(j => j?.catch(() => {})));
-    object.visible = was;
-  }
+  /** Build the programs of these (a person), before they are first drawn. */
+  async build(list: Pass[]) { await this.looks.want(list, Turn.Person); this.looks.show(list); }
+  /** Everything in the view is drawn with its own look; `missing`: something is not (the two differ for a frame after a change). */
+  get look() { return { full: this.looks.full && !this.preparingCabling && !this.fullPending, missing: this.looks.missing || this.preparingCabling }; }
+  /** The full look is there: what may be needed next is built. */
+  settled() { this.warmCabling(); }
   private buildRoom(r: RoomDimensions) {
     clearObjects(this.room); this.wallGroups.length = 0;
     const {width:w, depth:d, height:h} = r;
@@ -999,9 +961,9 @@ export class RoomOrbit {
     this.shadow.shadow.bias = -LIGHTING.key.bias / (far - near);
   }
   /** Something in the scene changed: the next render also redraws the shadow maps. */
-  invalidate = () => { this.fullPending = true; this.shadowsDirty = true; this.schedule(); };
+  invalidate = () => { this.fullPending = true; this.shadowsDirty = true; this.looks.dirty = true; this.schedule(); };
   /** Only the look of things changed (Change `look`): the next render is a whole one and keeps the shadow maps. */
-  invalidateLook = () => { this.fullPending = true; this.schedule(); };
+  invalidateLook = () => { this.fullPending = true; this.looks.dirty = true; this.schedule(); };
   /** A step of something being dragged: drawn as a moving camera is (invalidateView: the lower pixel ratio from the second step,
    *  sharp again `settleMs` after the last), with the shadow maps redrawn, as what is dragged casts a shadow. */
   invalidateDrag = () => { this.shadowsDirty = true; this.invalidateView(); };
@@ -1010,7 +972,7 @@ export class RoomOrbit {
    *  move within `settleMs`) is drawn at a lower pixel ratio, and sharp again once it has been still for `settleMs`;
    *  one step (a preset, a fit) stays sharp. Live pages are paused once the movement has lasted `pauseMs`. */
   invalidateView = () => {
-    this.fullPending = true;
+    this.fullPending = true; this.looks.unveil();
     const now = performance.now();
     if (now - this.lastView < RoomOrbit.settleMs) {
       if (!this.moving) { this.moving = true; this.movingSince = now; }
@@ -1027,6 +989,7 @@ export class RoomOrbit {
   /** Only live pictures changed: one render at the next frame, without the shadow update and the label rebuild
    *  (merged into a full render if one is due). */
   invalidateContent = (rect?: [number, number, number, number]) => {
+    if (!this.timing) this.looks.dirty = true;      // a screen's material may be another; people who move keep theirs
     if (!rect) this.contentWhole = true;
     else { const r = this.contentRect; this.contentRect = r ? [Math.min(r[0], rect[0]), Math.min(r[1], rect[1]), Math.max(r[2], rect[2]), Math.max(r[3], rect[3])] : rect; }
     this.schedule();
@@ -1062,7 +1025,7 @@ export class RoomOrbit {
     setTimeout(poll, 4);
   }
   /** The view is shown, can draw, and no part of it is being dragged. */
-  get calm() { return this.visible && !this.lost && !!this.drawing && !this.grab; }
+  get calm() { return this.visible && !this.lost && !!this.drawing && !this.grab && !this.looks.missing; }
   /** The camera is moving (every frame is drawn anyway). */
   get cameraMoving() { return this.moving; }
   /** The pixel ratio of a still view: the screen's, read again when the window moves to another screen or the page is zoomed
@@ -1137,19 +1100,21 @@ export class RoomOrbit {
         // people out of the part take no vertex work (about 1 ms of the GPU each), unless the shadow maps need them
         const hidden = part && !shadows && this.outside ? this.outside([x0, y0, x1, y1]).filter(o => o.visible) : [];
         for (const o of hidden) o.visible = false;
-        try { this.renderer.render(this.scene,camera); } finally { for (const o of hidden) o.visible = true; if (part) this.renderer.setScissorTest(false); }
+        const undo = this.looks.swap();
+        try { this.renderer.render(this.scene,camera); } finally { undo(); for (const o of hidden) o.visible = true; if (part) this.renderer.setScissorTest(false); }
         if (this.timing === "asked") this.timeRender();
         this.afterRender?.(camera,this.width,this.height);
         this.renderMs += performance.now() - t0;
         return;
       }
-      this.renderer.render(this.scene,camera);
+      const undo = this.looks.swap();
+      try { this.renderer.render(this.scene,camera); } finally { undo(); }
       if (this.timing === "asked") this.timeRender();
       this.bufferValid = true;
       this.afterRender?.(camera,this.width,this.height);
       this.renderMs += performance.now() - t0;
       // the objects drawn, by id, for scripts and checks (their models arrive one by one; `data-people` names the people)
-      const shown = this.drawing.scene.instances.filter(i => this.drawing!.models.get(i.id)?.holder.visible).map(i => i.id).join(" ");
+      const shown = this.drawing.scene.instances.filter(i => this.drawing!.models.get(i.id)?.holder.visible && !this.looks.absent.has(i.id)).map(i => i.id).join(" ");
       if (shown !== this.shown) this.host.dataset.objects = this.shown = shown;
       if (this.labels) {
         const labels = document.createDocumentFragment();
@@ -1167,14 +1132,15 @@ export class RoomOrbit {
         this.tags.replaceChildren(labels);
       }
       for (const layer of this.layers) layer.afterRender(camera, this.width, this.height);
+      this.onLook?.();
     }
   }
   dispose() {
     this.finishGrab(false);
     this.visible=false; this.unwatchRatio();
-    cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide); clearTimeout(this.settle); clearTimeout(this.holdTimer);
+    cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide); clearTimeout(this.settle); this.ended = true; this.looks.dispose();
     this.controls.dispose(); clearObjects(this.room); clearObjects(this.overlay); this.cabling.dispose();
-    this.shadow.shadow.dispose(); this.ceilingShadow.shadow.dispose(); this.environment.dispose(); this.table.dispose(); this.renderer.dispose();
+    this.shadow.shadow.dispose(); this.ceilingShadow.shadow.dispose(); this.environment?.dispose(); this.table.dispose(); this.renderer.dispose();
     this.renderer.domElement.remove(); this.tags.remove();
   }
 }

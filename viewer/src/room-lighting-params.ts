@@ -13,5 +13,7 @@ const VALUES = stripRuntime(raw) as {
   daylight: { key: number; sky: number; environment: number; exposure: number };
   lighting_view: { key: number; sky: number; environment: number };
   ceiling: { candela: number };
+  first_look: { env_irradiance: number[]; env_reflection: number[]; reflection: [number, number]; highlight: number; wait: number; fade: number; timely: number; timely_wait: number };
+  queue: { quick: number; ahead: number; quiet: number; quiet_wait: number; moving_wait: number };
 };
 export const LIGHTING = VALUES;

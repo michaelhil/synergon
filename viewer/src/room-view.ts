@@ -399,7 +399,22 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     const now=detail && stage.dataset.people ? (detail.full ? "full" : "first") : undefined;
     if (stage.dataset.operatorDetail===now) return;
     if (now) stage.dataset.operatorDetail=now; else delete stage.dataset.operatorDetail;
+    markLook();
   }
+  /** data-look on the stage, for scripts, checks and pictures, while the 3D view is shown: "full" once everything the view should show
+   *  is drawn with its own look (objects, people, their textures, cables; a first visit builds that behind the first look, first-look.ts),
+   *  "first" until then and whenever something is missing again. */
+  function markLook() {
+    if (mode!=="3d" || !orbit || !scene) { delete stage.dataset.look; return; }
+    const {full,missing}=orbit.look, loading=shownInstances().some(i=>!models.has(i.id) && !failures.has(i.release)) || personWaiting || pumping || (!!detail && !detail.full);
+    const now=missing || loading ? "first" : full || stage.dataset.look==="full" ? "full" : "first";
+    if (stage.dataset.look===now) return;
+    stage.dataset.look=now;
+    if (now==="full") { orbit.settled(); for (const done of fullWaits.splice(0)) done(); }
+  }
+  const fullWaits:(()=>void)[]=[];
+  /** Settles when the full look is there (at once in the plan). */
+  const fullLook=()=>{ markLook(); return mode!=="3d" || stage.dataset.look==="full" ? Promise.resolve() : new Promise<void>(done=>fullWaits.push(done)); };
   function markPeople() {
     const shown=scene?.people.filter(p=>figures.get(p.id)?.key) ?? [];
     const first=shown.find(p=>p.seat!==undefined);
@@ -440,12 +455,14 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
           detail??=new PeopleDetail(orbit,shownPeople,()=>{ if (disposed) return; markDetail(); orbit?.invalidate(); });
           clearTimeout(slow); slow=window.setTimeout(()=>{ if (current()) report(new Error("A person is taking unusually long to appear. Reloading the page may help.")); },PLACE_WATCHDOG_S*1000);
           const arrives=!f.avatar;
-          f.avatar ??= new RoomAvatar(orbit.renderer);
+          const view=orbit;
+          f.avatar ??= new RoomAvatar(view.renderer,list=>view.build(list));
           if (next.person.stand) await f.avatar.stand(orbit.people,next.release,next.person,standPoints(next.person),current);
           else if (next.person.sit) { const {host,model}=placeOf(next.person); await f.avatar.sit(model!,host!,next.person,next.release,next.around ?? {},current); }
           else { const {host,model}=placeOf(next.person); await f.avatar.seat(model!,host!,next.person,current); }
           const figure=f.avatar.object();
-          if (current() && figure && orbit) await orbit.prepare(figure,s=>f.avatar!.prewarm(s));   // for the lights its first frame will have
+          // not drawn before everything it is drawn with is there (somebody who was there already keeps standing)
+          if (current() && figure) { if (arrives) figure.visible=false; await view.build(f.avatar.passes()); }
           if (current()) await detail.ready(f.avatar);
           if (current()) {
             const k=orbit!.personKey(); f.avatar.setKey(k.colour,k.intensity,k.dimmed,k.shadow);
@@ -521,7 +538,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
           const {RoomOrbit}=await import("./room-orbit-renderer.ts");
           if (disposed) return;
           orbit=new RoomOrbit(orbitHost,{...callbacks,onBusy:setBusy});
-          live.attach(orbit);
+          live.attach(orbit); orbit.onLook=markLook;
           // before every render (still or moving alike: the people draw one look): the lighting view's garment look and the key's frustum
           orbit.onDraw=()=>{ const k=orbit!.personKey(); for (const f of figures.values()) { f.avatar?.lampLook(k.dimmed); f.avatar?.setKey(k.colour,k.intensity,k.dimmed,k.shadow); } detail?.look(); markDetail(); };
           orbit.show(mode==="3d");orbit.showGrid(grid);orbit.showLabels(labels);size();
@@ -652,6 +669,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     },
     async picture(){flush();if(shownInstances().some(i=>failures.has(i.release)))throw new Error("Resolve the missing asset before saving its picture.");
       if(shownInstances().some(i=>!models.has(i.id)) || personWaiting)throw new Error("The scene is still loading. Try again after its assets appear.");
+      await fullLook();
       const withLive=mode==="3d" && live.liveVisible();
       const {roomPicture}=await import("./room-picture.ts");return roomPicture(stage,mode,withLive?{plates:()=>live.plates()}:undefined);},
     /** Live screen content (room-frames.ts): states, Use and the Settings switch for the configurator. */
