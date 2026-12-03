@@ -1608,3 +1608,12 @@ stay false for good, and the three commits that wait for it with it.
 
 Now an open scene is looked at without being written, and counts as open only when something of it would be moved (an older build in the scene or its Undo history, or the old scene
 format). The new case in `server/housekeeping.test.ts` fails on the code before. Nothing was lost by the fault: an open scene was never written, and builds that a file names were kept.
+
+## 2026-12-03 · Released: the housekeeping's `done`
+
+Release **20261203T054659Z-100c3d5**, live at 06:57. Full check 716.3 s, 59 results, 0 failures, on mains; pushed to `main`, `bun run deploy --prepared` (15.5 s; every live check passed). On the live
+site afterwards: homepage and shared example open in 3D in headless Chrome without page errors, both people there, full look.
+
+From the first round (07:07) to 08:27 the site still said `done: false`, with nothing unreadable, nothing staying and 5 old builds kept. With this release that stands for an open scene that has
+something to move. Whose page it is cannot be seen from outside; it is not the shared example (no open page at 08:27). Checked against a fault of our own: on copies of 60 local scenes one
+round moved all of them, and a second look, also after a restart, found nothing more to move. The three commits that stop reading old data wait on `campaign-e`, rebased onto this release.
