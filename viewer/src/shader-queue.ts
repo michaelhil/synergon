@@ -114,12 +114,14 @@ export class ShaderQueue {
     const missing: Pass[] = [];
     for (const root of this.roots) root.traverseVisible(o => { const m = (o as Drawn).material; if (m && !Array.isArray(m) && ((o as THREE.Mesh).isMesh || (o as THREE.Line).isLine) && !this.shown.has(m)) missing.push({ object: o as Drawn, material: m }); });
     this.dirty = false; this.absent.clear();
-    // an object whose programs are all there already (another chair) is shown at once, unless the room is still in the first look
-    const left = this.standing ? missing : this.confirm(missing);
-    if (!this.standing) for (const p of missing) if (!left.includes(p)) this.shown.add(p.material);
-    if (!left.length) { if (!this.out) this.changed(); return () => {}; }
     // a person is left out until everything of it is there: the first look is the room's
-    const person = (p: Pass) => (p.object as THREE.SkinnedMesh).isSkinnedMesh || p.object.name === "contact-shadow", unasked = left.filter(p => !this.wanted.has(p.material) && !this.sure.has(p.material));
+    const person = (p: Pass) => (p.object as THREE.SkinnedMesh).isSkinnedMesh || p.object.name === "contact-shadow";
+    // what has all its programs already (another chair) is shown at once, unless the room still stands in the first look; what comes
+    // together is shown together, never an object without its screens
+    const lacks = this.standing ? missing : this.confirm(missing), together = lacks.some(p => !person(p)), left = this.standing ? missing : missing.filter(p => together && !person(p) || lacks.includes(p));
+    for (const p of missing) if (!left.includes(p)) this.shown.add(p.material);
+    if (!left.length) { if (!this.out) this.changed(); return () => {}; }
+    const unasked = left.filter(p => !this.wanted.has(p.material) && !this.sure.has(p.material));
     const body = unasked.filter(person), fresh = unasked.filter(p => !person(p));
     if (body.length) { for (const p of body) this.wanted.add(p.material); this.bodies++; const { era } = this; void this.want(body, Turn.Person).then(() => { if (era !== this.era) return; this.bodies--; this.show(body); this.dirty = true; this.frame(true); }); }
     if (fresh.length) {
