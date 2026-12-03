@@ -102,6 +102,8 @@ export class RoomOrbit {
   private readonly looks: ShaderQueue;
   /** Whether everything is drawn with its own look may be another now. */
   onLook?: () => void;
+  /** Objects or people of the scene are still to come. */
+  loading?: () => boolean;
   private readonly tags = document.createElement("div");
   private readonly pointer = new THREE.Vector2();
   private readonly ray = new THREE.Raycaster();
@@ -171,7 +173,7 @@ export class RoomOrbit {
     this.scene.add(this.ceilingShadow, this.ceilingShadow.target, this.ceiling, this.table.spare);
     this.scene.onBeforeRender = (_r, _s, camera) => this.table.write(camera);
     this.looks = new ShaderQueue(this.renderer, this.scene, [this.room, this.furniture, this.people, this.overlay], cast => { if (cast) this.shadowsDirty = true; this.fullPending = true; this.schedule(); },
-      () => this.moving || !!this.grab, () => this.onLook?.());
+      () => this.moving || !!this.grab, () => !!this.loading?.(), () => this.onLook?.());
     this.scene.environmentIntensity = DAY.environment;
     // A lost graphics context (a GPU reset, or pages with maps running their own WebGL) comes back with the
     // environment, shadows and textures rebuilt instead of a blank view.

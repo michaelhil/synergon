@@ -63,8 +63,8 @@ export class ShaderQueue {
   private readonly camera = new THREE.OrthographicCamera();
   /** The browser says when a program is built (Firefox does not: each is waited for, one at a time). */
   private readonly tells: boolean;
-  /** `frame`: draw the whole view at the next frame, with its shadow maps if what casts is another; `busy`: the camera moves or something is dragged; `changed`: `full` may be another. */
-  constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene, private roots: THREE.Object3D[], private frame: (cast: boolean) => void, private busy: () => boolean, private changed: () => void) {
+  /** `frame`: draw the whole view at the next frame, with its shadow maps if what casts is another; `busy`: the camera moves or something is dragged; `loading`: objects or people are still to come; `changed`: `full` may be another. */
+  constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene, private roots: THREE.Object3D[], private frame: (cast: boolean) => void, private busy: () => boolean, private loading: () => boolean, private changed: () => void) {
     this.first = new FirstLook(scene); this.tells = r.extensions.has("KHR_parallel_shader_compile");
     this.camera.layers.set(LAYER);
   }
@@ -85,7 +85,7 @@ export class ShaderQueue {
     return performance.now() - t < 1000 * F.wait / 2;
   }
   /** Settles when the room stands in the first look on the screen, or does not need it (2 s at most: a hidden page draws nothing). */
-  async drawn() { for (const t = performance.now(); (!this.seen || performance.now() - this.came < 150) && performance.now() - t < 2000;) await sleep(20); await this.finished(); }
+  async drawn() { for (const t = performance.now(); (!this.seen || performance.now() - this.came < 150) && performance.now() - t < 2000;) await sleep(20); await this.finished(); await sleep(50); }
   private seen = false;
   /** Drawings so far that showed something in the first look (checks: none for a returning visitor). */
   drawings = 0;
@@ -134,7 +134,7 @@ export class ShaderQueue {
     if (!this.standing) show();
     else {
       // no pipeline is being made while it fades: the queue waits (see `run`), and what is being built, people above all, comes first
-      for (let t = performance.now(), last = t; HOLD || ((this.running || performance.now() - last < 1000 * Q.quiet) && performance.now() - t < 1000 * Q.quiet_wait) || this.making;) { if (over()) return; if (this.running) last = performance.now(); await sleep(20); }
+      for (let t = performance.now(), last = t; HOLD || ((this.running || this.loading() || performance.now() - last < 1000 * Q.quiet) && performance.now() - t < 1000 * Q.quiet_wait) || this.making;) { if (over()) return; if (this.running || this.loading()) last = performance.now(); await sleep(20); }
       if (this.out) { this.revealing = 0; return; }      // more has arrived: revealed together, when that is ready
       this.unveil(); const picture = this.r.domElement, veil = this.veil = document.createElement("canvas");
       veil.width = picture.width; veil.height = picture.height; veil.getContext("2d")!.drawImage(picture, 0, 0); veil.className = "rv-first-look";
@@ -195,20 +195,20 @@ export class ShaderQueue {
   private map: THREE.WebGLRenderTarget | null = null;
   /** A target like a shadow map (WebGLShadowMap): a pipeline is made for what it draws into. */
   private shadowMap() { return this.map ??= new THREE.WebGLRenderTarget(8, 8, { depthTexture: new THREE.DepthTexture(8, 8, THREE.UnsignedIntType) }); }
-  /** Draw a triangle of each, outside the view: the pipelines are made now. */
-  private draw(jobs: Job[]) {
+  /** Draw a triangle of each, outside the view: the pipelines are made now. `side`: one of the two glass is drawn from (two programs). */
+  private draw(jobs: Job[], side?: THREE.Side) {
     const { r } = this, auto = r.autoClear, sh = [r.shadowMap.autoUpdate, r.shadowMap.needsUpdate] as const, target = r.getRenderTarget(), port = r.getViewport(new THREE.Vector4());
     this.light(); r.autoClear = false; r.shadowMap.autoUpdate = r.shadowMap.needsUpdate = false;
     for (const j of jobs) {
       const o = j.object, g = o.geometry, range = { ...g.drawRange }, p = new (o.constructor as new (g: THREE.BufferGeometry, m: THREE.Material) => Drawn)(g, j.material);
       if (o instanceof THREE.SkinnedMesh) { (p as THREE.SkinnedMesh).bindMode = o.bindMode; (p as THREE.SkinnedMesh).bind(o.skeleton, o.bindMatrix); }
       p.morphTargetInfluences = o.morphTargetInfluences; p.morphTargetDictionary = o.morphTargetDictionary; p.receiveShadow = o.receiveShadow; p.frustumCulled = false; p.layers.set(LAYER);
-      g.setDrawRange(0, 3);
+      g.setDrawRange(0, 3); const both = j.material.side; if (side !== undefined) { j.material.side = side; j.material.needsUpdate = true; }
       const scene = j.target ? new THREE.Scene() : this.scene, into = j.target ?? (j.shadow ? this.shadowMap() : null);
       r.setRenderTarget(into); if (into) into.viewport.set(-16, -16, 8, 8); else r.setViewport(-16, -16, 8, 8);
       if (into) r.setRenderTarget(into);
       scene.add(p);
-      try { r.render(scene, this.camera); } finally { scene.remove(p); g.setDrawRange(range.start, range.count); if (into) into.viewport.set(0, 0, into.width, into.height); }
+      try { r.render(scene, this.camera); } finally { scene.remove(p); g.setDrawRange(range.start, range.count); if (side !== undefined) { j.material.side = both; j.material.needsUpdate = true; } if (into) into.viewport.set(0, 0, into.width, into.height); }
     }
     r.setRenderTarget(target); r.setViewport(port); r.autoClear = auto; r.shadowMap.autoUpdate = sh[0]; r.shadowMap.needsUpdate = sh[1];
   }
@@ -236,10 +236,14 @@ export class ShaderQueue {
         const ready = asked.filter(j => j.programs.every(p => p.isReady()));
         if (!ready.length) { await sleep(4); slice = performance.now(); if (performance.now() - asked[0]!.asked > 1000 * Q.quick) this.width = Q.ahead; continue; }
         const quick = performance.now() - ready[0]!.asked <= 1000 * Q.quick;
-        // a pipeline holds every picture: not while the camera moves (for a while), not while the first look fades
-        for (const t = performance.now(); this.revealing && this.veil || (!quick && this.busy() && performance.now() - t < 1000 * Q.moving_wait);) await sleep(30);
-        const batch = quick && this.tells ? ready : ready.slice(0, 1), t = performance.now();
-        this.making = true; this.draw(batch); await this.finished(); this.making = false; slice = performance.now();
+        const batch = quick && this.tells ? ready : ready.slice(0, 1), m = batch[0]!.material, one = batch.length === 1 && m.transparent && m.side === THREE.DoubleSide && !m.forceSinglePass;
+        let t = 0;
+        for (const side of one ? [THREE.BackSide, THREE.FrontSide] : [undefined]) {
+          // a pipeline holds every picture: not while the camera moves (for a while), not while the first look fades
+          for (t = performance.now(); (this.revealing && this.veil) || (!quick && this.busy() && performance.now() - t < 1000 * Q.moving_wait);) await sleep(30);
+          t = performance.now(); this.making = true; this.draw(batch, side); await this.finished(); this.making = false;
+        }
+        slice = performance.now();
         for (const j of batch) for (const p of j.programs) this.warm.add(p);
         this.width = quick && performance.now() - t <= 1000 * Q.quick ? Math.min(64, this.width * 2) : Q.ahead;
       }

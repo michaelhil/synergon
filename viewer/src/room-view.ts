@@ -401,13 +401,15 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     if (now) stage.dataset.operatorDetail=now; else delete stage.dataset.operatorDetail;
     markLook();
   }
+  /** Objects or people to be shown are still to come. */
+  const loading=()=>shownInstances().some(i=>!models.has(i.id) && !failures.has(i.release)) || personWaiting || pumping;
   /** data-look on the stage, for scripts, checks and pictures, while the 3D view is shown: "full" once everything the view should show
    *  is drawn with its own look (objects, people, their textures, cables; a first visit builds that behind the first look, first-look.ts),
    *  "first" until then and whenever something is missing again. */
   function markLook() {
     if (mode!=="3d" || !orbit || !scene) { delete stage.dataset.look; return; }
-    const {full,missing}=orbit.look, loading=shownInstances().some(i=>!models.has(i.id) && !failures.has(i.release)) || personWaiting || pumping || (!!detail && !detail.full);
-    const now=missing || loading ? "first" : full || stage.dataset.look==="full" ? "full" : "first";
+    const {full,missing}=orbit.look;
+    const now=missing || loading() || (!!detail && !detail.full) ? "first" : full || stage.dataset.look==="full" ? "full" : "first";
     if (stage.dataset.look===now) return;
     stage.dataset.look=now;
     if (now==="full") { orbit.settled(); for (const done of fullWaits.splice(0)) done(); }
@@ -538,7 +540,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
           const {RoomOrbit}=await import("./room-orbit-renderer.ts");
           if (disposed) return;
           orbit=new RoomOrbit(orbitHost,{...callbacks,onBusy:setBusy});
-          live.attach(orbit); orbit.onLook=markLook;
+          live.attach(orbit); orbit.onLook=markLook; orbit.loading=loading;
           // before every render (still or moving alike: the people draw one look): the lighting view's garment look and the key's frustum
           orbit.onDraw=()=>{ const k=orbit!.personKey(); for (const f of figures.values()) { f.avatar?.lampLook(k.dimmed); f.avatar?.setKey(k.colour,k.intensity,k.dimmed,k.shadow); } detail?.look(); markDetail(); };
           orbit.show(mode==="3d");orbit.showGrid(grid);orbit.showLabels(labels);size();
