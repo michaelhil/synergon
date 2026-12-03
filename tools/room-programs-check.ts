@@ -131,7 +131,7 @@ const CASES: Record<string, () => Promise<void>> = {
   counts: async () => {
     // (the wall display's model comes late: whoever looks and points at it waits for it)
     const state = await (await fetch(`${site}/api/scenes/${scene}/state`)).json() as any, release = (id: string) => state.instances.find((i: any) => i.id === id).release as string, wall = release("wall-display").split("#")[1]!;
-    const page = await open(scene, 0, "", `(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (String(u.url ?? u).includes("${wall}/model.glb")) { window.__late = true; await new Promise(d => setTimeout(d, 1500)); } return r; }; })()`);
+    const page = await open(scene, 0, "", `(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (String(u.url ?? u).includes("${wall}/model.glb")) { window.__late = true; await new Promise(d => setTimeout(d, 3000)); } return r; }; })()`);
     await page.waitFor(FULL, "the demo", 120_000); assert(await page.evaluate("window.__late"), "the wall display's model was not held back"); await still(page);
     const p = await programs(page), { linked, drawn } = p.before;
     assert(linked <= LINKED && drawn <= DRAWN, `${linked} programs linked and ${drawn} drawn before all seven people are there (${LINKED} and ${DRAWN} allowed)`);
