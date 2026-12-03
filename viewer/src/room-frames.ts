@@ -6,7 +6,9 @@
 // frame stays parked (full size, transparent, inert) under the canvas. A curved screen never shows a flat frame: a page
 // there that sends no pictures gets a plate. Outside *Use* every frame is inert and under the canvas, so the room
 // orbits, zooms and selects exactly as before; *Use* raises one frame above the canvas and gives it the pointer and
-// keyboard. The address, state, greeting and report logic is in room-content.ts; this file owns the DOM and the 3D side.
+// keyboard. A hole shows whatever lies under the canvas there, not one page in particular: where screens overlap in the
+// picture, the frames must be stacked as the screens stand in the room, the nearest on top (stackFrames, every render).
+// The address, state, greeting and report logic is in room-content.ts; this file owns the DOM and the 3D side.
 import * as THREE from "three";
 import { LIVE, type SeenState } from "../../shared/room-content.ts";
 import type { RoomScene } from "../../shared/room.ts";
@@ -94,6 +96,60 @@ export function mapPoint(matrix: string, u: number, v: number): [number, number]
   const x = m[0]! * u + m[4]! * v + m[12]!, y = m[1]! * u + m[5]! * v + m[13]!, w = m[3]! * u + m[7]! * v + m[15]!;
   return [x / w, y / w];
 }
+/** A screen in the picture: its four corners in order, each [x, y] in layer px and its depth (after the projection, where
+ *  depth varies linearly over the picture, in perspective and in parallel views alike). Smaller is nearer. */
+export type ScreenQuad = [number, number, number][];
+const turn = (a: number[], b: number[], x: number, y: number) => (b[0]! - a[0]!) * (y - a[1]!) - (b[1]! - a[1]!) * (x - a[0]!);
+/** A point inside the part of the picture that both quads cover, or null when that is less than a square pixel (screens
+ *  side by side share an edge). Both quads are convex. */
+function commonPoint(a: ScreenQuad, b: ScreenQuad): [number, number] | null {
+  const side = Math.sign(turn(b[0]!, b[1]!, b[2]![0], b[2]![1])) || Math.sign(turn(b[0]!, b[2]!, b[3]![0], b[3]![1]));
+  let shape: [number, number][] = a.map(p => [p[0], p[1]]);
+  for (let k = 0; k < 4 && shape.length; k++) {
+    const from = b[k]!, to = b[(k + 1) % 4]!, cut: [number, number][] = [];
+    for (let i = 0; i < shape.length; i++) {
+      const p = shape[i]!, q = shape[(i + 1) % shape.length]!, dp = side * turn(from, to, p[0], p[1]), dq = side * turn(from, to, q[0], q[1]);
+      if (dp >= 0) cut.push(p);
+      if (dp * dq < 0) { const t = dp / (dp - dq); cut.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    }
+    shape = cut;
+  }
+  let area = 0;
+  for (let i = 0; i < shape.length; i++) { const p = shape[i]!, q = shape[(i + 1) % shape.length]!; area += (p[0] * q[1] - q[0] * p[1]) / 2; }
+  if (!(Math.abs(area) >= 1)) return null;
+  return [shape.reduce((n, p) => n + p[0], 0) / shape.length, shape.reduce((n, p) => n + p[1], 0) / shape.length];
+}
+/** The depth of a screen's plane at a point of the picture. */
+function depthAt(q: ScreenQuad, x: number, y: number): number {
+  const [o, a, b] = [q[0]!, q[1]!, q[3]!], ax = a[0] - o[0], ay = a[1] - o[1], bx = b[0] - o[0], by = b[1] - o[1], det = ax * by - ay * bx;
+  const s = ((x - o[0]) * by - (y - o[1]) * bx) / det, t = (ax * (y - o[1]) - ay * (x - o[0])) / det;
+  return o[2] + s * (a[2] - o[2]) + t * (b[2] - o[2]);
+}
+/** Each screen's place in the stack: 0 the one everything else may cover, up to n − 1 for the one on top. Two flat screens
+ *  that do not cut through each other have one order wherever they overlap, so it is read at a common point, not from the
+ *  distance of their centres (a video wall's centre can be nearer than that of a desk screen that stands in front of its
+ *  end). Screens that do not overlap keep the order they came in, so the stack rarely changes while the camera moves. */
+export function stackFrames(quads: ScreenQuad[]): number[] {
+  const n = quads.length, covers = quads.map(() => new Set<number>());
+  const boxes = quads.map(q => { const xs = q.map(p => p[0]), ys = q.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] as const; });
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const a = boxes[i]!, b = boxes[j]!;
+    if (a[0] >= b[2] || b[0] >= a[2] || a[1] >= b[3] || b[1] >= a[3]) continue;
+    const at = commonPoint(quads[i]!, quads[j]!);
+    if (!at) continue;
+    const d = depthAt(quads[i]!, ...at) - depthAt(quads[j]!, ...at);
+    if (d < 0) covers[i]!.add(j); else if (d > 0) covers[j]!.add(i);
+  }
+  const place = new Array<number>(n).fill(-1), depth = (i: number) => quads[i]!.reduce((m, p) => m + p[2], 0);
+  for (let level = 0; level < n; level++) {
+    const left = quads.map((_, i) => i).filter(i => place[i]! < 0);
+    // next from the bottom: the first that covers nothing still waiting (three screens in a ring: the furthest of them)
+    const next = left.find(i => ![...covers[i]!].some(j => place[j]! < 0)) ?? left.reduce((a, b) => depth(b) > depth(a) ? b : a);
+    place[next] = level;
+  }
+  return place;
+}
+
 /** The sheet's corners in its mesh's frame, top-left first as the operator sees it: the sheet lies in the node's
  *  y–z plane facing −x, so +y is the operator's left and +z up. A curved sheet bends towards the viewer (−x) at its
  *  ends: its corners, and the chord through them, lie at the box's −x side. */
@@ -592,13 +648,14 @@ export function mountLiveContent(o: LiveContentOptions) {
     projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const lamps = o.lighting() === "lamps", eye = !!orbit?.inEye();
     let looksChanged = false;
+    const shown: { el: HTMLIFrameElement; quad: ScreenQuad }[] = [];
     for (const entry of entries.values()) {
       const s = sheet(entry);
       // drawn into the screen (pictures, and anything on a curved screen), except the one in Use
       const inside = (isPicture(entry) || !!s?.curved) && usingKey !== entry.key;
       let visible = !!s && w > 1 && h > 1;
       if (s) for (let n: THREE.Object3D | null = s.mesh; n && visible; n = n.parent) if (!n.visible) visible = false;
-      const points: [number, number][] = [];
+      const points: [number, number][] = [], depths: number[] = [];
       if (visible && s) {
         s.mesh.updateWorldMatrix(true, false);
         normal.set(-1, 0, 0).transformDirection(s.mesh.matrixWorld);
@@ -611,8 +668,10 @@ export function mountLiveContent(o: LiveContentOptions) {
           corner.copy(c).applyMatrix4(s.mesh.matrixWorld);
           v4.set(corner.x, corner.y, corner.z, 1).applyMatrix4(projView);
           if (v4.w <= 1e-6) { visible = false; break; }
-          points.push([(v4.x / v4.w + 1) / 2 * w, (1 - v4.y / v4.w) / 2 * h]);
+          points.push([(v4.x / v4.w + 1) / 2 * w, (1 - v4.y / v4.w) / 2 * h]); depths.push(v4.z / v4.w);
         }
+        // nearer than the camera draws (*Use* clears what stands before its screen): its page would fill the holes behind it
+        if (visible && depths.every(z => z < -1)) visible = false;
       }
       let oversize = false, large = false;
       if (visible) {
@@ -650,8 +709,14 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (filter !== entry.filter) { entry.el.style.filter = filter; entry.filter = filter; }
       if (!entry.displayed) { entry.el.style.display = ""; entry.displayed = true; }
       if (entry.parked) { entry.el.style.opacity = ""; entry.parked = false; }
+      if (usingKey !== entry.key) shown.push({ el: entry.el, quad: points.map((p, k) => [p[0], p[1], depths[k]!]) });
       setRate(entry, wantRate(entry));
     }
+    // below the canvas and the parked frames (z-index auto), above the stage's background: −n … −1, the nearest on top
+    stackFrames(shown.map(f => f.quad)).forEach((level, i) => {
+      const style = shown[i]!.el.style, z = String(level - shown.length);
+      if (style.zIndex !== z) style.zIndex = z;
+    });
     if (looksChanged) applyLooks();
   }
 

@@ -1,6 +1,6 @@
 ---
 title: Checks
-tldr: Every automatic check of the asset and the platform, C-01 to C-115, with what each verifies, the real failure it exists to catch and its result. 
+tldr: Every automatic check of the asset and the platform, C-01 to C-116, with what each verifies, the real failure it exists to catch and its result. 
 status: living
 updated: 2026-12-03
 tags: [checks, quality, method, viewer]
@@ -197,6 +197,15 @@ because they compare an operator's pixels exactly (`room component controls`) or
 | C-111 | `people move` (`tools/room-people-motion-check.ts`, headless Chromium) | The control-room demo: the whole-room view draws nothing at rest; near a rig operator, the supervisor and a standing person the chest, head and eyes move within a person's range, the feet stay, a blink comes; the parts redrawn make the picture of a whole render; less motion and `?person_idle=0` hold people still; back in the whole-room view every pose is the still one to a micrometre, and everybody's skin at every point | People drawn still for ever (the scene editor until 2026-12-02); a head swinging 18 cm at long steps; eyes going the long way round (68°); seams and stale shadows | passed 2026-12-02 |
 | – | `people's packages` (`tools/room-people-families-check.ts`, headless Chromium, about 70 s) | The small room with all three skin tones, both sexes, a heavy body and the clay figure: each person package is asked for and held once; after others changed tone, sex, body and style, Operator A's skin points and a close picture of him are the same; a fresh page of the same scene draws the same points and pixels as the page in which all that happened; no top part before everybody's first parts are in, none made whole in the whole-room view; half-size and whole textures just under 500 px/m differ in under 0.01 % of the values by more than 8 levels; textures and geometries leave the graphics chip with a package's last person ([what the people share](../50-implementation/several-people.md#what-the-people-share)) | one person's shape in another's bind matrices (operator B sat too low in the first prototype); a tone lost or passed on; a visible exchange of textures; memory that only grows | passed |
 
+### Live screens that overlap (2026-12-03)
+
+In the full run only, about 17 s alone ([screens in front of each other](../50-implementation/live-screen-content.md#what-you-see-and-do)).
+
+| Id | Where | Verifies, and how | The failure it exists to catch |
+|---|---|---|---|
+| C-116 | `live screens that overlap` (`tools/room-screen-order-check.ts`, headless Chromium) | The control-room demo without people, a red page on the wall display, green ones on both operator desks and one that paints nothing. Desk A comes before the wall display in the scene's list and desk B after it. From four parallel and six perspective views with a desk in front of the wall display: wherever the 3D view's own pick says a screen is the nearest thing, the browser's picture shows that screen's page | [F-36](../60-lessons/failures-and-fixes.md#f-36): the wall display's page over a desk's screens. Fails with the ordering or the page background taken out |
+| – | `viewer/src/room-frames.test.ts`, 5 tests | The order itself: whatever order the screens come in, read where they overlap and not at their centres, unchanged where they do not overlap, a chain, a ring | the same |
+
 ### The shader programs and the first visit (2026-12-03)
 
 In the full run only, about 40 s ([a first visit](../50-implementation/timeline-and-performance.md#a-first-visit-2026-12-03)). The browser checks that judge the 3D view's picture or its
@@ -281,6 +290,6 @@ To `bun run check` (`tools/check.ts`):
    (a time limit and a message) and Chrome with `Browser.launch` or `launchChrome`, never by yourself.
 5. **Prove it can fail.** Break the model on purpose once and see the check go red with a useful
    message (the infrastructure agent did this with a zero-height cylinder and a misspelt key).
-6. Add a row here with the next free id (`C-116`), and say what it exists to catch.
+6. Add a row here with the next free id (`C-117`), and say what it exists to catch.
 
 To the scene page: a script `tools/room-*-check.ts` like the others, added to the list in the last block of `tools/check.ts`.

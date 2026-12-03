@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { frameAddress, type AddressPolicy, type LiveApp, type SceneContent } from "../../shared/room-content.ts";
 import { runName } from "../../shared/run-name.ts";
-import { homography, mapPoint, PictureBudget, pictureSize } from "./room-frames.ts";
+import { homography, mapPoint, PictureBudget, pictureSize, stackFrames, type ScreenQuad } from "./room-frames.ts";
 import {
   acceptMessage, cleanText, isPhone, liveGuard, liveStartsOn, MessageGate, readableDetail, readMessage, reportBody, ReportSchedule, resolveShows, ScreenStatus, siteLabel,
   type ContentListResult,
@@ -27,6 +27,49 @@ describe("placement", () => {
   });
   test("a degenerate quad gives no transform", () => {
     expect(homography(1280, 720, [[5, 5], [5, 5], [5, 5], [5, 5]])).toBeNull();
+  });
+});
+
+describe("stacking the frames: the nearest screen on top where they overlap", () => {
+  /** A screen in a pinhole picture: width and height (m) about a centre (x right, y up, z ahead of the eye), turned by `yaw`. */
+  const screen = (x: number, y: number, z: number, w: number, h: number, yaw = 0): ScreenQuad =>
+    ([[-1, 1], [1, 1], [1, -1], [-1, -1]] as const).map(([i, j]) => {
+      const X = x + i * w / 2 * Math.cos(yaw), Z = z + i * w / 2 * Math.sin(yaw), Y = y + j * h / 2;
+      return [500 + 800 * X / Z, 400 - 800 * Y / Z, 1 - 0.1 / Z];   // depth as a projection gives it: linear in 1 / Z
+    });
+  const wall = screen(0, 0.5, 6, 7.2, 2), deskL = screen(-0.6, 0, 1.5, 1.1, 0.6, 0.2), deskR = screen(0.6, 0, 1.5, 1.1, 0.6, -0.2);
+  test("a desk's screens over the wall display behind them, whatever order they come in", () => {
+    for (const order of [[wall, deskL, deskR], [deskL, wall, deskR], [deskL, deskR, wall]]) {
+      const level = stackFrames(order), at = (q: ScreenQuad) => level[order.indexOf(q)]!;
+      expect([...level].sort()).toEqual([0, 1, 2]);
+      expect(at(wall)).toBe(0);
+    }
+  });
+  test("read at the overlap, not at the centres: a wall seen along its length, its centre nearer than the desk screen in front of its far end", () => {
+    const along = screen(1.5, 0, 4, 7.2, 2, 1.3), desk = screen(1.55, 0, 5.2, 0.5, 0.5);
+    const centre = (q: ScreenQuad) => q.reduce((n, p) => n + p[2], 0) / 4;
+    expect(centre(along)).toBeLessThan(centre(desk));
+    expect(stackFrames([desk, along])).toEqual([1, 0]);
+    expect(stackFrames([along, desk])).toEqual([0, 1]);
+  });
+  test("screens that do not overlap, or only share an edge, keep their order", () => {
+    expect(stackFrames([deskR, deskL])).toEqual([0, 1]);
+    const a = screen(-0.5, 0, 2, 1, 0.6), b = screen(0.5, 0, 1.999, 1, 0.6, 0);
+    expect(stackFrames([b, a])).toEqual([0, 1]);
+  });
+  test("a chain of screens, each in front of the next, and nothing at all", () => {
+    const row = [1, 2, 3, 4, 5].map(z => screen(0.1 * z, 0, z, 1, 0.6));
+    expect(stackFrames([row[3]!, row[0]!, row[4]!, row[2]!, row[1]!])).toEqual([1, 4, 0, 2, 3]);
+    expect(stackFrames([])).toEqual([]);
+  });
+  test("three screens in a ring still get one place each", () => {
+    // each bar's near end lies over the next one's far end
+    const bar = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): ScreenQuad => {
+      const l = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / l * 10, ny = (x1 - x0) / l * 10;
+      return [[x0 + nx, y0 + ny, z0], [x1 + nx, y1 + ny, z1], [x1 - nx, y1 - ny, z1], [x0 - nx, y0 - ny, z0]];
+    };
+    const ring = [bar(0, 0, 0.2, 300, 0, 0.8), bar(290, -20, 0.2, 140, 260, 0.8), bar(160, 260, 0.2, 10, -20, 0.8)];
+    expect(stackFrames(ring).sort()).toEqual([0, 1, 2]);
   });
 });
 

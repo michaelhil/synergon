@@ -1,8 +1,8 @@
 ---
 title: Lessons learned
-tldr: Fifty-seven numbered lessons (L-01 to L-57) from building a 3D asset from photos with a team of AI agents, each one sentence with its evidence and how it is now applied, grouped by topic, with a top ten and a map to the failures and patterns behind them.
+tldr: Fifty-eight numbered lessons (L-01 to L-58) from building a 3D asset from photos with a team of AI agents, each one sentence with its evidence and how it is now applied, grouped by topic, with a top ten and a map to the failures and patterns behind them.
 status: living
-updated: 2026-11-23
+updated: 2026-12-03
 tags: [lessons, measurement, modelling, review, agents, viewer, planning]
 ---
 
@@ -63,7 +63,7 @@ tags: [lessons, measurement, modelling, review, agents, viewer, planning]
 | [L-51](#l-51) | F-30 | P-20 | | [L-53](#l-53) | F-30 | — |
 | [L-52](#l-52) | F-30, F-31 | — | | [L-54](#l-54) | F-29 | — |
 | [L-55](#l-55) | F-32 | — | | [L-56](#l-56) | — | P-15 |
-| [L-57](#l-57) | — | — | | | | |
+| [L-57](#l-57) | — | — | | [L-58](#l-58) | F-36 | — |
 
 ---
 
@@ -344,6 +344,12 @@ tags: [lessons, measurement, modelling, review, agents, viewer, planning]
 - A program costs a library and a pipeline, and every cache hides both from a developer's machine; the check makes each shader text unique.
 - A loop whose bound is the number of lights, not a constant with a `break`, cost 5 ms a frame. A see-through material that is drawn from both sides makes two programs.
 - Now: the number of programs of the demo is checked (`tools/room-programs-check.ts`), and the lights cannot change it ([the light table](../50-implementation/lighting.md#the-light-table-2026-12-03)).
+
+<a id="l-58"></a>
+**L-58. Where two drawing systems meet, each keeps its own order: state who owns the depth, and test two things that overlap.**
+
+- The 3D canvas knew which screen was in front; the browser's frames under it did not (F-36). Every live-content check had looked at one screen at a time, or at screens side by side, so all 31 steps passed with the fault in place.
+- Now: the frames are stacked from the 3D view's own depth on every render, and the check reads the final picture, the only place where both systems show.
 
 ## Planning and documentation
 

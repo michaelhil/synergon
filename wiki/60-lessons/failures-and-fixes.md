@@ -1,8 +1,8 @@
 ---
 title: Failures and fixes
-tldr: Every failure of the project as a numbered incident (F-01 to F-35), each with what happened, who found it, the cause, the fix, the guard that now prevents it and its status. Starts with the missing left joystick.
+tldr: Every failure of the project as a numbered incident (F-01 to F-36), each with what happened, who found it, the cause, the fix, the guard that now prevents it and its status. Starts with the missing left joystick.
 status: living
-updated: 2026-12-01
+updated: 2026-12-03
 tags: [lessons, failures, checks, review, planning, viewer]
 ---
 
@@ -10,7 +10,7 @@ tags: [lessons, failures, checks, review, planning, viewer]
 
 ## TL;DR
 
-- 35 entries: 12 from planning (two of them from the trial builds), 5 from measuring and building, 6 from the model reviews, 3 from the viewer, 4 from project hygiene and record keeping, 1 from running many agents at once (the usage-limit interruption), 2 from GitHub's runner (the first automatic deployment, the live content browser check), 1 from measuring performance (F-34) and 1 from the lighting view of the control-room demo (F-35).
+- 36 entries: 12 from planning (two of them from the trial builds), 5 from measuring and building, 6 from the model reviews, 3 from the viewer, 4 from project hygiene and record keeping, 1 from running many agents at once (the usage-limit interruption), 2 from GitHub's runner (the first automatic deployment, the live content browser check), 1 from measuring performance (F-34) and 1 from the lighting view of the control-room demo (F-35).
 - The owner found 4 of them by looking (F-01, F-23, F-24, F-25). Fresh reviewing agents found 14. Scripted checks found 6. The builders, the coordinator and the documentation writers found the rest.
 - Almost every failure has the same shape: **something was left unstated or unchecked, and the result still looked finished.** A model without its left side, a "verified" accuracy figure, a slider that did nothing.
 - Every fix is paired with a guard: a check that runs on every build, a rule in the briefs, or a reviewer step. Guards that were planned and **not** exercised in this run are named as open (F-09).
@@ -64,6 +64,7 @@ IDs are stable. Check names refer to the list printed by `bun run check` (see [.
 | F-32 | First automatic deploy refused: favicon 404 and a two-minute benchmark on the runner | check | deployment | fixed |
 | F-33 | Live content browser check failed different steps on each runner run: shader builds stall software WebGL for up to a minute; reports at the server's exact rate limit | check | deployment | fixed |
 | F-35 | Two operator desks in one scene asked the lighting view for 17 texture units where a GPU gives 16 | coordinator | viewer | fixed (released 2026-12-01) |
+| F-36 | The wall display's page was drawn over the screens of a desk in front of it | owner | viewer | fixed |
 
 ---
 
@@ -447,3 +448,13 @@ IDs are stable. Check names refer to the list printed by `bun run check` (see [.
 - **Fix.** Only the first lamps of a scene, in its order, cast a shadow of their own (`runtime-lighting.toml` `[lamp_shadow] count = 2`; `viewer/src/room-orbit-renderer.ts` `lampShadows`). The other lamps still light.
 - **Guard.** The browser check of the control-room demo (`tools/room-control-room-check.ts`, [C-104](../40-method/checks.md#the-control-room-demo-and-rooms-of-any-outline-2026-12-01)) fails on any warning on the page and wants 2 of 4 lamps with a shadow of their own.
 - **Status.** Fixed; released 2026-12-01. [The light in the 3D view](../50-implementation/lighting.md#the-lights).
+
+<a id="f-36"></a>
+### F-36 — The wall display's page was drawn over the screens of a desk in front of it
+
+- **What happened.** In the control-room demo the wall display's map and clock covered part of operator desk A's large screens, cut off exactly along the desk screens' edges.
+- **Found by.** The owner, from a screenshot (2026-12-03). The fault was there since live screen content began (2026-11-28); it could show only when two live screens overlap in the picture, which the former demo hardly did and no check tried.
+- **Cause.** Live pages are ordinary frames under the one 3D canvas. Where a screen is the nearest thing, the canvas cuts a hole. The hole is right in depth, but it shows *whatever* lies under the canvas there, not its own page, and nothing ordered the frames: the browser stacked them as they had been added, which is the scene's list (desk A, wall display, desk B). So the wall display covered desk A and not desk B.
+- **Fix.** On every render the frames in sight are stacked as their screens stand in the room (`stackFrames` in `viewer/src/room-frames.ts`, negative z-indexes under the canvas). Which of two screens is nearer is read at a point both cover, not from the distance of their centres. Two further ways to the same fault are closed: a page that paints no background is backed by the stage's colour, and a frame nearer than the camera draws is hidden.
+- **Guard.** `live screens that overlap` (`tools/room-screen-order-check.ts`, [C-116](../40-method/checks.md#live-screens-that-overlap-2026-12-03)) reads the browser's own picture: wherever the 3D view says a screen is the nearest thing, its page must show. It fails with the ordering or the page background taken out (*tested*). Five unit tests of the order.
+- **Status.** Fixed. Lesson [L-58](lessons-learned.md#l-58).

@@ -220,9 +220,11 @@ try {
 
   // 2. stacking: the canvas above the layer, the layer no stacking context, every frame inert
   const stacking = await A.evaluate(`(() => { const c = document.querySelector('.rv-orbit canvas'), l = document.querySelector('.rv-frames'), cs = getComputedStyle(c), ls = getComputedStyle(l);
+    // in sight: below 0, by distance (room-screen-order-check.ts); parked or hidden: none
+    const under = f => { const z = getComputedStyle(f).zIndex; return z === 'auto' || Number(z) < 0; };
     l.scrollLeft = 1e4; l.scrollTop = 1e4; const scrolled = l.scrollLeft + ',' + l.scrollTop; l.scrollLeft = 0; l.scrollTop = 0;
     return { canvas: cs.zIndex + '/' + cs.position, layer: [ls.zIndex, ls.transform, ls.opacity, ls.filter, ls.pointerEvents].join('/'), before: l.nextElementSibling === c, scrolled,
-      inert: [...l.querySelectorAll('iframe')].every(f => f.hasAttribute('inert') && f.tabIndex === -1 && getComputedStyle(f).zIndex === 'auto') }; })()`);
+      inert: [...l.querySelectorAll('iframe')].every(f => f.hasAttribute('inert') && f.tabIndex === -1 && under(f)) }; })()`);
   // the layer cannot be scrolled (a page scrolling itself into view slid every frame off its screen in Firefox)
   step(stacking.canvas === "1/relative" && stacking.layer === "auto/none/1/none/none" && stacking.before && stacking.inert && stacking.scrolled === "0,0", "stacking: canvas z-index 1, layer without a stacking context and not scrollable, frames inert", JSON.stringify(stacking));
 
@@ -261,7 +263,7 @@ try {
     await A.evaluate("window.__keys = []");
     await key(A, "k", 75);
     const keys = await A.evaluate("window.__keys.join('')");
-    const inert = await A.evaluate(`[...document.querySelectorAll('.rv-frames iframe')].every(f => f.hasAttribute('inert') && f.tabIndex === -1 && !f.style.zIndex)`);
+    const inert = await A.evaluate(`[...document.querySelectorAll('.rv-frames iframe')].every(f => f.hasAttribute('inert') && f.tabIndex === -1 && !(Number(f.style.zIndex) >= 0 && f.style.zIndex))`);
     return step(!!left && keys === "k" && inert, "leave Use by " + how + ": keys reach Synergon, frames inert", `keys ${JSON.stringify(keys)}`);
   }
   await press(A, `document.querySelector('.rv-use-done')`);

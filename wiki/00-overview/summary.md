@@ -8,6 +8,8 @@ tags: [overview, summary, results]
 
 # Summary
 
+**Live screens in front of each other** (2026-12-03): the wall display's page no longer covers the screens of a desk that stands in front of it; pages are stacked as their screens stand in the room. [F-36](../60-lessons/failures-and-fixes.md#f-36)
+
 **The campaign's results** (2026-12-03): measured before and after, what was not reached or tested, and what is left to the owner. [The campaign of December 2026](../70-results/performance-campaign.md)
 
 **Campaign, release E** (2026-12-03), the last: every stored scene is on the current format and builds, so the code that read the retired room database and scene format /1 is gone, and so is the safety copy of the project folders. [Log](../log.md), [the campaign's results](../70-results/performance-campaign.md)

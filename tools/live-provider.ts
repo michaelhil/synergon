@@ -8,6 +8,8 @@
 //                          pixels, a moving pattern (its hue turns, white bars slide) of exactly the asked size,
 //                          at most the told rate, with its mean colour; nothing at rate 0; live after its first picture.
 //                          view=card sends one plain colour instead, for a check that reads single pixels
+//                          view=red, green (any of these pages): the page is one plain colour; view=clear: the page
+//                          paints nothing at all, not even a background
 //   /page                  a plain page that never greets
 //   /silent                an app page that loads and never greets (must become "Not answering")
 //   /refused               an app page that greets and refuses with a raw technical line
@@ -40,6 +42,8 @@ const PAGE = String.raw`<!doctype html><html lang="en"><head><meta charset="utf-
   const q = new URLSearchParams(location.search), page = location.pathname, PROTOCOL = "live-surfaces/1";
   const run = q.get("run") || "", view = q.get("view") || "", pixels = page === "/pictures", greet = page === "/app" || page === "/refused" || pixels;
   document.getElementById("title").textContent = (q.get("item") || "page") + " · " + (view || page.slice(1));
+  const plain = { red: "#e00000", green: "#00a000", clear: "transparent" }[view];
+  if (plain) { document.head.insertAdjacentHTML("beforeend", "<style>html,body{background:" + plain + "!important} body>*{visibility:hidden}</style>"); }
   const log = (type, extra) => { try { fetch("/event", { method: "POST", body: JSON.stringify({ page, view, type, t: Date.now(), ...extra }), keepalive: true }); } catch (e) {} };
   let parent = "";
   try { const r = new URL(document.referrer); if (/^(127\.0\.0\.1|localhost|\[::1\])$/.test(r.hostname)) parent = r.origin; } catch (e) {}

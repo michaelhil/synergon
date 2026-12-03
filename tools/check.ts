@@ -421,6 +421,7 @@ if (!fast) {
     ["room workspace tools", "room-workspace-tools-check.ts"],
     ["game controller", "room-gamepad-check.ts"],
     ["live screen content", "room-live-content-check.ts"],
+    ["live screens that overlap", "room-screen-order-check.ts"],
     ["several people", "room-people-check.ts"],
     ["people's packages", "room-people-families-check.ts"],
     ["people in other browsers", "room-browsers-check.ts"],

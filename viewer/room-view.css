@@ -110,12 +110,15 @@
 .rv-progress-close:focus-visible { outline: 2px solid #12695c; outline-offset: 1px; }
 
 /* Live screen content (room-frames.ts). The frames lie under the canvas (z-index 1) in a layer that must not form a
-   stacking context (no z-index, transform, opacity or filter on it); one frame is raised to 2 while it is used, the
-   dim between them, the Use bar above all three. */
+   stacking context (no z-index, transform, opacity or filter on it, nor on .rv-orbit); the frames in sight take negative
+   z-indexes, the nearest screen's on top, inside .rv-stage (isolated, so they stay above its background); one frame is
+   raised to 2 while it is used, the dim between them, the Use bar above all three. */
 .rv-orbit canvas { position: relative; z-index: 1; }
 /* clip, not hidden: a hidden box can still be scrolled (a page scrolling itself into view did, in Firefox), and the
    frames parked at full size at its origin overflow it, so every frame slid away from its screen */
 .rv-frames { position: absolute; inset: 0; overflow: hidden; overflow: clip; pointer-events: none; }
+/* a page that paints no background of its own would let the page of a screen behind it through */
+.rv-frames iframe { background: var(--rv-paper); }
 .rv-use-dim { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: rgb(14 20 18 / 42%); }
 .rv-use-bar { position: absolute; z-index: 3; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); padding: 5px 5px 5px 15px; border: 1px solid #d3dbd0; border-radius: 999px; background: #fdfdf8f5; box-shadow: 0 6px 22px #10201a33; font: 550 13px/1.3 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #2f4238; }
 .rv-use-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

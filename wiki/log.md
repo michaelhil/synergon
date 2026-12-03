@@ -1672,3 +1672,15 @@ still showed "Placing people (0 of 2)" after 12 s; in the four after it both peo
 
 Not looked at on the live site: the supervisor's hands themselves. The shared example has nobody in a task chair, and a demo scene would have been stored on the server. The control-room check of the
 full check covers them on the same code.
+
+## 2026-12-03 · Live screens that overlap
+
+The owner, with a screenshot of operator desk A: the wall display's content was "clipping the workstation screens even though the wall screen should be behind", with the request to fix it and to find the root
+cause so that it does not happen again. Reproduced on the demo with plain-coloured pages (from the desk's side, the red wall page filled both large screens of desk A wherever the two overlapped).
+
+Cause: the pages lie under the 3D canvas and were stacked as they had been added, not by depth ([F-36](60-lessons/failures-and-fixes.md#f-36), [L-58](60-lessons/lessons-learned.md#l-58)). They are now stacked as the
+screens stand in the room, on every render. New browser check [C-116](40-method/checks.md#live-screens-that-overlap-2026-12-03) and five unit tests; the check fails with either part of the fix taken out. The older live content check passes (its two assertions that
+no frame has a z-index now say: none above the canvas).
+
+In Playwright's Firefox one view of desk A was right. In Playwright's WebKit the stacking was right too, but its pictures show the pages skewed off their screens, the same with and without this change. The skew
+looks like WebKit's screenshots leaving out the perspective part; real Safari was not looked at. Frame rate was not measured.
