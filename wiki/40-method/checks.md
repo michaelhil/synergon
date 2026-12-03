@@ -199,8 +199,8 @@ because they compare an operator's pixels exactly (`room component controls`) or
 
 ### The shader programs and the first visit (2026-12-03)
 
-In the full run only, about 40 s ([a first visit](../50-implementation/timeline-and-performance.md#a-first-visit-2026-12-03)). Every browser check that opens the
-3D view, the distribution's check, the measuring tools and **Save picture** wait for `data-look="full"` on the stage: everything the
+In the full run only, about 40 s ([a first visit](../50-implementation/timeline-and-performance.md#a-first-visit-2026-12-03)). The browser checks that judge the 3D view's picture or its
+people, the distribution's check, the measuring tools and **Save picture** wait for `data-look="full"` on the stage: everything the
 view should show is drawn with its own look and nothing fades.
 
 | Where | Verifies, and how | The failure it exists to catch |

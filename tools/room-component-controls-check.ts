@@ -448,7 +448,7 @@ async function checkOrbitPicks(browser: Browser, base: string, path: string, sce
     "seating the operator in the 3D view",
     60000,
   );
-  await page.waitFor("!document.querySelector('.rv-stage').dataset.people?.split(' ').includes('operator-b') && document.querySelector('.rv-stage').dataset.people?.split(' ').length === 3", "the people without Operator B", 60000);
+  await page.waitFor("!document.querySelector('.rv-stage').dataset.people?.split(' ').includes('operator-b') && document.querySelector('.rv-stage').dataset.people?.split(' ').length === 3 && document.querySelector('.rv-stage').dataset.look === 'full'", "the people without Operator B", 60000);
   await labelSetting(page, false, true);
   await page.waitFor(element('.rv-orbit-tag[data-instance="station-b"]'), "the name tags");
   const screen = (await page.evaluate(`(() => {
