@@ -75,7 +75,7 @@ tags: [meta, generated]
 
 ## Lessons
 
-- [Failures and fixes](60-lessons/failures-and-fixes.md): Every failure of the project as a numbered incident (F-01 to F-36), each with what happened, who found it, the cause, the fix, the guard that now prevents it and its status. Starts with the missing left joystick. *(living, updated 2026-12-03)*
+- [Failures and fixes](60-lessons/failures-and-fixes.md): Every failure of the project as a numbered incident (F-01 to F-37), each with what happened, who found it, the cause, the fix, the guard that now prevents it and its status. Starts with the missing left joystick. *(living, updated 2026-12-03)*
 - [Ideas and improvements not yet done](60-lessons/ideas.md): Twenty-four ideas (I-01 to I-24) that came up during the work and were not carried out, each with the reason it matters and a rough size. The first five close gaps in the evidence for the method; the rest extend the asset, the checks and the viewer. *(living, updated 2026-11-23)*
 - [Lessons learned](60-lessons/lessons-learned.md): Fifty-eight numbered lessons (L-01 to L-58) from building a 3D asset from photos with a team of AI agents, each one sentence with its evidence and how it is now applied, grouped by topic, with a top ten and a map to the failures and patterns behind them. *(living, updated 2026-12-03)*
 - [Reusable patterns](60-lessons/patterns.md): Twenty-two procedures (P-01 to P-22) that worked in this project and can be reused on the next asset, each with when to use it, how to do it, what it cost here and what it found here. *(living, updated 2026-11-23)*

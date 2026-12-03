@@ -1,6 +1,6 @@
 ---
 title: Failures and fixes
-tldr: Every failure of the project as a numbered incident (F-01 to F-36), each with what happened, who found it, the cause, the fix, the guard that now prevents it and its status. Starts with the missing left joystick.
+tldr: Every failure of the project as a numbered incident (F-01 to F-37), each with what happened, who found it, the cause, the fix, the guard that now prevents it and its status. Starts with the missing left joystick.
 status: living
 updated: 2026-12-03
 tags: [lessons, failures, checks, review, planning, viewer]
@@ -10,7 +10,7 @@ tags: [lessons, failures, checks, review, planning, viewer]
 
 ## TL;DR
 
-- 36 entries: 12 from planning (two of them from the trial builds), 5 from measuring and building, 6 from the model reviews, 3 from the viewer, 4 from project hygiene and record keeping, 1 from running many agents at once (the usage-limit interruption), 2 from GitHub's runner (the first automatic deployment, the live content browser check), 1 from measuring performance (F-34) and 1 from the lighting view of the control-room demo (F-35).
+- 37 entries: 12 from planning (two of them from the trial builds), 5 from measuring and building, 6 from the model reviews, 3 from the viewer, 4 from project hygiene and record keeping, 1 from running many agents at once (the usage-limit interruption), 2 from GitHub's runner (the first automatic deployment, the live content browser check), 1 from measuring performance (F-34) and 1 from the lighting view of the control-room demo (F-35).
 - The owner found 4 of them by looking (F-01, F-23, F-24, F-25). Fresh reviewing agents found 14. Scripted checks found 6. The builders, the coordinator and the documentation writers found the rest.
 - Almost every failure has the same shape: **something was left unstated or unchecked, and the result still looked finished.** A model without its left side, a "verified" accuracy figure, a slider that did nothing.
 - Every fix is paired with a guard: a check that runs on every build, a rule in the briefs, or a reviewer step. Guards that were planned and **not** exercised in this run are named as open (F-09).
@@ -65,6 +65,7 @@ IDs are stable. Check names refer to the list printed by `bun run check` (see [.
 | F-33 | Live content browser check failed different steps on each runner run: shader builds stall software WebGL for up to a minute; reports at the server's exact rate limit | check | deployment | fixed |
 | F-35 | Two operator desks in one scene asked the lighting view for 17 texture units where a GPU gives 16 | coordinator | viewer | fixed (released 2026-12-01) |
 | F-36 | The wall display's page was drawn over the screens of a desk in front of it | owner | viewer | fixed |
+| F-37 | The release check failed now and then with a 502 nobody had sent | coordinator | deployment | fixed |
 
 ---
 
@@ -458,3 +459,13 @@ IDs are stable. Check names refer to the list printed by `bun run check` (see [.
 - **Fix.** On every render the frames in sight are stacked as their screens stand in the room (`stackFrames` in `viewer/src/room-frames.ts`, negative z-indexes under the canvas). Which of two screens is nearer is read at a point both cover, not from the distance of their centres. Two further ways to the same fault are closed: a page that paints no background is backed by the stage's colour, and a frame nearer than the camera draws is hidden.
 - **Guard.** `live screens that overlap` (`tools/room-screen-order-check.ts`, [C-116](../40-method/checks.md#live-screens-that-overlap-2026-12-03)) reads the browser's own picture: wherever the 3D view says a screen is the nearest thing, its page must show. It fails with the ordering or the page background taken out (*tested*). Five unit tests of the order.
 - **Status.** Fixed. Lesson [L-58](lessons-learned.md#l-58).
+
+<a id="f-37"></a>
+### F-37 — The release check failed now and then with a 502 nobody had sent
+
+- **What happened.** `bun run dist` verifies the built site in a browser and fails on any request with an error. On 2026-12-03 it failed on two texture files with 502 (bad gateway) while the release of F-36 was being checked; on 2026-11-30 a "known transient 502 on `/seen`" had cost a deploy a second run.
+- **Found by.** Two coordinators, each in a failed release check, by reading the stand-in site's code.
+- **Cause.** The stand-in passes on a request's cancellation to the server behind it and took every failed forward for "the server did not answer". A page that is closed while a file is still on its way (the people's large textures come when the page is idle) was therefore logged as 502. Reproduced with a healthy server and a request given up after 80 ms. That this is what happened in the two runs is inferred from which files they were; the runs themselves cannot be looked at again.
+- **Fix.** A request the page gave up is answered 499 and not logged (`serveFolder` in `tools/dist.ts`). A server that does not answer is still 502 and still fails. Two sessions fixed it within minutes of each other; the finger fix's version was kept.
+- **Guard.** The case "the stand-in site" in `tools/gate.test.ts`, for both.
+- **Status.** Fixed.

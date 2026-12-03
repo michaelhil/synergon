@@ -1684,3 +1684,6 @@ no frame has a z-index now say: none above the canvas).
 
 In Playwright's Firefox one view of desk A was right. In Playwright's WebKit the stacking was right too, but its pictures show the pages skewed off their screens, the same with and without this change. The skew
 looks like WebKit's screenshots leaving out the perspective part; real Safari was not looked at. Frame rate was not measured.
+
+The first release check of it failed in the distribution's own verification, with 502 for two texture files. The new overlap check passed. The 502 was the stand-in site's: it logged requests that the page
+itself had given up as a server that did not answer ([F-37](60-lessons/failures-and-fixes.md#f-37)); the finger fix's release, above, corrects it.
