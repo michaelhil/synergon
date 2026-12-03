@@ -34,7 +34,7 @@ try {
   };
   /** Everybody placed, with the textures the view needs, and nothing drawn any more. */
   const settled = async (page: Page, people: number) => {
-    await page.waitFor(`(() => { const l = window.__synergonView?.people() ?? [], s = document.querySelector('.rv-stage'), g = document.querySelector('.rv-progress'); return l.length === ${people} && l.every(p => p.shown && !p.loading) && s.dataset.operatorDetail === 'full' && g.hidden; })()`, `${people} people`, 120_000);
+    await page.waitFor(`(() => { const l = window.__synergonView?.people() ?? [], s = document.querySelector('.rv-stage'), g = document.querySelector('.rv-progress'); return l.length === ${people} && l.every(p => p.shown && !p.loading) && s.dataset.operatorDetail === 'full' && s.dataset.look === 'full' && g.hidden; })()`, `${people} people`, 120_000);
     await page.waitFor("(async () => { const n = window.__synergonView.counts().renders; await new Promise(r => setTimeout(r, 500)); return window.__synergonView.counts().renders === n && document.querySelector('.rv-stage').dataset.operatorDetail === 'full'; })()", "a picture at rest", 60_000);
   };
   const held = async (page: Page) => ((await page.evaluate("window.__synergonView.families().held")) as Held[]).map(f => `${f.name} ${f.people}${f.whole ? " whole" : ""}`).sort();

@@ -29,7 +29,7 @@ try {
     ["chair-a", "chair-b", "chair-s", "desk-a", "desk-b", "station-a", "station-b", "supervisor-desk", "wall-display"]);
   const page = await browser.page(site + "/workspaces/" + scene);
   await page.viewport(1440, 900);
-  await wait(page, `(document.querySelector('.rv-stage')?.dataset.people ?? '').split(' ').filter(Boolean).length === ${people.length}`);
+  await wait(page, `(document.querySelector('.rv-stage')?.dataset.people ?? '').split(' ').filter(Boolean).length === ${people.length} && document.querySelector('.rv-stage').dataset.look === 'full'`);
   assert.deepEqual((await page.evaluate("document.querySelector('.rv-stage').dataset.people")).split(" ").sort(), people.map(p => p.id).sort());
   await Bun.sleep(1500);
   // the standing people: soles on the floor, no skin inside a part of an asset. The people seated in task chairs (the

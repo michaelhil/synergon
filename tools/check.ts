@@ -426,6 +426,7 @@ if (!fast) {
     ["people in other browsers", "room-browsers-check.ts"],
     ["control-room demo", "room-control-room-check.ts"],
     ["people move", "room-people-motion-check.ts"],
+    ["shader programs", "room-programs-check.ts"],
     ["edit and drag path", "room-edit-path-check.ts"],
     ["reconnect", "room-reconnect-check.ts"],
     ["homepage", "room-home-check.ts"],

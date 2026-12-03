@@ -49,7 +49,7 @@ try {
 
   // the demo: what it asks for is what was fetched
   await page.evaluate("document.getElementById('home-demo').click()");
-  await page.waitFor("document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 7 && document.querySelector('.rv-stage').dataset.operatorDetail === 'full'", "the demo", 120_000);
+  await page.waitFor("document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 7 && document.querySelector('.rv-stage').dataset.operatorDetail === 'full' && document.querySelector('.rv-stage').dataset.look === 'full'", "the demo", 120_000);
   // the whole-room view needs no whole texture; the top parts of the people's textures follow when the page is idle, and are not
   // in the homepage's list (a visitor who only reads does not fetch them)
   await page.waitFor("performance.getEntriesByType('resource').some(e => /\\.top\\.bin$/.test(e.name))", "a top part, fetched when idle", 60_000);

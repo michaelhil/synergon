@@ -61,24 +61,24 @@ export class ShaderQueue {
   private lit: () => void = () => {};
   private environment = new Promise<void>(r => { this.lit = r; });
   private readonly camera = new THREE.OrthographicCamera();
-  private readonly on: boolean;
+  /** The browser says when a program is built (Firefox does not: each is waited for, one at a time). */
+  private readonly tells: boolean;
   /** `frame`: draw the whole view at the next frame, with its shadow maps if what casts is another; `busy`: the camera moves or something is dragged; `changed`: `full` may be another. */
   constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene, private roots: THREE.Object3D[], private frame: (cast: boolean) => void, private busy: () => boolean, private changed: () => void) {
-    this.first = new FirstLook(scene); this.on = r.extensions.has("KHR_parallel_shader_compile");
+    this.first = new FirstLook(scene); this.tells = r.extensions.has("KHR_parallel_shader_compile");
     this.camera.layers.set(LAYER);
   }
   private get gl() { return this.r.getContext() as WebGL2RenderingContext; }
   /** Everything drawn is drawn with its own material, and nothing is fading. */
-  get full() { return !this.on || (!this.missing && !this.revealing && !this.dirty); }
+  get full() { return !this.missing && !this.revealing && !this.dirty; }
   /** Something is drawn in the first look, or not at all, for want of its program. */
-  get missing() { return this.on && (!!this.out || !!this.bodies || this.standing || !!this.veil); }
+  get missing() { return (!!this.out || !!this.bodies || this.standing || !!this.veil); }
   /** The room's instances some part of which the last drawing left out. */
   readonly absent = new Set<string>();
 
   /** The first look's program and the one of the room's shadows, asked for before the scene has arrived. Resolves when they are there:
    *  true when that took no longer than from a cache. */
   async begin(): Promise<boolean> {
-    if (!this.on) return true;
     const t = performance.now(), probe = this.first.probe(), depth = new THREE.MeshDepthMaterial({ side: THREE.BackSide });
     await Promise.all([{ object: probe, material: probe.material as THREE.Material }, { object: probe, material: depth, shadow: true }].map(p => this.ask(p, Turn.First)));
     this.firstReady = true; this.dirty = true; this.frame(true);
@@ -100,7 +100,7 @@ export class ShaderQueue {
   // ---- what an object is drawn with
   /** Before a drawing: what is not sure of its program is drawn in the first look, or not at all. Returns how to undo it. */
   swap(): () => void {
-    if (!this.on || this.full) return () => {};
+    if (this.full) return () => {};
     const missing: Pass[] = [];
     for (const root of this.roots) root.traverseVisible(o => { const m = (o as Drawn).material; if (m && !Array.isArray(m) && ((o as THREE.Mesh).isMesh || (o as THREE.Line).isLine) && !this.shown.has(m)) missing.push({ object: o as Drawn, material: m }); });
     this.dirty = false; this.absent.clear();
@@ -155,7 +155,6 @@ export class ShaderQueue {
   // ---- building
   /** Build the programs of these, and their pipelines: resolves when they can be drawn without a wait. */
   async want(passes: Pass[], turn: Turn): Promise<void> {
-    if (!this.on) return;
     if (turn !== Turn.First) await this.environment;
     for (let left = passes, round = 0; left.length && round < 4; round++) {
       const one = new Map(left.map(p => [kind(p), p]));
@@ -239,7 +238,7 @@ export class ShaderQueue {
         const quick = performance.now() - ready[0]!.asked <= 1000 * Q.quick;
         // a pipeline holds every picture: not while the camera moves (for a while), not while the first look fades
         for (const t = performance.now(); this.revealing && this.veil || (!quick && this.busy() && performance.now() - t < 1000 * Q.moving_wait);) await sleep(30);
-        const batch = quick ? ready : ready.slice(0, 1), t = performance.now();
+        const batch = quick && this.tells ? ready : ready.slice(0, 1), t = performance.now();
         this.making = true; this.draw(batch); await this.finished(); this.making = false; slice = performance.now();
         for (const j of batch) for (const p of j.programs) this.warm.add(p);
         this.width = quick && performance.now() - t <= 1000 * Q.quick ? Math.min(64, this.width * 2) : Q.ahead;

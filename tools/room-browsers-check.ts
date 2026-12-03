@@ -58,7 +58,7 @@ async function draw(browser: Browser, name: string, site: string, scene: string,
     // moments (moving: up to 72 levels and 5.9 % of the blocks, failed 2 of 4 runs; still: at most 1 level in every run)
     await p.goto(`${site}/workspaces/${scene}?person_idle=0`);
     await p.waitForFunction(() => (document.querySelector(".rv-stage") as HTMLElement | null)?.dataset.people?.split(" ").filter(Boolean).length === 4, null, { timeout: 240_000 });
-    await p.waitForFunction(() => (document.querySelector(".rv-stage") as HTMLElement).dataset.operatorDetail === "full", null, { timeout: 120_000 });
+    await p.waitForFunction(() => (document.querySelector(".rv-stage") as HTMLElement).dataset.look === "full", null, { timeout: 120_000 });
     await p.evaluate(() => { const n = document.querySelector(".rm-notice") as HTMLElement | null; if (n) n.hidden = true; });
     await p.evaluate(o => (window as any).__synergonView.eye(o.from, o.to, o.fov), OWNER);
     for (const light of ["lighting", "daylight"]) {

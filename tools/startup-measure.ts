@@ -15,6 +15,7 @@
 //   operator   the operator seated and shown (data-seated-host)
 //   full       the operator with its whole textures (data-operator-detail="full"; the same as operator on a page that
 //              draws the operator whole at once and so never sets the attribute)
+//   look       everybody and everything drawn with its own look (data-look="full"; a first visit stands in the first look until then)
 //   screen1    the first live screen showing                screens  all of them showing
 //   ready      everything above and the progress card gone
 import { mkdirSync, writeFileSync, readdirSync, existsSync } from "node:fs";
@@ -72,6 +73,7 @@ const PROBE = String.raw`(() => {
     if (stage?.dataset.seatedHost) mark("operator");
     if (stage?.dataset.operatorDetail) M.detail = true;
     if (stage?.dataset.operatorDetail === "full") mark("full");
+    if (stage?.dataset.look === "full") mark("look");
     // the objects drawn: their ids on the view since 2026-12-02, a name tag each before (releases are compared with each other)
     const ids = document.querySelector(".rv-orbit")?.dataset.objects, n = ids === undefined ? document.querySelectorAll(".rv-orbit-tag").length : ids ? ids.split(" ").length : 0;
     if (n !== lastTags) { lastTags = n; M.tags.push([now(), n]); }
@@ -83,7 +85,7 @@ const PROBE = String.raw`(() => {
       if (f.dataset.state && !s[f.dataset.state]) s[f.dataset.state] = now();
     }
   };
-  new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-seated-host", "data-operator-detail", "data-objects", "data-state", "hidden"], characterData: true });
+  new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-seated-host", "data-operator-detail", "data-look", "data-objects", "data-state", "hidden"], characterData: true });
 })();`;
 
 class Cdp {
@@ -155,7 +157,7 @@ async function run(cdp: Cdp, label: string, trace?: string) {
     m = await evaluate(`(() => { const m = window.__m; if (!m) return null; const s = document.querySelector('.rv-stage');
       const p = document.querySelector('.rv-progress'); return { ...m, nav: performance.getEntriesByType('navigation')[0]?.toJSON(), click: Number(localStorage.getItem('__click') || 0),
       url: location.href, instances: window.__inst ?? null, cardHidden: !p || p.hidden, frames: document.querySelectorAll('iframe[data-key]').length }; })()`).catch(() => null);
-    if (m?.t.operator && (!m.detail || m.t.full) && m.cardHidden && m.tags.length) {
+    if (m?.t.operator && (!m.detail || m.t.full) && m.t.look && m.cardHidden && m.tags.length) {
       const shows = Object.values(m.shows) as any[], want = NOSCREENS ? 0 : SCREENS >= 0 ? SCREENS : m.frames;
       if (shows.filter(s => s.showing).length >= want && m.frames >= want) { await sleep(500); break; }
     }
@@ -179,7 +181,7 @@ async function run(cdp: Cdp, label: string, trace?: string) {
   const milestones: Record<string, number | null> = {
     click: m?.click ? rel(m.click) : null,
     ttfb: rel(final.origin + final.nav.responseStart), script: rel(final.t.script), shell: rel(final.t.shell), frame3d: rel(final.gl.firstDraw),
-    assets: maxTags ? rel(final.tags.find((x: number[]) => x[1] === maxTags)?.[0] ?? 0) : null, lighting: rel(final.t.lighting), operator: rel(final.t.operator), full: rel(final.detail ? final.t.full : final.t.operator),
+    assets: maxTags ? rel(final.tags.find((x: number[]) => x[1] === maxTags)?.[0] ?? 0) : null, lighting: rel(final.t.lighting), look: rel(final.t.look), operator: rel(final.t.operator), full: rel(final.detail ? final.t.full : final.t.operator),
     screen1: showing.length ? rel(showing[0]) : null, screens: showing.length && showing.length === shows.length ? rel(showing.at(-1)) : null,
     ready: rel(Math.max(...(final.progress ?? []).filter((x: any[]) => x[1] === "").map((x: any[]) => x[0]), 0)),
   };

@@ -49,7 +49,7 @@ try {
   await page.viewport(1280, 880);
   await wait(page, "document.querySelector('.rw-toolbar') && document.querySelector('.rv-stage')?.dataset.view==='3d' && window.__synergonView?.counts()?.renders>0", "the 3D view");
   // everything loaded and drawn: no frame for a while
-  await wait(page, `(async()=>{const a=window.__synergonView.counts().renders;await new Promise(r=>setTimeout(r,700));return window.__synergonView.counts().renders===a && !document.querySelector('.rv-progress:not([hidden])');})()`, "a still 3D view");
+  await wait(page, `(async()=>{const a=window.__synergonView.counts().renders;await new Promise(r=>setTimeout(r,700));return window.__synergonView.counts().renders===a && !document.querySelector('.rv-progress:not([hidden])') && document.querySelector('.rv-stage').dataset.look === 'full';})()`, "a still 3D view");
 
   // connecting: the note in the view; at rest the controller moves nothing and draws nothing
   await page.evaluate(PAD);

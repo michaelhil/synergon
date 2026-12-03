@@ -333,8 +333,10 @@ export function build(cls: MatClass, src: any, key: string, opts: any, U: Person
     case "hair": m = hair(src, opts); break; case "cloth": m = cloth(src, opts, load); break; case "leather": m = leather(src, opts); break; case "rubber": m = rubber(src); break;
     default: m = src;
   }
-  // a see-through card or lens drawn in one pass: three's way, its back and then its front, is two programs (0.6 s each on a first visit)
-  m.forceSinglePass = true;
+  // the wet line on the lower lid in one pass: three's way with what is see-through, its back and then its front, is two programs (0.6 s
+  // each on a first visit), and this one only adds light, in any order. Lash cards and glasses keep two: their order shows (a dozen
+  // pixels of a face filling the view, up to 44 levels; a lens' rim, 2,700)
+  if (cls === "eye") m.forceSinglePass = true;
   return personShader(m, U, "-" + cls);
 }
 /** One material for every shown mesh of a style (the clay figure): MeshPhysicalMaterial from the style's block. */

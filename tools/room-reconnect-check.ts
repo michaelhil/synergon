@@ -140,7 +140,7 @@ try {
   const says = (text: string, ms = 20_000) => page.waitFor(`document.querySelector('.rm-live')?.textContent === '${text}'`, text, ms);
   const undo = () => page.evaluate("document.querySelector('[title=\"Undo latest change\"]').disabled") as Promise<boolean>;
   await says("Live", 60_000);
-  const shown = (id: string) => page.waitFor(`document.querySelector('.rv-orbit')?.dataset.objects?.split(' ').includes('${id}')`, id + " drawn", 60_000);
+  const shown = (id: string) => page.waitFor(`document.querySelector('.rv-orbit')?.dataset.objects?.split(' ').includes('${id}') && document.querySelector('.rv-stage').dataset.look === 'full'`, id + " drawn", 60_000);
   await shown("display-a");
   const item = (await state()).instances.find((i: any) => i.id === "display-a");
   await revision(await edit("instances.move", { instance: "display-a", x: item.x + .1 }));

@@ -101,6 +101,7 @@ async function open(variant: string): Promise<Page> {
   await p.evaluate(`localStorage.setItem("synergon.live.on", ${JSON.stringify(variant === "off" ? "0" : "1")})`);
   await p.call("Page.navigate", { url: SITE + "/workspaces/" + SCENE + arg("query", "") });
   await p.waitFor("!!document.querySelector('.rv-orbit canvas') && Math.max(document.querySelector('.rv-orbit').dataset.objects?.split(' ').length ?? 0, document.querySelectorAll('.rv-orbit-tag').length) >= 5", "the scene", 60_000);
+  await p.waitFor("document.querySelector('.rv-stage').dataset.look === 'full'", "the full look", 120_000);
   await p.evaluate(`(() => { window.__long = []; new PerformanceObserver(l => { for (const e of l.getEntries()) __long.push(e.duration); }).observe({ type: "longtask" }); })()`);
   return p;
 }

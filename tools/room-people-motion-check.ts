@@ -24,7 +24,7 @@ const bodies = (page: Page) => page.evaluate("window.__synergonView.bodies()") a
 const renders = async (page: Page, ms: number) => { const n = () => page.evaluate("window.__synergonView.counts().renders") as Promise<number>; const a = await n(); await Bun.sleep(ms); return await n() - a; };
 const open = async (url: string) => {
   const page = await browser.page(url); await page.viewport(1440, 900);
-  await wait(page, "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 7");
+  await wait(page, "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 7 && document.querySelector('.rv-stage').dataset.look === 'full'");
   // the last person's whole textures, the live screens' pictures: until nothing is drawn any more
   await wait(page, "(async()=>{const n=window.__synergonView.counts().renders;await new Promise(r=>setTimeout(r,800));return window.__synergonView.counts().renders===n;})()");
   return page;

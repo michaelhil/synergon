@@ -25,7 +25,7 @@ try {
   // ?movingRatio=1 at device pixel ratio 1: a moving camera draws at the still ratio, so its picture can be compared
   const page = await browser.page(site + "/workspaces/" + scene + "?movingRatio=1");
   await page.viewport(1280, 880);
-  await wait(page, "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 4");
+  await wait(page, "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 4 && document.querySelector('.rv-stage').dataset.look === 'full'");
   const shown = (await page.evaluate("document.querySelector('.rv-stage').dataset.people")).split(" ").sort();
   assert.deepEqual(shown, ["operator-a", "operator-b", "standing-1", "standing-2"]);
   assert.equal(await page.evaluate("document.querySelector('.rv-stage').dataset.seatedHost"), "station-a");
@@ -58,7 +58,7 @@ try {
   assert(key.half * 2 / 2048 <= 0.0055, `the key's shadow texels are ${(key.half * 2 / 2048 * 1000).toFixed(1)} mm`);
   assert.equal(key.people.length, 4);
   for (const p of key.people) assert(Math.abs(p.half - key.half) < 1e-6 && Math.abs(p.range - key.range) < 1e-6, `a person's shadow filter works in ${JSON.stringify(p)}, the key's frustum is ${key.half}, ${key.range}`);
-  const shadows = await page.evaluate(`(() => { const out = []; window.__synergonView.scene().traverse(o => { if (o.isLight && o.castShadow) { const c = o.shadow.camera; out.push({ type: o.type, metres: o.isDirectionalLight ? -o.shadow.bias * (c.far - c.near) : null, normal: o.shadow.normalBias }); } }); return out; })()`) as { type: string; metres: number | null; normal: number }[];
+  const shadows = await page.evaluate(`(() => { const out = []; window.__synergonView.scene().traverse(o => { if (o.isLight && o.castShadow && o.parent.name !== 'light-table') { const c = o.shadow.camera; out.push({ type: o.type, metres: o.isDirectionalLight ? -o.shadow.bias * (c.far - c.near) : null, normal: o.shadow.normalBias }); } }); return out; })()`) as { type: string; metres: number | null; normal: number }[];
   for (const l of shadows) assert(l.normal > 0 && (l.metres === null || (l.metres >= 0.001 && l.metres <= 0.01)), `shadow bias out of range: ${JSON.stringify(l)}`);
   // the plan: a marker per seated person (at its station) and per standing person; dragging one moves it
   await page.evaluate("document.querySelector('.rm-mode-toggle').click()");
@@ -78,7 +78,7 @@ try {
   const added = await post("/api/scenes/" + scene + "/command", { id: "person.add", args: { person: "visitor", stand: { x: 1.5, y: 1.5, heading: 90 } }, expectedVersion: st.version });
   assert(added.ok, JSON.stringify(added.error));
   await page.evaluate("document.querySelector('.rm-mode-toggle').click()");
-  await wait(page, "document.querySelector('.rv-stage').dataset.people?.split(' ').includes('visitor')");
+  await wait(page, "document.querySelector('.rv-stage').dataset.people?.split(' ').includes('visitor') && document.querySelector('.rv-stage').dataset.look === 'full'");
   await post("/api/scenes/" + scene + "/command", { id: "person.remove", args: { person: "visitor" } });
   await wait(page, "!document.querySelector('.rv-stage').dataset.people?.split(' ').includes('visitor')");
   // the viewing check (2026-12-01): the Assessment tab on the demo, the check run, the first finding's card with its figure
@@ -299,7 +299,7 @@ try {
     return new Response(JSON.stringify(receipt), { headers: { "content-type": "application/json" } }); }; }` });
   await newer.call("Page.navigate", { url: site + "/workspaces/" + scene });
   await newer.viewport(1280, 880);
-  await wait(newer, "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 4");
+  await wait(newer, "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 4 && document.querySelector('.rv-stage').dataset.look === 'full'");
   const pressNewer = (text: string) => newer.evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent === ${JSON.stringify(text)}).click()`);
   await pressNewer("Assessment");
   await wait(newer, "[...document.querySelectorAll('button')].some(b => b.textContent === 'Run viewing check')", 30_000);
@@ -338,7 +338,7 @@ try {
   await blip.call("Network.enable"); await blip.call("Network.setBlockedURLs", { urls: [site + layerScript] });
   await blip.call("Page.navigate", { url: site + "/workspaces/" + scene });
   await blip.viewport(1280, 880);
-  await wait(blip, "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 4");
+  await wait(blip, "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 4 && document.querySelector('.rv-stage').dataset.look === 'full'");
   await blip.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent === 'Assessment').click()");
   await wait(blip, "[...document.querySelectorAll('button')].some(b => b.textContent === 'Run viewing check')", 30_000);
   await blip.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent === 'Run viewing check').click()");

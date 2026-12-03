@@ -40,7 +40,7 @@ const PANEL = `(() => { const out = [], walk = n => { if (n.nodeType === 3) { if
   walk(document.querySelector('.rm-scroll')); return out; })()`;
 const until = async (page: Page, what: string, test: string, ms = 60_000) => page.waitFor(test, what, ms);
 const revision = (page: Page, v: number) => until(page, "revision " + v, `document.querySelector('.rm-version')?.textContent === 'Revision ${v}'`);
-const still = (page: Page) => until(page, "a still view", "(async()=>{const n=window.__synergonView.counts().renders;await new Promise(r=>setTimeout(r,500));return window.__synergonView.counts().renders===n && document.querySelector('.rv-progress').hidden;})()");
+const still = (page: Page) => until(page, "a still view", "(async()=>{const n=window.__synergonView.counts().renders;await new Promise(r=>setTimeout(r,500));return window.__synergonView.counts().renders===n && document.querySelector('.rv-progress').hidden && document.querySelector('.rv-stage').dataset.look === 'full';})()");
 const counts = (page: Page) => page.evaluate("({ ...window.__synergonView.counts(), ...window.__gl })") as Promise<{ renders: number; shadows: number; waits: number; programs: number }>;
 const canvas = (page: Page) => page.evaluate("(() => { const c = document.querySelector('.rv-orbit canvas'); return c.width / c.clientWidth; })()") as Promise<number>;
 const row = (page: Page, name: string) => page.evaluate(`[...document.querySelectorAll('.rm-object-row')].find(b => b.querySelector('span').textContent === ${JSON.stringify(name)}).click()`);
@@ -52,7 +52,7 @@ try {
   await page.call("Page.addScriptToEvaluateOnNewDocument", { source: COUNT });
   await page.call("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   await page.call("Page.navigate", { url: site + "/workspaces/" + scene + "?person_idle=0" });
-  await until(page, "seven people", "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 7", 120_000);
+  await until(page, "seven people", "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 7 && document.querySelector('.rv-stage').dataset.look === 'full'", 120_000);
   await still(page);
 
   // ---- the kept panel
@@ -159,7 +159,7 @@ try {
   assert(after.waits > held.waits, "after the release the seat's sink map is drawn anew"); assert.equal(await canvas(page), 2, "sharp after the release");
   const other = await browser.page("about:blank"); await other.call("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   await other.call("Page.navigate", { url: site + "/workspaces/" + scene + "?person_idle=0" });
-  await until(other, "the people in a new page", "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 7", 120_000);
+  await until(other, "the people in a new page", "document.querySelector('.rv-stage')?.dataset.people?.split(' ').length === 7 && document.querySelector('.rv-stage').dataset.look === 'full'", 120_000);
   const here = JSON.parse(await body()), there = (await other.evaluate(`window.__synergonView.bodies().find(b => b.id === '${operator}')`)) as any;
   for (const k of ["chest", "head", "hand", "foot"]) here[k].forEach((x: number, i: number) => assert(Math.abs(x - there[k][i]) < 1e-5, `${k} after the drag ${x}, in a new page ${there[k][i]}`));
   await other.close();
