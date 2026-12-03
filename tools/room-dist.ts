@@ -14,7 +14,8 @@ import { demoFiles } from "./demo-files.ts";
 import { ROOT } from "./timeline.ts";
 process.env.SYNERGON_DEMO_CONTENT ??= "off"; // demo scenes on this tool's throwaway servers start no real app runs
 
-export async function buildRoomRelease(out: string) {
+/** `revision`: the release the page says it is of, compared with the server's on every open (viewer/release-entry.js). */
+export async function buildRoomRelease(out: string, revision?: string) {
   const view = join(ROOT, "viewer");
   const bundle = await Bun.build({
     entrypoints: [join(view, "src", "room-app.ts")], target: "browser", format: "esm", splitting: true, minify: true,
@@ -44,7 +45,7 @@ export async function buildRoomRelease(out: string) {
   const orbit = bundle.outputs.map(o => basename(o.path)).find(f => f !== "room-entry.js" && readFileSync(join(out, f), "utf8").includes("Orbiting 3D room layout"));
   const preload = [...new Set([...staticChunks(out, "room-entry.js"), ...(orbit ? staticChunks(out, orbit) : [])])].map(f => "/" + f + (f === "room-entry.js" ? "?v=" + tag : "")).join(" ");
   if (!page.includes("\n  <script>/* A scene page")) throw new Error("viewer/room.html lacks the scene page's early script");
-  writeFileSync(join(out, "index.html"), page.replace("<head>", "<head>\n" + frameSrcMeta()).replace("\n  <script>/* A scene page", '\n  <script data-preload="' + preload + '">/* A scene page')
+  writeFileSync(join(out, "index.html"), page.replace("<head>", "<head>\n" + frameSrcMeta() + (revision ? '\n<meta name="synergon-release" content="' + revision.replace(/[^\w. -]/g, "") + '">' : "")).replace("\n  <script>/* A scene page", '\n  <script data-preload="' + preload + '">/* A scene page')
     .replace('src="/room-entry.js"', 'src="/release-entry.js?v=' + tag + '"'));
   // One guide for both installations; its local-only section says so itself.
   copyFileSync(join(view, "room-guide.txt"), join(out, "llms.txt"));

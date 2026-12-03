@@ -151,7 +151,7 @@ if (import.meta.main) {
   mkdirSync(join(out, "asset"), { recursive: true });
   let serverBuild: ReturnType<typeof buildServer>;
   try { serverBuild = buildServer(out); } catch (e: any) { console.error(`error: ${e.message}`); process.exit(1); }
-  version.server = await buildRoomRelease(out);
+  version.server = await buildRoomRelease(out, version.revision);
   console.log(`room: bundled the homepage, the room editor and ${version.server.releases.length} verified editions`);
   console.log(`server: bundled the public scene API into server/server.js (${serverBuild.modules} modules from server/ and shared/, ${serverBuild.bytes.toLocaleString("en")} bytes); version.json server.format ${version.server.format}`);
   // the model the deploy checks by size and SHA-256 (version.json model)

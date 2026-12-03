@@ -430,6 +430,7 @@ if (!fast) {
     ["shader programs", "room-programs-check.ts"],
     ["edit and drag path", "room-edit-path-check.ts"],
     ["reconnect", "room-reconnect-check.ts"],
+    ["release of the page", "room-release-check.ts"],
     ["homepage", "room-home-check.ts"],
   ]) {
     // each takes 10 to 90 s alone on an M2; on a CI runner the live content check spends minutes waiting out shader builds in

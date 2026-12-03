@@ -1694,3 +1694,24 @@ Release **20261203T100606Z-6a51043**, live at 11:20. Full check 1,311 s on a bus
 site's `room-entry.js` is the built one. The shared example, which has no live pages on its screens, opened three times in headless Chrome without page errors, both people there, full look after 4.6 to 12.0 s;
 "Placing people" did not stay. The overlap itself was looked at on the furnished demo from the same code on a local server with the real Leitbild pages, from near the owner's viewpoint: the desk's dashboard
 covers the wall's map. Not looked at: the owner's own scene on the live site, real Safari, phones.
+
+## 2026-12-03 · A page checks on every open that it is of the live release
+
+The owner: "my phone only shows the default screens and not the Leitbild screens", and "we need a universal check that when a
+client opens a page it checks if its on the latest version, and only then uses the cached app and data".
+
+**The phone.** Not a cached version: since 2026-12-02 a phone starts with live screen content off, because the live pages need
+more memory than an iPhone gives a page ([phones](50-implementation/live-screen-content.md#phones)). Seen on the public site
+(*tested*, headless WebKit, once): at an iPhone 15 Pro's screen a new browser's demo has no live frames, at 1280 × 800 all 16.
+
+**The gap.** Pages were asked for anew at every visit and their files have versioned addresses, but a page that the browser
+kept (a restored tab, back) was never compared: its first connection took the server's release for its own.
+
+**Changed.** A released page names its release and compares it with the server's before the app starts; an older one loads
+itself again, once per release. `viewer/release-entry.js`, `tools/room-dist.ts`, `tools/dist.ts`.
+
+**Checked.** `tools/room-release-check.ts` (new, in `bun run check`), which fails with the earlier `release-entry.js`.
+
+**Not verified.** Safari on an iPhone restoring a tab. A page from before this release has no release number and is not compared.
+
+Page: [workspaces, projects, scenes](50-implementation/workspaces-projects-scenes.md), [checks](40-method/checks.md).
