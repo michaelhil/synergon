@@ -205,15 +205,28 @@ checks of the demo, as it is and with every person's sex and tone changed: 4,642
 
 ### The little finger that kept opening
 
-The first build of this drew the supervisor's little fingers 7° straighter than before, and two earlier prototypes had a finger "8 mm off, cause not
-found". The cause is older than all of them: the solver's finger clamp (`operator.ts` `clampFingers`) opens a resting hand's fingers at a limited rate and
-**goes on from where the last solve left them**; nothing resets it between two stills. Each time a person at a desk is posed again, its little fingers open a little more
-(in the demo, after four rounds of turning the chairs a little and back: up to 0.18 in the joint's quaternion, about 21°, *measured* in both builds). Every picture so far was
-taken after exactly two solves, because the arrival of the whole textures posed everybody once more. So a dressed person's first seated pose is
-now solved twice on purpose (`room-person-renderer.ts` `settle`), which keeps the reference pictures to the level; **the drift after edits is as it was, and
-open**. One line (`fingerOpen` emptied in `Operator.resetRun`) ends the drift and the second solve: tried on the same day, four rounds of turning the chairs
-leave every joint as it was, the 4,642 values above stay, and only the supervisor's little fingers differ from the reference pictures (7° less open; at most 0.012 % of a
-view's pixels over 8 levels). It is not in, because it changes a look the designer passed. The measured values are not touched by the drift: the server solves a fresh body each time.
+**The fault.** Every time a person at a desk was posed again (a chair turned, or a few seconds of breathing seen from near), its little fingers opened a little more, until they bent up the wrong way.
+The finger clamp (`operator.ts` `clampFingers`) opens a finger that would pass through the joystick. Nobody in a task chair has one, but the solver keeps a stand-in joystick for everybody, and the
+resting hand's little finger lay in it. A still is one step of 1/30 s, the clamp opens at 240°/s, so each pose added 8°, and nothing set it back. *Measured* on the demo's 714 joints, turning
+the task chairs and back: only the supervisor drifts, at the middle and tip joints of both little fingers: 16° in release D's first picture, 30° and 40° (the clamp's limit) after five rounds.
+Of 28 bodies tried at a keyboard up to 16 were touched, some at another finger or the thumb.
+
+**The rule since 2026-12-03** ([D-76](../20-decisions/decision-log.md#d-76)): the clamp works only for a hand on its way onto or off a grip. A hand that rests (keyboard, worktop, lap, armrest) or holds a
+grip opens nothing, and a run of the solver starts with no opening. In a scene a hand either holds a grip or rests, so its fingers depend on the pose alone. The second solve that kept the old look
+(`room-person-renderer.ts` `settle`) is gone. The earlier patch kept the clamp for resting hands: drawn, they would have stood 8° open for good, and in a solve with a time step of 0, as that trial's probe took it, 30° and 40° (*measured*, the median man).
+
+**What changed** (*tested*): those four joints, 16° less open each. The skin of the other six people is the same at every point; hands at the rigs, of the standing people and of the other desk
+operators, in both lights: not one pixel different; 23,728 numbers of `person.measure`, `person.report` and the viewing check, for the demo and seven other sets of bodies: none different; 240 stills of
+the asset viewer's moving scripts: none different. A fresh designer agent, shown three unlabelled versions, passed the new one, called release D's first pose stiff and vetoed the one after five rounds.
+The pass covers the finger, not the hands as a whole, which are still below the benchmark.
+
+**Left as it is, and known:**
+
+- The stand-in joystick also pushes a resting **palm** aside (`operator.ts` `palmClear`; it does not drift). *Measured* against the stand-in moved away, where each is 0 mm: 3 to 4 mm at the supervisor's keyboard,
+  up to 18 mm for a woman at a low one, 74 and 80 mm for the median and the tall man at a worktop without a keyboard. Not changed here, because `person.report` gives those distances.
+- At a rig, a hand resting on the armrest while the joystick leans as far as it goes toward it: the middle fingertip lies 7 to 15 mm in the lever. It used to open in steps of 8°.
+- The moving scripts' hands between grip and touchscreen use an allowance recorded from the grips held before. No scene uses these scripts.
+- The designer's next point: seen from outside and above, the fingers at the rig's joysticks cup the air beside the handle (70 mm thick, [the grip finding](person-in-viewer.md)).
 
 Found beside it and fixed: the packages' hand poses lay in one table of the module, filled whenever any person's solver was made. A man whose hands were fitted again later (a
 joystick moved) got the thumb of whoever came last. Each solver now keeps its own (`hand-poses.test.ts`).
@@ -269,7 +282,7 @@ half a second old) differs from a whole render of the same pose in under 0.01 % 
 - `tools/room-people-motion-check.ts` (in `bun run check`, *people move*): the demo's whole-room view draws nothing at rest;
   near a rig operator, the supervisor and a standing person the chest, head and eyes move within a person's small range, the
   feet stay, a blink comes, and the parts redrawn make the picture a whole render makes; less motion and `?person_idle=0`
-  hold people still; back in the whole-room view every pose is the still one.
+  hold people still; back in the whole-room view every pose is the still one, everybody's skin at every point (since 2026-12-03).
 - `tools/room-people-families-check.ts` (in `bun run check`, *people's packages*): the small room with all three tones, both sexes, a heavy body and the
   clay figure: each package asked for and held once; a change of one person moves no point and no pixel of another; a fresh page draws the
   same; the exchange of the textures is not visible at its limit; nothing fetched ahead before everybody's first parts are in; a package given back with its last person.
@@ -287,7 +300,7 @@ half a second old) differs from a whole render of the same pose in under 0.01 % 
 - `server/control-room.test.ts` and `tools/room-control-room-check.ts` (in `bun run check`): the control-room demo's seven
   people: who sits and who stands, everyone inside the outline, all drawn, the three in task chairs with no skin inside a
   part of a desk or chair beyond the cushion's and backrest's designed sink, the standing ones with their soles on the
-  floor and no skin inside an asset's part ([checks](../40-method/checks.md#the-control-room-demo-and-rooms-of-any-outline-2026-12-01)).
+  floor and no skin inside an asset's part, every joint of everybody as it was after the task chairs were turned and turned back ([checks](../40-method/checks.md#the-control-room-demo-and-rooms-of-any-outline-2026-12-01)).
 
 ## Performance
 

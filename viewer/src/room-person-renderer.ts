@@ -45,8 +45,6 @@ export class RoomAvatar {
   private avatar?: Avatar;
   private url = "";
   private appearance = "";
-  /** The person was posed once since its figure was made (settle). */
-  private settled = false;
   private retired = false;
   /** `build`: the room's queue (shader-queue.ts): settles when these can be drawn without a wait. */
   constructor(private renderer: WebGLRenderer, private build: (list: Pass[]) => Promise<void>) {}
@@ -64,7 +62,7 @@ export class RoomAvatar {
       try { await next.loadPackage(url); }
       catch (err) { next.dispose(); throw err; }
       if (this.retired || !current()) { next.dispose(); return null; }
-      this.avatar?.dispose(); this.avatar=next; this.url=url; this.appearance=""; this.stander=undefined; this.settled=false;
+      this.avatar?.dispose(); this.avatar=next; this.url=url; this.appearance=""; this.stander=undefined;
     }
     if (!current()) return null;
     const av = this.avatar;
@@ -86,11 +84,6 @@ export class RoomAvatar {
     }
     return current() ? av : null;
   }
-  /** A dressed person's first seated pose is solved twice. The solver's finger clamp (operator.ts clampFingers) goes on from where the last
-   *  solve left it, so every further solve opens a resting hand's little finger a little more. Until 2026-12-02 the exchange of the
-   *  textures posed everybody a second time, and that is the hand the designer passed and the reference pictures show (the supervisor's:
-   *  7 degrees at the last two joints). Not for the clay figure, whose package has no whole textures to wait for. */
-  private settle(av: Avatar) { if (!this.settled && av.family.tops.size) av.update(0); this.settled = true; }
   private stander?: { key: string; solver: Stander };
   private solver(av: Avatar) {
     const key = av.restKey();
@@ -185,7 +178,7 @@ export class RoomAvatar {
     op.time=timing.still_time; op.on=true;
     if (av.holder.parent!==station.modelFrame) station.modelFrame.add(av.holder);
     av.holder.visible=true;
-    this.bindPose(av,station,instance,person); this.settle(av);
+    this.bindPose(av,station,instance,person);
     const e=av.anchor("eye_midpoint");
     this.eyes=e ? [e.x,-e.z,e.y] as RoomPoint : null;
   }
@@ -205,7 +198,7 @@ export class RoomAvatar {
     op.time = timing.still_time; op.on = true;
     if (av.holder.parent !== chair.modelFrame) chair.modelFrame.add(av.holder);
     av.holder.visible = true;
-    this.bindChair(av, chair, instance, around); this.settle(av);
+    this.bindChair(av, chair, instance, around);
     const e = av.anchor("eye_midpoint");
     this.eyes = e ? [e.x, -e.z, e.y] as RoomPoint : null;
   }

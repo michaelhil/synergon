@@ -1617,3 +1617,20 @@ site afterwards: homepage and shared example open in 3D in headless Chrome witho
 From the first round (07:07) to 08:27 the site still said `done: false`, with nothing unreadable, nothing staying and 5 old builds kept. With this release that stands for an open scene that has
 something to move. Whose page it is cannot be seen from outside; it is not the shared example (no open page at 08:27). Checked against a fault of our own: on copies of 60 local scenes one
 round moved all of them, and a second look, also after a restart, found nothing more to move. The three commits that stop reading old data wait on `campaign-e`, rebased onto this release.
+
+## 2026-12-03 · The finger drift, found and fixed (not released)
+
+The fault left open by release B: a person at a desk had its little fingers opened a little further every time it was posed again. Reproduced on the control-room demo, joint by joint: only the
+supervisor, both hands, the middle and tip joints of the little fingers, 16° open in release D's first picture and 30° and 40° after five rounds of turning the chairs and back. The entries
+above say 7°; that was about one solve (8°). The earlier trial's "one finger by 40°" is the same finger: the tip joint of both little fingers of the median man, and only
+in a solve with a time step of 0, as the trial's probe took it; a drawn still with that patch has 8°.
+
+The clamp gave way to the solver's stand-in joystick, which a task chair does not have. It now works only for a hand on its way onto or off a grip ([D-76](20-decisions/decision-log.md#d-76)), and the second
+solve that kept the old look is gone. Three tests fail on the code before: one of the chair binding, the chairs turned and turned back in the control-room check, everybody's skin after
+moving and resting in the people-move check. 23,728 measured numbers are the same; of the pictures only the supervisor's hands differ. A fresh designer agent,
+shown three unlabelled versions, passed the new one and vetoed the one after five rounds; it also said that the hands as a whole are still below the benchmark (the rig's fingers beside the joystick first).
+
+`bun run check`: 0 failures, 748.9 s. Not pushed, not released.
+
+Found beside it and left: the same stand-in pushes resting palms off their place (3 to 4 mm for the supervisor, up to 80 mm at a worktop without a keyboard). Details:
+[the little finger](50-implementation/several-people.md#the-little-finger-that-kept-opening).

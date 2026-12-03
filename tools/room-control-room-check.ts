@@ -1,6 +1,7 @@
 // The demo in the browser (2026-12-01): a control room whose outline is not a rectangle. The page opens it without an
 // error or a warning (two operator desks' lamps once asked for more texture units than a GPU gives a material); every
-// person is drawn, the supervisor and the two desk operators seated in task chairs (the chair binding; probed); the plan draws the eight walls with the doorway open in the rear wall, two door leaves and no window;
+// person is drawn, the supervisor and the two desk operators seated in task chairs (the chair binding; probed); turning
+// their chairs a little and back leaves every joint of everybody as it was, the fingers too; the plan draws the eight walls with the doorway open in the rear wall, two door leaves and no window;
 // the 3D view builds one wall per side of the outline and cuts away those toward the camera; the room panel offers the
 // doorway on its wall and no window; a width typed in the panel scales the outline and the walls are rebuilt.
 import { strict as assert } from "node:assert";
@@ -59,6 +60,23 @@ try {
     for (const side of ["left", "right"]) if (/D_keyboard$/.test(r.hands[side].on)) assert(r.hands.over_desk[side].forearm_underside_above_worktop_mm >= 8, `${p.id}: the ${side} forearm lies clear of the worktop`);
     assert(r.hands.right.on.endsWith("/D_keyboard"), `${p.id}: the right hand at the desk's keyboard, not ${r.hands.right.on}`);
   }
+  // posed again and again: the three task chairs turned a little and back, four times, and every joint of everybody is where it
+  // was (the finger clamp went on from the last solve until 2026-12-03: the supervisor's little fingers opened by 24 degrees more)
+  type Joints = Record<string, Record<string, number[]>>;
+  const joints = () => page.evaluate(`(() => { const out = {}; window.__synergonView.scene().traverse(o => { if (!o.isBone) return; let h = o; while (h && h.userData.roomOperator === undefined && h.userData.roomPerson === undefined) h = h.parent;
+    if (h) (out[h.userData.roomOperator ?? h.userData.roomPerson] ??= {})[o.name] = o.quaternion.toArray(); }); return out; })()`) as Promise<Joints>;
+  const hands = async () => Object.fromEntries((await page.evaluate("window.__synergonView.bodies()") as { id: string; hand: number[] }[]).map(b => [b.id, b.hand]));
+  const still = await joints(), placed = await hands(), far = (a: number[], b: number[]) => Math.hypot(...a.map((x, i) => x - b[i]!));
+  assert.equal(Object.keys(still).length, people.length);
+  for (let k = 0; k < 4; k++) for (const p of people.filter(p => p.sit)) for (const value of [0.06, 0]) {
+    const r = await post("/api/scenes/" + scene + "/command", { id: "pose.apply", args: { instance: p.seat, values: { J_seat_swivel: value }, allowAssumed: true } });
+    assert(r.ok, JSON.stringify(r).slice(0, 300));
+    for (let n = 0; ; n++) { const at = (await hands())[p.id]; if (at && (far(at, placed[p.id]!) < 1e-5) === (value === 0)) break; assert(n < 200, `${p.id} did not follow its chair to ${value}`); await Bun.sleep(50); }
+  }
+  for (const [id, now] of Object.entries(await joints())) for (const [joint, q] of Object.entries(now)) {
+    const deg = 2 * Math.acos(Math.min(1, Math.abs(q.reduce((s, x, i) => s + x * still[id]![joint]![i]!, 0)))) * 180 / Math.PI;
+    assert(deg < 0.01, `${id}: ${joint} is ${deg.toFixed(2)} degrees from where it was before the chairs were turned and turned back`);
+  }
   // the 3D view (the demo opens in it, in the lighting view): one wall per side, some cut away toward the camera
   const built = await page.evaluate("window.__synergonView.room()") as { walls: number; shown: number; lampSpots: number; lampShadows: number };
   assert.equal(built.walls, 8);
@@ -89,7 +107,7 @@ try {
   assert(/Looks at/.test(card) && /Right hand/.test(card) && /Stand up beside the chair/.test(card) && !/joystick|pedal/i.test(card), "the panel of a person on a chair: gaze, hands, stand up; no joystick or pedal");
   const noise = page.errors.filter(e => !/favicon|ERR_|net::/i.test(e));
   assert.deepEqual(noise.slice(0, 3), [], "the page logged errors or warnings");
-  console.log(`the control-room demo: ${people.length} people drawn (three seated in task chairs at desks: no skin inside a part of a desk or chair beyond the cushion's and backrest's designed sink, feet on the floor, hands at the keyboard), eight walls in 3D (${built.shown} drawn, the others cut away), ${built.lampShadows} of ${built.lampSpots} lamps with a shadow of their own, the plan's nine wall parts and double door, the panel's doorway and no window, a wider room scales the outline, no error or warning on the page`);
+  console.log(`the control-room demo: ${people.length} people drawn (three seated in task chairs at desks: no skin inside a part of a desk or chair beyond the cushion's and backrest's designed sink, feet on the floor, hands at the keyboard; every joint as it was after four turns of the chairs and back), eight walls in 3D (${built.shown} drawn, the others cut away), ${built.lampShadows} of ${built.lampSpots} lamps with a shadow of their own, the plan's nine wall parts and double door, the panel's doorway and no window, a wider room scales the outline, no error or warning on the page`);
 } finally {
   await browser.close(); service.close(); rmSync(temp, { recursive: true, force: true });
 }

@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "../../../generator/build.ts";
-import { Operator, defaultTargets, sit, type Controls, type Targets } from "./operator.ts";
+import { Operator, SCRIPTS, defaultTargets, sit, solveStill, type Controls, type Targets } from "./operator.ts";
 import { nodesFromGlb, type KNode } from "../../../shared/kinematics.ts";
 import type { Manifest } from "../../../shared/manifest.ts";
 import { rigViewFromNodes, pkgToModel } from "./rig-binding.ts";
@@ -149,6 +149,23 @@ describe("a person seated at a desk", () => {
     const plain = bind("M50", {}, { desk: desk(0.12, 0.74, null) }).b;
     expect([plain.targets.aims!.lHand!.id, plain.targets.aims!.rHand!.id]).toEqual(["desk-x/D_desk_front_edge", "desk-x/D_desk_front_edge"]);
     expect(plain.targets.aims!.lHand!.point![0]).toBeGreaterThan(0.1); expect(plain.targets.aims!.rHand!.point![0]).toBeLessThan(-0.1);
+  });
+  test("posed again and again, every joint is where it was: the fingers of a resting hand give way to nothing", () => {
+    // as the page does it: one solver per person, the chair bound anew at every change, then the still (one step of 1/30 s)
+    const round = (q: number[]) => q.map((x) => Math.round(x * 1e6) / 1e6);
+    for (const who of Object.keys(PERSONS)) for (const around of [{ desk: desk(0.12, 0.74, 0.14) }, { desk: desk(0.12, 0.74, null) }, { hands: { l: { mode: "lap" }, r: { mode: "armrest" } } }] as ChairAround[]) {
+      const p = PERSONS[who], op = new Operator(p.rest); op.fit = p.fit;
+      op.targets = defaultTargets(op); solveStill(op, SCRIPTS.hold, 0);                                      // a figure not bound yet: the solver's stand-in, both hands on its sticks
+      const pose = (swivel: number) => {
+        const b = chairBinding({ op, measures: p.measures }, rigViewFromNodes(manifest, nodes, { J_seat_swivel: swivel }), around);
+        op.targets = { ...defaultTargets(op), ...b.targets } as Targets; solveStill(op, SCRIPTS[b.script], 0);
+        return Object.fromEntries(op.locals().q.flatMap((q, j) => /^(thumb|index|middle|ring|pinky)_/.test(op.names[j]) ? [[op.names[j], round(q)]] : []));
+      };
+      const first = pose(0);
+      for (let k = 0; k < 4; k++) { pose(0.1); expect([who, pose(0)]).toEqual([who, first]); }
+      // no joystick in a chair: the fingers are as the hand's own pose has them (the clamp had opened them by up to 40 degrees)
+      expect([...Object.values(op.fingerOpen.l), ...Object.values(op.fingerOpen.r)].filter((x) => x > 0)).toEqual([]);
+    }
   });
   test("a hand does what it is told: armrest, lap, a rest on a point, a pointing finger; what cannot be done rests and is said", () => {
     const around: ChairAround = { desk: desk(0.12, 0.74, 0.14), hands: { l: { mode: "lap" }, r: { mode: "armrest" } }, look: { id: "wall/S_screen", point: [6, 1.5, 2.2] } };

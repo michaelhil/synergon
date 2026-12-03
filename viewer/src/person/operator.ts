@@ -352,9 +352,13 @@ export class Operator {
   /** Analytic finger-against-grip clamp. For each finger and the thumb, its three segments (joint to joint, last joint to tip)
    *  are capsules of the finger's joint-to-skin radius; where one enters this side's grip cylinder by more than it does in the
    *  held grip (recorded while gripping) plus an allowance, the finger opens (extends) just enough, distal joints first. The
-   *  opening follows its target at a limited rate while opening and while closing again, so it does not pop. */
-  clampFingers(s: string, H: Hand, centre: V3, axis: V3, dt: number, gripping: boolean) {
+   *  opening follows its target at a limited rate while opening and while closing again, so it does not pop, and a run starts
+   *  without any (resetRun). Only a hand on its way onto or off the grip gives way to it (`grip`, the grip's share of the hand's
+   *  goal, between none and held): a hand that rests has no grip in its pose, and in a chair `centre` and `axis` are the solver's
+   *  stand-in, a joystick that is not there. */
+  clampFingers(s: string, H: Hand, centre: V3, axis: V3, dt: number, grip: number) {
     if (!H.tipRest || !H.segR) return;
+    const gripping = grip > ARM.held, passing = grip > 0 && !gripping;
     const st0 = this.targets?.grip?.[s as "l" | "r"], half = HAND.grip_half_length, Rg = (v: number) => radiusAt(st0, (2 * v - 1) * half, this.gripRadius);   // v: 0 at the segment's lower end, 1 at its upper
     const D = this.D, A0 = sub(centre, mul(axis, HAND.grip_half_length)), A1 = add(centre, mul(axis, HAND.grip_half_length)), hj = this.j(`hand_${s}`), st = this.fingerOpen[s];
     const ph = this.P[hj];
@@ -375,7 +379,7 @@ export class Operator {
       const target = [0, 0, 0], base = (this.gripBase ??= { l: {}, r: {} })[s];
       if (gripping) { pens(target).forEach((x, k) => (base[`${fn}${k}`] = Math.max(base[`${fn}${k}`] ?? -1, x))); }
       const allow = (k: number) => Math.max(CLAMP.allow_min, (base[`${fn}${k}`] ?? 0) + CLAMP.allow_extra);
-      for (let it = 0; it < CLAMP.iterations && !gripping; it++) {
+      for (let it = 0; it < CLAMP.iterations && passing; it++) {
         const pe = pens(target); let k = -1; for (let q = pe.length - 1; q >= 0; q--) if (pe[q] > allow(q)) { k = q; break; }
         if (k < 0) break;
         let j = k; while (j >= 0 && target[j] >= CLAMP.open_max) j--; if (j < 0) break; target[j] = Math.min(CLAMP.open_max, target[j] + CLAMP.open_step);
@@ -787,7 +791,7 @@ export class Operator {
           Dp = qmul(Dp, e); D[jn] = Dp;
         }
       }
-      if (!aimed) this.clampFingers(s, H, centre, axis, dt, wg / W > held);
+      if (!aimed) this.clampFingers(s, H, centre, axis, dt, wg / W);
     }
     for (const s of ["l", "r"]) for (const seg of ["thigh", "calf"]) for (const k of [1, 2]) { const n = `${seg}_twist_0${k}_${s}`; if (this.ix[n] !== undefined) D[this.ix[n]] = D[this.j(`${seg}_${s}`)]; }
     for (let j = 0; j < this.names.length; j++) if (!OWN.test(this.names[j]) && this.parent[j] >= 0) D[j] = D[this.parent[j]];     // helper joints beyond the 82 ride on their parent (the rig's drivers pose them afterwards)
@@ -817,7 +821,7 @@ export class Operator {
     return fitted;
   }
   /** Run state back to the start (a new rig, a new body, a still): what defaultTargets resets, in one place. */
-  resetRun() { this.aimSearch.clear(); this.time = 0; this.head = [0, 0]; this.headV = [0, 0]; this.leanNow = 0; this.swivel = { l: 0, r: 0 }; this.shift = { l: 0, r: 0 }; this.elbowPrev = { l: null, r: null }; this.foreBase = { l: 0, r: 0 }; }
+  resetRun() { this.fingerOpen = { l: {}, r: {} }; this.aimSearch.clear(); this.time = 0; this.head = [0, 0]; this.headV = [0, 0]; this.leanNow = 0; this.swivel = { l: 0, r: 0 }; this.shift = { l: 0, r: 0 }; this.elbowPrev = { l: null, r: null }; this.foreBase = { l: 0, r: 0 }; }
 }
 
 // ---- a stand-in rig sized to the body: the fallback when no rig binding supplies the real rig's points -------------------------

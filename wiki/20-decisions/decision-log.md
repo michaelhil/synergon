@@ -2,7 +2,7 @@
 title: Decision log
 tldr: 71 decisions, D-01 to D-71, each with context, alternatives, reason, who decided, status and consequences. D-01 to D-20 come from the approved plan, D-21 to D-37 from the first build, D-38 to D-46 from platform step 1, D-47 to D-55 from agent interface v2 (all 2026-11-23 and 24) and D-56 to D-68 from the work since, up to the brighter demo of 2026-12-02.
 status: living
-updated: 2026-12-02
+updated: 2026-12-03
 tags: [decisions, log, platform]
 ---
 
@@ -25,6 +25,7 @@ tags: [decisions, log, platform]
 - The campaign of December 2026 added [D-72](#d-72) (what it changes first, and which ideas were dropped after an adversarial review) and [D-73](#d-73) (no old releases and no backward compatibility from its release B on).
 - [D-74](#d-74) (2026-12-03) deletes the single-station product; its ergonomic report is now `person.report` for scenes.
 - [D-75](#d-75) (2026-12-03) puts the room's lights in one fixed table and shows the room in a first look until its programs are built.
+- [D-76](#d-76) (2026-12-03) lets fingers give way to a grip only while a hand moves onto or off it.
 - New decisions get the next free number. To retire one, mark it "superseded by D-xx"; never delete or renumber.
 
 ## How to read an entry
@@ -643,3 +644,13 @@ project's working files.
 - **What.** The renderer always sees the same few lights; the others are in one table of 60 spot and 160 area places. A queue builds the programs a few at a time, people first. Until the room's own programs are there it stands in a cheaper first look, then the full look fades in over 0.6 s. People are left out of the first look and appear complete, in the pose they keep. `data-look` says when the full look is there.
 - **Alternatives.** A first look for people: left out, because their vertex stage makes one as dear as a material of theirs. Dropping lights or lobes: changes the picture. WebGPU: synthetic pipelines were built about three times faster in the campaign's audit (one machine), but three.js's WebGPU renderer was not tried here, a public report has it slower on scenes with many meshes, and the light and people shaders would have to be rewritten.
 - **Consequences.** Daylight costs 8 to 11 % more per frame, because its programs read the table too. Of 27 fixed views, 17 are within 1 level of the pictures from before and 10 differ in 1 to 14 pixels of 4.4 million, which the designer accepted. The light table changes three.js's own shader text, and throws when that text changes. An old page of an earlier release is offered a reload ([the live channel](../50-implementation/workspaces-projects-scenes.md#the-live-channel-and-the-public-limits)).
+
+<a id="d-76"></a>
+### D-76 — Fingers give way to a grip only while the hand moves onto or off it (2026-12-03)
+
+- **Decided by / status.** An AI agent, on the coordinator's task "find and fix the finger drift"; a fresh designer agent with a veto passed the pictures. In the code since 2026-12-03; whether it is released is the owner's decision.
+- **Context.** A person at a desk had its little fingers opened a little further at every new pose, up to 40°, by a clamp that kept out of a joystick a task chair does not have ([the little finger](../50-implementation/several-people.md#the-little-finger-that-kept-opening)).
+- **What.** The clamp opens fingers only between "no grip" and "grip held". A resting hand, a holding hand and an aimed hand open nothing, and every run of the solver starts without an opening.
+- **Reason.** A finger can only be in the way of a grip it is moving to or from. The result then depends on the pose, not on how often a person was posed, and the first picture no longer needs a second solve.
+- **Alternatives.** Emptying the opening at every start while keeping the clamp for resting hands: no drift, but the fingers still give way to a joystick that is not there (8° in a drawn still, up to 40° in a solve with a time step of 0). A mark on task chairs alone ("no joysticks here"): keeps the clamp for hands resting at a rig, which would bend their middle finger back when the stick leans toward them. Working out the clamp's allowance from the hand instead of recording it: changes the OPERATE clip in the asset viewer, which the designer had passed.
+- **Consequences.** The supervisor's little fingers are 16° less open at two joints than in release D. No measured value changes. The same stand-in joystick still pushes resting palms aside; that is a separate change, because it moves reported distances.

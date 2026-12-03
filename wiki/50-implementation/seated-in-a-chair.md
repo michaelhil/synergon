@@ -2,7 +2,7 @@
 title: A person seated in a task chair
 tldr: A person can be seated in the task chair, at a desk or anywhere, by a second binding beside the rig's - back on the backrest, feet on the floor, hands at the desk's keyboard, on the armrests or in the lap. The control-room demo seats its supervisor and an operator at each operator desk. An independent reviewer passed the look against the rig's seated operator. Released on 2026-12-01.
 status: draft
-updated: 2026-12-01
+updated: 2026-12-03
 tags: [implementation, manikin, viewer, commands, scene-format, assessment, demo]
 ---
 
@@ -182,8 +182,9 @@ reach as strained but passing; it is what this desk and chair give.
 
 ## Checks made
 
-- `viewer/src/person/chair-binding.test.ts`, 8 tests: what makes a chair a seat; the cushion line; the seat rule for
-  three bodies; feet and armrest hands; the chair's adjustments; hands at a desk; what cannot be done is said.
+- `viewer/src/person/chair-binding.test.ts`, 9 tests: what makes a chair a seat; the cushion line; the seat rule for
+  three bodies; feet and armrest hands; the chair's adjustments; hands at a desk; a person posed again and again has every finger
+  where it was ([the little finger](several-people.md#the-little-finger-that-kept-opening)); what cannot be done is said.
 - `server/control-room.test.ts`: the demo's seven people; the three reports; the viewing check at five seats; a person
   seated, aimed, stood up and seated again by command; storing and transferring.
 - `tools/room-control-room-check.ts` (headless Chromium, in `bun run check`): seven people drawn; for the three in

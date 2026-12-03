@@ -21,6 +21,8 @@ async function wait(page: Page, test: string, ms = 120_000) {
 }
 interface Body { id: string; moving: boolean; eyes: number[]; blink: number; chest: number[]; head: number[]; foot: number[] }
 const bodies = (page: Page) => page.evaluate("window.__synergonView.bodies()") as Promise<Body[]>;
+/** Everybody's drawn skin as check sums: two equal ones are the same to 0.01 mm in every point. */
+const skins = (page: Page) => page.evaluate("Object.fromEntries(window.__synergonView.people().map(p => [p.id, window.__synergonView.skin(p.id)]))") as Promise<Record<string, Record<string, [number, number]>>>;
 const renders = async (page: Page, ms: number) => { const n = () => page.evaluate("window.__synergonView.counts().renders") as Promise<number>; const a = await n(); await Bun.sleep(ms); return await n() - a; };
 const open = async (url: string) => {
   const page = await browser.page(url); await page.viewport(1440, 900);
@@ -34,7 +36,7 @@ const near = async (page: Page, id: string) => page.evaluate(`(() => { const v =
 const spread = (list: number[][]) => Math.hypot(...[0, 1, 2].map(k => Math.max(...list.map(p => p[k]!)) - Math.min(...list.map(p => p[k]!)))) * 1000;
 try {
   const { scene } = await (await fetch(site + "/api/projects/command", { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1", origin: site }, body: JSON.stringify({ id: "demo.open", args: {} }) })).json() as any;
-  const url = site + "/workspaces/" + scene, page = await open(url), still = await bodies(page);
+  const url = site + "/workspaces/" + scene, page = await open(url), still = await bodies(page), skin = await skins(page);
   assert.deepEqual(still.filter(b => b.moving).map(b => b.id), [], "nobody moves in the whole-room view");
   assert.equal(await renders(page, 1500), 0, "the whole-room view at rest draws nothing");
   const said: string[] = [];
@@ -73,6 +75,7 @@ try {
   // the whole room again: the still poses, exactly
   await page.evaluate("window.__synergonView.leaveEye()");
   await wait(page, "window.__synergonView.motion().moving.length === 0", 5000);
+  assert.deepEqual(await skins(page), skin, "the skin of everybody, the fingers too, is the still pose's again");
   for (const b of await bodies(page)) { const a = still.find(s => s.id === b.id)!; for (const k of ["chest", "head", "foot", "eyes"] as const) b[k].forEach((x, i) => assert(Math.abs(x - a[k][i]!) < 1e-6, `${b.id}: ${k} is ${x}, the still pose has ${a[k][i]}`)); }
   const off = await open(url + "?person_idle=0");
   await near(off, "supervisor"); await Bun.sleep(1500);

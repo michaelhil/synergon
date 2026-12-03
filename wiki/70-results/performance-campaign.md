@@ -58,7 +58,7 @@ Measured in the releases, not repeated at the end: the room on the screen of a f
 
 - A first visit still takes 9.7 s to the full look and about 6 s to the first person; a link that opens on a face shows an empty chair for about 7 s.
 - No phone, no Windows computer, no real Safari; a visible window only for a few first visits behind others. The new light loop on Windows' graphics system is the open worry.
-- Little fingers still drift a little open with every re-pose. A proposed fix opened a finger by 40° and was not taken.
+- Little fingers still drifted open with every re-pose at release D. Fixed on 2026-12-03, not released yet: [the little finger](../50-implementation/several-people.md#the-little-finger-that-kept-opening).
 - The server's memory on the host itself was not measured, only a library like it on the Mac.
 - Dark ragged fringe under one monitor in the first look; the matt chair base there.
 
