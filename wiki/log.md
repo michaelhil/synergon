@@ -1570,7 +1570,7 @@ example, `/api/session`, `/api/doc`, `/mcp` and `/workspaces` answer 404, and th
 
 Housekeeping of release B: at 00:33 still not `done`, with 5 old builds kept; the restart begins a new ten-minute wait. A scene that someone has open is not moved.
 
-## 2026-12-03 · Campaign: release D built (not yet live)
+## 2026-12-03 · Campaign: release D built
 
 A first visit to the 3D view: the light table, the build queue, the first look of the room and the "full look is there" signal ([D-75](20-decisions/decision-log.md#d-75),
 [numbers](50-implementation/timeline-and-performance.md#a-first-visit-2026-12-03)). A fresh designer judged the pictures and vetoed one thing: the pointing man was shown with his
@@ -1582,3 +1582,15 @@ the room is drawn. "Save picture" says that it waits for the full look.
 
 Left as they are: about 7 s of empty chair when a link opens on a face; a ragged dark fringe under one monitor in the first look; the finger drift ([release B's entry](#2026-12-02--campaign-release-b-built-not-yet-live) has it).
 Not verified: a phone, Windows, real Safari.
+
+## 2026-12-03 · Released: campaign release D
+
+Release **20261203T032147Z-f862ee9**, live at about 04:30. `bun run deploy --dry-run` (its check 728.9 s, 59 results, 0 failures, on battery; its temporary folder on a disk image
+of its own, because the Mac had less than 5 % free and a public server refuses edits then), pushed to `main`, `bun run deploy --prepared` (14.7 s; every live check passed, nothing
+switched back). Two checks before it failed and the gate refused each: the live content check looked 0.3 s after a lost graphics context, too early for programs built a few at a
+time (it now waits for the view's signal, and the view no longer says "full" over the empty canvas), and a test of the release tools raced with a process that ended by itself.
+
+On the live site afterwards: homepage and shared example open in 3D in headless Chrome without page errors, both people of the example there. The next deploy is the first that open
+pages of this release will notice: they offer to reload.
+
+Housekeeping of release B is still not `done` (someone has an old scene open), so the three commits that stop reading old data still wait.
