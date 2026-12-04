@@ -1771,3 +1771,22 @@ Now a redraw for pictures alone draws the picture screens alone (2 draw calls) o
 Proved pixel for pixel against a whole render in 924 renders, 16 cases, Chrome at ratios 2 and 1 and WebKit at an iPhone's screen at 3 and 1 (antialiasing on); the control without the checks finds glass in front at once. With every frame hidden from outside: 38 → 31 % of a core (lighting view), 36 → 30 % (daylight), real pages 56 → 33 %; WebKit about 3 points. The room alone is 1.5 to 2.4 %.
 The screen light's two full renders a second in the lighting view (`lightTick`) were left alone. New: `viewer/src/picture-render.ts` with its tests, step *pictures alone* in `tools/room-live-content-check.ts`. Branch `live-content-idle-cost`, not pushed, not deployed.
 [Pictures drawn alone](50-implementation/pictures-drawn-alone.md).
+
+## 2026-12-04 · Released: the room lets go of what it no longer needs, and picture screens drawn alone
+
+The owner: "Yes, release". Release **20261204T070139Z-15a5e57**: the two changes of 2026-12-03 above (branches
+`phone-room-memory` c906735 and `live-content-idle-cost` 5e13ea2), merged into one (15a5e57; the two conflicts in
+`viewer/src/room-orbit-renderer.ts` and this log kept both sides; 137 viewer tests pass), on top of 6f089c0, which the server
+switched from and deleted.
+
+How: a full check of the merged commit with every browser (Chrome, Firefox, WebKit in "people in other browsers"; 0 failures,
+779 s); `bun run deploy --dry-run` from the clean commit (62 results, none failed, 791 s); pushed to `main`; `bun run deploy
+--prepared` (16 s; the server answers revision 15a5e57, nothing switched back).
+
+Then on the public site (*tested*, once each, every browser muted): headless Chromium at 1280 × 800: the demo's scene reaches
+its full look with 7 people and 16 live screens, no page error; Playwright's WebKit at an iPhone 15 Pro's screen: full look, 7
+people, no live screens (a phone's default), no page error when the scene is loaded directly. Clicking through the homepage and
+the demo's start page at once logged "Importing a module script failed" twice in WebKit: the imports of the pages being left,
+cancelled by the next navigation (`release-entry.js`), not of the scene.
+
+Not verified: an iPhone or Safari itself; memory and CPU on the public site (measured locally, see the two entries above).
