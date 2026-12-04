@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { frameAddress, type AddressPolicy, type LiveApp, type SceneContent } from "../../shared/room-content.ts";
 import { runName } from "../../shared/run-name.ts";
-import { homography, mapPoint, PictureBudget, pictureSize, stackFrames, type ScreenQuad } from "./room-frames.ts";
+import { FRAMES, frameRate, homography, mapPoint, PictureBudget, pictureSize, stackFrames, wakeOrder, type RateFacts, type ScreenQuad } from "./room-frames.ts";
 import {
   acceptMessage, cleanText, isPhone, liveGuard, liveStartsOn, MessageGate, readableDetail, readMessage, reportBody, ReportSchedule, resolveShows, ScreenStatus, siteLabel,
   type ContentListResult,
@@ -165,6 +165,28 @@ describe("the state of a screen", () => {
     s.onStatus("live"); expect(s.settled).toBe(true);
     const r = new ScreenStatus("app", 0, t); r.onStatus("refused", undefined, "Busy"); expect(r.settled).toBe(true);
   });
+  test("app: a second ready (the page started again) is no longer settled until it says live again, a change", () => {
+    const s = new ScreenStatus("app", 0, t);
+    s.onReady(true); s.onStatus("live"); expect(s.settled).toBe(true); expect(s.readies).toBe(1);
+    s.onReady(true); expect(s.readies).toBe(2); expect(s.settled).toBe(false);
+    expect(s.state).toBe("showing");
+    // the state reads the same, yet settling again is a change (its frame is hidden again out of sight)
+    expect(s.onStatus("live")).toBe(true); expect(s.settled).toBe(true);
+    expect(s.onStatus("live")).toBe(false);
+  });
+  test("page: a plain page is settled once it loaded (hidden out of sight, not parked); one that sends pictures by its first picture", () => {
+    const p = new ScreenStatus("page", 0, t);
+    expect(p.settled).toBe(false); p.onLoad(); expect(p.settled).toBe(true);
+    const q = new ScreenStatus("page", 0, t);
+    q.onReady(false, true); q.onLoad(); expect(q.settled).toBe(false);
+    q.onFrame(); expect(q.settled).toBe(true);
+    // loaded before it said it sends pictures
+    const r = new ScreenStatus("page", 0, t);
+    r.onLoad(); expect(r.settled).toBe(true); r.onReady(false, true); expect(r.settled).toBe(false);
+    r.onFrame(); expect(r.settled).toBe(true);
+    // an app is not settled by its load
+    const a = new ScreenStatus("app", 0, t); a.onLoad(); expect(a.settled).toBe(false);
+  });
   test("app: no ready in 30 s is Not answering; a late ready recovers", () => {
     const s = new ScreenStatus("app", 1000, t);
     expect(s.tick(30_999)).toBe(false);
@@ -183,6 +205,25 @@ describe("the state of a screen", () => {
     expect(s.tick(19_999)).toBe(false); expect(s.tick(20_000)).toBe(true); expect(s.state).toBe("not_answering");
     expect(s.onLoad()).toBe(true); expect(s.state).toBe("showing"); expect(s.hole).toBe(true);
     s.onStatus("ended"); expect(s.state).toBe("showing");
+  });
+});
+
+describe("the rate a page is told", () => {
+  const base: RateFacts = { hidden: false, paused: false, using: false, settled: true, picture: false, inSight: true, displayed: true, pictureRate: 10, pictureFps: 10 };
+  const all: Partial<RateFacts>[] = [{}, { using: true }, { settled: false }, { displayed: false }, { picture: true }, { picture: true, using: true },
+    { picture: true, settled: false, inSight: false }, { paused: true }, { paused: true, using: true }];
+  test("a visible tab: as before (in sight or not yet settled full, paused while the camera moves except in Use)", () => {
+    expect(all.map(x => frameRate({ ...base, ...x }))).toEqual([FRAMES.fps, FRAMES.fps, FRAMES.fps, 0, 10, FRAMES.fps, 10, 0, FRAMES.fps]);
+    expect(frameRate({ ...base, paused: true, settled: false })).toBe(FRAMES.fps);
+  });
+  test("a hidden tab: 0 for every page at once, the one in Use and one not yet settled too", () => {
+    for (const x of all) expect(frameRate({ ...base, ...x, hidden: true })).toBe(0);
+  });
+  test("woken after the camera rests: the largest on screen first, those out of sight last", () => {
+    const sq = (x: number, s: number): [number, number][] => [[x, 0], [x + s, 0], [x + s, s], [x, s]];
+    expect(wakeOrder([{ key: "small", corners: sq(0, 10) }, { key: "away", corners: null }, { key: "large", corners: sq(50, 200) },
+      { key: "mid", corners: [[0, 0], [40, 5], [40, 35], [0, 40]] }])).toEqual(["large", "mid", "small", "away"]);
+    expect(wakeOrder([])).toEqual([]);
   });
 });
 

@@ -52,6 +52,9 @@ export const FRAMES = {
   lightTickMs: 500, lightSmoothing: 0.5, lightThreshold: 4,
   /** a plain page on a curved screen that has loaded and not said it sends pictures within this time gets the plate */
   curvedGraceMs: 3_000,
+  /** when the camera comes to rest (or the tab is shown again), at most this many paused pages are woken per frame,
+   *  the largest on screen first, rather than all at once */
+  wakePerFrame: 2,
 } as const;
 const LOOPBACK = ["127.0.0.1", "localhost", "[::1]"];
 const SANDBOX = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox";
@@ -157,6 +160,49 @@ function sheetCorners(box: THREE.Box3, curved = false): THREE.Vector3[] {
   const x = curved ? box.min.x : (box.min.x + box.max.x) / 2;
   return [[box.max.y, box.max.z], [box.min.y, box.max.z], [box.min.y, box.min.z], [box.max.y, box.min.z]]
     .map(([y, z]) => new THREE.Vector3(x, y, z));
+}
+
+/** What the rate of one frame depends on (see `frameRate`). */
+export interface RateFacts {
+  /** the tab is hidden */
+  hidden: boolean;
+  /** the camera moves, or has come to rest and this page's turn to wake has not come yet */
+  paused: boolean;
+  /** the frame is in *Use* */
+  using: boolean;
+  /** the page has settled (ScreenStatus.settled) */
+  settled: boolean;
+  /** the page sends pictures (picture path) */
+  picture: boolean;
+  /** its screen is in the view (picture path), its frame shown over the screen (frame path) */
+  inSight: boolean; displayed: boolean;
+  /** the picture rate in sight, and before the first picture */
+  pictureRate: number; pictureFps: number;
+}
+/** The rate a frame is told. A hidden tab: 0 for every page, the one in *Use* too. While the camera moves (and until a
+ *  page's turn to wake after it), settled pages pause (the screen keeps their last picture), except the one in *Use*.
+ *  Frame path: full while its screen is in sight, and also until the app has first said `live` (or ended or refused),
+ *  so that a page out of sight still starts; 0 only after that. Picture path: 10 a second in sight (30 for a large
+ *  screen in the operator's-eye view, and in *Use*), 10 until the first picture or `live`, then 0 out of sight. */
+export function frameRate(f: RateFacts): number {
+  if (f.hidden) return 0;
+  if (f.paused && f.settled && !f.using) return 0;
+  if (f.picture) {
+    if (f.using) return FRAMES.fps;
+    return f.inSight ? f.pictureRate : f.settled ? 0 : f.pictureFps;
+  }
+  return f.displayed || !f.settled ? FRAMES.fps : 0;
+}
+/** The order in which paused pages are woken: the largest on screen first (by the area of their four corners in
+ *  layer px), those out of sight last. */
+export function wakeOrder(frames: { key: string; corners?: [number, number][] | null }[]): string[] {
+  const area = (c?: [number, number][] | null) => {
+    if (!c || c.length < 3) return -1;
+    let a = 0;
+    for (let i = 0; i < c.length; i++) { const p = c[i]!, q = c[(i + 1) % c.length]!; a += p[0] * q[1] - q[0] * p[1]; }
+    return Math.abs(a) / 2;
+  };
+  return frames.map(f => ({ key: f.key, a: area(f.corners) })).sort((x, y) => y.a - x.a).map(f => f.key);
 }
 
 /** The picture size Synergon asks for: about `density` device px per metre of the sheet's width (along its surface),
@@ -341,6 +387,8 @@ export function mountLiveContent(o: LiveContentOptions) {
   let tickTimer: ReturnType<typeof setTimeout> | undefined, lastTick = -Infinity, ticks = 0, uploadMs = 0, uploadsDone = 0;
   /** the camera is moving (orbit, zoom, a glide): pages are told rate 0 until it is still again */
   let moving = false;
+  /** after the camera came to rest: the frames still paused, in the order they are woken (wake), and the next step */
+  let waking: string[] = [], wakeFrame = 0;
 
   const notify = () => { for (const cb of [...listeners]) { try { cb(); } catch { /* a listener's own problem */ } } };
 
@@ -589,18 +637,34 @@ export function mountLiveContent(o: LiveContentOptions) {
   // ---- placement after every render
   const v4 = new THREE.Vector4(), projView = new THREE.Matrix4(), corner = new THREE.Vector3(), normal = new THREE.Vector3();
   const centre = new THREE.Vector3(), toCamera = new THREE.Vector3();
-  /** The rate a frame is told. Frame path: full while its screen is in sight, and also until the app has first said
-   *  `live` (or ended or refused), so that a page out of sight still starts; 0 only after that. Picture path: 10 a
-   *  second in sight (30 for a large screen in the operator's-eye view, and in *Use*), 10 until the first picture
-   *  or `live`, then 0 out of sight. */
+  /** The rate a frame is told now (frameRate). */
   function wantRate(entry: Entry) {
-    // while the camera moves, settled pages pause (the screen keeps their last picture), except the one in Use
-    if (moving && entry.status?.settled && usingKey !== entry.key) return 0;
-    if (isPicture(entry)) {
-      if (usingKey === entry.key) return FRAMES.fps;
-      return entry.point ? entry.pictureRate : entry.status?.settled ? 0 : pictureFps;
-    }
-    return entry.displayed || !entry.status?.settled ? FRAMES.fps : 0;
+    return frameRate({ hidden: document.hidden, paused: moving || waking.includes(entry.key), using: usingKey === entry.key,
+      settled: !!entry.status?.settled, picture: isPicture(entry), inSight: !!entry.point, displayed: entry.displayed,
+      pictureRate: entry.pictureRate, pictureFps });
+  }
+  /** Every frame's rate at once: when the camera starts to move, and when the tab is hidden. */
+  function rateAll() {
+    cancelAnimationFrame(wakeFrame); wakeFrame = 0; waking = [];
+    for (const entry of entries.values()) setRate(entry, wantRate(entry));
+  }
+  /** The camera came to rest, or the tab was shown again: the paused pages are woken a few per frame, the largest on
+   *  screen first, not all in one frame (until 2026-12-04 the demo's 13 pages all started drawing at once). */
+  function wake() {
+    cancelAnimationFrame(wakeFrame);
+    waking = wakeOrder([...entries.values()]);
+    const step = () => {
+      wakeFrame = 0;
+      for (let woken = 0; waking.length && woken < FRAMES.wakePerFrame;) {
+        const entry = entries.get(waking.shift()!);
+        if (!entry) continue;
+        const before = entry.rate;
+        setRate(entry, wantRate(entry));
+        if (entry.rate !== before && entry.status?.ready) woken++;
+      }
+      if (waking.length) wakeFrame = requestAnimationFrame(step);
+    };
+    step();
   }
   function setRate(entry: Entry, fps: number) {
     if (entry.rate === fps) return;
@@ -705,6 +769,9 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (!matrix) { hide(entry); continue; }
       if (matrix !== entry.transform) { entry.el.style.transform = matrix; entry.transform = matrix; }
       const level = lamps ? Math.max(0, o.model(entry.instance)?.screenLevel ?? 1) : 1;
+      // Keep this filter. Taking it off gained nothing in Chromium (two investigations, 2026-12-03 and -04), and in
+      // Firefox's engine (headless Zen, 2026-12-04) the orbiting demo fell from 54 to 22 frames a second without it:
+      // the pages' text was drawn again on every frame (34 ms a frame). See timeline-and-performance.md in the wiki.
       const filter = `brightness(${+(FRAMES.brightness * level).toFixed(3)})`;
       if (filter !== entry.filter) { entry.el.style.filter = filter; entry.filter = filter; }
       if (!entry.displayed) { entry.el.style.display = ""; entry.displayed = true; }
@@ -802,7 +869,8 @@ export function mountLiveContent(o: LiveContentOptions) {
       const moved = !entry.lightApplied || Math.hypot(...entry.light.map((v, i) => v - entry.lightApplied![i]!)) > FRAMES.lightThreshold;
       if (moved) { entry.lightApplied = [...entry.light]; redraw = model.setScreenLight(entry.screen, entry.light as [number, number, number]) || redraw; }
     }
-    if (redraw) orbit?.invalidate();
+    // a screen light is an area light, which casts no shadow: the shadow maps stay
+    if (redraw) orbit?.invalidateLook();
   }
   const lights = setInterval(lightTick, FRAMES.lightTickMs);
 
@@ -819,6 +887,11 @@ export function mountLiveContent(o: LiveContentOptions) {
         if (m.type === "ready") {
           const c = entry.status.onReady(m.operable, m.pixels && !pictures.get(entry.el)?.failed);
           entry.rate = wantRate(entry); hello(entry);
+          // an app may ignore hello's fps (Leitbild does): a page that is to rest (a hidden tab) is told so as a rate
+          if (entry.rate === 0) post(entry, { type: "rate", fps: 0 });
+          // a second ready: the page started again, awake, and is no longer settled; out of sight it is parked again
+          // (place() does not run while the view stands still) until it says live, then hidden (changed)
+          if (entry.status.readies > 1 && !entry.displayed) hide(entry);
           if (c) changed(entry);
         }
         else if (m.type === "frame") kept = onFrame(entry, m.bitmap, m.avg);
@@ -936,11 +1009,12 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (!usingKey && document.activeElement instanceof HTMLIFrameElement && layer.contains(document.activeElement)) orbit?.canvas.focus({ preventScroll: true });
   });
   window.addEventListener("blur", focusGuard);
-  // A tab hidden for two minutes releases its frames; they come back through Starting… when it is shown again.
+  // A hidden tab tells every page rate 0 at once (their own timers and polls rest too) and wakes them again when it is
+  // shown; hidden for two minutes, it releases its frames, which come back through Starting… when it is shown again.
   const visibility = () => {
     clearTimeout(hiddenTimer);
-    if (document.hidden) hiddenTimer = setTimeout(() => { tabGone = true; sync(); }, FRAMES.hiddenTabMs);
-    else if (tabGone) { tabGone = false; sync(); }
+    if (document.hidden) { rateAll(); hiddenTimer = setTimeout(() => { tabGone = true; sync(); }, FRAMES.hiddenTabMs); }
+    else { if (tabGone) { tabGone = false; sync(); } wake(); }
     markShowing();
   };
   document.addEventListener("visibilitychange", visibility);
@@ -999,7 +1073,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       canvas.after(dim); host.append(bar);
       next.afterRender = place;
       next.pointerGuard = guard;
-      next.onMotion = on => { moving = on; for (const entry of entries.values()) setRate(entry, wantRate(entry)); };
+      next.onMotion = on => { moving = on; if (on) rateAll(); else wake(); };
       next.onContextRestored = () => {
         for (const entry of entries.values()) if (entry.plate) { entry.plate.key = ""; }
         // every picture again from its last bitmap (kept open for this)
@@ -1055,7 +1129,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     })),
     dispose() {
       disposed = true; done(0);
-      clearInterval(listEvery); clearInterval(clock); clearInterval(lights); clearTimeout(tickTimer); clearTimeout(listTimer); clearTimeout(hiddenTimer); cancelAnimationFrame(hoverFrame);
+      clearInterval(listEvery); clearInterval(clock); clearInterval(lights); clearTimeout(tickTimer); clearTimeout(listTimer); clearTimeout(hiddenTimer); cancelAnimationFrame(hoverFrame); cancelAnimationFrame(wakeFrame);
       schedule.stop();
       window.removeEventListener("message", onMessage); window.removeEventListener("keydown", keys, true);
       window.removeEventListener("blur", focusGuard); document.removeEventListener("visibilitychange", visibility);

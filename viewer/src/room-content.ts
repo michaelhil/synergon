@@ -128,9 +128,12 @@ export class ScreenStatus {
   loadedAt = 0;
   /** The page said `ready {pixels: true}`: it sends pictures, and its screen is drawn by the picture path. */
   pixels = false;
-  /** The app has said `live`, `ended` or `refused` once: from then on an out-of-sight frame may be told `rate 0`
-   *  (an app may report `live` only after it has drawn, which a paused page never does). */
+  /** The app has said `live`, `ended` or `refused` (a picture page: sent a picture; a plain page: loaded): from then on
+   *  an out-of-sight frame may be told `rate 0` and hidden (an app may report `live` only after it has drawn, which a
+   *  paused page never does). False again when the page says `ready` a second time: it started again. */
   settled = false;
+  /** How many times the page said `ready` (an app says it once per start of its page). */
+  readies = 0;
   operable: boolean;
   private shown = false;
   constructor(readonly kind: "app" | "page", private started: number, private t: Timeouts = TIMEOUTS) {
@@ -143,12 +146,17 @@ export class ScreenStatus {
   /** The frame fired `load`. */
   onLoad(now = performance.now()): boolean {
     this.loaded = true; this.loadedAt = now;
-    if (this.kind === "page") { this.shown = true; return this.set("showing"); }
+    // a plain page has nothing more to say: loaded, it may be hidden out of sight (not parked at full size and
+    // playing); one that sends pictures settles with its first picture
+    if (this.kind === "page") { this.shown = true; if (!this.pixels) this.settled = true; return this.set("showing"); }
     return false;
   }
   /** `ready {operable, pixels}` from the page. */
   onReady(operable: boolean, pixels = false): boolean {
     const was = this.operable, wasPixels = this.pixels;
+    // a second ready: the page started again (a reload) and is not settled until it says so again (a picture page:
+    // its first picture, also when it loaded before it said it sends pictures)
+    if (this.readies++ > 0 || (pixels && !wasPixels)) this.settled = false;
     this.ready = true; this.operable = this.kind === "page" || operable; this.pixels = pixels;
     if (this.state === "not_answering") return this.set(this.kind === "page" && this.loaded ? "showing" : "starting") || true;
     return was !== this.operable || wasPixels !== this.pixels;
@@ -164,13 +172,15 @@ export class ScreenStatus {
     if (run !== undefined) this.run = run;
     if (this.kind === "page") return runChanged;
     this.ready = true;
+    const wasSettled = this.settled;
     if (state === "live" || state === "ended" || state === "refused") this.settled = true;
     let changed: boolean;
     if (state === "live") { this.shown = true; changed = this.set("showing"); }
     else if (state === "waiting") changed = this.set(this.shown ? "waiting" : "starting");
     else if (state === "starting") changed = this.set("starting");
     else changed = this.set(state, text);
-    return changed || runChanged;
+    // settled again after a restart is a change, though the state may read the same: its frame is hidden again
+    return changed || runChanged || this.settled !== wasSettled;
   }
   /** Timeouts; call now and then. */
   tick(now: number): boolean {
