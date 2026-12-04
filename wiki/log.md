@@ -1840,3 +1840,15 @@ pages is in sight holds its clock (a hold separate from a player's pause) and re
 [live screen content](50-implementation/live-screen-content.md#resting-and-waking-2026-12-04). Tested: the live content
 check with a new step (the page's clock moved on 11 minutes; every page at 0, the five in sight at 30 after one pointer
 move), all steps passed. Not verified: a real tab left for 10 minutes, Firefox and WebKit.
+
+## 2026-12-05 · Released: a viewer nobody has touched rests its live screens
+
+Release **20261204T230356Z-ebcd0b4** (the entry above). How: the full check passed on the clean commit (910 s, receipt
+`20261204T230059Z-full-passed`); pushed to `main` by fast-forward; `bun run deploy --prepared` (15.1 s, all live checks
+passed). Leitbild's live release (aef2ce1b6) already obeys `rate` messages after its hello, so the rest works with it now;
+Leitbild's hold of a Run nobody watches follows its stage A.
+
+Then on the public site in headless Chrome (*tested*, once): the server answers revision ebcd0b4; the demo frames 16 pages
+(13 Leitbild, 2 Fieldwork, 1 other), 15 shown and 1 hidden; no page error but the other page's three failed name look-ups,
+as before. Not verified on the public site: the rest itself (the viewer's debug view is local only; a second look that
+listened inside the pages got no frames within two minutes and was not repeated, to keep within three loads of the demo).
