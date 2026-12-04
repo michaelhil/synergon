@@ -2,7 +2,7 @@
 title: Live screen content
 tldr: The screens of a scene's assets can show a live web page instead of their built-in picture (a Leitbild scenario on the desk, a clip on the wall display, a Fieldwork camera drawn onto a rig's curved monitor from the pictures it sends). The scene stores what each screen shows; every viewer follows at once; people operate a screen with Use; agents use the content.* commands and read back what each viewer reports.
 status: living
-updated: 2026-12-03
+updated: 2026-12-04
 tags: [implementation, viewer, server, agents, security, live-content]
 ---
 
@@ -137,7 +137,8 @@ content off the lighting view orbited at about 24–33 fps.
   table look-ups and set-up; the same test now comes first (same picture; most of the room lies behind most screens).
   Lighting view 26.7 → 21 ms per sharp frame.
 - *Pages pause while the camera keeps moving*: after 250 ms of continuous movement every settled page is told `rate 0`
-  (the screen keeps its last picture; the page in *Use* excepted) and its rate again when the camera stops.
+  (the screen keeps its last picture; the page in *Use* excepted) and its rate again when the camera stops: since
+  2026-12-04 two pages a frame, the largest on screen first ([below](#resting-and-waking-2026-12-04)).
 - *A picture redraws only the picture screens' part of the view* (above).
 
 **What is left.** With Leitbild on the desk orbiting runs at 52–53 fps with a p95 of 33 ms: Leitbild's six views share
@@ -194,6 +195,45 @@ picture screen, a camera that moved, a pending shadow map, the first look, a los
 With every frame hidden from outside the browser went from 38 to 31 % of a core (lighting view), 36 to 30 % (daylight) and with
 real pages 56 to 33 %; the room alone is 1.5 to 2.4 %.
 The design, the cases, the proof and the figures: [pictures drawn alone](pictures-drawn-alone.md).
+
+### Resting and waking (2026-12-04)
+
+Five small changes to when a page is told to rest (`rate 0`) and when its frame is hidden (`viewer/src/room-frames.ts`,
+`room-content.ts`; the rate rule is one function, `frameRate`, with unit tests):
+
+- **Woken a few at a time.** When the camera comes to rest, the paused pages are woken two per frame, the largest on screen
+  first, not all 13 in one frame. With the repository's fake app on the demo's 13 app screens (headless Chrome, five moves
+  each, one run per build, *tested*): before, all 13 `rate 30` messages arrived within 2–19 ms (up to 13 within one 17 ms
+  frame); after, over 51–72 ms (at most 5–8 within one 17 ms, as the pages' own clocks read them).
+- **A page that starts again is reset.** An app says `ready` once per start of its page; a second `ready` (a reload) now
+  makes the screen unsettled again: full rate, and out of sight its frame is laid out again (parked) until the app says
+  `live`, then hidden and told `rate 0`. Before, the reloaded page kept `rate 0` from the hello alone: Leitbild ignores the
+  hello's `fps` and stayed awake out of sight; the fake app, which obeys it, never went live again. Tested with the fake
+  app (an out-of-sight frame loaded again): before, hidden, hello 0, still *Starting* after 3 s; after, hello 30, parked,
+  live within 0.5 s, hidden again with `rate 0`.
+- **A plain page settles when it has loaded**, so out of sight its frame is hidden (`display: none`) rather than parked at
+  full size under the canvas, its video playing. A page that sends pictures still settles with its first picture, also
+  when it loaded before it said so. A frame in sight is never hidden by this: only a parked frame is hidden on settling,
+  and a frame shown over its screen is not parked.
+- **A hidden tab rests every page at once** (`rate 0` to all, the one in *Use* too; a page that starts meanwhile hears
+  `rate 0` right after its hello), and the pages are woken as above when the tab is shown again. Before, the pages heard
+  nothing until the frames were removed after two minutes. Tested with the fake app (the tab's hidden state forced):
+  12 `rate 0` messages within 5 ms, and `rate 30` again over 64 ms when shown.
+- **A screen light's colour keeps the shadow maps.** The lighting view's screen lights follow the picture screens' colours
+  at most twice a second; each change redrew the shadow maps. Area lights cast no shadow, so it is now a look-only redraw.
+
+The whole demo with its real pages (the production apps and pages framed by a local server of each build; headless Chrome for
+Testing 156 on the M2, 1,470 × 790 at ratio 2, the browser's CPU summed over its processes, one run per build, *tested once*):
+
+| | Before | After |
+|---|---|---|
+| Still camera, 20 s | 71.6 % of a core | 63.0 % (the out-of-sight plain page now hidden and resting, before parked and running) |
+| Orbiting, 20 s | 136.1 %, 54.4 frames/s | 136.1 %, 54.9 frames/s |
+| Busiest process in the 100 ms after a move, three moves | 118, 113, 140 % | 76, 165, 109 %: no clear change, the apps share one process |
+| Tab hidden (forced in the page), 12 s | 72.6 %, every page still at its rate | 24.9 %, every page at 0 |
+
+The hidden figure overstates a real hidden tab, where the browser stops the 3D drawing by itself: of it, the pages' processes
+fell from 46.6 to 21.2 %. Not verified: a really hidden tab, a real app reloading in a frame, Firefox and WebKit.
 
 ## Phones
 

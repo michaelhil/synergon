@@ -1790,3 +1790,28 @@ the demo's start page at once logged "Importing a module script failed" twice in
 cancelled by the next navigation (`release-entry.js`), not of the scene.
 
 Not verified: an iPhone or Safari itself; memory and CPU on the public site (measured locally, see the two entries above).
+
+## 2026-12-04 · Live screens rest and wake as they should, and people out of sight are not drawn (not released)
+
+Small performance changes from the plan of 2026-12-04 (release "S-1"). When the camera stops, the paused pages are woken two a
+frame, the largest on screen first, not all at once. A page that starts again in its frame (a second `ready`) is reset, so
+out of sight it is laid out until it runs and then hidden and rested; before, it stayed half started. A plain page counts as
+settled once loaded, so out of sight it is hidden and rested rather than parked and playing. A hidden tab now tells every page
+to rest at once and wakes them when shown (the two-minute removal stays). The lighting view's screen light colours no longer
+redraw the shadow maps. People out of the view or out of a lamp's light are no longer drawn (their culling was off). A comment
+now says why the frames' brightness filter stays.
+[Resting and waking](50-implementation/live-screen-content.md#resting-and-waking-2026-12-04),
+[people out of sight](50-implementation/timeline-and-performance.md#people-out-of-sight-are-not-drawn-2026-12-04).
+
+Checked (*tested*, headless Chrome on the M2, local servers, one run per build unless said): unit tests for the reset, the
+settling and the rate a page is told (hidden tab, wake order); with the repository's fake app, the wake spread over 51–72 ms
+instead of 2–19 ms, a hidden tab rests 12 pages within 5 ms, a reloaded out-of-sight page runs again within 0.5 s and is then
+hidden (before: still starting after 3 s). With the real pages: still camera 71.6 → 63.0 % of a core, a forced hidden tab
+72.6 → 24.9 %, orbiting unchanged. The demo's opening view draws 1,402 → 1,349 calls, 2.75 → 2.19 million triangles, the
+same picture to the byte; close views differ along people's outlines only.
+
+Left out: the stall when an orbit starts and ends (the resize of the drawing buffer, 26–138 ms by window size). Drawing a
+moving camera into a part of the full-size buffer removed it but made every moving frame dearer, so nothing changed; the
+figures are in [timeline and performance](50-implementation/timeline-and-performance.md#starting-and-ending-an-orbit-2026-12-04-measured-nothing-changed).
+Not verified: Firefox and WebKit, a really hidden tab, a real app reloading in a frame, a phone. On branch `perf-s1`, not
+pushed, not released.

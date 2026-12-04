@@ -2,7 +2,7 @@
 title: Timeline and performance
 tldr: How long everything took on 2026-11-23, phase by phase - about 3.5 hours of planning with 16 agents, then 2 hours 46 minutes from the first implementation step to the round-2 verdict with 14 agent runs - with every agent run's duration, tokens and tool calls, the measured run times of every tool, and the model's size at each stage. All figures come from one Apple M2 machine and one run.
 status: living
-updated: 2026-12-03
+updated: 2026-12-04
 tags: [performance, timeline, agents, implementation]
 ---
 
@@ -325,6 +325,59 @@ Where it came from (Chrome's profiler): each step of a joint drag waited for the
 chip; each drawing with something selected built a line material and its shader (about 17 ms); each lighting edit removed all
 ceiling lights, compiled the scene's programs again and drew without them meanwhile (5.5 of 7.9 ms of the edit's own work); and the
 people's surroundings were worked out three times a change (1.6 ms each).
+
+### Starting and ending an orbit (2026-12-04, measured, nothing changed)
+
+A moving camera draws at pixel ratio 1 and a still one at ratio 2 ([live screen content](live-screen-content.md#running-cost-orbiting-and-a-still-camera)).
+Each switch resizes the drawing buffer, and that frame blocks. Measured (*tested*) in headless Chrome for Testing 156 on the M2
+(Metal), the control-room demo, live content off, device pixel ratio 2, a local server, six 1.5 s drags per case, one run each:
+
+| Window | First moving frame (resize to ratio 1) | First still frame after it (resize back) | An ordinary frame |
+|---|---|---|---|
+| 1,470 × 790 | 26–60 ms (five of six drags; the sixth not caught) | 13–21 ms | 4–5 ms of script |
+| 2,560 × 1,440 | 73–138 ms | 23–34 ms | 5–8 ms |
+
+The resize alone, timed in the page up to its first one-pixel read, takes 7–24 ms down and 12–19 ms back at 1,470 × 790, 23–49 and 39–45 ms at 2,560 × 1,440.
+The "worst frame gaps of 112–150 ms" of the earlier investigation are not stalls: they are the 160 ms pause between the last
+moving frame and the sharp one.
+
+Tried and **dropped**: keep the buffer's size and draw a moving camera at ratio 1 into its bottom-left part, shown alone with
+`object-fit: none` (no resize, and the same picture: the bottom-left part keeps the pixel coordinates; Chromium, Firefox and
+WebKit all showed that part correctly). The switch frames went (slowest frame of a drag 11–15 ms at both sizes), but every moving
+frame now cost the whole buffer's multisample resolve and copy: orbiting for 6 s, three runs each, 1,470 × 790 57.5–57.8 fps
+(p95 gap 16.7 ms) before against 55.4–56.8 fps (p95 33 ms) after; 2,560 × 1,440 41–44 against 35–38 fps, also with the clear
+and drawing limited to the part. Keeping the sharp ratio while moving costs more still (room-draw measured the lighting view's sharp frame at about
+22 ms of GPU at 1,470 × 790). So the stall stays until a way is found that does not make the moving frames dearer.
+Scripts and results: `work/perf-plan-2026-12-04/s1/` (`stall.ts`, `orbit.ts`, `objectfit.ts`; not committed).
+
+### The live frames' brightness filter stays (2026-12-04)
+
+Every live frame carries a CSS `brightness()` filter (it dims a page to sit beside the built-in pictures). Taking it off was
+measured twice in Chromium (2026-12-03 and 2026-12-04, headless Chrome on the M2): no gain. In Firefox's engine (headless Zen
+161, software WebRender, the public demo at 1,470 × 879, one run) it is a cliff: orbiting fell from 54 to 22 frames a second and
+the browser's CPU rose from 248 to 311 % of a core, because the pages' text was drawn again on every frame (about 34 ms of glyph
+drawing a frame). So the filter stays, and a comment at the line in `viewer/src/room-frames.ts` says why. Evidence:
+`work/perf-plan-2026-12-04/gecko/` (not committed).
+
+### People out of sight are not drawn (2026-12-04)
+
+The people's meshes were drawn in every render and in every lamp's shadow map, in view or not (culling was off for them,
+because three works out a skinned mesh's bounding sphere once, from a part of its weights, and never again). Now each mesh
+carries a sphere about the whole person as posed in that frame, padded by the 0.22 m the room already uses for a person's box
+(`room_pad` in `assets/manikin/params/runtime-person.toml`), and three culls them like everything else (`viewer/src/person/avatar.ts`, `enclose()`).
+Measured (*tested*, headless Chrome for Testing 156 on the M2, the control-room demo, live content off, 1,470 × 790 at pixel
+ratio 2, one whole render each, one run per build, a second run for the pictures):
+
+| View | Draw calls before → after | Triangles before → after | The picture |
+|---|---|---|---|
+| The demo's opening view | 1,402 → 1,349 | 2.75 → 2.19 million | the 3D view the same to the byte (two runs) |
+| Three times closer, on a seated operator | 458 → 432 | 0.95 → 0.73 million | 0.7 % of pixels differ, along people's outlines only |
+| Eight times closer, on a standing pair | 349 → 242 | 0.84 → 0.45 million | 2.6 % differ, along the two people's outlines only |
+
+Nothing is missing in the close views (looked at side by side, enlarged). The outline differences are most likely the order
+in which a person's see-through parts are drawn, which three sorts by the sphere's centre, now one centre for the whole
+person; not proven. Not measured: frame times (the saving is the shadow maps' and the view's draw calls), Firefox, WebKit.
+Script and pictures: `work/perf-plan-2026-12-04/s1/cull.ts`, `cull-*.png` (not committed).
 
 ## Model statistics per stage
 
