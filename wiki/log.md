@@ -1791,7 +1791,7 @@ cancelled by the next navigation (`release-entry.js`), not of the scene.
 
 Not verified: an iPhone or Safari itself; memory and CPU on the public site (measured locally, see the two entries above).
 
-## 2026-12-04 · Live screens rest and wake as they should, and people out of sight are not drawn (not released)
+## 2026-12-04 · Live screens rest and wake as they should, and people out of sight are not drawn
 
 Small performance changes from the plan of 2026-12-04 (release "S-1"). When the camera stops, the paused pages are woken two a
 frame, the largest on screen first, not all at once. A page that starts again in its frame (a second `ready`) is reset, so
@@ -1813,5 +1813,19 @@ same picture to the byte; close views differ along people's outlines only.
 Left out: the stall when an orbit starts and ends (the resize of the drawing buffer, 26–138 ms by window size). Drawing a
 moving camera into a part of the full-size buffer removed it but made every moving frame dearer, so nothing changed; the
 figures are in [timeline and performance](50-implementation/timeline-and-performance.md#starting-and-ending-an-orbit-2026-12-04-measured-nothing-changed).
-Not verified: Firefox and WebKit, a really hidden tab, a real app reloading in a frame, a phone. On branch `perf-s1`, not
-pushed, not released.
+Not verified: Firefox and WebKit, a really hidden tab, a real app reloading in a frame, a phone.
+
+## 2026-12-04 · Released: live screens rest and wake as they should, people out of sight not drawn
+
+The owner: "prioritise fixing and deploying all perf work". Release **20261204T214835Z-e19c973** (the entry above), on top of
+the room's memory change. How: the full check passed on the clean commit (814 s, receipt `20261204T214605Z-full-passed`);
+pushed to `main` by fast-forward; `bun run deploy --prepared` (15.9 s, all live checks passed). Leitbild's release of the same
+evening (code aef2ce1b6: the page's own check for a newer release, and the Planning memory guard) went live first; this
+release's reset of a restarted page must be live before Leitbild's next one, the first in which framed pages reload
+themselves.
+
+Then on the public site in headless Chrome (*tested*, once): the server answers revision e19c973; the demo frames 16 pages
+(13 Leitbild, 2 Fieldwork, 1 other), 15 shown and the other page, out of sight, hidden instead of parked; no page error (three
+failed name look-ups from the other page, as before).
+
+Not verified: Firefox and WebKit on the public site, a phone.
