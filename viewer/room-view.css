@@ -125,6 +125,9 @@
 .rv-use-bar .rv-use-done { flex: none; min-height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: #23534d; color: #fff; font: 600 13px/1 Inter, system-ui, sans-serif; cursor: pointer; }
 .rv-use-bar .rv-use-done:hover { background: #1b443f; }
 .rv-use-done:focus-visible { outline: 2px solid #12695c; outline-offset: 2px; }
+/* Nobody here (room-frames.ts, FRAMES.idleRestMs): the live screens rest until the next input; as the Use bar, no button,
+   and clicks pass through it to the view */
+.rv-rest-note { position: absolute; z-index: 3; top: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 7px 15px; border: 1px solid #d3dbd0; border-radius: 999px; background: #fdfdf8f5; box-shadow: 0 6px 22px #10201a33; font: 550 13px/1.3 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #2f4238; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 
 /* The cabling layer (room-cabling.ts), shown by the Cabling switch. Colours from the Okabe–Ito set (told apart with any
    colour vision), and a second cue by line: power solid, data dashed, video dotted. The 3D view reads the same colours. */

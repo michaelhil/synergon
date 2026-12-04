@@ -228,11 +228,16 @@ try {
   await A.evaluate(`(() => { const now = performance.now.bind(performance); window.__realNow = now; performance.now = () => now() + ${FRAMES.idleRestMs + 1000}; })()`);
   const rested = await until(A, `Object.values(window.__synergonLive()).every(d => d.rate === 0)`, 3000);
   const restMessages = (await zeros()) - zerosBefore;
+  const noteShown = `(() => { const n = document.querySelector('.rv-rest-note'); return !!n && !n.hidden && n.getBoundingClientRect().height > 0 && getComputedStyle(n).pointerEvents === 'none' ? n.innerText : null; })()`;
+  const note = await until<string>(A, noteShown, 2000);
+  await A.screenshot(join(temp, "resting.png"));
   await mouse(A, "mouseMoved", 640, 120, { buttons: 0, button: "none" });
   const woken = await until(A, `${inSightRates}.every(r => r > 0)`, 3000);
+  const noteGone = await A.evaluate(`!${noteShown}`);
   await A.evaluate("performance.now = window.__realNow");
-  step(!!awakeBefore && !!rested && restMessages > 0 && !!woken, "a viewer nobody has touched for a while rests every page; the next pointer move wakes the ones in sight",
-    `awake before ${!!awakeBefore}, rested ${!!rested}, rate-0 messages ${restMessages}, woken ${!!woken}; rates ${JSON.stringify(await A.evaluate(inSightRates))}`);
+  step(!!awakeBefore && !!rested && restMessages > 0 && !!note && /resting/.test(note) && !!woken && !!noteGone,
+    "a viewer nobody has touched for a while rests every page and says so; the next pointer move wakes the ones in sight and the note goes",
+    `awake before ${!!awakeBefore}, rested ${!!rested}, rate-0 messages ${restMessages}, note ${JSON.stringify(note)}, woken ${!!woken}, note gone ${!!noteGone}; rates ${JSON.stringify(await A.evaluate(inSightRates))}`);
 
   // 2. stacking: the canvas above the layer, the layer no stacking context, every frame inert
   const stacking = await A.evaluate(`(() => { const c = document.querySelector('.rv-orbit canvas'), l = document.querySelector('.rv-frames'), cs = getComputedStyle(c), ls = getComputedStyle(l);
@@ -448,7 +453,7 @@ try {
   await press(B, `document.querySelector('[aria-label="Save picture"]')`);
   const saved = await until<string>(B, `(() => { const t = document.querySelector('.rm-notice')?.innerText || ''; return /Room picture saved/.test(t) ? t : null; })()`, 15_000);
   let png: string | undefined;
-  for (let n = 0; n < 50 * SLOW && !png; n++) { png = readdirSync(temp).find(f => f.endsWith(".png") && !["desk.png", "oblique.png"].includes(f)); if (!png) await sleep(100); }
+  for (let n = 0; n < 50 * SLOW && !png; n++) { png = readdirSync(temp).find(f => f.endsWith(".png") && !["desk.png", "oblique.png", "resting.png"].includes(f)); if (!png) await sleep(100); }
   let pixel: number[] | null = null;
   if (png && wallPoint) {
     const b64 = readFileSync(join(temp, png)).toString("base64");

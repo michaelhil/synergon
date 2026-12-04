@@ -367,6 +367,8 @@ export function mountLiveContent(o: LiveContentOptions) {
   layer.addEventListener("scroll", () => { if (layer.scrollLeft || layer.scrollTop) { layer.scrollLeft = 0; layer.scrollTop = 0; } });
   const dim = document.createElement("div"); dim.className = "rv-use-dim"; dim.hidden = true;
   const bar = document.createElement("div"); bar.className = "rv-use-bar"; bar.hidden = true; bar.setAttribute("role", "status");
+  const restNote = document.createElement("div"); restNote.className = "rv-rest-note"; restNote.hidden = true; restNote.setAttribute("role", "status");
+  restNote.textContent = "Live screens are resting. Move the pointer or tap to wake them.";
   const barText = document.createElement("span"), doneButton = document.createElement("button");
   doneButton.type = "button"; doneButton.className = "rv-use-done"; doneButton.textContent = "Done";
   doneButton.onclick = () => done();
@@ -916,7 +918,10 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (flatOnlyNow(entry, now)) { entry.flatOnly = entry.href; flatOnly = true; }
     }
     if (flatOnly) sync();
-    if (!away && !usingKey && !moving && now - lastStir >= FRAMES.idleRestMs) { away = true; rateAll(); }
+    if (!away && !usingKey && !moving && now - lastStir >= FRAMES.idleRestMs) {
+      away = true; rateAll();
+      restNote.hidden = ![...entries.values()].some(e => e.el);
+    }
   }, FRAMES.tickMs);
 
   // ---- Use
@@ -1033,7 +1038,7 @@ export function mountLiveContent(o: LiveContentOptions) {
   const stirred = (quiet = false) => {
     lastStir = performance.now();
     if (!away) return;
-    away = false;
+    away = false; restNote.hidden = true;
     if (!quiet && !document.hidden) wake();
   };
   const stir = () => stirred();
@@ -1091,7 +1096,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       orbit = next;
       const canvas = next.canvas, host = canvas.parentElement!;
       host.insertBefore(layer, canvas);
-      canvas.after(dim); host.append(bar);
+      canvas.after(dim); host.append(bar, restNote);
       next.afterRender = place;
       next.pointerGuard = guard;
       next.onMotion = on => { moving = on; stirred(true); if (on) rateAll(); else wake(); };
@@ -1158,7 +1163,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       for (const type of STIR_EVENTS) window.removeEventListener(type, stir, { capture: true });
       for (const entry of entries.values()) { dropFrame(entry); entry.plate?.texture.dispose(); }
       liveGuard.set(false);
-      entries.clear(); layer.remove(); dim.remove(); bar.remove();
+      entries.clear(); layer.remove(); dim.remove(); bar.remove(); restNote.remove();
     },
   };
 }

@@ -1852,3 +1852,12 @@ Then on the public site in headless Chrome (*tested*, once): the server answers 
 (13 Leitbild, 2 Fieldwork, 1 other), 15 shown and 1 hidden; no page error but the other page's three failed name look-ups,
 as before. Not verified on the public site: the rest itself (the viewer's debug view is local only; a second look that
 listened inside the pages got no frames within two minutes and was not repeated, to keep within three loads of the demo).
+
+## 2026-12-05 · A note says when the live screens rest for nobody
+
+The owner, on the rest released above: "Yes, add the note". While the live screens rest because nobody has touched the
+viewer for 10 minutes, a note at the top of the view says *Live screens are resting. Move the pointer or tap to wake
+them.* It looks like the *Use* bar, has no button and lets clicks through; the first input wakes the screens and removes
+it. Detail: [live screen content](50-implementation/live-screen-content.md#resting-and-waking-2026-12-04). Tested: the
+live content check's resting step now also requires the note while resting (shown, clicks passing through) and its
+absence after waking.

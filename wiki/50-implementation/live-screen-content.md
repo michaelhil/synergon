@@ -225,7 +225,10 @@ Five small changes to when a page is told to rest (`rate 0`) and when its frame 
   is to hold a demo Run none of whose pages is in sight, so a tab left open no longer keeps a simulation playing on the
   shared server (Leitbild's part follows its next release). The check is the state clock's (four times a second); input
   only stamps the time. Tested in the live content check (the page's clock moved on by 11 minutes): every page at 0,
-  then the five in sight back at 30 after one pointer move.
+  then the five in sight back at 30 after one pointer move. While they rest, a note at the top of the view says
+  so (2026-12-05, the owner: "add the note"): *Live screens are resting. Move the pointer or tap to wake them.*, styled as
+  the *Use* bar, without a button and letting clicks through; it shows only when the viewer has live frames and goes with
+  the first input.
 - **A screen light's colour keeps the shadow maps.** The lighting view's screen lights follow the picture screens' colours
   at most twice a second; each change redrew the shadow maps. Area lights cast no shadow, so it is now a look-only redraw.
 
