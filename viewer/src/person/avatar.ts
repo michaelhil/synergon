@@ -25,7 +25,7 @@ import { deriveBodyFit, hasModel } from "./body-fit.ts";
 import { section } from "./params.ts";
 import { Family, makeLoaders, named, swapSlots, type Member, type ShapeFile } from "./family.ts";
 
-const IDLE_FPS: number = section("runtime").idle_fps;
+const IDLE_FPS: number = section("runtime").idle_fps, BODY_PAD: number = section("runtime").room_pad[1];
 const STYLE = section("materials").style, ANCH = section("anchors"), GROUND = section("ground"), HANDS = section("operator").hand;
 interface Dof { id: string; joint: string; axis: number[]; min: number; max: number; label?: string; group?: string }
 
@@ -422,9 +422,16 @@ export class Avatar implements Member {
     this.drive();
     if (this.groundPending) { this.groundPending = false; this.groundSoles(); }     // standing: the sole as drawn on the floor (after the drivers)
     this.holder.updateMatrixWorld(true);
+    this.enclose();
     const op: any = this.state("operator"), planes = op.on && !op.report?.error ? op.contactPlanes ?? [] : [];
     this.contact.packPlanes(planes, this.meshes.filter((me) => me.visible), this.renderer, this.U, dt === 0); this.contact.packCapsules(this.capsulesNow()); this.contact.upload();
     this.late(eyesDt);
+  }
+  /** The sphere three asks for before it draws or picks a mesh: about the whole person as posed now, so that nobody out of the view (or of
+   *  a light's) is drawn. three's own is worked out once, from four of the eight influences, and never again. */
+  private enclose() {
+    const all = this.bounds().expandByScalar(BODY_PAD).getBoundingSphere(new THREE.Sphere());
+    for (const me of this.meshes) (me.boundingSphere ??= new THREE.Sphere()).copy(all).applyMatrix4(new THREE.Matrix4().copy(me.matrixWorld).invert());
   }
   /** The eyes and lids alone, on the head as it stands (the body keeps its last pose). */
   late(dt: number) { for (const p of this.plugins) p.late?.(this.context(p, dt)); }

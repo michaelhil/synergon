@@ -326,7 +326,7 @@ export class Family {
     const own = new Set<THREE.Texture>();
     this.root.traverse((o: any) => {
       if (o.isMesh) { o.castShadow = !(o.material?.transparent || o.material?.transmission > 0 || /^(cornea|lens)/i.test(o.material?.name ?? "") || /^(eyeball|eye_wetline|clay_eyeball|lashes)/i.test(o.name ?? ""));      // clear shells and the eyeballs cast no shadow; the alpha-blended lash cards neither (a solid quad in the map)
-        o.receiveShadow = true; o.frustumCulled = false;
+        o.receiveShadow = true;
         for (const k of TEXTURE_SLOTS) if (o.material?.[k]) own.add(o.material[k]); }
       if (o.isSkinnedMesh) this.meshes.push(o);
     });
