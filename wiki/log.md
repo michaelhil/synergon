@@ -1829,3 +1829,14 @@ Then on the public site in headless Chrome (*tested*, once): the server answers 
 failed name look-ups from the other page, as before).
 
 Not verified: Firefox and WebKit on the public site, a phone.
+
+## 2026-12-04 · A viewer nobody has touched rests its live screens
+
+The owner chose, of two ways to keep the public demo's Runs from filling Leitbild's one server thread (about ten playing
+Runs fill it), "a run nobody is watching pauses", and said "proceed as you suggest". Synergon's part: a viewer with no
+input for 10 minutes (no pointer, wheel, key or touch, no camera move, no screen in *Use*) tells every page `rate 0`, as a
+hidden tab already did; the next input wakes them two a frame. Leitbild's part, after its stage A: a demo Run none of whose
+pages is in sight holds its clock (a hold separate from a player's pause) and resumes as soon as one is. Detail:
+[live screen content](50-implementation/live-screen-content.md#resting-and-waking-2026-12-04). Tested: the live content
+check with a new step (the page's clock moved on 11 minutes; every page at 0, the five in sight at 30 after one pointer
+move), all steps passed. Not verified: a real tab left for 10 minutes, Firefox and WebKit.

@@ -55,6 +55,10 @@ export const FRAMES = {
   /** when the camera comes to rest (or the tab is shown again), at most this many paused pages are woken per frame,
    *  the largest on screen first, rather than all at once */
   wakePerFrame: 2,
+  /** a viewer nobody has touched this long (no pointer, wheel, key or touch, no camera move, no screen in *Use*)
+   *  rests every page as a hidden tab does; the next input wakes them. Leitbild holds a demo Run none of whose pages
+   *  is in sight, so an abandoned tab no longer keeps a simulation playing on the shared server (owner, 2026-12-04) */
+  idleRestMs: 10 * 60_000,
 } as const;
 const LOOPBACK = ["127.0.0.1", "localhost", "[::1]"];
 const SANDBOX = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox";
@@ -389,6 +393,8 @@ export function mountLiveContent(o: LiveContentOptions) {
   let moving = false;
   /** after the camera came to rest: the frames still paused, in the order they are woken (wake), and the next step */
   let waking: string[] = [], wakeFrame = 0;
+  /** nobody has touched the viewer for FRAMES.idleRestMs: every page rests (see `stirred`) */
+  let away = false, lastStir = performance.now();
 
   const notify = () => { for (const cb of [...listeners]) { try { cb(); } catch { /* a listener's own problem */ } } };
 
@@ -639,7 +645,7 @@ export function mountLiveContent(o: LiveContentOptions) {
   const centre = new THREE.Vector3(), toCamera = new THREE.Vector3();
   /** The rate a frame is told now (frameRate). */
   function wantRate(entry: Entry) {
-    return frameRate({ hidden: document.hidden, paused: moving || waking.includes(entry.key), using: usingKey === entry.key,
+    return frameRate({ hidden: document.hidden || away, paused: moving || waking.includes(entry.key), using: usingKey === entry.key,
       settled: !!entry.status?.settled, picture: isPicture(entry), inSight: !!entry.point, displayed: entry.displayed,
       pictureRate: entry.pictureRate, pictureFps });
   }
@@ -910,6 +916,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (flatOnlyNow(entry, now)) { entry.flatOnly = entry.href; flatOnly = true; }
     }
     if (flatOnly) sync();
+    if (!away && !usingKey && !moving && now - lastStir >= FRAMES.idleRestMs) { away = true; rateAll(); }
   }, FRAMES.tickMs);
 
   // ---- Use
@@ -1018,6 +1025,20 @@ export function mountLiveContent(o: LiveContentOptions) {
     markShowing();
   };
   document.addEventListener("visibilitychange", visibility);
+  // Nobody here: after FRAMES.idleRestMs with no input on the viewer, no camera move and no screen in *Use* (input
+  // inside a used page does not reach this window), every page rests as in a hidden tab, and Leitbild holds its demo
+  // Run. The next input wakes them a few per frame. Input only stamps the time; the state clock checks it.
+  /** Someone is here: stamp the time; if the pages were resting for nobody, wake them (unless `quiet`: the caller
+   *  sets the rates itself). */
+  const stirred = (quiet = false) => {
+    lastStir = performance.now();
+    if (!away) return;
+    away = false;
+    if (!quiet && !document.hidden) wake();
+  };
+  const stir = () => stirred();
+  const STIR_EVENTS = ["pointerdown", "pointermove", "wheel", "keydown", "touchstart"] as const;
+  for (const type of STIR_EVENTS) window.addEventListener(type, stir, { capture: true, passive: true });
   // a page that unloads (reload, another address, the tab closed or kept in the back-forward cache) did not end
   const unload = () => liveGuard.set(false);
   window.addEventListener("pagehide", unload); window.addEventListener("pageshow", markShowing);
@@ -1073,7 +1094,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       canvas.after(dim); host.append(bar);
       next.afterRender = place;
       next.pointerGuard = guard;
-      next.onMotion = on => { moving = on; if (on) rateAll(); else wake(); };
+      next.onMotion = on => { moving = on; stirred(true); if (on) rateAll(); else wake(); };
       next.onContextRestored = () => {
         for (const entry of entries.values()) if (entry.plate) { entry.plate.key = ""; }
         // every picture again from its last bitmap (kept open for this)
@@ -1134,6 +1155,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       window.removeEventListener("message", onMessage); window.removeEventListener("keydown", keys, true);
       window.removeEventListener("blur", focusGuard); document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pagehide", unload); window.removeEventListener("pageshow", markShowing);
+      for (const type of STIR_EVENTS) window.removeEventListener(type, stir, { capture: true });
       for (const entry of entries.values()) { dropFrame(entry); entry.plate?.texture.dispose(); }
       liveGuard.set(false);
       entries.clear(); layer.remove(); dim.remove(); bar.remove();

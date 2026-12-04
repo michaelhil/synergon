@@ -219,6 +219,13 @@ Five small changes to when a page is told to rest (`rate 0`) and when its frame 
   `rate 0` right after its hello), and the pages are woken as above when the tab is shown again. Before, the pages heard
   nothing until the frames were removed after two minutes. Tested with the fake app (the tab's hidden state forced):
   12 `rate 0` messages within 5 ms, and `rate 30` again over 64 ms when shown.
+- **Nobody here rests every page too** (added later the same day, owner: "a run nobody is watching pauses"). A viewer
+  nobody has touched for 10 minutes (`FRAMES.idleRestMs`: no pointer, wheel, key or touch on the viewer, no camera move,
+  no screen in *Use*) tells every page `rate 0` as a hidden tab does, and the next input wakes them as above. Leitbild
+  is to hold a demo Run none of whose pages is in sight, so a tab left open no longer keeps a simulation playing on the
+  shared server (Leitbild's part follows its next release). The check is the state clock's (four times a second); input
+  only stamps the time. Tested in the live content check (the page's clock moved on by 11 minutes): every page at 0,
+  then the five in sight back at 30 after one pointer move.
 - **A screen light's colour keeps the shadow maps.** The lighting view's screen lights follow the picture screens' colours
   at most twice a second; each change redrew the shadow maps. Area lights cast no shadow, so it is now a look-only redraw.
 

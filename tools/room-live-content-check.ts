@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { Browser, type Page } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
 import { startLiveProvider } from "./live-provider.ts";
+import { FRAMES } from "../viewer/src/room-frames.ts";
 process.env.SYNERGON_DEMO_CONTENT ??= "off";   // run alone, as the header says, it opened real third-party pages and failed (T-09)
 
 const t0 = performance.now();
@@ -218,6 +219,20 @@ try {
   await until(A, `(() => { const d = window.__synergonLive(); return ${JSON.stringify(desk)}.every(k => d[k]?.displayed); })()`, 8000);
   await sleep(400);
   await A.screenshot(join(temp, "desk.png"));
+
+  // 1b. nobody here: a viewer nobody has touched for FRAMES.idleRestMs tells every page rate 0, as a hidden tab does
+  // (Leitbild then holds its demo Run); the next input wakes them. The page's clock is moved on, not waited out.
+  const inSightRates = `${JSON.stringify(desk)}.map(k => window.__synergonLive()[k].rate)`;
+  const awakeBefore = await A.evaluate(`${inSightRates}.every(r => r > 0)`);
+  const zeros = async () => (await events()).filter(e => e.type === "message:rate" && (e as unknown as { fps: number }).fps === 0).length, zerosBefore = await zeros();
+  await A.evaluate(`(() => { const now = performance.now.bind(performance); window.__realNow = now; performance.now = () => now() + ${FRAMES.idleRestMs + 1000}; })()`);
+  const rested = await until(A, `Object.values(window.__synergonLive()).every(d => d.rate === 0)`, 3000);
+  const restMessages = (await zeros()) - zerosBefore;
+  await mouse(A, "mouseMoved", 640, 120, { buttons: 0, button: "none" });
+  const woken = await until(A, `${inSightRates}.every(r => r > 0)`, 3000);
+  await A.evaluate("performance.now = window.__realNow");
+  step(!!awakeBefore && !!rested && restMessages > 0 && !!woken, "a viewer nobody has touched for a while rests every page; the next pointer move wakes the ones in sight",
+    `awake before ${!!awakeBefore}, rested ${!!rested}, rate-0 messages ${restMessages}, woken ${!!woken}; rates ${JSON.stringify(await A.evaluate(inSightRates))}`);
 
   // 2. stacking: the canvas above the layer, the layer no stacking context, every frame inert
   const stacking = await A.evaluate(`(() => { const c = document.querySelector('.rv-orbit canvas'), l = document.querySelector('.rv-frames'), cs = getComputedStyle(c), ls = getComputedStyle(l);
