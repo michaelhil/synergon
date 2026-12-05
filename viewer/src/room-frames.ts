@@ -166,10 +166,27 @@ function sheetCorners(box: THREE.Box3, curved = false): THREE.Vector3[] {
     .map(([y, z]) => new THREE.Vector3(x, y, z));
 }
 
-/** What the rate of one frame depends on (see `frameRate`). */
-export interface RateFacts {
-  /** the tab is hidden */
-  hidden: boolean;
+/** Is anybody watching this viewer? `here`: yes. `resting`: every page is told rate 0 (their own timers and polls rest
+ *  too, and Leitbild holds a demo Run none of whose pages is watched). `released`: the frames are removed as well, and
+ *  come back through Starting… */
+export type Presence = "here" | "resting" | "released";
+/** The one rule for it. A hidden tab rests at once and is released after FRAMES.hiddenTabMs. A tab in front rests when
+ *  nobody has touched it for FRAMES.idleRestMs (no pointer, wheel, key or touch, no camera move, no screen in *Use*);
+ *  it is never released: its frames stay, and the next input wakes them. `hiddenMs`: how long the tab has been hidden;
+ *  `idleMs`: how long since somebody was last here. */
+export function presenceOf(f: { hidden: boolean; hiddenMs: number; idleMs: number }): Presence {
+  if (f.hidden) return f.hiddenMs >= FRAMES.hiddenTabMs ? "released" : "resting";
+  return f.idleMs >= FRAMES.idleRestMs ? "resting" : "here";
+}
+
+/** Where a frame is. `over`: laid over its screen with its own matrix3d, seen through the screen's hole (in *Use*:
+ *  raised above the canvas). `parked`: laid out at full size at the stage origin, fully transparent and inert, under
+ *  the opaque canvas, so the page lays out, draws and (picture path) keeps sending pictures. `hidden`: display: none. */
+export type FramePlace = "over" | "parked" | "hidden";
+/** Everything the mode of one frame depends on (see `frameMode`). */
+export interface FrameFacts {
+  /** is anybody watching (presenceOf) */
+  presence: Presence;
   /** the camera moves, or has come to rest and this page's turn to wake has not come yet */
   paused: boolean;
   /** the frame is in *Use* */
@@ -178,24 +195,45 @@ export interface RateFacts {
   settled: boolean;
   /** the page sends pictures (picture path) */
   picture: boolean;
-  /** its screen is in the view (picture path), its frame shown over the screen (frame path) */
-  inSight: boolean; displayed: boolean;
+  /** its screen is curved */
+  curved: boolean;
+  /** its screen is in the view (at the last render) */
+  inSight: boolean;
+  /** a flat frame can be laid over its screen: in the 3D view, in sight, and not larger than FRAMES.oversize viewports
+   *  (the one in *Use* may be) */
+  fits: boolean;
   /** the picture rate in sight */
   pictureRate: number;
 }
-/** The rate a frame is told. A hidden tab: 0 for every page, the one in *Use* too. While the camera moves (and until a
- *  page's turn to wake after it), settled pages pause (the screen keeps their last picture), except the one in *Use*.
- *  Frame path: full while its screen is in sight, and also until the app has first said `live` (or ended or refused),
- *  so that a page out of sight still starts; 0 only after that. Picture path: 10 a second in sight (30 for a large
- *  screen in the operator's-eye view, and in *Use*), 10 until the first picture or `live`, then 0 out of sight. */
-export function frameRate(f: RateFacts): number {
-  if (f.hidden) return 0;
-  if (f.paused && f.settled && !f.using) return 0;
-  if (f.picture) {
-    if (f.using) return FRAMES.fps;
-    return f.inSight ? f.pictureRate : f.settled ? 0 : FRAMES.pictureFps;
-  }
-  return f.displayed || !f.settled ? FRAMES.fps : 0;
+export interface FrameMode { place: FramePlace; /** above the canvas, with the pointer and the keyboard (*Use*) */ raised: boolean; rate: number }
+/** Drawn into its screen (the picture path), never laid over it: a page that sends pictures, and any page on a curved
+ *  screen (a flat frame is not where a curved sheet is), except the one in *Use*, which is raised flat in front of the view. */
+export const drawnInside = (f: { picture: boolean; curved: boolean; using: boolean }) => (f.picture || f.curved) && !f.using;
+/**
+ * The mode of one frame: where its element is and the rate its page is told. The one table; `apply` carries it out.
+ *
+ * Place. A frame drawn into its screen is parked. Any other is laid over its screen when it fits there. Out of sight,
+ * a frame whose app has not yet said live, ended or refused is parked rather than hidden: an app lays out and draws
+ * only in a frame that has a size and is in the page (a map in a 0 × 0 frame never becomes ready, and a display never
+ * draws), so display: none before that would leave it Starting… or refused for good. That holds again after a second
+ * `ready` (the page started again and is not settled). A picture page and any page on a curved screen stay parked
+ * (they are drawn into the screen, never over it); only a settled page of a flat screen is hidden.
+ *
+ * Rate. Nobody watching: 0 for every page, the one in *Use* and one not yet settled too. While the camera moves (and
+ * until a page's turn to wake after it), settled pages pause (the screen keeps their last picture), except the one in
+ * *Use*. Frame path: full while the frame is over its screen, and also until the app has first said `live` (or ended
+ * or refused), so that a page out of sight still starts; 0 only after that. Picture path: 10 a second in sight (30
+ * for a large screen in the operator's-eye view, and in *Use*), 10 until the first picture or `live`, then 0 out of sight.
+ */
+export function frameMode(f: FrameFacts): FrameMode {
+  const inside = drawnInside(f);
+  const place: FramePlace = !inside && f.fits ? "over" : f.picture || f.curved || !f.settled ? "parked" : "hidden";
+  let rate: number;
+  if (f.presence !== "here") rate = 0;
+  else if (f.paused && f.settled && !f.using) rate = 0;
+  else if (f.picture) rate = f.using ? FRAMES.fps : f.inSight ? f.pictureRate : f.settled ? 0 : FRAMES.pictureFps;
+  else rate = place === "over" || !f.settled ? FRAMES.fps : 0;
+  return { place, raised: f.using, rate };
 }
 /** The order in which paused pages are woken: the largest on screen first (by the area of their four corners in
  *  layer px), those out of sight last. */
@@ -323,10 +361,13 @@ interface Entry {
   pictureRate: number;
   /** the screen light's colour from the picture's mean colour: smoothed, and the one last applied (0–255) */
   light?: number[]; lightApplied?: number[];
-  W: number; H: number; transform: string; displayed: boolean; rate: number | null; filter: string;
-  oversize: boolean; loads: number;
-  /** Out of sight but not yet settled: laid out at full size, invisible, under the 3D view, so the app can start. */
-  parked?: boolean;
+  W: number; H: number; oversize: boolean; loads: number;
+  /** What `apply` last did to the frame: where it is, its transform and filter, whether it is raised for *Use*, and
+   *  the rate its page was last told, by `rate` or `hello` (null: none yet). Nothing else writes these. */
+  place: FramePlace; transform: string; filter: string; raised: boolean; rate: number | null;
+  /** From the last render: the matrix that lays the frame over its screen, when it fits there (FrameFacts.fits), and
+   *  the dim that goes with it. */
+  matrix: string | null; dim: string;
   /** the sheet's centre in layer px at the last render, when in view (checks aim with it) */
   point?: [number, number] | null;
   /** its four corners (top-left first, as the operator sees it) in layer px at the last render, when in view */
@@ -335,6 +376,10 @@ interface Entry {
   bounds?: [number, number, number, number] | null;
   plate?: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; key: string };
 }
+
+/** An entry without a frame (and a frame as it is made: display: none, told nothing). */
+const NO_FRAME = { el: undefined, status: undefined, gate: undefined, href: undefined, place: "hidden", transform: "", filter: "", raised: false,
+  rate: null, matrix: null, dim: "" } as const satisfies Partial<Entry>;
 
 /** The picture path's state of one frame (it moves with the frame when its show moves to another screen). */
 interface Picture {
@@ -377,13 +422,13 @@ export function mountLiveContent(o: LiveContentOptions) {
   const framed = (() => { try { return window.top !== window; } catch { return true; } })();
   const entries = new Map<string, Entry>(), listeners = new Set<() => void>();
   let scene: RoomScene | undefined, list: ContentListResult | null = null, orbit: RoomOrbit | undefined;
-  let enabled = liveStartsOn(), tabGone = false, disposed = false, offWhy: "closed" | null = null;
+  let enabled = liveStartsOn(), disposed = false, offWhy: "closed" | null = null;
   // The crash guard: the previous page in this tab ended while showing live frames (a phone's browser ends a page that
   // uses too much memory and loads it again); this browser's switch goes off, and the status lines say why.
   if (liveGuard.tripped() && enabled) { enabled = false; liveStorage.setEnabled(false); offWhy = "closed"; }
   let usingKey: string | null = null, restoreCamera: ((ms?: number) => void) | undefined, hoveredKey: string | null = null;
   let viewer: string | undefined, lastContent = "", lastInstances = "", listTimer: ReturnType<typeof setTimeout> | undefined;
-  let listEpoch = 0, hoverFrame = 0, swallow: number | null = null, hiddenTimer: ReturnType<typeof setTimeout> | undefined;
+  let listEpoch = 0, hoverFrame = 0, swallow: number | null = null;
   const lastLooks = new Map<string, string>();
   const pictures = new Map<HTMLIFrameElement, Picture>();
   let tickTimer: ReturnType<typeof setTimeout> | undefined, lastTick = -Infinity, ticks = 0, uploadMs = 0, uploadsDone = 0;
@@ -391,8 +436,9 @@ export function mountLiveContent(o: LiveContentOptions) {
   let moving = false;
   /** after the camera came to rest: the frames still paused, in the order they are woken (wake), and the next step */
   let waking: string[] = [], wakeFrame = 0;
-  /** nobody has touched the viewer for FRAMES.idleRestMs: every page rests (see `stirred`) */
-  let away = false, lastStir = performance.now();
+  /** Is anybody watching (`attend` keeps it): when somebody was last here, and since when the tab has been hidden (a
+   *  page that starts in a hidden tab rests, and is released only after it was shown and hidden again) */
+  let presence: Presence = document.hidden ? "resting" : "here", lastStir = performance.now(), hiddenSince = Infinity;
 
   const notify = () => { for (const cb of [...listeners]) { try { cb(); } catch { /* a listener's own problem */ } } };
 
@@ -456,7 +502,9 @@ export function mountLiveContent(o: LiveContentOptions) {
   }
   /** hello: the layout size, or for a page that sends pictures the picture size (device px) with `pixels: true`. */
   function hello(entry: Entry) {
-    const fps = wantRate(entry), use = usingKey === entry.key;
+    // hello carries the rate (a page that is to rest starts resting): the mode is brought up to date, and no `rate` follows
+    apply(entry, frameMode(facts(entry)), true);
+    const fps = entry.rate ?? 0, use = usingKey === entry.key;
     if (entry.status?.pixels) {
       const p = pictureOf(entry)!, s = sheet(entry);
       [p.width, p.height] = s ? pictureSize(s.size[0], s.size[1]) : [entry.W, entry.H];
@@ -474,7 +522,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     layoutSize(entry);
     el.style.cssText = `position:absolute;left:0;top:0;border:0;transform-origin:0 0;width:${entry.W}px;height:${entry.H}px;display:none`;
     el.dataset.key = entry.key;
-    entry.displayed = false; entry.transform = ""; entry.rate = null; entry.filter = ""; entry.parked = false;
+    Object.assign(entry, NO_FRAME);
     entry.status = new ScreenStatus(show.kind, performance.now(), timeouts);
     entry.gate = new MessageGate();
     el.addEventListener("load", () => {
@@ -496,7 +544,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (usingKey === entry.key) done(0);
     dropPicture(entry.el);
     entry.el?.remove();
-    entry.el = undefined; entry.status = undefined; entry.gate = undefined; entry.href = undefined; entry.displayed = false;
+    Object.assign(entry, NO_FRAME);
   }
   function stateOf(entry: Entry): SeenState {
     if (!enabled) return "off";
@@ -550,7 +598,8 @@ export function mountLiveContent(o: LiveContentOptions) {
     }
   }
   function changed(entry: Entry) {
-    if (entry.el) { entry.el.dataset.state = stateOf(entry); if (entry.parked && entry.status?.settled) hide(entry); setRate(entry, wantRate(entry)); }
+    // (a parked frame whose page has settled is hidden now; one that started again is parked again)
+    if (entry.el) { entry.el.dataset.state = stateOf(entry); refresh(entry); }
     applyLooks(); report(); notify();
   }
   /** A curved screen whose page will send no pictures: it said so (or its pictures failed), or a plain page loaded
@@ -589,7 +638,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     // A frame whose show moved to another screen (content.move, a swapped view) goes with it: same page, same element,
     // no reload. Frames are never re-parented, only re-assigned.
     const pool = new Map<string, Entry>();
-    const loose = (entry: Entry) => { if (entry.el && entry.href && !pool.has(entry.href)) { pool.set(entry.href, { ...entry }); entry.el = undefined; entry.status = undefined; entry.gate = undefined; entry.href = undefined; entry.displayed = false; } };
+    const loose = (entry: Entry) => { if (entry.el && entry.href && !pool.has(entry.href)) { pool.set(entry.href, { ...entry }); Object.assign(entry, NO_FRAME); } };
     for (const [key, entry] of entries) {
       const next = wanted.get(key);
       if (entry.el && (!next || next.href !== entry.href)) { if (usingKey === key) done(0); loose(entry); }
@@ -601,13 +650,13 @@ export function mountLiveContent(o: LiveContentOptions) {
     for (const show of shows) {
       let entry = entries.get(show.key);
       if (!entry) {
-        entry = { key: show.key, instance: show.instance, screen: show.screen, show, W: LIVE.layoutWidth, H: 720, transform: "",
-          displayed: false, rate: null, filter: "", oversize: false, loads: 0, pictureRate: FRAMES.pictureFps };
+        entry = { key: show.key, instance: show.instance, screen: show.screen, show, W: LIVE.layoutWidth, H: 720, oversize: false, loads: 0,
+          pictureRate: FRAMES.pictureFps, ...NO_FRAME };
         entries.set(show.key, entry);
       }
       const previous = entry.show; entry.show = show;
       let idle: Entry["idle"];
-      if (!enabled || tabGone) idle = "off";
+      if (!enabled || presence === "released") idle = "off";
       else if (!show.href) idle = "not_allowed";
       else if (show.kind === "page" && !accepted.includes(show.origin!) && !typed.includes(show.href)) idle = "awaiting_click";
       else if (entry.flatOnly && entry.flatOnly === show.href) idle = "flat_only";
@@ -619,7 +668,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       else if (moved) {
         pool.delete(show.href!);
         Object.assign(entry, { el: moved.el, status: moved.status, gate: moved.gate, href: moved.href, loads: moved.loads, W: moved.W, H: moved.H,
-          displayed: moved.displayed, transform: moved.transform, rate: moved.rate, filter: moved.filter, parked: moved.parked });
+          place: moved.place, transform: moved.transform, filter: moved.filter, raised: moved.raised, rate: moved.rate, matrix: moved.matrix, dim: moved.dim });
         const s = sheet(entry), H = s && s.size[0] > 0 ? Math.max(1, Math.round(LIVE.layoutWidth * s.size[1] / s.size[0])) : entry.H;
         const p = entry.el && pictures.get(entry.el), size = p && s ? pictureSize(s.size[0], s.size[1]) : null;
         if (H !== entry.H) entry.el!.style.height = H + "px";
@@ -630,7 +679,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       else if (entry.el && previous.viewLabel !== show.viewLabel) entry.el.title = show.label + (show.viewLabel ? " · " + show.viewLabel : "");
     }
     for (const left of pool.values()) { dropPicture(left.el); left.el?.remove(); }
-    if (o.mode() !== "3d") hideAll();
+    if (o.mode() !== "3d") outOfSight();
     applyLooks(); report(); notify(); markShowing();
     // frames came, went or moved: one render (which keeps the shadow maps) lays them out; a sync that changed nothing (the
     // list is read again every minute) asks for none
@@ -644,16 +693,49 @@ export function mountLiveContent(o: LiveContentOptions) {
   // ---- placement after every render
   const v4 = new THREE.Vector4(), projView = new THREE.Matrix4(), corner = new THREE.Vector3(), normal = new THREE.Vector3();
   const centre = new THREE.Vector3(), toCamera = new THREE.Vector3();
-  /** The rate a frame is told now (frameRate). */
-  function wantRate(entry: Entry) {
-    return frameRate({ hidden: document.hidden || away, paused: moving || waking.includes(entry.key), using: usingKey === entry.key,
-      settled: !!entry.status?.settled, picture: isPicture(entry), inSight: !!entry.point, displayed: entry.displayed,
-      pictureRate: entry.pictureRate });
+  /** What one frame's mode depends on, now (frameMode). */
+  function facts(entry: Entry): FrameFacts {
+    return { presence, paused: moving || waking.includes(entry.key), using: usingKey === entry.key, settled: !!entry.status?.settled,
+      picture: isPicture(entry), curved: curved(entry), inSight: !!entry.point, fits: !!entry.matrix, pictureRate: entry.pictureRate };
   }
-  /** Every frame's rate at once: when the camera starts to move, and when the tab is hidden. */
+  /**
+   * Carry out a frame's mode: the one place that touches a frame's style (but for its size, and its level among the
+   * frames in sight, which place() sets for all of them together) and that tells its page a rate. `told`: a hello
+   * that carries the rate follows, so no `rate` is posted. A page that has not greeted is told nothing: its hello,
+   * the answer to its `ready`, will carry the rate.
+   */
+  function apply(entry: Entry, mode: FrameMode, told = false) {
+    const el = entry.el;
+    if (!el) return;
+    const style = el.style;
+    if (mode.place === "over") {
+      if (entry.matrix !== entry.transform) { style.transform = entry.matrix!; entry.transform = entry.matrix!; }
+      if (entry.dim !== entry.filter) { style.filter = entry.dim; entry.filter = entry.dim; }
+    }
+    if (mode.place !== entry.place) {
+      if (mode.place === "hidden") { style.display = "none"; style.opacity = ""; }
+      else {
+        style.display = ""; style.opacity = mode.place === "parked" ? "0" : "";
+        if (mode.place === "parked") { style.transform = "translate(0px, 0px)"; entry.transform = ""; }
+      }
+      entry.place = mode.place;
+    }
+    if (mode.raised !== entry.raised) {
+      // *Use* raises the one frame above the canvas and gives it the pointer and the keyboard; every other is inert, under it
+      if (mode.raised) { style.zIndex = "2"; el.removeAttribute("inert"); el.removeAttribute("tabindex"); style.pointerEvents = "auto"; }
+      else { el.setAttribute("inert", ""); el.tabIndex = -1; style.zIndex = ""; style.pointerEvents = ""; }
+      entry.raised = mode.raised;
+    }
+    if (mode.rate !== entry.rate) {
+      entry.rate = mode.rate;
+      if (!told && entry.status?.ready) post(entry, { type: "rate", fps: mode.rate });
+    }
+  }
+  const refresh = (entry: Entry) => apply(entry, frameMode(facts(entry)));
+  /** Every frame's mode at once: when the camera starts to move, and when nobody is watching any more. */
   function rateAll() {
     cancelAnimationFrame(wakeFrame); wakeFrame = 0; waking = [];
-    for (const entry of entries.values()) setRate(entry, wantRate(entry));
+    for (const entry of entries.values()) refresh(entry);
   }
   /** The camera came to rest, or the tab was shown again: the paused pages are woken a few per frame, the largest on
    *  screen first, not all in one frame (until 2026-12-04 the demo's 13 pages all started drawing at once). */
@@ -666,18 +748,12 @@ export function mountLiveContent(o: LiveContentOptions) {
         const entry = entries.get(waking.shift()!);
         if (!entry) continue;
         const before = entry.rate;
-        setRate(entry, wantRate(entry));
+        refresh(entry);
         if (entry.rate !== before && entry.status?.ready) woken++;
       }
       if (waking.length) wakeFrame = requestAnimationFrame(step);
     };
     step();
-  }
-  function setRate(entry: Entry, fps: number) {
-    if (entry.rate === fps) return;
-    const greeted = entry.status?.ready;
-    entry.rate = fps;
-    if (greeted) post(entry, { type: "rate", fps });
   }
   /** A frame made before its asset had loaded was laid out (and a picture page asked for pictures) at 16:9: once the
    *  sheet is known, the layout takes the sheet's aspect and a picture page is asked again for the right size. */
@@ -690,31 +766,10 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (H !== entry.H) { entry.H = H; entry.el.style.height = H + "px"; }
     hello(entry);
   }
-  /** Parked: laid out at full size at the stage origin, fully transparent and inert, under the opaque canvas, so the
-   *  page lays out, draws and (picture path) keeps sending pictures. */
-  function park(entry: Entry) {
-    if (!entry.el) return;
-    entry.displayed = false;
-    if (!entry.parked || entry.el.style.display === "none") {
-      entry.el.style.display = ""; entry.el.style.opacity = "0"; entry.el.style.transform = "translate(0px, 0px)"; entry.transform = ""; entry.parked = true;
-    }
-  }
-  /** Out of sight. A frame whose app has not yet said live, ended or refused is parked rather than hidden: an app
-   *  lays out and draws only in a frame that has a size and is in the page (a map in a 0 × 0 frame never becomes
-   *  ready, and a display never draws), so display:none before that would leave it Starting… or refused for good.
-   *  A picture page and any page on a curved screen stay parked (they are drawn into the screen, never over it). */
-  function hide(entry: Entry) {
-    if (!entry.el) return;
-    if (entry.displayed) entry.displayed = false;
-    if (isPicture(entry) || curved(entry) || !entry.status?.settled) park(entry);
-    else if (entry.parked || entry.el.style.display !== "none") {
-      entry.el.style.display = "none"; entry.el.style.opacity = ""; entry.parked = false;
-    }
-    setRate(entry, wantRate(entry));
-  }
-  function hideAll() { for (const e of entries.values()) hide(e); }
+  /** No frame fits over its screen (the plan view): each is parked or hidden, as frameMode has it. */
+  function outOfSight() { for (const e of entries.values()) { e.matrix = null; refresh(e); } }
   function place(camera: THREE.Camera, w: number, h: number) {
-    if (o.mode() !== "3d") { hideAll(); return; }
+    if (o.mode() !== "3d") { outOfSight(); return; }
     camera.updateMatrixWorld();
     projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const lamps = o.lighting() === "lamps", eye = !!orbit?.inEye();
@@ -722,8 +777,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     const shown: { el: HTMLIFrameElement; quad: ScreenQuad }[] = [];
     for (const entry of entries.values()) {
       const s = sheet(entry);
-      // drawn into the screen (pictures, and anything on a curved screen), except the one in Use
-      const inside = (isPicture(entry) || !!s?.curved) && usingKey !== entry.key;
+      const inside = drawnInside({ picture: isPicture(entry), curved: !!s?.curved, using: usingKey === entry.key });
       let visible = !!s && w > 1 && h > 1;
       if (s) for (let n: THREE.Object3D | null = s.mesh; n && visible; n = n.parent) if (!n.visible) visible = false;
       const points: [number, number][] = [], depths: number[] = [];
@@ -771,20 +825,16 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (!entry.el) continue;
       if (s) fitSize(entry, s.size);
       if (oversize !== entry.oversize) { entry.oversize = oversize; looksChanged = true; }
-      if (inside) { park(entry); setRate(entry, wantRate(entry)); continue; }
-      const matrix = visible ? homography(entry.W, entry.H, points) : null;
-      if (!matrix) { hide(entry); continue; }
-      if (matrix !== entry.transform) { entry.el.style.transform = matrix; entry.transform = matrix; }
-      const level = lamps ? Math.max(0, o.model(entry.instance)?.screenLevel ?? 1) : 1;
-      // Keep this filter. Taking it off gained nothing in Chromium (two investigations, 2026-12-03 and -04), and in
-      // Firefox's engine (headless Zen, 2026-12-04) the orbiting demo fell from 54 to 22 frames a second without it:
-      // the pages' text was drawn again on every frame (34 ms a frame). See timeline-and-performance.md in the wiki.
-      const filter = `brightness(${+(FRAMES.brightness * level).toFixed(3)})`;
-      if (filter !== entry.filter) { entry.el.style.filter = filter; entry.filter = filter; }
-      if (!entry.displayed) { entry.el.style.display = ""; entry.displayed = true; }
-      if (entry.parked) { entry.el.style.opacity = ""; entry.parked = false; }
-      if (usingKey !== entry.key) shown.push({ el: entry.el, quad: points.map((p, k) => [p[0], p[1], depths[k]!]) });
-      setRate(entry, wantRate(entry));
+      entry.matrix = visible && !inside ? homography(entry.W, entry.H, points) : null;
+      if (entry.matrix) {
+        const level = lamps ? Math.max(0, o.model(entry.instance)?.screenLevel ?? 1) : 1;
+        // Keep this filter. Taking it off gained nothing in Chromium (two investigations, 2026-12-03 and -04), and in
+        // Firefox's engine (headless Zen, 2026-12-04) the orbiting demo fell from 54 to 22 frames a second without it:
+        // the pages' text was drawn again on every frame (34 ms a frame). See timeline-and-performance.md in the wiki.
+        entry.dim = `brightness(${+(FRAMES.brightness * level).toFixed(3)})`;
+        if (usingKey !== entry.key) shown.push({ el: entry.el, quad: points.map((p, k) => [p[0], p[1], depths[k]!]) });
+      }
+      refresh(entry);
     }
     // below the canvas and the parked frames (z-index auto), above the stage's background: −n … −1, the nearest on top
     stackFrames(shown.map(f => f.quad)).forEach((level, i) => {
@@ -893,11 +943,10 @@ export function mountLiveContent(o: LiveContentOptions) {
         if (!m || !entry.status) return;
         if (m.type === "ready") {
           const c = entry.status.onReady(m.operable, m.pixels && !pictures.get(entry.el)?.failed);
-          // hello carries the rate (a page that is to rest, as in a hidden tab, starts resting)
-          entry.rate = wantRate(entry); hello(entry);
-          // a second ready: the page started again, awake, and is no longer settled; out of sight it is parked again
-          // (place() does not run while the view stands still) until it says live, then hidden (changed)
-          if (entry.status.readies > 1 && !entry.displayed) hide(entry);
+          // A second ready: the page started again, awake, and is no longer settled; out of sight it is parked again
+          // (place() does not run while the view stands still) until it says live, then hidden (changed). hello brings
+          // the mode up to date and carries the rate.
+          hello(entry);
           if (c) changed(entry);
         }
         else if (m.type === "frame") kept = onFrame(entry, m.bitmap, m.avg);
@@ -916,13 +965,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (flatOnlyNow(entry, now)) { entry.flatOnly = entry.href; flatOnly = true; }
     }
     if (flatOnly) sync();
-    // a screen in Use is somebody here, though what they do in its page does not reach this window: the time is stamped
-    // for as long as it lasts, so the rest cannot begin under their hands, nor the moment they leave Use
-    if (usingKey) lastStir = now;
-    else if (!away && !moving && now - lastStir >= FRAMES.idleRestMs) {
-      away = true; rateAll();
-      restNote.hidden = ![...entries.values()].some(e => e.el);
-    }
+    attend();
   }, FRAMES.tickMs);
 
   // ---- Use
@@ -945,14 +988,14 @@ export function mountLiveContent(o: LiveContentOptions) {
       const scale = new THREE.Vector3().setFromMatrixScale(s.mesh.matrixWorld);
       restoreCamera = orbit.faceSheet(c, n, [s.size[0] * scale.y, s.size[1] * scale.z], FRAMES.useFraction, FRAMES.useGlideMs, FRAMES.useClearMetres);
     }
-    el.style.zIndex = "2"; el.removeAttribute("inert"); el.removeAttribute("tabindex"); el.style.pointerEvents = "auto";
     barText.textContent = "Using " + (entry.show.viewLabel || entry.show.label);
     bar.hidden = false; dim.hidden = false;
     o.stage.dataset.liveUse = key;
     hoveredKey = null; orbit.canvas.style.cursor = "";
-    el.focus({ preventScroll: true });
     post(entry, { type: "use", active: true });
-    setRate(entry, wantRate(entry));
+    // raised (a picture screen's frame is laid flat in front of the view by the next render), then given the keyboard
+    refresh(entry);
+    el.focus({ preventScroll: true });
     // (the camera and one frame move, no shadow caster: the shadow maps stay; so too when Use ends)
     notify(); orbit.invalidateLook();
   }
@@ -964,10 +1007,8 @@ export function mountLiveContent(o: LiveContentOptions) {
     const entry = entries.get(key), el = entry?.el;
     if (entry && el) {
       post(entry, { type: "use", active: false });
-      el.setAttribute("inert", ""); el.tabIndex = -1; el.style.zIndex = ""; el.style.pointerEvents = "";
-      // a picture screen's frame goes back under the canvas, parked; the screen draws its pictures again
-      if (isPicture(entry) || curved(entry)) park(entry);
-      setRate(entry, wantRate(entry));
+      // inert again, under the canvas; a picture screen's frame is parked, and the screen draws its pictures again
+      refresh(entry);
     }
     bar.hidden = true; dim.hidden = true; delete o.stage.dataset.liveUse;
     orbit?.setUse(false);
@@ -980,7 +1021,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (!orbit) return null;
     const live = new Map<THREE.Object3D, string>();
     for (const entry of entries.values()) {
-      const drawn = entry.displayed || (isPicture(entry) && !!entry.el && !!pictures.get(entry.el)?.shown && !!entry.point);
+      const drawn = entry.place === "over" || (isPicture(entry) && !!entry.el && !!pictures.get(entry.el)?.shown && !!entry.point);
       if (!drawn || !entry.status?.hole || !entry.status.operable) continue;
       const mesh = sheet(entry)?.mesh;
       if (mesh) live.set(mesh, entry.key);
@@ -1024,27 +1065,31 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (!usingKey && document.activeElement instanceof HTMLIFrameElement && layer.contains(document.activeElement)) orbit?.canvas.focus({ preventScroll: true });
   });
   window.addEventListener("blur", focusGuard);
-  // A hidden tab tells every page rate 0 at once (their own timers and polls rest too) and wakes them again when it is
-  // shown; hidden for two minutes, it releases its frames, which come back through Starting… when it is shown again.
-  const visibility = () => {
-    clearTimeout(hiddenTimer);
-    if (document.hidden) { rateAll(); hiddenTimer = setTimeout(() => { tabGone = true; sync(); }, FRAMES.hiddenTabMs); }
-    else { if (tabGone) { tabGone = false; sync(); } wake(); }
+  /**
+   * Is anybody watching (presenceOf): the one place `presence` changes, and the one way to rest and to wake. Asked by the
+   * state clock, when the tab is hidden or shown, and by the first input after a rest (input only stamps the time
+   * otherwise). A hidden tab tells every page rate 0 at once (their own timers and polls rest too) and wakes them
+   * when it is shown; hidden for two minutes, it releases its frames, which come back through Starting… when it is
+   * shown again. A tab in front that nobody has touched for FRAMES.idleRestMs rests the same way and says so in a
+   * note; the next input wakes its pages, a few per frame. A screen in *Use* and a moving camera are somebody here,
+   * though what is done in a used page does not reach this window: the time is stamped for as long as they last, so
+   * the rest cannot begin under their hands, nor the moment they leave Use. `quiet`: the caller sets the rates itself.
+   */
+  function attend(quiet = false) {
+    const now = performance.now();
+    if (usingKey || moving) lastStir = now;
+    const next = presenceOf({ hidden: document.hidden, hiddenMs: now - hiddenSince, idleMs: now - lastStir }), was = presence;
+    const note = !(next === "resting" && !document.hidden && [...entries.values()].some(e => e.el));
+    if (restNote.hidden !== note) restNote.hidden = note;
+    if (next === was) return;
+    presence = next;
+    if (was === "released" || next === "released") sync();
+    if (next !== "here") rateAll(); else if (!quiet) wake();
     markShowing();
-  };
+  }
+  const visibility = () => { hiddenSince = document.hidden ? performance.now() : Infinity; attend(); markShowing(); };
   document.addEventListener("visibilitychange", visibility);
-  // Nobody here: after FRAMES.idleRestMs with no input on the viewer, no camera move and no screen in *Use* (input
-  // inside a used page does not reach this window: the state clock stamps the time while Use lasts), every page rests as in a hidden tab, and Leitbild holds its demo
-  // Run. The next input wakes them a few per frame. Input only stamps the time; the state clock checks it.
-  /** Someone is here: stamp the time; if the pages were resting for nobody, wake them (unless `quiet`: the caller
-   *  sets the rates itself). */
-  const stirred = (quiet = false) => {
-    lastStir = performance.now();
-    if (!away) return;
-    away = false; restNote.hidden = true;
-    if (!quiet && !document.hidden) wake();
-  };
-  const stir = () => stirred();
+  const stir = () => { lastStir = performance.now(); if (presence !== "here") attend(); };
   const STIR_EVENTS = ["pointerdown", "pointermove", "wheel", "keydown", "touchstart"] as const;
   for (const type of STIR_EVENTS) window.addEventListener(type, stir, { capture: true, passive: true });
   // a page that unloads (reload, another address, the tab closed or kept in the back-forward cache) did not end
@@ -1102,7 +1147,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       canvas.after(dim); host.append(bar, restNote);
       next.afterRender = place;
       next.pointerGuard = guard;
-      next.onMotion = on => { moving = on; stirred(true); if (on) rateAll(); else wake(); };
+      next.onMotion = on => { moving = on; lastStir = performance.now(); attend(true); if (on) rateAll(); else wake(); };
       next.onContextRestored = () => {
         for (const entry of entries.values()) if (entry.plate) { entry.plate.key = ""; }
         // every picture again from its last bitmap (kept open for this)
@@ -1125,14 +1170,14 @@ export function mountLiveContent(o: LiveContentOptions) {
     /** The view changed between the plan and 3D, the operator's eye or the focus scope. */
     viewChanged() {
       if (usingKey) done(0);
-      if (o.mode() !== "3d") hideAll();
+      if (o.mode() !== "3d") outOfSight();
       setHovered(null);
     },
     /** A placed asset loaded or changed its display: draw holes and plates on it again. */
     paint() { applyLooks(); },
     setViewer(token: string) { viewer = token; schedule.resend(); report(); },
     /** Any frame on screen now? (Save picture asks for the tab then; pictures are in the canvas already.) */
-    liveVisible: () => [...entries.values()].some(e => e.displayed && e.status?.hole),
+    liveVisible: () => [...entries.values()].some(e => e.place === "over" && e.status?.hole),
     /** For a picture without tab capture: every hole becomes a plate "<item> · <view>", drawn at once; call the
      *  returned function after reading the canvas, within the same task. */
     plates(): () => void {
@@ -1148,16 +1193,16 @@ export function mountLiveContent(o: LiveContentOptions) {
     /** Test hook: per screen, its state and how often its frame loaded. */
     debug: () => Object.fromEntries([...entries.values()].map(e => {
       const p = e.el ? pictures.get(e.el) : undefined, l = look(e);
-      return [e.key, { state: stateOf(e), loads: e.loads, framed: !!e.el, displayed: e.displayed,
+      return [e.key, { state: stateOf(e), loads: e.loads, framed: !!e.el, displayed: e.place === "over",
         hole: l === "hole", run: e.status?.run ?? null, href: e.href ?? null, point: e.point ?? null, operable: !!e.status?.operable,
-        corners: e.corners ?? null, parked: !!e.parked, rate: e.rate, curved: curved(e), pixels: !!e.status?.pixels,
+        corners: e.corners ?? null, parked: e.place === "parked", rate: e.rate, curved: curved(e), pixels: !!e.status?.pixels,
         picture: !!p && typeof l !== "string" && l.plate === p.texture,
         pictures: p ? { width: p.width, height: p.height, received: p.received, uploads: p.uploads, dropped: p.dropped } : null,
         light: e.lightApplied ?? null }];
     })),
     dispose() {
       disposed = true; done(0);
-      clearInterval(listEvery); clearInterval(clock); clearInterval(lights); clearTimeout(tickTimer); clearTimeout(listTimer); clearTimeout(hiddenTimer); cancelAnimationFrame(hoverFrame); cancelAnimationFrame(wakeFrame);
+      clearInterval(listEvery); clearInterval(clock); clearInterval(lights); clearTimeout(tickTimer); clearTimeout(listTimer); cancelAnimationFrame(hoverFrame); cancelAnimationFrame(wakeFrame);
       schedule.stop();
       window.removeEventListener("message", onMessage); window.removeEventListener("keydown", keys, true);
       window.removeEventListener("blur", focusGuard); document.removeEventListener("visibilitychange", visibility);

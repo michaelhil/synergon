@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { frameAddress, type AddressPolicy, type LiveApp, type SceneContent } from "../../shared/room-content.ts";
 import { runName } from "../../shared/run-name.ts";
-import { FRAMES, frameRate, homography, mapPoint, PictureBudget, pictureSize, stackFrames, wakeOrder, type RateFacts, type ScreenQuad } from "./room-frames.ts";
+import { FRAMES, frameMode, homography, mapPoint, PictureBudget, pictureSize, presenceOf, stackFrames, wakeOrder, type FrameFacts, type ScreenQuad } from "./room-frames.ts";
 import {
   acceptMessage, cleanText, isPhone, liveGuard, liveStartsOn, MessageGate, readableDetail, readMessage, reportBody, ReportSchedule, resolveShows, ScreenStatus, siteLabel,
   type ContentListResult,
@@ -246,16 +246,63 @@ describe("the state of a screen", () => {
   });
 });
 
-describe("the rate a page is told", () => {
-  const base: RateFacts = { hidden: false, paused: false, using: false, settled: true, picture: false, inSight: true, displayed: true, pictureRate: 10 };
-  const all: Partial<RateFacts>[] = [{}, { using: true }, { settled: false }, { displayed: false }, { picture: true }, { picture: true, using: true },
-    { picture: true, settled: false, inSight: false }, { paused: true }, { paused: true, using: true }];
-  test("a visible tab: as before (in sight or not yet settled full, paused while the camera moves except in Use)", () => {
-    expect(all.map(x => frameRate({ ...base, ...x }))).toEqual([FRAMES.fps, FRAMES.fps, FRAMES.fps, 0, 10, FRAMES.fps, 10, 0, FRAMES.fps]);
-    expect(frameRate({ ...base, paused: true, settled: false })).toBe(FRAMES.fps);
+describe("is anybody watching", () => {
+  const idle = FRAMES.idleRestMs, gone = FRAMES.hiddenTabMs;
+  test("a tab in front: here, resting once nobody has touched it for the idle time, never released", () => {
+    expect(presenceOf({ hidden: false, hiddenMs: -Infinity, idleMs: 0 })).toBe("here");
+    expect(presenceOf({ hidden: false, hiddenMs: -Infinity, idleMs: idle - 1 })).toBe("here");
+    expect(presenceOf({ hidden: false, hiddenMs: -Infinity, idleMs: idle })).toBe("resting");
+    expect(presenceOf({ hidden: false, hiddenMs: 10 * gone, idleMs: 100 * idle })).toBe("resting");
   });
-  test("a hidden tab: 0 for every page at once, the one in Use and one not yet settled too", () => {
-    for (const x of all) expect(frameRate({ ...base, ...x, hidden: true })).toBe(0);
+  test("a hidden tab: resting at once, whoever was just here; released after two minutes", () => {
+    expect(presenceOf({ hidden: true, hiddenMs: 0, idleMs: 0 })).toBe("resting");
+    expect(presenceOf({ hidden: true, hiddenMs: gone - 1, idleMs: 0 })).toBe("resting");
+    expect(presenceOf({ hidden: true, hiddenMs: gone, idleMs: 0 })).toBe("released");
+    // a page that started in a hidden tab (hidden since never) rests and is not released
+    expect(presenceOf({ hidden: true, hiddenMs: -Infinity, idleMs: 100 * idle })).toBe("resting");
+  });
+});
+
+describe("the mode of a frame: where it is and the rate its page is told", () => {
+  // a settled page on a flat screen, in sight, somebody watching
+  const base: FrameFacts = { presence: "here", paused: false, using: false, settled: true, picture: false, curved: false, inSight: true, fits: true, pictureRate: 10 };
+  const all: Partial<FrameFacts>[] = [{}, { using: true }, { settled: false }, { fits: false, inSight: false }, { picture: true }, { picture: true, using: true },
+    { picture: true, settled: false, inSight: false, fits: false }, { paused: true }, { paused: true, using: true }];
+  const mode = (x: Partial<FrameFacts>) => frameMode({ ...base, ...x });
+  test("the rate, somebody watching: in sight or not yet settled full, paused while the camera moves except in Use", () => {
+    expect(all.map(x => mode(x).rate)).toEqual([FRAMES.fps, FRAMES.fps, FRAMES.fps, 0, 10, FRAMES.fps, 10, 0, FRAMES.fps]);
+    expect(mode({ paused: true, settled: false }).rate).toBe(FRAMES.fps);
+    // a picture screen: its own rate in sight (30 for a large one in the operator's-eye view), 0 out of sight once settled
+    expect(mode({ picture: true, pictureRate: 30 }).rate).toBe(30);
+    expect(mode({ picture: true, inSight: false, fits: false }).rate).toBe(0);
+  });
+  test("the rate, nobody watching (a hidden tab, an idle one, a released one): 0 for every page at once, the one in Use and one not yet settled too", () => {
+    for (const presence of ["resting", "released"] as const) for (const x of all) expect(mode({ ...x, presence }).rate).toBe(0);
+  });
+  test("the place of a page on a flat screen: over its screen when it fits; out of sight parked until it has settled, then hidden", () => {
+    expect(mode({}).place).toBe("over");
+    expect(mode({ settled: false }).place).toBe("over");
+    expect(mode({ fits: false, inSight: false }).place).toBe("hidden");
+    // an app that has not said live yet must lay out and draw to get there: display none would leave it Starting… for good
+    expect(mode({ fits: false, inSight: false, settled: false }).place).toBe("parked");
+    // in sight but larger than three viewports (zoomed right into it): out of the way like one out of sight
+    expect(mode({ fits: false, inSight: true }).place).toBe("hidden");
+  });
+  test("the place of a picture page and of any page on a curved screen: parked always, in sight or not, settled or not; over only in Use", () => {
+    for (const kind of [{ picture: true }, { curved: true }, { picture: true, curved: true }]) {
+      for (const x of [{}, { settled: false }, { fits: false, inSight: false }, { fits: false, inSight: false, settled: false }, { paused: true }])
+        expect(mode({ ...kind, ...x }).place).toBe("parked");
+      expect(mode({ ...kind, using: true }).place).toBe("over");
+      // in Use but not yet laid in front of the view (the render after Use begins does that): parked, not hidden
+      expect(mode({ ...kind, using: true, fits: false }).place).toBe("parked");
+    }
+  });
+  test("the place does not depend on who is watching or on a moving camera: a rest changes rates only", () => {
+    for (const x of all) for (const presence of ["here", "resting"] as const) for (const paused of [false, true])
+      expect(mode({ ...x, presence, paused }).place).toBe(mode(x).place);
+  });
+  test("raised above the canvas in Use, and only then", () => {
+    expect(all.map(x => mode(x).raised)).toEqual([false, true, false, false, false, true, false, false, true]);
   });
   test("woken after the camera rests: the largest on screen first, those out of sight last", () => {
     const sq = (x: number, s: number): [number, number][] => [[x, 0], [x + s, 0], [x + s, s], [x, s]];
