@@ -1962,3 +1962,14 @@ content real, live screens"; "i dont want limits, take them all out").
 the new ones included: pictures on opening, Start new with the layout, the real page over the curve, Join from the runs
 list, Stop). Two review pictures in `work/review-2026-12-05/simulation/`. Not tried against the real Leitbild and
 Fieldwork pages (their releases come first).
+
+## 2026-12-05 · Released: simulations on demand, real pages on curved monitors
+
+Release **20261205T183350Z-e76ebc1** (the entry above). How: the full check passed on the clean commit (receipt
+`20261205T183126Z-full-passed`); pushed to `main` by fast-forward; `bun run deploy --prepared` (15.0 s, all live checks
+passed). Fieldwork's screen-protocol release (its 08c6894) went first. Then on the public site in headless Chrome
+(*tested*, once): the panel's Simulation section lists both apps and Leitbild's eight items; *Start new* of Fieldwork's
+yard framed its 2 camera pages on the curved monitors, *Start new* of Leitbild's off-site power framed 13 pages, each
+*Stop* took its frames away again; no page error. A demo scene reset to its default holds no source (pictures only).
+Not yet: the seven new Leitbild scenarios and the runs list answer only after Leitbild's own release (its runs route is
+404 today), so `bun run live-apps check` still fails Leitbild's list line until then.
