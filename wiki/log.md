@@ -1861,3 +1861,13 @@ them.* It looks like the *Use* bar, has no button and lets clicks through; the f
 it. Detail: [live screen content](50-implementation/live-screen-content.md#resting-and-waking-2026-12-04). Tested: the
 live content check's resting step now also requires the note while resting (shown, clicks passing through) and its
 absence after waking.
+
+## 2026-12-05 · Released: the resting note, and the rest seen on the public site
+
+Release **20261205T001614Z-fc6094c** (the entry above). How: the full check passed on the clean commit (778 s, receipt
+`20261205T001351Z-full-passed`); pushed to `main` by fast-forward; `bun run deploy --prepared` (15.4 s, all live checks
+passed). Then on the public demo in headless Chrome (*tested*, once; the page's clock moved on 10 minutes, the rate
+messages read inside each framed page): 16 frames; all 15 that take rates told 0 and the note shown; one pointer move
+later all 15 back (13 at 30, the two Fieldwork picture pages at 10) and the note gone; no page error. This also settles
+the release above's open point: its empty second look had opened the workspace list, not the demo (the look's script
+clicked the wrong link), so it said nothing about the release.
