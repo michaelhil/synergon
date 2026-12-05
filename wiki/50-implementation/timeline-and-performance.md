@@ -401,8 +401,9 @@ bun tools/live-measure.ts table work/live-measure/chromium.jsonl   # one line pe
   `firefox` for Playwright's builds. Zen is not among them and has no committed measurement.
 - **Always headless and silent**, with a fresh profile per visit; macOS only. Rows go to `work/live-measure/`, which is
   never committed.
-- **A demo with content frames the real apps**, on a local server too. For the room alone start the server with
-  `SYNERGON_DEMO_CONTENT=off` and pass `--screens 0`. On the public site at most three visits in a row, with nothing
+- **A demo opens with its built-in pictures** (since 2026-12-05). To measure live screens, start the simulations in a
+  scene (Leitbild's *loss of offsite power*, then Fieldwork's yard: 16 screens) and give that scene's address; for the
+  room alone pass `--screens 0`. On the public site at most three visits in a row, with nothing
   else measuring the shared server.
 - **With every figure say** the engine, the number of visits and the machine's load, and compare before and after on
   the same machine state. One visit is an observation, not a result. Measure on mains power: in the tool's

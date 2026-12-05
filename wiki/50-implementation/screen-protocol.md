@@ -1,6 +1,6 @@
 ---
 title: The screen protocol
-tldr: The whole contract between Synergon and a page it frames on a screen (`live-surfaces/1`) - seven messages, one address template, one list, one framing header, the frame's attributes, the timings and the behaviour rules - written once, here. Changes are additive only. An app tests its page against the reference host page `tools/live-host.html`; Synergon probes the apps with `bun run live-apps check`.
+tldr: The whole contract between Synergon and a page it frames on a screen (`live-surfaces/1`) - six messages, one address template, a runs list, one list, one framing header, the frame's attributes, the timings and the behaviour rules - written once, here. Changes are additive only. An app tests its page against the reference host page `tools/live-host.html`; Synergon probes the apps with `bun run live-apps check`.
 status: living
 updated: 2026-12-05
 tags: [implementation, live-content, contract, apps, security]
@@ -11,19 +11,20 @@ tags: [implementation, live-content, contract, apps, security]
 ## TL;DR
 
 - **This page is the contract.** Synergon owns it; an app's repository links here and keeps no table of its own. What the feature does for people and agents is on [live screen content](live-screen-content.md).
-- **Small:** a page says `ready`, Synergon says `hello`, the page reports `status`; Synergon tells it a `rate` and when it is in `use`; the page may ask to `leave`, and a page that can send pictures sends `frame`s. Synergon never calls an app's server, and an app never needs to know Synergon's internals.
+- **Small:** a page says `ready`, Synergon says `hello`, the page reports `status`; Synergon tells it a `rate` and when it is in `use`; the page may ask to `leave`. (Pictures, `ready {pixels}` and `frame`, were retired on 2026-12-05: every screen, curved ones included, shows the real page.) Synergon never calls an app's server, and an app never needs to know Synergon's internals.
 - **Additive only.** Either side ignores messages and fields it does not know. There is no version handshake and no compatibility layer; a change that cannot be made by adding is a new protocol name.
 - **`rate 0` means "do nothing visible"**, for whatever reason. A page judged by what it says, not by how the scene stores it.
 - **Two tools keep both sides honest:** the [reference host page](#the-reference-host-page) (an app's own browser check runs against a copy of it) and the [contract probe](#the-contract-probe) (run before a Synergon deploy).
 
 ## What an app offers
 
-1. **A list** at a path of the app, open to any origin: `{format: "live-surfaces/1", label?, items: [{id, label, page, views: [{id, label}]}]}`. `page` is a template relative to the app's origin with `{run}`, `{item}` and `{view}` (the page accepts the last two URL-encoded). Views come most important first. Ids and labels are the app's curated, neutral words, never internal ids. Synergon's server does not fetch it: `bun run live-apps refresh <app>` copies it into `server/live-apps.json` as a reviewed commit, so a changed template, item or view reaches Synergon only through that command.
+1. **A list** at a path of the app, open to any origin: `{format: "live-surfaces/1", label?, items: [{id, label, page, runs?, views: [{id, label}]}]}`. `page` is a template relative to the app's origin with `{run}`, `{item}` and `{view}` (the page accepts the last two URL-encoded). Views come most important first. Ids and labels are the app's curated, neutral words, never internal ids. Synergon's server does not fetch it: `bun run live-apps refresh <app>` copies it into `server/live-apps.json` as a reviewed commit, so a changed template, item or view reaches Synergon only through that command.
 2. **A page per view** at the template. Its GET has no side effects (link previews and crawlers start nothing). Its own script joins the run the address names and, if that run is missing, makes it through the app's own same-origin call. **The app alone owns a run's life**: Synergon only names it; there is no "end run" message, and how long an unwatched run is kept is the app's business.
 3. **The greeting** below.
 4. **A framing header** on exactly those pages: `Content-Security-Policy: frame-ancestors 'self' https://synergon.mightwork.ai http://127.0.0.1:* http://localhost:*` (the public site and local installations), and `frame-ancestors 'self'` everywhere else.
+5. **Optionally, its open runs** at the item's `runs` path (relative to the origin, open to any origin, read by the viewer's browser for *Simulation › Join…*, never by Synergon's server): a JSON array of `{name, item, started?, clock?, state?, watchers?}`, `name` the run's 26-character name, `started` and `clock` ISO times (the clock is the simulated time), `state` a short word such as `running`, `watchers` how many screens watch it. Items without it are joined by a pasted run code.
 
-**The run's name** is the first 26 characters of base32(SHA-256("live-surfaces/1\n" + scene id + "\n" + key)), lower case, the key being 10 random base32 characters stored in the scene (`shared/run-name.ts`). An app accepts exactly `[a-z2-7]{26}` in `{run}`. It is one-way: it never reveals the scene's link.
+**The run's name** is the first 26 characters of base32(SHA-256("live-surfaces/1\n" + scene id + "\n" + key)), lower case, the key being 10 random base32 characters stored in the scene (`shared/run-name.ts`). An app accepts exactly `[a-z2-7]{26}` in `{run}`. It is one-way: it never reveals the scene's link. A scene that **joins** a run stores that name itself (`run: {name}`), so the same name arrives from several scenes; the app treats them as one run.
 
 A page that is not in any app's list (a **plain page**: any allowed https address) need not greet at all. If it does, the same contract applies to it.
 
@@ -33,13 +34,12 @@ Every message is a plain object with `protocol: "live-surfaces/1"` and a `type`,
 
 | Direction | Message | When | What the reader does |
 |---|---|---|---|
-| page → Synergon | `ready {operable, pixels}` | once per start of the page's script, so again after a reload | Answers with `hello`. `operable: false`: *Use* is not offered. `pixels: true`: the page can send pictures. A missing field counts as `false`. A **second** `ready` means the page started again: the screen is unsettled until it says `live` again |
-| Synergon → page | `hello {width, height, fps, use}` | the answer to every `ready`; also on every load of the frame (possibly before `ready`) and when the size changes. The last one counts | Takes `fps` as its rate, exactly as a `rate` message, and `use` as its state, and sends its `status` again. `width` × `height` is the layout size in CSS px. To a page that said `pixels: true` the `hello` also has `pixels: true`, and the size is the picture size in device px |
+| page → Synergon | `ready {operable}` | once per start of the page's script, so again after a reload | Answers with `hello`. `operable: false`: *Use* is not offered. A missing field counts as `false`; `pixels` is ignored since 2026-12-05. A **second** `ready` means the page started again: the screen is unsettled until it says `live` again |
+| Synergon → page | `hello {width, height, fps, use}` | the answer to every `ready`; also on every load of the frame (possibly before `ready`) and when the size changes. The last one counts | Takes `fps` as its rate, exactly as a `rate` message, and `use` as its state, and sends its `status` again. `width` × `height` is the layout size in CSS px. |
 | page → Synergon | `status {state, run?, view?, text?}` | on every change, and again after every `hello` | `state`: `starting`, `live` (the view is drawn), `waiting` (reconnecting), `ended`, `refused`. Synergon draws every state but `live` as a plate; `text` (one line, at most 140 characters, written for an operator) is shown under *refused* and *ended* if it reads as a sentence. `run` (`[A-Za-z0-9_-]{1,64}`) appears in agents' reports; a `run` or `view` (`[A-Za-z0-9._:-]{1,64}`) outside its pattern drops the whole message |
-| Synergon → page | `rate {fps}` | after `ready`, whenever the rate changes | `0`: [rest](#rest-rate-0). Any other value: run, at most that many updates a second (30; a picture page 10, or 30 when its screen is large in the operator's-eye view or in *Use*) |
+| Synergon → page | `rate {fps}` | after `ready`, whenever the rate changes | `0`: [rest](#rest-rate-0). Any other value: run, at most that many updates a second (30) |
 | Synergon → page | `use {active}` | a person starts or stops operating the screen | Shows its own controls only while active. Outside *Use* the frame is inert: no pointer, no keyboard |
 | page → Synergon | `leave {}` | an Esc that nothing in the page used, while in *Use* | Ends *Use* |
-| page → Synergon | `frame {bitmap, avg?}`, the `ImageBitmap` transferred | picture pages only: after the page's own render, at most `fps` a second, only when the picture changed | Draws it on the screen. Exactly the asked size, top row first, unflipped; `avg` is its mean colour `[r, g, b]` 0–255 (an estimate is fine). At most `fps` + 2 a second are accepted; every bitmap is closed |
 
 `ready` may carry `v: 1` (today's apps send it); nobody reads it.
 
@@ -68,19 +68,18 @@ All are Synergon's (`LIVE` in `shared/room-content.ts`, `FRAMES` in `viewer/src/
 |---|---|
 | An app's page says `ready` | within 30 s of the frame's start, else the screen says *Not answering* |
 | A plain page loads | within 20 s, else *Not answering* |
-| A page on a curved screen offers pictures | `ready {pixels: true}` within 3 s of its load, else the plate for curved screens |
 | The camera moves | after 250 ms of continuous movement every settled page but the one in *Use* is told `rate 0`; when the camera rests they are woken two per animation frame, the largest on screen first |
-| A screen goes out of sight | `rate 0`, but only once the page is settled (it said `live`, `ended` or `refused`, sent its first picture, or is a plain page that has loaded): a page out of sight still starts |
+| A screen goes out of sight | `rate 0`, but only once the page is settled (it said `live`, `ended` or `refused`, or is a plain page that has loaded): a page out of sight still starts |
 | The tab is hidden | `rate 0` to every page at once, the one in *Use* too; after 2 minutes the frames are removed, and come back through *Starting…* |
 | Nobody touches the viewer | after 10 minutes `rate 0` to every page; the next input wakes them |
-| Messages accepted | 60 a second per frame; pictures `fps` + 2 a second |
+| Messages accepted | 60 a second per frame |
 | Live frames per viewer | 16; the furthest screens beyond that keep a plate |
 
 There is no heartbeat.
 
 ## Rest: `rate 0`
 
-`rate 0` means **do nothing visible**: no drawing, no animation, no pictures, no polling, in every document of the page, nested ones included. It is sent for four reasons (out of sight, the camera is moving, the tab is hidden, nobody has touched the viewer for 10 minutes) and does not say which. In particular it does not mean "nobody is watching": every page hears it during a camera move.
+`rate 0` means **do nothing visible**: no drawing, no animation, no polling, in every document of the page, nested ones included. It is sent for four reasons (out of sight, the camera is moving, the tab is hidden, nobody has touched the viewer for 10 minutes) and does not say which. In particular it does not mean "nobody is watching": every page hears it during a camera move.
 
 - A page **may** keep its connection and its state while resting.
 - An app **may** hold a run's simulation while all of that run's pages rest. If it does, it must **resume at once** when the first of them is told a rate again: a camera move longer than the app's hold time holds the simulation until the camera stops, and that is accepted.
@@ -92,7 +91,7 @@ None of these changed a message's shape; each was a screen that stayed awake, st
 
 1. **`ready` once per start.** Not on a reconnect, not on a new view inside the same page; always after a reload. Synergon resets the screen on a repeated `ready` (the page that reloaded for its own update is awake and has not drawn yet).
 2. **`hello` carries the rate.** A page that starts in a hidden tab or after the idle time hears `fps: 0` in its `hello` and no `rate` message after it. A page that ignores `hello`'s `fps` stays awake when it should rest.
-3. **`status` again after every `hello`.** After a second `ready` Synergon waits for `live` anew; a page that only reports changes would stay on *Starting…*. (For a picture page its next picture counts.)
+3. **`status` again after every `hello`.** After a second `ready` Synergon waits for `live` anew; a page that only reports changes would stay on *Starting…*.
 4. **Rest in every document.** A page that frames further pages of its own passes the rest on; a nested page must not decide by its own visibility.
 5. **No flash after a rest; resume at once** ([above](#rest-rate-0)).
 
@@ -102,8 +101,7 @@ None of these changed a message's shape; each was a screen that stayed awake, st
 2. **Tolerant readers.** Take each known field when it is there and ignore the rest; never drop a message for a field you did not expect. Synergon always sends all four fields of `hello`.
 3. **Esc.** Send `leave` only for an Esc nothing in the page used (decide after the key's listeners have run).
 4. **Drags end** on `pointerleave`, `pointercancel`, `lostpointercapture` and `blur`: the frame can become inert under the pointer.
-5. **Pictures by timer**, not by `requestAnimationFrame` alone: a picture page's frame is parked transparent under the 3D view, and a browser may give such a frame about one animation frame a second.
-6. **No notices of your own outside *Use*.** Report a state and one sentence; Synergon draws the plate.
+5. **No notices of your own outside *Use*.** Report a state and one sentence; Synergon draws the plate.
 
 Not decided (the owner's, 2026-12-05): whether a screen may be audible never, only in *Use*, or after one press. Until then: Synergon delegates no autoplay, and an app should stay silent outside `use {active: true}`.
 
@@ -119,7 +117,7 @@ Not decided (the owner's, 2026-12-05): whether a screen may be audible never, on
 `tools/live-host.html` (no dependencies, no build) frames one page with Synergon's real `sandbox`, `allow`, referrer policy and inert rule, speaks Synergon's side, and shows a pass or fail per step:
 
 1. `ready` within 30 s;
-2. `hello`, answered with `status live` (a picture page: its first picture);
+2. `hello`, answered with `status live`;
 3. `rate 0`, then nothing for 5 s. A host can only see messages; drawing, timers and requests at rest are for the page's own test;
 4. wake (`rate`, then a `hello`): `live` again within 3 s, and no other state shown;
 5. an unknown message and a `hello` with an unknown field: still answered, still live;
@@ -135,10 +133,9 @@ Serve it from a loopback address and give the page's address URL-encoded: `http:
 `bun run live-apps check` (in `tools/live-apps.ts`, beside `refresh`) reads the other sites and changes nothing:
 
 - the list each app serves **equals the committed copy** in `server/live-apps.json`;
-- each app's page answers 200 with a `frame-ancestors` that **names Synergon's origin** (`--site <origin>`; by default the origin of `publicUrl` in `deploy.config.json`);
-- no page of the demo's default content forbids Synergon to frame it.
+- each app's page answers 200 with a `frame-ancestors` that **names Synergon's origin** (`--site <origin>`; by default the origin of `publicUrl` in `deploy.config.json`).
 
-It prints one line per check and exits 1 if one fails. Run it by hand before a deploy and whenever a screen says *Not answering*. It is a tool, not part of the server (which makes no outbound requests), and not part of `bun run check`, which must pass with every other site down; its logic is unit-tested there against stand-in answers (`tools/live-apps.test.ts`). On 2026-12-05 all five lines passed against the public apps.
+It prints one line per check and exits 1 if one fails. Run it by hand before a deploy and whenever a screen says *Not answering*. It is a tool, not part of the server (which makes no outbound requests), and not part of `bun run check`, which must pass with every other site down; its logic is unit-tested there against stand-in answers (`tools/live-apps.test.ts`). On 2026-12-05 the lines passed against the public apps; with this branch's eight Leitbild items and the Fieldwork app, the list lines fail until both apps release (Leitbild's eight scenarios, Fieldwork's list).
 
 ## Where it is in code
 
@@ -146,9 +143,9 @@ It prints one line per check and exits 1 if one fails. Run it by hand before a d
 |---|---|
 | Synergon | `viewer/src/room-content.ts` (reading messages, a screen's state), `viewer/src/room-frames.ts` (the frame, `hello`, the rate rule `frameRate`), `shared/room-content.ts` (addresses, limits), `shared/run-name.ts`, `server/live-apps.json`, `tools/live-apps.ts`, `tools/live-host.html`, `tools/live-provider.ts` |
 | Leitbild | `apps/world/src/ui/external-screen/greeting.ts`, `core/external-screens.ts` (origins, the run-name pattern, the framing header), `scenarios/live-surfaces.ts` and `core/api/external-screens-api.ts` (the list, making a run) |
-| Fieldwork | `public/surface.mjs` (greeting and pictures), `server.mjs` (the framing header), `docs/surface-views.md` |
+| Fieldwork | `public/surface.mjs` (the greeting), `server.mjs` (the framing header), `docs/surface-views.md` |
 
-Known differences from this page on 2026-12-05, none of which breaks a screen today: Leitbild's reader drops a `hello` that lacks any of its four fields (against "tolerant readers"); Fieldwork reports `status` only on a change (against rule 3, though its pictures count); each app still has its own table of the messages, to be replaced by a link to this page and a copy of the host page.
+Known differences from this page on 2026-12-05, none of which breaks a screen today: Leitbild's reader drops a `hello` that lacks any of its four fields (against "tolerant readers"); the Fieldwork now live still offers pictures and reports `status` only on a change (against rule 3): Synergon ignores the pictures and frames its page, and Fieldwork's next release (its `screen-protocol` branch: `ready {pixels: false}`, a status after every `hello`, Fieldwork as an app with a list) closes both; each app still has its own table of the messages, to be replaced by a link to this page and a copy of the host page.
 
 ## Related
 

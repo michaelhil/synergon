@@ -24,7 +24,7 @@ tags: [implementation, server, viewer, workspaces, projects, scenes]
 | Project | scenes, project record, named versions, saved assessments | `project.create` (also makes a first scene) | My project, then Project 2 … |
 | Scene | room, placed assets, people (seated or standing), lighting, what its screens show, undo history | `project.scene` | Scene 1, Scene 2 … |
 
-Scenes made from the menus start as an empty room. Only the demo scene is the furnished example (two operator stations with an operator each, an operator desk with two people standing at it, a freestanding display and a wall display); it starts with content on its screens (a Leitbild scenario on the operator desks, the rigs' touchscreens and the wall display, web pages on the freestanding display and the rigs' curved monitors) and opens in the lighting view ([live screen content](live-screen-content.md#the-demo-starts-with-content)). Names may repeat; agents act by ID and ask when a name matches more than one item.
+Scenes made from the menus start as an empty room. Only the demo scene is the furnished example (two operator stations with an operator each, an operator desk with two people standing at it, a freestanding display and a wall display); it opens in the lighting view with the built-in pictures on its screens, and the panel's *Simulation* section puts a Leitbild scenario or Fieldwork's yard on them ([live screen content](live-screen-content.md#simulations)). Names may repeat; agents act by ID and ask when a name matches more than one item.
 
 ## In the viewer
 
@@ -36,7 +36,7 @@ Scenes made from the menus start as an empty room. Only the demo scene is the fu
 
 ## The demo
 
-Each browser has its own demo scene (`demo.open`), kept in a workspace "Demo" that no list shows. Opening the demo from the homepage resets that scene to the furnished default (a new revision with an empty undo history) and opens it, so a demo always starts fresh and one visitor never resets another's. The demo workspace never lists its scenes, so no visitor can find another's demo. Only making a browser's first demo scene counts against the creation limit, and nothing else is made there: a project or a scene for the demo workspace is refused (`not_here`). A demo scene starts with its default screen content (a fresh Leitbild run of its own on every reset) and opens in the lighting view ([live screen content](live-screen-content.md#the-demo-starts-with-content)); a visitor can change it there.
+Each browser has its own demo scene (`demo.open`), kept in a workspace "Demo" that no list shows. Opening the demo from the homepage resets that scene to the furnished default (a new revision with an empty undo history) and opens it, so a demo always starts fresh and one visitor never resets another's. The demo workspace never lists its scenes, so no visitor can find another's demo. Only making a browser's first demo scene counts against the creation limit, and nothing else is made there: a project or a scene for the demo workspace is refused (`not_here`). A demo scene starts with its built-in pictures (also after a reset) and opens in the lighting view; a visitor starts simulations there ([live screen content](live-screen-content.md#simulations)).
 
 ## On the public site
 

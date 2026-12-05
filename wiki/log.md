@@ -626,15 +626,15 @@ At the owner's choice ([D-62](20-decisions/decision-log.md#d-62)) a push no long
 
 ## 2026-11-28 · The demo starts with Leitbild on the operator desk
 
-At the owner's request a furnished demo scene now starts with the Leitbild scenario on the operator desk's screens, without choosing it: the map on the left big screen, the dashboard on the right, the two unit overviews and the procedures on the small screens. The item and the view order are a setting (`demo` in `server/live-apps.json`), applied as `content.show` would place them, with a fresh run on every new or reset demo ([live screen content](50-implementation/live-screen-content.md#the-demo-starts-with-content)). Checks, builds and deploys switch it off (`SYNERGON_DEMO_CONTENT=off`) so they start no real runs. Existing scenes are unchanged.
+At the owner's request a furnished demo scene now starts with the Leitbild scenario on the operator desk's screens, without choosing it: the map on the left big screen, the dashboard on the right, the two unit overviews and the procedures on the small screens. The item and the view order are a setting (`demo` in `server/live-apps.json`), applied as `content.show` would place them, with a fresh run on every new or reset demo ([live screen content](50-implementation/live-screen-content.md#simulations)). Checks, builds and deploys switch it off (`SYNERGON_DEMO_CONTENT=off`) so they start no real runs. Existing scenes are unchanged.
 
 ## 2026-11-28 · The demo fills every screen it can, opens lit, and two partner sites load without a click
 
-Four changes at the owner's request ([live screen content](50-implementation/live-screen-content.md)). **iPads show live content:** the start-off rule for phones caught iPads (a touch-only pointer); it now also needs a small screen (shorter side under 600 CSS px), so tablets start with live content on; the Settings switch stays. **The demo opens in the lighting view:** a demo scene (hidden Demo workspace) opens with the daylight dimmed; own scenes open in daylight as before, and the lamp button works as usual. **The demo's content is a general list:** `demo` in `server/live-apps.json` is now a list of `content.show` arguments applied in order, each refused entry skipped: one Leitbild run on the operator desk (map, dashboard, unit 1, unit 2, procedures) and its map on the wall display, the IFE homepage on the freestanding display, and a Fieldwork camera view on each rig's curved monitor, which is skipped until curved screens can show content ([the demo starts with content](50-implementation/live-screen-content.md#the-demo-starts-with-content)). **Allowed and trusted sites:** `https://ife.no` and `https://fieldwork.mightwork.ai` join the public site's allowed sites (and so its `frame-src` meta tag), and a new `trustedSites` list lets their pages load at once in every browser; YouTube and Vimeo keep the click. `content.list` returns `trustedSites`. The page now says why the public site has an allow-list at all: anyone with a scene's link can edit it ([security rules](50-implementation/live-screen-content.md#security-rules)). Updated: the agent guide `/llms.txt`, [workspaces, projects and scenes](50-implementation/workspaces-projects-scenes.md), [remote commands](80-reference/remote-commands.md#live-screen-content), [scene editor](50-implementation/room-layout.md#live-screen-content).
+Four changes at the owner's request ([live screen content](50-implementation/live-screen-content.md)). **iPads show live content:** the start-off rule for phones caught iPads (a touch-only pointer); it now also needs a small screen (shorter side under 600 CSS px), so tablets start with live content on; the Settings switch stays. **The demo opens in the lighting view:** a demo scene (hidden Demo workspace) opens with the daylight dimmed; own scenes open in daylight as before, and the lamp button works as usual. **The demo's content is a general list:** `demo` in `server/live-apps.json` is now a list of `content.show` arguments applied in order, each refused entry skipped: one Leitbild run on the operator desk (map, dashboard, unit 1, unit 2, procedures) and its map on the wall display, the IFE homepage on the freestanding display, and a Fieldwork camera view on each rig's curved monitor, which is skipped until curved screens can show content ([the demo starts with content](50-implementation/live-screen-content.md#simulations)). **Allowed and trusted sites:** `https://ife.no` and `https://fieldwork.mightwork.ai` join the public site's allowed sites (and so its `frame-src` meta tag), and a new `trustedSites` list lets their pages load at once in every browser; YouTube and Vimeo keep the click. `content.list` returns `trustedSites`. The page now says why the public site has an allow-list at all: anyone with a scene's link can edit it ([security rules](50-implementation/live-screen-content.md#security-rules)). Updated: the agent guide `/llms.txt`, [workspaces, projects and scenes](50-implementation/workspaces-projects-scenes.md), [remote commands](80-reference/remote-commands.md#live-screen-content), [scene editor](50-implementation/room-layout.md#live-screen-content).
 
 ## 2026-11-28 · Live content on the rigs' curved monitors: pictures
 
-At the owner's request the rigs' curved monitors can show live content, properly: drawn into the screen on the curve, lit, hidden behind the operator and in saved pictures, never as a flat frame. A page that greets with `ready {pixels: true}` (Fieldwork's single views, from its own builder in parallel) sends pictures of itself; Synergon uploads each into the screen's own material and keeps the page's frame parked under the view, so *Use* can still raise it flat. One content tick at most 10 a second uploads what arrived and redraws once, only when such a screen is in sight; out of sight the page is told `rate 0`. Screen light follows the picture's mean colour (at most twice a second, no read-back). Curved screens are now offered (`screenWhy` no longer refuses them); a page without pictures on one shows *This page cannot be shown on a curved screen* (`seen`: `flat_only`), and a page sent to an asset without a screen goes to its largest flat screen. The demo's Fieldwork entries on the rig monitors now apply. Performance was a gate: orbiting held 60 frames a second (p95 16.7 ms) with two and eight picture screens, a still camera with two pictures added 7–9 points of main thread, and nothing ran out of sight, also end to end with a local Fieldwork ([live screen content](50-implementation/live-screen-content.md#pictures-and-curved-screens)). The browser check grew to 29 steps; `tools/live-pictures-measure.ts` repeats the measurements.
+At the owner's request the rigs' curved monitors can show live content, properly: drawn into the screen on the curve, lit, hidden behind the operator and in saved pictures, never as a flat frame. A page that greets with `ready {pixels: true}` (Fieldwork's single views, from its own builder in parallel) sends pictures of itself; Synergon uploads each into the screen's own material and keeps the page's frame parked under the view, so *Use* can still raise it flat. One content tick at most 10 a second uploads what arrived and redraws once, only when such a screen is in sight; out of sight the page is told `rate 0`. Screen light follows the picture's mean colour (at most twice a second, no read-back). Curved screens are now offered (`screenWhy` no longer refuses them); a page without pictures on one shows *This page cannot be shown on a curved screen* (`seen`: `flat_only`), and a page sent to an asset without a screen goes to its largest flat screen. The demo's Fieldwork entries on the rig monitors now apply. Performance was a gate: orbiting held 60 frames a second (p95 16.7 ms) with two and eight picture screens, a still camera with two pictures added 7–9 points of main thread, and nothing ran out of sight, also end to end with a local Fieldwork ([live screen content](50-implementation/live-screen-content.md#curved-screens)). The browser check grew to 29 steps; `tools/live-pictures-measure.ts` repeats the measurements.
 
 ## 2026-11-29 · A scene opens faster
 
@@ -810,7 +810,7 @@ do. With the models' textures blocked by mistake (a test that blocked too much),
 **Demos.** The owner's live Leitbild screens stopped during demos with "Too many new shared screens from this address" or
 "All shared screens are in use": Leitbild allows 30 new scenario runs an hour per address and 6 loaded at once, and every
 *Open demo*, *Restart* and live check from one network started a new run. Synergon now keeps a browser's demo run when the
-demo is opened again ([live screen content](50-implementation/live-screen-content.md#the-demo-starts-with-content));
+demo is opened again ([live screen content](50-implementation/live-screen-content.md#simulations));
 Leitbild's limits are raised to 300 an hour and 10 loaded, settable on its server without a release, on a Leitbild branch
 for the owner to deploy (10, not 20: its world service has 1 GB on a 2-core host shared with Synergon, and no per-run
 memory figure exists).
@@ -1254,7 +1254,7 @@ so the cap is now 16 (`LIVE.maxFrames`). What it costs, measured once each in he
 fps, orbiting 43 → 36 fps, CPU with a still camera 51 → 119 % of one core, memory 1.2 → 2.2 GB. Seen locally
 (*tested*, headless): all 16 screens report `showing` in the one run; pictures in `work/demo-leitbild/shots/`.
 `server/live-content.test.ts` checks the control room's content and that the cap covers it. Updated: the demo's table
-and the limits in [live screen content](50-implementation/live-screen-content.md#the-demo-starts-with-content),
+and the limits in [live screen content](50-implementation/live-screen-content.md#simulations),
 [workspaces, projects and scenes](50-implementation/workspaces-projects-scenes.md), the agent guide.
 
 ## 2026-12-02 · Released: the demo's stations all show Leitbild
@@ -1770,7 +1770,7 @@ Asked for by the owner after the measuring rig's "out of sight" still cost 28 to
 Now a redraw for pictures alone draws the picture screens alone (2 draw calls) over the kept picture and its depth wherever that gives the whole render's pixels, and the part render everywhere else; whether something blended shows over a picture screen is asked of the graphics chip with an occlusion query.
 Proved pixel for pixel against a whole render in 924 renders, 16 cases, Chrome at ratios 2 and 1 and WebKit at an iPhone's screen at 3 and 1 (antialiasing on); the control without the checks finds glass in front at once. With every frame hidden from outside: 38 → 31 % of a core (lighting view), 36 → 30 % (daylight), real pages 56 → 33 %; WebKit about 3 points. The room alone is 1.5 to 2.4 %.
 The screen light's two full renders a second in the lighting view (`lightTick`) were left alone. New: `viewer/src/picture-render.ts` with its tests, step *pictures alone* in `tools/room-live-content-check.ts`. Branch `live-content-idle-cost`, not pushed, not deployed.
-[Pictures drawn alone](50-implementation/pictures-drawn-alone.md).
+*Pictures drawn alone* (a page removed on 2026-12-05 with the picture path).
 
 ## 2026-12-04 · Released: the room lets go of what it no longer needs, and picture screens drawn alone
 
@@ -1915,7 +1915,7 @@ On the branch `tidy-docs`, with the viewer's faults from the review fixed on a b
   [How to measure](50-implementation/timeline-and-performance.md#how-to-measure).
 - **The measurements have a page:** [what live screens cost](50-implementation/live-screen-cost.md), moved out of the
   live content page (429 lines, now 273) with the figures of 2026-12-05 added. Also corrected: the screen light in
-  [pictures drawn alone](50-implementation/pictures-drawn-alone.md), and the [summary](00-overview/summary.md), which still
+  *pictures drawn alone* (removed on 2026-12-05), and the [summary](00-overview/summary.md), which still
   called live content unreleased.
 
 *Tested*, once each: the type check; the probe's unit tests (6 pass); the host page against the fake app's two greeting
@@ -1934,3 +1934,31 @@ Firefox; the host page against Leitbild's and Fieldwork's real pages (their own 
   (here, resting, released). The minute-ly list refresh no longer renders. Dead switches and hooks removed
   (`?pictureRender`, `?livePictureFps`, `?hold=`, the bench hooks).
 - An app list's fields Synergon does not know are now ignored rather than refused, as [the screen protocol](50-implementation/screen-protocol.md) says.
+
+## 2026-12-05 · Simulations on demand, pictures by default, real pages on the curved monitors (branch `simulation`)
+
+At the owner's request ("add a way to load leitbild simulations … select any sim on Leitbild"; "make the Fieldwork
+content real, live screens"; "i dont want limits, take them all out").
+
+- **Pictures by default.** A new scene, a new demo and a demo reset open with the built-in pictures; nothing runs in an
+  app until someone starts it. `SYNERGON_DEMO_CONTENT` is gone. Scenes that show content keep it.
+- **The Simulation section** (side panel, no asset in focus): *App*, *Scenario*, *Start new*, *Join…* (the app's open
+  runs, read by the browser from the item's `runs` address, or a pasted run code), and per running app its Run code with
+  *Copy*, *Restart* and *Stop*. One undoable edit each. Agents: `simulation.start {app, item, join?}` and
+  `simulation.stop {app?}` (`/llms.txt`, the operating Skill). Placement: kept views, then the layout (`demo` in
+  `server/live-apps.json`, now `{instance, screen, app, item?, view}`), then the rest spread
+  ([simulations](50-implementation/live-screen-content.md#simulations)). A joined run is stored by name (`run: {name}`).
+- **Apps:** Leitbild's eight scenarios with their `runs` address; Fieldwork is an app (the quarry yard, 31 views) and left
+  the public and trusted sites; a scene's Fieldwork pages become a Fieldwork source on load.
+- **Curved monitors show the real page**, a flat frame on the curve's chord enlarged until it covers the curve
+  ([curved screens](50-implementation/live-screen-content.md#curved-screens)). The picture path is deleted
+  (`viewer/src/picture-render.ts` and its test, the drawn-alone machinery, pictures and screen light in the frame layer,
+  the fake app's `/pictures`, the host page's picture handling, the page *Pictures drawn alone*); `pixels` and `frame`
+  are ignored ([the screen protocol](50-implementation/screen-protocol.md)).
+- **No limits** on sources, shows or live frames; the 64 KB content block and the address rules stay.
+- `bun run live-apps check` will fail its list lines until Leitbild releases its eight scenarios and Fieldwork its list.
+
+*Tested*, once each: the type check; viewer and server unit tests; `tools/room-live-content-check.ts` alone (all steps,
+the new ones included: pictures on opening, Start new with the layout, the real page over the curve, Join from the runs
+list, Stop). Two review pictures in `work/review-2026-12-05/simulation/`. Not tried against the real Leitbild and
+Fieldwork pages (their releases come first).

@@ -1,6 +1,6 @@
 ---
 title: Live screen content
-tldr: The screens of a scene's assets can show a live web page instead of their built-in picture (a Leitbild scenario on the desk, a clip on the wall display, a Fieldwork camera drawn onto a rig's curved monitor from the pictures it sends). The scene stores what each screen shows; every viewer follows at once; people operate a screen with Use; agents use the content.* commands and read back what each viewer reports.
+tldr: Screens of a scene show their built-in pictures until a simulation is started (the panel's Simulation section, or simulation.start), then live app pages (Leitbild scenarios, Fieldwork's cameras, curved monitors included) or any web page; the scene stores what each screen shows, every viewer follows, people operate a screen with Use, and agents use the content.* and simulation.* commands.
 status: living
 updated: 2026-12-05
 tags: [implementation, viewer, server, agents, security, live-content]
@@ -10,12 +10,12 @@ tags: [implementation, viewer, server, agents, security, live-content]
 
 ## TL;DR
 
-- **Every live screen shows a web page.** On a flat screen Synergon lays the page exactly over the screen and cuts a hole in it so you see the page through it. A page that sends pictures of itself (Fieldwork's views) is drawn into the screen instead, on flat and **curved** screens alike: it follows the curve, is lit, hidden behind the operator and in saved pictures. Your own apps say how they are doing, so a screen says *Starting…* instead of going blank.
+- **Every live screen shows a web page.** Synergon lays the page exactly over the screen and cuts a hole in it so you see the page through it; on a rig's **curved** monitor the page lies flat over the curve, a little larger than its outline, and the curve cuts the hole. Your own apps say how they are doing, so a screen says *Starting…* instead of going blank.
 - **The scene stores it** (`content`, beside the lighting): which item, view or page each screen shows. Undo, versions, transfer and the live channel apply, and it starts again whenever the scene is opened. The scenario itself runs in its app; Synergon stores only a random key from which the run's name is worked out.
-- **People** choose a scenario on the object (*Screens*), change one screen on its card (*Shows*, *View*), and operate a screen with *Use*. **Agents** do the same, live, with `content.list`, `content.show`, `content.move`, `content.clear`, `content.restart` and `content.set`, and check what the open viewers really show.
-- **Screens that face the operator are offered**, the rigs' curved monitors included (step 2). A curved screen shows only pages that send pictures; any other page shows a plate there. Panels that face up are not offered.
-- **Pictures cost little:** one redraw per content tick (10 a second) and only while a picture screen is in sight, and that redraw draws the picture screens alone (2 draw calls, not the whole scene) wherever the result is the whole render's pixel for pixel; nothing at all for screens out of sight ([measured](pictures-drawn-alone.md)).
-- **Safety:** one address check for every frame, a strict frame sandbox, apps only from their configured origins, other sites after one click per site per browser (except a short list of trusted sites), only the listed sites on the public site (YouTube, Vimeo, IFE and Fieldwork), no outbound requests from Synergon's server.
+- **People** choose a scenario on the object (*Screens*), change one screen on its card (*Shows*, *View*), and operate a screen with *Use*. **Agents** do the same, live, with `simulation.start`, `simulation.stop`, `content.list`, `content.show`, `content.move`, `content.clear`, `content.restart` and `content.set`, and check what the open viewers really show.
+- **Screens that face the operator are offered**, the rigs' curved monitors included (step 2). A curved screen shows any page. Panels that face up are not offered.
+- **Pictures by default, simulations on demand** (2026-12-05): every scene opens with its built-in pictures; the *Simulation* section starts a new run of any app scenario (Leitbild's eight, Fieldwork's yard) or joins a running one, placed by a layout, and *Stop* brings the pictures back. No limit on sources, shows or live frames.
+- **Safety:** one address check for every frame, a strict frame sandbox, apps only from their configured origins, other sites after one click per site per browser (except a short list of trusted sites), only the listed sites on the public site (YouTube, Vimeo and IFE; Fieldwork is an app), no outbound requests from Synergon's server.
 
 Decision: [D-61](../20-decisions/decision-log.md#d-61). Commands: [remote commands](../80-reference/remote-commands.md#live-screen-content). The contract with a framed page, for app authors: [the screen protocol](screen-protocol.md). Measurements: [what live screens cost](live-screen-cost.md). The design and its reviews are in the working folder of the feature, not published.
 
@@ -51,7 +51,7 @@ Whether a screen is **offered** (can show content) comes from the release's own 
 
 **Returning.** Open the scene: the screens say *Starting…* and then show the same run where it was left. While nobody watches (every screen of the run resting or closed) Leitbild holds the run's clock, so it has not played on meanwhile. A run lasts until *Restart*, or until the app removes it: how long an unwatched run is kept is the app's own rule (Leitbild: hours).
 
-**Any web page.** *Shows › Web address…*, paste the link, *Load*. Without a chosen screen it goes to the asset's largest screen, and a note says which ("YouTube video on Large display, left", with *Undo*). A page you add yourself loads at once in your browser, and so does a page from a **trusted site** (today `ife.no` and `fieldwork.mightwork.ai`) in every browser. For any other site, in anyone else's browser and for pages an agent adds, the screen first shows its name (for example *YouTube video*) with "Select it, then press Show", and the screen's card says *Content from www.youtube-nocookie.com* with **Show**: one click per site per browser, remembered for every scene of this installation. Pages are named for people: *YouTube video*, *Vimeo video*, or the host without "www.".
+**Any web page.** *Shows › Web address…*, paste the link, *Load*. Without a chosen screen it goes to the asset's largest screen, and a note says which ("YouTube video on Large display, left", with *Undo*). A page you add yourself loads at once in your browser, and so does a page from a **trusted site** (today `ife.no`) in every browser. For any other site, in anyone else's browser and for pages an agent adds, the screen first shows its name (for example *YouTube video*) with "Select it, then press Show", and the screen's card says *Content from www.youtube-nocookie.com* with **Show**: one click per site per browser, remembered for every scene of this installation. Pages are named for people: *YouTube video*, *Vimeo video*, or the host without "www.".
 
 **Status plates.** A screen whose content is not showing shows a plate, never something else. Plates are neutral white on dark, never tinted by the screen or the selection:
 
@@ -65,43 +65,18 @@ Whether a screen is **offered** (can show content) comes from the release's own 
 | A site not yet accepted in this browser | the page's name and "Select it, then press Show" | *Content from <host>* · *Show* |
 | Not allowed on this installation (for example an imported address) | *Not allowed here* | *Not allowed here* |
 | More than 16 live screens | the item's name, dimmed | — |
-| A curved screen and a page that sends no pictures (an app view that says so, or a plain page that has not offered pictures 3 s after loading) | *This page cannot be shown on a curved screen* | the same (`seen`: `flat_only`) |
 
-When the app adds its own reason (Leitbild's refusal of its map in a foreign frame, for example), it appears as a small second line only if it reads as a plain sentence; error codes, addresses and stack text are never shown. Any page that greets is treated by what it says, not by how the scene stores it: a page of a trusted site that reports its state (Fieldwork's views do) gets the same plates, and its refusal is shown.
+When the app adds its own reason (Leitbild's refusal of its map in a foreign frame, for example), it appears as a small second line only if it reads as a plain sentence; error codes, addresses and stack text are never shown. Any page that greets is treated by what it says, not by how the scene stores it: a page of a trusted site that reports its state gets the same plates, and its refusal is shown.
 
 **Your own switch.** *Settings › Live screen content* ("In this browser only. Off shows the built-in pictures.") turns it off for you alone; the status lines then say "Live screen content is off for this browser (Settings).". It starts on in a computer's or a tablet's browser and **off on a phone** (a touch-only device whose screen is under 600 CSS px on its shorter side), where the hint adds "A phone starts with it off: the live pages need more memory than a phone gives a page." From 2026-12-01 to 2026-12-02 phones started with it on, at the owner's request, and the demo then made an iPhone's Safari end and reload the page until it gave up ([phones](#phones)). Ticking the switch on a phone is allowed; the crash guard below catches what follows. When Synergon is itself shown inside another site's frame, *Show* and *Use* are hidden.
 
 **Save picture.** With live screens in view, *Save picture* asks Chrome or Edge once to share this tab and saves the picture as you see it. Where that is not possible, the live screens appear as labelled plates ("<item> · <view>") and the note says "Live screens are shown as labels. Use your system's screenshot to include them."
 
-## Pictures and curved screens
+## Curved screens
 
-The rigs' monitors are curved (a 49-inch 1800R sheet bends almost 10 cm out of a flat plane), so a page laid over them as a flat frame would slide against the curve and ignore the light and the operator in front of it. They are drawn from pictures instead, and so is any page that can send them:
+The rigs' monitors are curved (a 49-inch 1800R sheet bends almost 10 cm out of a flat plane). Since 2026-12-05 they show the real page like every other screen: the frame lies flat on the plane of the curve's chord (the front face of the sheet's box), the page is laid out at the curve's own width and height, and the frame is enlarged in 1 % steps (at most 1.5 times, `FRAMES.curvedGrowMax`) until its outline holds the whole curve as the camera sees it. The curved mesh cuts the hole, so the page shows exactly where the curve is and is hidden where the seat or the operator stands before it; seen at an angle, the page's outer edges fall outside the curve's outline and are cut off a little. *Use* turns the view square to the sheet as on a flat screen. A page sent to a whole rig without a named screen still goes to its largest flat screen, the touchscreen.
 
-- **The page says it can.** `ready {pixels: true}`; Synergon answers with the size it wants in device pixels (about 1,600 per metre of the screen's width measured along the curve, at most 2,048: the rig monitor gets 1,915 × 543) and the rate.
-- **Each picture goes into the screen's own material**, as its glowing picture, on the curved mesh with its own texture coordinates (top row first; no flip). So it follows the curve, is tone-mapped and dimmed like a built-in picture (*Screens glow* and the lamps view apply), is hidden behind whatever is nearer (the seat, the operator), and is part of the canvas, so *Save picture* includes it without tab capture. Selecting the screen does not tint it.
-- **The frame stays**, parked: full size, transparent and inert under the 3D view, so the page keeps running, and *Use* raises it flat in front of the view as on a flat screen (in the room view the camera turns square to the screen; *Done* parks it again).
-- **One content tick.** An arriving picture is only kept (a newer one replaces it and the older is closed). A tick, at most 10 a second (30 when a large screen fills a third of the operator's-eye view), uploads every waiting picture and asks for one redraw, and only if one of those screens is in sight; that redraw skips the shadow update and the label rebuild and, since 2026-12-03, draws **the picture screens alone** (2 draw calls instead of the whole scene's 458) over the kept picture and its depth, wherever that is proved to give the whole render's pixels, and otherwise only the part of the view the picture screens' boxes cover ([pictures drawn alone](pictures-drawn-alone.md)). While the camera moves, pages are paused (below) and pictures simply appear in the next frame.
-- **Out of sight**, facing away, out of the view's scope or in the plan, a picture page is told `rate 0` once it has sent its first picture; it sends nothing and nothing is redrawn.
-- **Screen light.** In the lamps view a screen's area light takes the picture's mean colour (`avg`, the page's own estimate: no read-back), smoothed, at most twice a second, and only when it moved; the default colour returns when the picture stops.
-- **Safety and housekeeping.** Pictures only from the frame's own window and origin, only `ImageBitmap`s of the agreed size, at most rate + 2 a second; every bitmap is closed (the last one is kept until the next arrives, so a lost graphics context can upload it again). A picture that cannot be uploaded (a tainted canvas) turns that page to the frame path on a flat screen, or to the plate on a curved one.
-- **A curved screen never shows a flat frame.** An app view that greets without pictures, or a plain page that has not offered pictures 3 s after loading, gets the plate *This page cannot be shown on a curved screen* and its frame is closed (`seen`: `flat_only`). A page sent to a whole asset without a named screen goes to its largest flat screen, so a link given for a rig lands on its touchscreen.
-
-**What it costs** (measured 2026-11-28 with `tools/live-pictures-measure.ts`, a tool removed on 2026-12-05 in favour of [`tools/live-measure.ts`](timeline-and-performance.md#how-to-measure); headless Chrome on the development Mac, Apple M2, Metal, 1,600 × 1,000 at device pixel ratio 2, the furnished example scene with the seated operator, 8-second windows; the machine was busy with other work, load average 3.5; "picture pages" are the fake page's moving pattern, and in the second set a local Fieldwork's views: camera EX-04 and GC-02 on the two rig monitors, then cameras, wall, map and queue on eight screens):
-
-| Case | Still: main thread | Still: renders/s | Orbiting: frame p50 / p95 | Orbiting: renders/s, long tasks | Out of sight: renders/s, pictures/s, main thread | Picture memory |
-|---|---|---|---|---|---|---|
-| No live content | 1.1–1.4 % | 0 | 16.7 / 16.7 ms | 59, none | — | 0 |
-| 2 rig monitors, 10/s (pattern) | 10.3 % | 10 | 16.7 / 16.7 ms | 59.5, none | 0, 0, 2.1 % | 18.5 MB |
-| 2 rig monitors, 10/s (Fieldwork) | 8.6 % | 9.9 | 16.7 / 16.7 ms | 59.4, none | 0, 0, 1.3 % | 18.5 MB |
-| 2 rig monitors, 30/s (pattern / Fieldwork) | 22.5 / 11.8 % | 30 | 16.7 / 16.8 ms | 59.4–59.8, none | 0, 0, ≈ 2 % | 18.5 MB |
-| 8 screens, 10/s (pattern / Fieldwork) | 15.5 / 9.2 % | 10 | 16.7 / 16.7 ms | 59.2–59.4, none | 0, 0, 2–3 % | 83 MB |
-| 8 screens, 30/s (pattern / Fieldwork) | 19.3 / 11.2 % | 30 | 16.7 / 16.7 ms | 59.4–59.6, none | 0, 0, 2–3 % | 83 MB |
-
-- The targets set for this step hold: orbiting stays at 60 frames a second (p95 16.7 ms against ≤ 20 ms) with two picture screens at 10 a second, also with eight at 30; a still camera with two pictures adds 7–9 points of main thread (≤ 15 asked; 2 points in a first run on a quiet machine); screens out of sight cost nothing (no picture sent, received or drawn).
-- The upload call takes 0.01–0.08 ms per picture on the main thread (the bitmap is already on the GPU). A picture redraw takes 2–6 ms of main thread.
-- Chrome as a whole (all processes, the picture pages included) went from 4 % with no content to 23 % (pattern) and 39 % (two Fieldwork 3D cameras) at 10 a second; most of that is the pages drawing their own pictures, not Synergon.
-- Picture memory is an estimate: the texture with its mipmaps plus the one bitmap kept for a context restore. Desk and wall screens get up to 2,048 px wide pictures. Smaller pictures or a 5-a-second cap are the first levers if memory or the 30-a-second case ever matters; none was needed.
-- 30 a second applies only to a large screen in the operator's-eye view (and to the page in *Use*); everywhere else it is 10.
+**Before: pictures (2026-11-28 to 2026-12-05).** A page that could send pictures of itself (`ready {pixels: true}`; Fieldwork's views did) was drawn into the screen's own material from `ImageBitmap`s, 10 a second while in sight, so it followed the curve, was lit like a built-in picture and appeared in saved pictures; any other page showed the plate *This page cannot be shown on a curved screen* there (`seen`: `flat_only`). From 2026-12-03 those picture screens were redrawn alone, two draw calls over the kept picture instead of the whole scene's 458, proved pixel-identical to a whole render in Chrome and WebKit. The owner then asked for real pages everywhere (Fieldwork became an app whose views load as live frames), so the picture path, about 760 lines with its page *Pictures drawn alone*, was removed; Synergon now ignores `pixels` and `frame` messages. The measurements of that time are in the history of this page and of [what live screens cost](live-screen-cost.md).
 
 ## What it costs, and when screens rest
 
@@ -133,28 +108,30 @@ At pixel ratio 1 the same 16 frames still need 2.5 GB in the page process (graph
 
 **The crash guard.** While a tab shows live frames in front, its session storage holds a mark (`synergon.live.showing`), which the page removes when it unloads (reload, another address, the tab closed), when the tab is hidden and when it drops its frames. A page that a browser ends for its memory does not unload, and the browser loads it again in the same tab, whose session storage survives. That page finds the mark, turns this browser's switch off and starts with the built-in pictures; the status lines say "Live screen content was turned off for this browser: the page closed while showing it, as a phone does when its memory runs out (Settings)." Ticking the switch again brings the frames back. So a phone or tablet whose switch was ticked, or a computer short of memory, loses one load, not every one. A browser that is closed without unloading its pages while a scene shows live frames (power off, a force quit) and restores the tab trips it too; the switch is then one tick away. Tested in Chrome (`room-live-content-check.ts`: the page process crashed by the debugger, the tab reloaded); in WebKit the end of the page process was tried, but the test browser cannot reload a crashed tab, and on an iPhone it is not tested.
 
-## The demo starts with content
+## Simulations
 
-A furnished demo scene (**Open demo**, `demo.open`, the `demo` template, and the furnished example of a new installation) starts with content already on its screens, so a visitor sees a live room without choosing anything. A demo scene (one in the hidden Demo workspace) also opens in the **lighting view**, the daylight dimmed so the screens and lamps light the room; the lamp button turns it off as usual. Own scenes open in daylight, as before.
+Since 2026-12-05 **every scene opens with its built-in pictures**, a new demo included: the lightest load for a browser, and nothing runs in an app until someone starts it. A demo scene still opens in the **lighting view** (the daylight dimmed so the screens and lamps light the room), and a reset (opening the demo again) brings the pictures back. Scenes that already show content keep it.
 
-What goes where is a setting, not code: `demo` in `server/live-apps.json`, a list of `content.show` arguments applied in order. Today:
+**The Simulation section.** With no asset in focus, the side panel has a section *Simulation*:
 
-| Asset | Screen | Shows |
+- for each app running in the scene: the app and scenario, the status line, the **Run code** (26 letters and digits, with *Copy*), *Restart* and *Stop*;
+- the menus *App* and *Scenario* (Leitbild's eight scenarios, Fieldwork's quarry yard), **Start new** and **Join…**. *Join…* lists the runs the app has open now, read by the browser from the item's `runs` address (a short code, the scenario, the simulated clock, the state and how many watch), and has a field for a pasted run code; picking a run joins it. An app without a `runs` address (Fieldwork today) is joined by its code.
+
+Start new and Join are one undoable edit each (`simulation.start`), with a note that offers *Undo*. **Placement:** the app's earlier source in the scene is replaced; a screen that showed this app keeps its view; the screens the **layout** names for this app get theirs where the scenario has that view; the scenario's other views are spread over the remaining free offered screens, asset by asset in scene order (largest first, then left to right), skipping screens the layout keeps for another app. Screens beyond the scenario's views keep their pictures; web pages, other apps' screens and hand-placed pages are left alone. *Stop* (`simulation.stop`) gives every screen of the app its built-in picture back. Joining uses the run's name directly (`run: {name}` in the scene), so two scenes, or two installations, watch one run. In the public site's shared example the section says simulations cannot be started there.
+
+**The layout** is `demo` in `server/live-apps.json` (entries `{instance, screen, app, item?, view}`), written for the demo control room; an entry for an asset a scene lacks is simply not used:
+
+| Asset | Screen | View |
 |---|---|---|
-| Operator desk (`desk-a`) | `S_big_screen_L`, `S_big_screen_R` | Leitbild *Off-site power restoration*: *Map*, *Dashboard* |
-| | `S_small_screen_1`, `_2`, `_3` | the same run: *Unit 1 overview*, *Unit 2 overview*, *Unit 1 procedures* |
-| Operator desk B (`desk-b`) | `S_big_screen_L`, `S_big_screen_R` | the same run: *Unit 2 overview*, *Grid overview* |
-| | `S_small_screen_1`, `_2`, `_3` | the same run: *Dashboard*, *Unit 1 overview*, *Unit 1 procedures* |
-| Wall display (`wall-display`) | `S_screen` | the same run: *Map* |
-| Freestanding display (`display-a`) | `S_screen` | the IFE homepage (`https://ife.no/en/front-page/`) |
-| Station A, Station B (`station-a`, `station-b`) | `S_mon_screen` (the curved monitor) | a Fieldwork single camera view (`EX-04`, `GC-02`) of the room `synergon-demo` |
-| | `S_ts_screen` (the touchscreen) | the same Leitbild run: *Unit 1 procedures* (A), *Dashboard* (B) |
+| Operator desk A (`desk-a`) | `S_big_screen_L`, `S_big_screen_R`, `S_small_screen_1` to `_3` | Leitbild *Map*, *Dashboard*, *Unit 1*, *Unit 2*, *Procedures 1* |
+| Operator desk B (`desk-b`) | the same five | Leitbild *Unit 2*, *Grid*, *Dashboard*, *Unit 1*, *Procedures 1* |
+| Wall display (`wall-display`) | `S_screen` | Leitbild *Map* |
+| Station A, Station B | `S_ts_screen` (the touchscreen) | Leitbild *Procedures 1* (A), *Dashboard* (B) |
+| Station A, Station B | `S_mon_screen` (the curved monitor) | Fieldwork *Camera: excavator EX-04* (A), *Camera: gantry crane GC-02* (B) |
 
-Every screen of the demo that can show content does (16), and since 2026-12-02 every station's flat screens show
-Leitbild instead of their built-in pictures (the owner's request). The rigs' curved monitors keep Fieldwork's cameras:
-a Leitbild page sends no pictures (`ready {pixels: false}`), so on a curved screen it would show the plate. The
-supervisor desk's display faces up at every tilt it has (10° to 40°) and keeps its built-in picture. Both desks, the
-touchscreens and the wall share one Leitbild source, so one run per demo. Each entry is placed exactly as `content.show` would place it, in the scene from the start (no undo entry), with a fresh run key, so every new demo starts its own run. Opening a browser's demo again (a reset) keeps its runs since 2026-11-30: each app source takes the run key the scene had, so reopening starts no new run in the app (Leitbild counts every new run against its limits); *Restart* still starts a fresh one. An entry the scene refuses is skipped and the rest still apply. The two curved monitors show Fieldwork's camera views, drawn from the pictures Fieldwork sends. Without the setting, or when the installation offers none of it, a demo starts without content. Checks, builds and deploys set `SYNERGON_DEMO_CONTENT=off`, so their throwaway servers start no real app runs. Existing scenes, the public shared example included, are not changed.
+So *Start new* with Leitbild's *loss of offsite power* fills both desks, the touchscreens, the wall and, with a view the layout does not use, the freestanding display; Fieldwork then fills the two curved monitors. The supervisor desk's display faces up and keeps its built-in picture.
+
+**Fieldwork is an app** since 2026-12-05 (`fieldwork`, origin `https://fieldwork.mightwork.ai`, list `/live-surfaces.json`): one item, the quarry and transfer yard, with the views *Camera wall*, *Fleet map*, *Work queue* and one camera per machine (31). Its page is `/?room={run}&role=observer&view={view}&embed=1`, so a run is a Fieldwork room. It left the public sites; a scene that showed Fieldwork pages has them turned into one Fieldwork source per room when it is read (`migrateFieldworkPages`), the room kept as the run's name; history entries keep their old form. `SYNERGON_DEMO_CONTENT` is gone: no server starts a run by itself.
 
 ## What an agent does
 
@@ -162,7 +139,9 @@ The agent guide `/llms.txt` has a section *Live screen content* with worked exam
 
 | Command | What it does |
 |---|---|
-| `content.list {instance?}` (also `GET /api/scenes/<id>/content`) | Read: apps with items and views, the allowed public sites and the trusted ones, the scene's sources with their run ids, every screen with size, flat, facing, offered (and why not), what it shows, and **what each open viewer reports** (`seen`); shows waiting for a removed asset |
+| `simulation.start {app, item, join?}` | One undoable edit: a new run of the item (or, with `join`, the run with that 26-letter code) on the scene's screens, placed by the layout as in *Simulations* above. Reply: `source`, `run`, `name`, `assigned`, `cleared` |
+| `simulation.stop {app?}` | Every screen of the app (the scene's only app when omitted) back to its built-in picture; `nothing_to_stop` when none shows it |
+| `content.list {instance?}` (also `GET /api/scenes/<id>/content`) | Read: apps with items and views, the allowed public sites and the trusted ones, the scene's sources with their run ids and run codes (`name`), whether content edits are allowed here (`editable`), every screen with size, flat, facing, offered (and why not), what it shows, and **what each open viewer reports** (`seen`); shows waiting for a removed asset |
 | `content.show {instance, screen?, item \| url \| source, app?, view?}` | One undoable edit. Without `screen`, an item's views are distributed; a page goes to the largest screen. Reply: `source`, `run`, `assigned`, `skipped` (with why), `unplaced` |
 | `content.move {from, to}` | Swaps what two screens show, or moves a show to an empty screen, across assets too |
 | `content.clear {instance?, screen?, source?}` | Built-in pictures again; sources no screen uses are removed; accepts a removed asset's id |
@@ -181,9 +160,9 @@ The placement of the screens themselves uses the existing commands (`instances.a
  "shows": {"desk-a": {"S_big_screen_L": {"source": "offsite-power", "view": "dashboard"}}}}
 ```
 
-- `sources`: at most 16; ids are made by the server (the item id, or `page`, `page-2`, … for pages). The same app item, or the same address, reuses its source and so its run. A page source is `{"kind": "page", "url", "label"}` with the address already turned into its player and checked.
-- `shows`: instance id → `S_` member id → `{source, view}`; at most 64 shows; `view` is required for an app source and absent for a page.
-- **Run name:** the first 26 characters of base32(SHA-256("live-surfaces/1\n" + live scene id + "\n" + key)). One-way, so it never reveals the scene's link. Leitbild's run id is `run-ext-<name>`. The key is 10 random characters, drawn when a source is created and on *Restart*. Because the scene id is part of the name, a copied or imported scene runs its own copy of each item.
+- `sources`: ids are made by the server (the item id, or `page`, `page-2`, … for pages). The same app item, or the same address, reuses its source and so its run. A page source is `{"kind": "page", "url", "label"}` with the address already turned into its player and checked.
+- `shows`: instance id → `S_` member id → `{source, view}`; `view` is required for an app source and absent for a page.
+- **Run name:** the first 26 characters of base32(SHA-256("live-surfaces/1\n" + live scene id + "\n" + key)). One-way, so it never reveals the scene's link. Leitbild's run id is `run-ext-<name>`. The key is 10 random characters, drawn when a source is created and on *Restart*. A joined run is stored by its name instead (`"run": {"name": "<26 characters>"}`), the same in every scene that joins it. Because the scene id is part of the name, a copied or imported scene runs its own copy of each item.
 - **Scenes store "app + item + view", never app addresses**, so one scene works locally and on the public site.
 - Lenient scene, strict commands: a malformed block only makes its screens wait; commands refuse unknown fields. An unknown source kind is kept and its screens wait.
 - `share` (one run for several scenes) and `zoom` (page scale) are reserved names, not built.
@@ -195,7 +174,7 @@ The placement of the screens themselves uses the existing commands (`instances.a
 | Which page each screen shows | the scene (`scene.content`), with history key `content`: Undo, versions, export, import, compare and the live channel |
 | The running scenario | the app (Leitbild), under the worked-out name, in a reserved workspace that Leitbild creates and protects itself |
 | The live-content switch, sites accepted with *Show*, addresses typed in *Web address…* | this browser only (`localStorage`); never changes what others see |
-| Apps, their origins, items and views; the sites allowed on the public site and the trusted ones; the demo's default content | `server/live-apps.json`, committed and deployed with Synergon; a local file can replace the apps (`SYNERGON_APPS=<path>`, local only); refreshed from an app's own list with `bun run live-apps refresh <app>` and compared with it by `bun run live-apps check` |
+| Apps, their origins, items and views; the sites allowed on the public site and the trusted ones; the simulation layout (`demo`) | `server/live-apps.json`, committed and deployed with Synergon; a local file can replace the apps (`SYNERGON_APPS=<path>`, local only); refreshed from an app's own list with `bun run live-apps refresh <app>` and compared with it by `bun run live-apps check` |
 | What each viewer currently shows | the Synergon server's memory, at most 60 s, never stored |
 
 ## The app contract
@@ -213,8 +192,8 @@ The threat: anyone with a scene's link can make that scene's viewers load a page
 The rules, each enforced in code:
 
 1. **One address check, everywhere.** A single function decides every frame address: absolute `https:` only (plus `http:` on `127.0.0.1`, `localhost` or `[::1]` on a local installation, for configured apps or addresses typed in this browser), no user name or password, no control characters, at most 2,048 characters, never Synergon's own origin, look-alike (punycode) host names refused unless listed exactly, and on the public site an exact origin from the allowed list. Every command calls it, and the viewer calls it again before every load and sets a frame's address only from its result. `javascript:`, `data:`, `blob:` and `about:` addresses are refused (a hostile-input test covers them on both sides).
-2. **What may load where.** App items only from the app's configured origin and template. Public site: only the allowed sites (`publicSites`: YouTube's privacy-enhanced player, Vimeo's player, `https://ife.no` and `https://fieldwork.mightwork.ai`). Locally: any https page.
-3. **One loading rule.** App pages load at once. Pages from a trusted site (`trustedSites`, a subset of the allowed sites: `ife.no` and `fieldwork.mightwork.ai`) load at once in every browser. Other pages load at once if typed in this browser, otherwise after one click on *Show* per site per browser. YouTube and Vimeo keep the click.
+2. **What may load where.** App items only from the app's configured origin and template. Public site: only the allowed sites (`publicSites`: YouTube's privacy-enhanced player, Vimeo's player and `https://ife.no`). Locally: any https page.
+3. **One loading rule.** App pages load at once. Pages from a trusted site (`trustedSites`, a subset of the allowed sites: `ife.no`) load at once in every browser. Other pages load at once if typed in this browser, otherwise after one click on *Show* per site per browser. YouTube and Vimeo keep the click.
 4. **A strict frame.** `sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"` (plus `allow-forms` for app pages), an `allow` list that denies gamepad, picture-in-picture, storage access and playback while hidden, `referrerpolicy="strict-origin-when-cross-origin"`, `credentialless` for pages (Chrome and Edge), `inert` outside *Use*, no `name`, never `srcdoc`; the scene id never reaches a frame.
 5. **A checked greeting.** Messages only from the frame's own window and its expected origin, checked on every message; at most 60 a second; run and view ids matched against patterns; text capped to one line of 140 characters and shown as plain text attributed to the app. Nothing a page says reaches the server as text.
 6. **Leaving *Use* gives the keyboard back.** Synergon refocuses its own view; while no screen is in use it takes the keyboard back whenever a page grabs focus.
@@ -230,18 +209,15 @@ Accepted risk for a sandbox: an unpleasant video from YouTube or Vimeo on a shar
 
 | Limit | Value |
 |---|---|
-| Sources per scene | 16 |
-| Shows per scene | 64 |
+| Sources, shows and live frames per scene and viewer | no limit (the owner, 2026-12-05: a sandbox for a few people) |
 | Content block | 64 KB |
 | Address length | 2,048 characters |
-| Live frames per viewer | 16 (12 until 2026-12-02; the furthest screens beyond it keep a plate with the source's name) |
 | Page layout width | 1,280 CSS px at the screen's aspect |
 | App greeting timeout | 30 s; a plain page's load timeout 20 s |
 | Hidden tab | frames removed after 2 minutes, back through *Starting…* |
 | Phones | start with live content off (a touch-only device, screen under 600 CSS px on its shorter side) |
 | Viewer reports | at most one a second per viewer (refused under 0.9 s on arrival; the viewer sends at most one every 1.5 s, so network delay does not meet the refusal), whole report each time, kept 60 s, at most 64 screens |
 | Messages from a page | 60 a second per frame |
-| Pictures | about 1,600 px per metre of screen width, at most 2,048 wide; 10 a second in sight (30 for a large screen in the operator's-eye view and in *Use*), 0 out of sight; at most rate + 2 accepted a second |
 
 The constants live in `shared/room-content.ts` (`LIVE`) and at the top of `viewer/src/room-frames.ts`.
 
@@ -249,9 +225,8 @@ The constants live in `shared/room-content.ts` (`LIVE`) and at the top of `viewe
 
 - `server/live-content.test.ts`: the address check against hostile input, the YouTube and Vimeo rewrite, the run name's test vectors, distribution on the real desk and rig, every command with undo, reports, routes and the public budget.
 - `server/no-outbound.test.ts`: no network calls in the server's code.
-- The browser check *live screen content* in `bun run check` (`tools/room-live-content-check.ts`; on software WebGL, as on the CI runner, it waits for the stalls of the first shader builds ([F-33](../60-lessons/failures-and-fixes.md#f-33))): a fake app page on another origin (`tools/live-provider.ts`); five frames on the desk with the notice; screens out of sight go live and pause only afterwards; *Look* and the face-away note; Undo by version; stacking and inert frames; an orbit drag over a live screen; *Use* straight on and at an oblique angle in the operator's eye, left by *Done*, a click outside and the page's leave; a second browser following `content.move` without reloads; Restart and its Undo; the click for another site; a refused view's sentence with Retry; `seen` from both browsers; the switch; Save picture's fallback; a lost graphics context; then the picture path on the rig's curved monitor (the fake page's `/pictures` sends a moving pattern): its pixels change while the points the seat hides do not, the frame stays parked, one redraw per content tick with a still camera (one and two picture screens: 10 renders a second), the picture sheet drawn alone (at least 5 a second, at most 3 walks of the whole scene a second) and pixel-identical to a whole render, screen light from the mean colour, rate 0 and nothing sent or redrawn out of sight, Save picture with the pictures, *Use* raising the frame and parking it again, the picture back after a lost context, and the plate for an app view and a plain page without pictures; the crash guard (a tab whose page process is crashed while it shows live frames loads again with the switch off and the status line's reason, ticked the frames return, and an ordinary reload keeps them); no errors in either browser (33 steps in about 60 s on 2026-12-05).
+- The browser check *live screen content* in `bun run check` (`tools/room-live-content-check.ts`; on software WebGL, as on the CI runner, it waits for the stalls of the first shader builds ([F-33](../60-lessons/failures-and-fixes.md#f-33))): a fake app page on another origin (`tools/live-provider.ts`); five frames on the desk with the notice; screens out of sight go live and pause only afterwards; *Look* and the face-away note; Undo by version; stacking and inert frames; an orbit drag over a live screen; *Use* straight on and at an oblique angle in the operator's eye, left by *Done*, a click outside and the page's leave; a second browser following `content.move` without reloads; Restart and its Undo; the click for another site; a refused view's sentence with Retry; `seen` from both browsers; the switch; Save picture's fallback; a lost graphics context; the crash guard (a tab whose page process is crashed while it shows live frames loads again with the switch off and the status line's reason, ticked the frames return, and an ordinary reload keeps them); the Simulation section: a new scene opens with its pictures, *Start new* puts six views on six screens with the layout's first, the rig's curved monitor shows the real page with every visible point of the curve inside its frame, *Join…* lists the fake app's runs and joins one, *Stop* gives the pictures back; no errors in either browser (30 steps in about 35 s on 2026-12-05).
 - The browser check *live screens that overlap* (`tools/room-screen-order-check.ts`, 17 s alone): plain-coloured pages on the control-room demo, ten views, the browser's own picture against the 3D view's depth ([C-116](../40-method/checks.md#live-screens-that-overlap-2026-12-03)).
-- `viewer/src/picture-render.test.ts`: which materials could make the picture screens drawn alone differ from a whole render, what a camera sees of a box, a bent sheet's outline in rows, and when something blended or unordered rules the sheets out or is asked about.
 - `tools/live-apps.test.ts`: the contract probe against stand-in answers; the probe itself (`bun run live-apps check`) and the reference host page are on [the screen protocol](screen-protocol.md).
 - Not a check: `tools/live-measure.ts` measures what the screens cost ([how to measure](timeline-and-performance.md#how-to-measure)).
 - The deploy's live check of the meta tag (above).

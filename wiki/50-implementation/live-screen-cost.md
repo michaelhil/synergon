@@ -97,7 +97,7 @@ the same day replaced ("put Leitbild screens on all stations instead of the defa
 views as pictures for several screens would save them too, but the owner ruled pictures of app pages out on 2026-12-03:
 a screen shows the real web page.
 
-### Pictures drawn alone (2026-12-03)
+### Pictures drawn alone (2026-12-03; retired 2026-12-05)
 
 The browser's 28 to 33 % of a core "with every screen out of sight" (the measuring rig's figure) was the two camera pictures on
 the rigs' curved monitors: hiding their frames hid nothing, as they are drawn inside the canvas, and each content tick's part
@@ -108,7 +108,7 @@ picture screen, a camera that moved, a pending shadow map, the first look, a los
 16 cases in Chrome and WebKit it was pixel-identical to a whole render every time.
 With every frame hidden from outside the browser went from 38 to 31 % of a core (lighting view), 36 to 30 % (daylight) and with
 real pages 56 to 33 %; the room alone is 1.5 to 2.4 %.
-The design, the cases, the proof and the figures: [pictures drawn alone](pictures-drawn-alone.md).
+Retired on 2026-12-05 with the picture path itself: curved screens now show the real page ([curved screens](live-screen-content.md#curved-screens)); the page that held the design, the cases and the proof went with it.
 
 ### Resting and waking (2026-12-04)
 
@@ -127,8 +127,7 @@ Five small changes to when a page is told to rest (`rate 0`) and when its frame 
   app (an out-of-sight frame loaded again): before, hidden, hello 0, still *Starting* after 3 s; after, hello 30, parked,
   live within 0.5 s, hidden again with `rate 0`.
 - **A plain page settles when it has loaded**, so out of sight its frame is hidden (`display: none`) rather than parked at
-  full size under the canvas, its video playing. A page that sends pictures still settles with its first picture, also
-  when it loaded before it said so. A frame in sight is never hidden by this: only a parked frame is hidden on settling,
+  full size under the canvas, its video playing. A frame in sight is never hidden by this: only a parked frame is hidden on settling,
   and a frame shown over its screen is not parked.
 - **A hidden tab rests every page at once** (`rate 0` to all, the one in *Use* too; a page that starts meanwhile hears
   it as `fps: 0` in its hello), and the pages are woken as above when the tab is shown again. Before, the pages heard

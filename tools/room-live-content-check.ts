@@ -2,11 +2,10 @@
 // frames over the desk's screens, the stacking that keeps the room orbiting, Use (click, drag and wheel reach the
 // page, square on and at an oblique angle in the operator's eye view), the three ways out, a second browser following
 // agent commands without reloading frames, Restart and Undo, the loading rule, Not answering, the viewers' reports,
-// the Settings switch, Save picture without tab capture, and a lost graphics context; then the picture path on the
-// rig's curved monitor: pictures drawn into the screen and hidden behind the seat, one redraw per content tick with a
-// still camera, the sheets drawn alone and pixel-identical to a whole render, screen light, Save picture with the
-// pictures, rate 0 out of sight, Use on a picture screen, a lost context, and the plate for pages without pictures on a
-// curved screen. Prints `ok <step>` or `FAIL <step>: …`; exit
+// the Settings switch, Save picture without tab capture, a lost graphics context, the crash guard; and first and last,
+// the Simulation section: the scene opens with its built-in pictures, Start new puts the item's views on the screens
+// (the layout's first; the rig's curved monitor shows the real page as a flat frame over the curve), Join lists the
+// app's runs and joins one, Stop gives every screen its picture back. Prints `ok <step>` or `FAIL <step>: …`; exit
 // code 1 on any failure.
 //   bun tools/room-live-content-check.ts
 // As on the CI runner (software WebGL; 8 to 15 min): CI=1 SYNERGON_CHROME_FLAGS="--use-angle=swiftshader
@@ -17,21 +16,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Browser, type Page } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
-import { startLiveProvider } from "./live-provider.ts";
+import { RUN, startLiveProvider } from "./live-provider.ts";
 import { FRAMES } from "../viewer/src/room-frames.ts";
-process.env.SYNERGON_DEMO_CONTENT ??= "off";   // run alone, as the header says, it opened real third-party pages and failed (T-09)
 
 const t0 = performance.now();
 const temp = mkdtempSync(join(tmpdir(), "synergon-live-content-"));
 const provider = startLiveProvider({ port: 0 });
 const views = ["one", "two", "three", "four", "five", "map"].map(id => ({ id, label: id[0]!.toUpperCase() + id.slice(1) }));
 const apps = [{ id: "fake", label: "Fake", origin: provider.url.origin, items: [
-  { id: "demo", label: "Demo item", page: "/app?run={run}&item={item}&view={view}", views },
+  { id: "demo", label: "Demo item", page: "/app?run={run}&item={item}&view={view}", runs: "/runs", views },
   { id: "silent", label: "Silent item", page: "/silent?run={run}&item={item}&view={view}", views: [{ id: "one", label: "One" }] },
   { id: "broken", label: "Broken item", page: "/refused?run={run}&item={item}&view={view}", views: [{ id: "map", label: "Map" }] },
-  { id: "pictures", label: "Picture item", page: "/pictures?run={run}&item={item}&view={view}", views: [...views, { id: "card", label: "Colour card" }] },
 ] }];
-const service = await serveRoom({ port: 0, dataDir: temp, apps, example: "small" });
+// the simulation layout: the rig's curved monitor and the desk's big left screen first
+const layout = [{ instance: "station-a", screen: "S_mon_screen", app: "fake", view: "one" }, { instance: "desk-a", screen: "S_big_screen_L", app: "fake", view: "two" }];
+const service = await serveRoom({ port: 0, dataDir: temp, apps, layout, example: "small" });
 const site = service.url.origin;
 const browsers = [await Browser.launch(), await Browser.launch()];
 let failures = 0;
@@ -171,6 +170,10 @@ try {
   const seated = (await command("state", {})).result.scene.people.some((p: { seat?: string }) => p.seat !== undefined);
   await drawn(A, seated);
   await watchNotices(A);
+  // 0. a scene opens with its built-in pictures: no source, no frame, no live screen
+  const opened = (await command("state", {})).result.scene.content;
+  step(!opened?.sources || Object.keys(opened.sources).length === 0, "a new scene opens with the built-in pictures: no source, no frame",
+    `${JSON.stringify(opened ?? null).slice(0, 120)}; frames ${await A.evaluate("document.querySelectorAll('.rv-frames iframe').length")}, live ${Object.keys(await debug(A)).length}`);
   await A.evaluate("window.__keys = []; addEventListener('keydown', e => __keys.push(e.key))");
 
   // 1. Operator desk › Screens › Fake › Demo item: five frames, Starting…, then holes; the keyboard panel keeps its picture
@@ -523,13 +526,34 @@ try {
   step(after12.lit > before12.lit * 0.9 && dark(before12.plate) && dark(after12.plate) && said === "loading", "lost graphics context: the view is drawn again with its environment and plates",
     `said at the loss: ${said}; lit samples ${before12.lit} → ${after12.lit}; plate ${JSON.stringify(before12.plate)} → ${JSON.stringify(after12.plate)}`);
 
-  // 14. pictures on the rig's curved monitor: Station A alone, from behind its seat. The second browser is closed first:
-  // its own picture pages would otherwise keep sending (it sees the monitors) and be counted with A's.
+  // 14. Simulation, from the panel's section: Start new puts the item's views on the screens, the layout's first: the
+  // rig's curved monitor shows view one as the real page, a flat frame on the curve's chord that covers the curve's
+  // outline (the curved screen cuts its hole); Join lists the app's runs and joins one; Stop gives the pictures back.
   await B.close();
-  const mon = "station-a/S_mon_screen", mon2 = "station-b/S_mon_screen";
-  const renders = (p: Page) => p.evaluate("window.__synergonRenders()") as Promise<{ renders: number; content: number; ticks: number }>;
-  const rendersPerS = async (p: Page, ms: number) => { const a = await renders(p); await sleep(ms); const b = await renders(p); return (b.renders - a.renders) * 1000 / ms; };
-  const sentOf = async (v: string) => ((await (await fetch(provider.url.origin + "/events")).json()) as { frames: Record<string, { sent?: number }> }).frames["/pictures?" + v]?.sent ?? 0;
+  await fetch(api + "/command", { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1" },
+    body: JSON.stringify({ id: "content.set", args: { content: { sources: {}, shows: {} } }, expectedVersion: (await command("state", {})).result.scene.version }) });
+  await until(A, "document.querySelectorAll('.rv-frames iframe').length === 0", 6000);
+  const mon = "station-a/S_mon_screen";
+  const sim = `[...document.querySelectorAll('.rm-section')].find(s => s.querySelector('.rm-section-title')?.textContent === 'Simulation')`;
+  /** The scene's panel (not an asset's focus panel or a component card), where the Simulation section is. */
+  const scenePanel = async () => {
+    await A.evaluate(`document.querySelector('[aria-label="Return to whole scene"]')?.click()`);
+    await until(A, `!document.querySelector('.rv-stage').dataset.focusedAsset`, 5000);
+    await A.evaluate(`document.querySelector('.rm-scroll [title="Close component controls"]')?.click()`);
+  };
+  await scenePanel();
+  const simButton = (text: string) => `[...((${sim})?.querySelectorAll('button') ?? [])].find(b => b.textContent.trim().startsWith(${JSON.stringify(text)}))`;
+  await until(A, `!!(${sim})?.querySelector('select[aria-label="App"]')`, 4000);
+  await A.evaluate(`(() => { const p = (${sim}).querySelector('select[aria-label="App"]'); if (p.value !== 'fake') { p.value = 'fake'; p.dispatchEvent(new Event('change')); } })()`);
+  await A.evaluate(`(() => { const p = (${sim}).querySelector('select[aria-label="Scenario"]'); p.value = 'demo'; p.dispatchEvent(new Event('change')); })()`);
+  await watchNotices(A);
+  await press(A, simButton("Start new"));
+  const started = await noticed(A, /Started Demo item on 6 screens/, 6000);
+  const listed14 = async () => (await (await fetch(api + "/content")).json() as { screens: { instance: string; screen: string; shows: { view?: string } | null }[] }).screens
+    .filter(x => x.shows).map(x => x.instance + "/" + x.screen + "=" + x.shows!.view);
+  const shows14 = await listed14();
+  step(!!started && shows14.length === 6 && shows14.includes(mon + "=one") && shows14.includes("desk-a/S_big_screen_L=two"),
+    "Simulation › Start new: the item's six views on six screens, the layout's first (curved monitor: one, desk: two)", (started ?? "no notice").replace(/\s+/g, " ") + "; " + shows14.join(", "));
   const focus = async (p: Page, label: string) => {
     await p.evaluate(`document.querySelector('[aria-label="Return to whole scene"]')?.click()`);
     await until(p, `!document.querySelector('.rv-stage').dataset.focusedAsset`, 5000);
@@ -537,149 +561,47 @@ try {
     await press(p, `document.querySelector('[aria-label=${JSON.stringify("Focus on " + label)}]')`);
     await until(p, `!!document.querySelector('.rv-stage').dataset.focusedAsset`, 5000);
   };
-  /** Points over a screen (page px) from its projected corners, each marked with whether the screen itself is the
-   *  nearest thing there (the page's own pick, with depth). */
-  const screenGrid = (p: Page, key: string) => p.evaluate(`(() => { const d = window.__synergonLive()[${JSON.stringify(key)}]; if (!d || !d.corners) return [];
-    const c = d.corners, b = document.querySelector('.rv-orbit').getBoundingClientRect(), out = [];
-    for (let i = 1; i < 16; i++) for (let j = 1; j < 6; j++) { const u = i / 16, v = j / 6;
-      const top = [c[0][0] + (c[1][0] - c[0][0]) * u, c[0][1] + (c[1][1] - c[0][1]) * u], bot = [c[3][0] + (c[2][0] - c[3][0]) * u, c[3][1] + (c[2][1] - c[3][1]) * u];
-      const x = b.left + top[0] + (bot[0] - top[0]) * v, y = b.top + top[1] + (bot[1] - top[1]) * v, any = window.__synergonLiveAt(x, y).any || '';
-      out.push([x, y, any.startsWith(${JSON.stringify(key)} + ':')]); }
-    return out; })()`) as Promise<[number, number, boolean][]>;
-  const pixels = (p: Page, pts: [number, number, boolean][]) => p.evaluate(`(() => { const c = document.querySelector('.rv-orbit canvas'), b = c.getBoundingClientRect(), x = document.createElement('canvas');
-    x.width = c.width; x.height = c.height; const g = x.getContext('2d'); g.drawImage(c, 0, 0); const k = c.width / b.width;
-    return ${JSON.stringify(pts)}.map(([px, py]) => [...g.getImageData(Math.round((px - b.left) * k), Math.round((py - b.top) * k), 1, 1).data]); })()`) as Promise<number[][]>;
-  const moved = (a: number[], b: number[]) => Math.abs(a[0]! - b[0]!) + Math.abs(a[1]! - b[1]!) + Math.abs(a[2]! - b[2]!) > 24;
-  /** Share of the screen's own points whose colour changed between two reads, and of the points something hides. */
-  async function change(p: Page, key: string) {
-    const grid = await screenGrid(p, key), before = await pixels(p, grid);
-    await sleep(700);
-    const after = await pixels(p, grid), own = grid.map((g, i) => [g[2], moved(before[i]!, after[i]!)] as const);
-    const share = (mine: boolean) => { const set = own.filter(o => o[0] === mine); return { n: set.length, changed: set.length ? set.filter(o => o[1]).length / set.length : 0 }; };
-    return { grid, screen: share(true), hidden: share(false), after };
-  }
-  const saturated = (q: number[] | undefined) => !!q && Math.max(q[0]!, q[1]!, q[2]!) - Math.min(q[0]!, q[1]!, q[2]!) > 60;
-  await command("content.show", { instance: "station-a", screen: "S_mon_screen", item: "pictures", app: "fake" });
   await focus(A, "Station A");
-  await view(A, "Back");
-  const pictured = await until(A, `(() => { const d = window.__synergonLive()['${mon}']; return d && d.picture && d.corners && d.state === 'showing' ? d : null; })()`, 15_000) as Record<string, unknown> | null;
+  await steady(A);
+  const real = await until<Record<string, unknown>>(A, `(() => { const d = window.__synergonLive()['${mon}']; return d && d.curved && d.framed && d.displayed && d.hole && d.state === 'showing' && (d.href ?? '').includes('view=one') ? d : null; })()`, 15_000);
   await frames(A, 3);
-  const c14 = await change(A, mon);
-  const flatFrame = await A.evaluate(`(() => { const f = document.querySelector('.rv-frames iframe[data-key="${mon}"]'); return !f || f.style.opacity !== '0' || f.style.transform !== 'translate(0px, 0px)' || window.__synergonLive()['${mon}'].displayed; })()`);
-  step(!!pictured && pictured.curved === true && !flatFrame && c14.screen.n >= 20 && c14.screen.changed >= 0.8 && c14.hidden.n >= 3 && c14.hidden.changed <= 0.1,
-    "a picture page on the rig's curved monitor: drawn into the screen (its pixels change), hidden behind the seat, its frame parked",
-    `screen ${c14.screen.n} points, ${Math.round(c14.screen.changed * 100)} % changed; hidden ${c14.hidden.n}, ${Math.round(c14.hidden.changed * 100)} % changed; flat frame ${flatFrame}; ${JSON.stringify(pictured && pictured.pictures)}`);
+  // the curve's own visible points (the page's pick, with depth) all lie inside the frame's quad (its homography inverted)
+  const cover = await A.evaluate(`(() => { const d = window.__synergonLive()['${mon}'], f = document.querySelector('.rv-frames iframe[data-key="${mon}"]');
+    if (!d?.corners || !f) return null;
+    const m = new DOMMatrix(f.style.transform), w = parseFloat(f.style.width), h = parseFloat(f.style.height), L = f.parentElement.getBoundingClientRect();
+    const [a, b, c, e, g, k, p, q, r] = [m.m11, m.m21, m.m41, m.m12, m.m22, m.m42, m.m14, m.m24, m.m44];
+    const det = a * (g * r - k * q) - b * (e * r - k * p) + c * (e * q - g * p);
+    const I = [g * r - k * q, c * q - b * r, b * k - c * g, k * p - e * r, a * r - c * p, c * e - a * k, e * q - g * p, b * p - a * q, a * g - b * e].map(x => x / det);
+    const c4 = d.corners, O = document.querySelector('.rv-orbit').getBoundingClientRect(); let own = 0, inside = 0;
+    for (let i = 1; i < 16; i++) for (let j = 1; j < 8; j++) { const u = i / 16, v = j / 8;
+      const top = [c4[0][0] + (c4[1][0] - c4[0][0]) * u, c4[0][1] + (c4[1][1] - c4[0][1]) * u], bot = [c4[3][0] + (c4[2][0] - c4[3][0]) * u, c4[3][1] + (c4[2][1] - c4[3][1]) * u];
+      const x = O.left + top[0] + (bot[0] - top[0]) * v, y = O.top + top[1] + (bot[1] - top[1]) * v;
+      if (!(window.__synergonLiveAt(x, y).any || '').startsWith('${mon}:')) continue;
+      own++; const X = x - L.left, Y = y - L.top, z = I[6] * X + I[7] * Y + I[8], U = (I[0] * X + I[1] * Y + I[2]) / z, V = (I[3] * X + I[4] * Y + I[5]) / z;
+      if (U >= -1 && U <= w + 1 && V >= -1 && V <= h + 1) inside++; }
+    return { own, inside }; })()`) as { own: number; inside: number } | null;
   await A.screenshot(join(temp, "curved.png"));
-  // no redraw storm: with a still camera, one redraw per content tick (10 a second), also with a second picture screen
-  const still1 = await rendersPerS(A, 2000);
-  // the picture-only render (picture-render.ts), the monitor seen from behind its seat: with a still camera and nothing but
-  // pictures changing, the sheet is drawn alone and the whole scene is not walked once per picture (until 2026-12-03 every
-  // content tick walked all 458 meshes of the demo, 7 to 8 ms of script each); and what the sheet alone draws is, pixel for
-  // pixel, what a whole render draws then
-  type Counted = { walks: number; screens: number; content: number; fallbacks: Record<string, number> };
-  const a16 = await A.evaluate("window.__synergonRenders()") as Counted;
-  await sleep(3000);
-  const b16 = await A.evaluate("window.__synergonRenders()") as Counted;
-  const walks16 = (b16.walks - a16.walks) / 3, alone16 = (b16.screens - a16.screens) / 3;
-  await A.evaluate("window.__synergonProveAlone(12)");
-  const alone = `window.__synergonProofs().filter(p => p.kind === "alone")`;
-  const proofs16 = (await until<{ differ: number; drawn: number; most: number }[]>(A, `(() => { const p = ${alone}; return p.filter(q => q.drawn > 0).length >= 3 ? p : null; })()`, 6000)) ?? await A.evaluate(alone) as { differ: number; drawn: number; most: number }[];
-  await A.evaluate("window.__synergonProveAlone(0)");
-  step(alone16 >= 5 && walks16 <= 3 && proofs16.length >= 3 && proofs16.every(p => p.differ === 0) && proofs16.filter(p => p.drawn > 0).length >= 2,
-    "pictures alone: a still camera draws the picture sheets alone, walks the scene at most 3 times a second, and the sheets alone are pixel-identical to a whole render",
-    `${alone16.toFixed(1)} drawn alone/s, ${walks16.toFixed(1)} walks/s, fallbacks ${JSON.stringify(b16.fallbacks)}; proofs ${proofs16.map(p => `${p.differ} of ${p.drawn} drawn px differ (most ${p.most})`).join("; ")}`);
-  await command("content.show", { instance: "station-b", screen: "S_mon_screen", item: "pictures", app: "fake" });
-  await A.evaluate(`document.querySelector('[aria-label="Return to whole scene"]')?.click()`);
-  await until(A, `!document.querySelector('.rv-stage').dataset.focusedAsset`, 5000);
-  await view(A, "Left");
-  await until(A, `(() => { const d = window.__synergonLive(); return d['${mon}']?.picture && d['${mon}'].point && d['${mon2}']?.picture && d['${mon2}'].point; })()`, 15_000);
-  await sleep(500);
-  const still2 = await rendersPerS(A, 2500);
-  const pictureRates = Object.values(await debug(A)).filter(d => (d as { picture?: boolean }).picture).map(d => (d as { rate?: number }).rate);
-  step(still1 >= 6 && still1 <= 11.5 && still2 >= 6 && still2 <= 11.5 && pictureRates.length === 2 && pictureRates.every(r => r === 10),
-    "no redraw storm: a still camera redraws once per content tick (one or two picture screens at 10 a second)", `${still1.toFixed(1)} and ${still2.toFixed(1)} renders/s; rates ${pictureRates.join(",")}`);
-  // screen light from the pictures' mean colour (no read-back): applied at most twice a second
-  const light = await until<number[]>(A, `window.__synergonLive()['${mon}']?.light`, 3000);
-  step(!!light && light.length === 3 && saturated(light), "screen light takes the picture's mean colour", JSON.stringify(light));
-  // rate 0 out of sight: only the freestanding display in view; the picture pages stop and nothing is redrawn
-  await clearEvents();
-  const displayLabel = (await command("state", {})).result.scene.instances.find((i: { id: string }) => i.id === "display-a").label;
-  await focus(A, displayLabel);
-  await until(A, `(() => { const d = window.__synergonLive(); return !d['${mon}'].point && !d['${mon2}'].point && d['${mon}'].rate === 0 && d['${mon2}'].rate === 0; })()`, 5000);
-  await sleep(1500);
-  const sentA = await sentOf("one"), sentB = await sentOf("two"), away = await rendersPerS(A, 2200);
-  const sentA2 = await sentOf("one"), sentB2 = await sentOf("two");
-  const toldZero = (await events()).filter(e => e.type === "message:rate" && (e as unknown as { fps: number }).fps === 0 && e.page === "/pictures").length;
-  step(toldZero >= 2 && sentA2 === sentA && sentB2 === sentB && away <= 0.5, "out of sight: picture pages told rate 0 send nothing, and nothing is redrawn",
-    `rate 0 told ${toldZero}×; sent ${sentA}→${sentA2}, ${sentB}→${sentB2}; ${away.toFixed(1)} renders/s`);
-  // Save picture: the pictures are in the canvas, so the saved picture has them (no tab capture, no labels). The screen shows a
-  // plain colour card for this step: the pattern's white bars and counter lay on the sampled points in 25 to 35 % of 60 reads
-  // (10 of the 11 failures of this check in the log; release review, 2026-12-02), and white is not a picture's colour here.
-  const showing = (v: string) => `(() => { const d = window.__synergonLive()['${mon}']; return d && d.picture && d.corners && d.rate === 10 && d.state === 'showing' && (d.href ?? '').includes('view=${v}') && d.pictures?.uploads >= 3 ? d : null; })()`;
-  await command("content.show", { instance: "station-a", screen: "S_mon_screen", item: "pictures", app: "fake", view: "card" });
-  await focus(A, "Station A");
-  await view(A, "Back");
-  const carded = await until(A, showing("card"), 15_000);
-  await sleep(600);
-  const onScreen = (await screenGrid(A, mon)).filter(g => g[2]);
-  await A.call("Page.setDownloadBehavior", { behavior: "allow", downloadPath: temp });
-  const pngsBefore = new Set(readdirSync(temp).filter(f => f.endsWith(".png")));
-  await watchNotices(A);   // (the page was reloaded since)
-  await press(A, `document.querySelector('[aria-label="Save picture"]')`);
-  const savedA = await noticed(A, /Room picture saved/, 15_000);
-  let png2: string | undefined;
-  for (let n = 0; n < 50 * SLOW && !png2; n++) { png2 = readdirSync(temp).find(f => f.endsWith(".png") && !pngsBefore.has(f) && !["curved.png"].includes(f)); if (!png2) await sleep(100); }
-  let savedPixels: number[][] = [];
-  if (png2 && onScreen.length) {
-    const b64 = readFileSync(join(temp, png2)).toString("base64");
-    savedPixels = await A.evaluate(`(async () => { const img = new Image(); img.src = 'data:image/png;base64,${b64}'; await img.decode();
-      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
-      const stage = document.querySelector('.rv-stage').getBoundingClientRect(), k = img.width / stage.width;
-      return ${JSON.stringify(onScreen)}.map(([px, py]) => [...x.getImageData(Math.round((px - stage.left) * k), Math.round((py - stage.top) * k), 1, 1).data]); })()`);
-  }
-  step(!!carded && !!savedA && !/labels/.test(savedA) && savedPixels.length >= 20 && savedPixels.filter(saturated).length >= savedPixels.length * 0.8,
-    "Save picture includes the pictures on the curved monitor (no labels, no tab capture)", `${(savedA ?? "").replace(/\s+/g, " ")}; ${savedPixels.filter(saturated).length}/${savedPixels.length} picture pixels`);
-  await command("content.show", { instance: "station-a", screen: "S_mon_screen", item: "pictures", app: "fake", view: "one" });
-  await until(A, showing("one"), 15_000);
-  // Use on a picture screen: the parked frame is raised flat in front of the view and gets the click; Done parks it again
-  const usePoint = await (async () => { for (const g of onScreen) if (await A.evaluate(`window.__synergonLiveAt(${g[0]}, ${g[1]}).screen === '${mon}'`)) return g; return null; })();
-  let used = false, detailUse = "no point on the monitor to double-click";
-  if (usePoint) {
-    await click(A, usePoint[0], usePoint[1], 2);
-    const inUse = await until(A, `document.querySelector('.rv-stage').dataset.liveUse === '${mon}'`, 3000);
-    await steady(A);
-    const raised = await A.evaluate(`(() => { const f = document.querySelector('.rv-frames iframe[data-key="${mon}"]'); return !!f && f.style.opacity === '' && f.style.zIndex === '2' && f.style.transform.startsWith('matrix3d'); })()`);
-    await clearEvents();
-    const b = await framePoint(A, mon, 140, 144);
-    if (b) await click(A, b[0], b[1]);
-    await sleep(500);
-    const clicked = (await events()).some(e => e.page === "/pictures" && e.type === "click" && e.target === "ack");
-    await press(A, `document.querySelector('.rv-use-done')`);
-    await until(A, `!document.querySelector('.rv-stage').dataset.liveUse`, 3000);
-    await steady(A);
-    const parked = await A.evaluate(`(() => { const f = document.querySelector('.rv-frames iframe[data-key="${mon}"]'); const d = window.__synergonLive()['${mon}']; return !!f && f.style.opacity === '0' && f.style.transform === 'translate(0px, 0px)' && f.hasAttribute('inert') && d.picture && !d.displayed; })()`);
-    used = !!inUse && raised && clicked && parked;
-    detailUse = `use ${!!inUse}, raised ${raised}, click ${clicked}, parked again ${parked}`;
-  }
-  step(used, "Use on a picture screen: the frame is raised flat in front of the view, takes the click, and is parked again after Done", detailUse);
-  // a lost graphics context: the picture is uploaded again and keeps moving
-  await A.evaluate("window.__synergonLoseContext()");
-  await sleep(400);
-  const c15 = await change(A, mon);
-  step(c15.screen.n >= 20 && c15.screen.changed >= 0.8 && c15.after.filter((q, i) => c15.grid[i]![2] && saturated(q)).length >= c15.screen.n * 0.6,
-    "after a lost graphics context the picture is drawn again and keeps moving", `${Math.round(c15.screen.changed * 100)} % of ${c15.screen.n} changed, ${c15.after.filter((q, i) => c15.grid[i]![2] && saturated(q)).length} in colour`);
-  // pages without pictures on a curved screen: an app view (ready without pixels) and a plain page (no greeting) get
-  // the plate "This page cannot be shown on a curved screen", never a flat frame
-  await command("content.show", { instance: "station-a", screen: "S_mon_screen", item: "demo", app: "fake", view: "five" });
-  const appFlat = await until(A, `(() => { const d = window.__synergonLive()['${mon}']; return d && d.state === 'flat_only' && !d.framed && !d.picture; })()`, 6000);
-  await command("content.show", { instance: "station-a", screen: "S_mon_screen", url: provider.url.origin + "/page" });
-  const sawFrame = await A.evaluate(`(() => { window.__flatSeen = false; const t = setInterval(() => { const f = document.querySelector('.rv-frames iframe[data-key="${mon}"]'); if (f && f.style.opacity !== '0' && f.style.display !== 'none') __flatSeen = true; }, 50); setTimeout(() => clearInterval(t), 6000); return true; })()`);
-  const pageFlat = await until(A, `(() => { const d = window.__synergonLive()['${mon}']; return d && d.state === 'flat_only' && !d.framed; })()`, 8000);
-  // (Station A is in focus: its panel shows its Screens section)
-  const card = await until<string>(A, `(() => { const s = [...document.querySelectorAll('.rm-live-status')].map(e => e.innerText).find(t => /curved/.test(t)); return s || null; })()`, 3000);
-  step(!!appFlat && !!pageFlat && !!sawFrame && !(await A.evaluate("window.__flatSeen")) && !!card,
-    "pages without pictures on a curved screen show the plate (app view and plain page), never a flat frame", `app ${!!appFlat}, page ${!!pageFlat}; ${(card ?? "").replace(/\s+/g, " ")}`);
-  await command("content.clear", { instance: "station-a" }); await command("content.clear", { instance: "station-b" });
+  step(!!real && !!cover && cover.own >= 20 && cover.inside === cover.own,
+    "the rig's curved monitor shows the real page: a frame over the curve (hole cut, displayed), covering every visible point of the curve",
+    `${real ? "showing" : JSON.stringify((await debug(A))[mon])}; ${cover ? cover.inside + " of " + cover.own + " curve points inside the frame" : "no corners or frame"}`);
+  // Join: the app's runs listed by the browser (short code, scenario, clock, state, watchers); picking one joins it
+  await scenePanel();
+  await press(A, simButton("Join"));
+  const row = await until<string>(A, `[...((${sim})?.querySelectorAll('.rm-sim-pick') ?? [])].map(b => b.textContent).find(t => /Demo item/.test(t)) || null`, 6000);
+  await watchNotices(A);
+  await press(A, `(${sim}).querySelector('.rm-sim-pick')`);
+  const joined = await noticed(A, /Joined Demo item/, 6000);
+  const src14 = (await (await fetch(api + "/content")).json() as { sources: { name?: string }[] }).sources;
+  const rejoined = await until(A, `(() => { const d = window.__synergonLive()['${mon}']; return d && d.framed && d.state === 'showing' && (d.href ?? '').includes('run=${RUN}'); })()`, 10_000);
+  step(!!row && /09:15/.test(row) && /2 watching/.test(row) && !!joined && src14.length === 1 && src14[0]!.name === RUN && !!rejoined,
+    "Simulation › Join lists the app's runs and joins the one picked (the screens load that run)",
+    `row ${JSON.stringify(row)}; ${(joined ?? "no notice").replace(/\s+/g, " ")}; sources ${JSON.stringify(src14.map(x => x.name))}`);
+  // Stop: every screen of the app back to its picture
+  await watchNotices(A);
+  await press(A, simButton("Stop"));
+  const stopped = await noticed(A, /Stopped Demo item/, 6000);
+  const gone14 = await until(A, "document.querySelectorAll('.rv-frames iframe').length === 0 && Object.keys(window.__synergonLive()).length === 0", 6000);
+  step(!!stopped && !!gone14 && (await listed14()).length === 0, "Simulation › Stop gives every screen its built-in picture back", (stopped ?? "no notice").replace(/\s+/g, " "));
 
   // 12b. the crash guard: a tab whose page ends while it shows live frames (here Page.crash; on an iPhone, Safari ending
   // a page that uses too much memory and loading it again) comes back with live content off, the switch unticked and
