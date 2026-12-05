@@ -1973,3 +1973,13 @@ yard framed its 2 camera pages on the curved monitors, *Start new* of Leitbild's
 *Stop* took its frames away again; no page error. A demo scene reset to its default holds no source (pictures only).
 Not yet: the seven new Leitbild scenarios and the runs list answer only after Leitbild's own release (its runs route is
 404 today), so `bun run live-apps check` still fails Leitbild's list line until then.
+
+## 2026-12-05 · Leitbild's eight scenarios and its runs list seen working on the public site
+
+Leitbild released its side (its release 20261205T215738Z-0878c97dbe: no visitor limits, eight items, the runs route,
+409 for a known run name with another item, no map frames at rest). `bun run live-apps check`: all 4 passed (Leitbild
+8 items and 40 views, Fieldwork 1 and 31, both equal to `server/live-apps.json`; both allow Synergon to frame them), so
+no refresh was needed. Then on the public demo in headless Chrome (*tested*, once): the demo opened with no frame;
+*Start new* of Leitbild's *Supply run* showed "Live on 5 screens" (dashboard and map pages, the map on the wall);
+Leitbild's runs route listed the run as playing with one watcher; *Stop* took the 5 frames away; *Join…* then listed
+two runs (off-site power playing, supply run held after its watcher left); no page error. The demo scene was reset after.
