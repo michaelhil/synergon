@@ -14,7 +14,7 @@ import { strict as assert } from "node:assert";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Browser, type Page } from "./render.ts";
+import { Browser } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
 process.env.SYNERGON_DEMO_CONTENT ??= "off";
 
