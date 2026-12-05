@@ -1,0 +1,145 @@
+<!doctype html>
+<!-- Synergon's reference host for the screen protocol (live-surfaces/1): it frames ONE page as Synergon does (the same
+     sandbox, allow, referrer policy and inert rule as viewer/src/room-frames.ts) and runs the contract's script with a
+     pass/fail list. The contract: Synergon's wiki, 50-implementation/screen-protocol.md.
+     An app copies this file UNCHANGED into its own repository and runs its browser check against the copy.
+     Copied from Synergon's tools/live-host.html at commit: (fill in when copying)
+
+     Serve it from a loopback address (apps greet http://127.0.0.1:* and http://localhost:*; a file:// page has no
+     origin), for example:
+       bun -e 'Bun.serve({ hostname: "127.0.0.1", port: 4199, fetch: () => new Response(Bun.file("live-host.html")) })'
+     then open  http://127.0.0.1:4199/?page=<the page's address, URL-encoded>
+       &kind=page   a plain page of a trusted site that greets (no allow-forms, credentialless), default: app
+       &width=1280&height=720   the layout size (and the picture size asked of a page that sends pictures)
+     A browser check waits for document.body.dataset.result ("pass" or "fail"), reads window.liveHost.steps, and
+     presses Esc when document.body.dataset.wants is "escape" (the frame then has the keyboard). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>live-surfaces/1 host</title>
+<style>
+  body { margin: 16px; font: 14px/1.45 system-ui, sans-serif; background: #14171c; color: #e3e6eb; }
+  #stage { position: relative; width: 640px; height: 360px; overflow: hidden; background: #000; }
+  #stage iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; }
+  #stage canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  li.pass::marker { content: "PASS  "; color: #5fce93; } li.fail::marker { content: "FAIL  "; color: #ff7b72; }
+  li.skip::marker { content: "skip  "; color: #9ba4b1; } li.run::marker { content: "…     "; }
+  ol { padding-left: 4.5em; } pre { color: #9ba4b1; white-space: pre-wrap; } small { color: #9ba4b1; }
+</style>
+</head>
+<body>
+<h1 id="verdict">live-surfaces/1: running…</h1>
+<div id="stage"></div>
+<ol id="steps"></ol>
+<pre id="log"></pre>
+<script>
+(async () => {
+  // Synergon's values (viewer/src/room-frames.ts: SANDBOX, ALLOW, makeFrame; shared/room-content.ts: LIVE)
+  const PROTOCOL = "live-surfaces/1", READY_MS = 30000;
+  const SANDBOX = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox";
+  const ALLOW = "gamepad 'none'; storage-access 'none'; media-playback-while-not-visible 'none'";
+  const q = new URLSearchParams(location.search), address = q.get("page") || "", kind = q.get("kind") === "page" ? "page" : "app";
+  const W = Number(q.get("width")) || 1280, H = Number(q.get("height")) || 720;
+  const $ = id => document.getElementById(id), steps = [], seen = [];
+  window.liveHost = { done: false, steps };
+  const finish = () => {
+    const failed = steps.filter(s => s.result === "fail").length;
+    window.liveHost.done = true; document.body.dataset.result = failed ? "fail" : "pass";
+    $("verdict").textContent = "live-surfaces/1: " + (failed ? failed + " step(s) FAILED" : "all steps passed");
+  };
+  const step = (name, result, detail = "") => {
+    let s = steps.find(x => x.name === name);
+    if (!s) { steps.push(s = { name, li: $("steps").appendChild(document.createElement("li")) }); }
+    s.result = result; s.detail = detail; s.li.className = result;
+    s.li.textContent = name + " "; s.li.appendChild(document.createElement("small")).textContent = detail;
+  };
+  let origin = "";
+  try { origin = new URL(address).origin; } catch (e) {}
+  if (!/^https?:\/\//.test(origin)) { step("a page address in ?page=", "fail", "give the page's full address, URL-encoded"); return finish(); }
+
+  // ---- the frame, exactly as Synergon makes it
+  const el = document.createElement("iframe"), canvas = document.createElement("canvas");
+  el.setAttribute("sandbox", SANDBOX + (kind === "app" ? " allow-forms" : ""));
+  el.setAttribute("allow", ALLOW);
+  el.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+  if (kind === "page") el.setAttribute("credentialless", "");
+  el.setAttribute("inert", ""); el.tabIndex = -1;
+  el.style.width = W + "px"; el.style.height = H + "px"; el.style.transform = "scale(" + 640 / W + ")";
+  $("stage").style.height = Math.round(640 * H / W) + "px";
+
+  // ---- messages: only from the frame's own window and the page's exact origin, as Synergon reads them
+  let pixels = false, operable = false, use = false, fps = 30, waiting = [];
+  const post = m => { try { el.contentWindow.postMessage({ protocol: PROTOCOL, ...m }, origin); } catch (e) {} };
+  const hello = (extra = {}) => post({ type: "hello", width: W, height: H, fps, use, ...(pixels ? { pixels: true } : {}), ...extra });
+  addEventListener("message", e => {
+    if (e.source !== el.contentWindow || e.origin !== origin || !e.data || e.data.protocol !== PROTOCOL) return;
+    const m = e.data, t = performance.now();
+    if (m.type === "frame" && m.bitmap) {   // a picture: drawn as Synergon's screen would show it, then closed
+      canvas.width = m.bitmap.width; canvas.height = m.bitmap.height; canvas.getContext("2d").drawImage(m.bitmap, 0, 0); m.bitmap.close();
+    } else $("log").textContent = (seen.slice(-11).map(x => x.line).join("\n") + "\n" + (Math.round(t) + " ms  " + JSON.stringify(m)).slice(0, 200)).trim();
+    seen.push({ t, m, line: (Math.round(t) + " ms  " + (m.type === "frame" ? "frame" : JSON.stringify(m))).slice(0, 200) });
+    if (m.type === "ready") { pixels = m.pixels === true; operable = m.operable === true; el.style.opacity = pixels ? "0" : "1"; hello(); }
+    waiting = waiting.filter(w => !(w.test(m) && (w.done(m), true)));
+  });
+  /** The next message that passes `test`, or null after `ms`. */
+  const next = (test, ms) => new Promise(resolve => {
+    const w = { test, done: m => { clearTimeout(timer); resolve(m); } }, timer = setTimeout(() => { waiting = waiting.filter(x => x !== w); resolve(null); }, ms);
+    waiting.push(w);
+  });
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const isLive = m => (m.type === "status" && m.state === "live") || (pixels && m.type === "frame");
+  const since = t => seen.filter(x => x.t >= t);
+  const describe = m => m ? JSON.stringify(m.type === "frame" ? { type: "frame" } : m) : "nothing";
+  el.addEventListener("load", () => hello());   // Synergon says hello on every load; the one after `ready` counts
+  const load = () => { el.src = address; };   // setting it again loads the page again
+
+  // ---- the script
+  step("1 ready within 30 s", "run"); step("2 hello answered with status live", "run");
+  const settled = m => isLive(m) || (m.type === "status" && (m.state === "refused" || m.state === "ended"));
+  let ready = next(m => m.type === "ready", READY_MS), live = next(settled, 2 * READY_MS);
+  $("stage").append(canvas, el); load();
+  const r = await ready;
+  step("1 ready within 30 s", r ? "pass" : "fail", r ? "operable " + operable + ", pixels " + pixels : "the page never said ready: is this host's origin on its list, and in its frame-ancestors?");
+  if (!r) { step("2 hello answered with status live", "skip"); return finish(); }
+  const l = await live;
+  step("2 hello answered with status live", l && isLive(l) ? "pass" : "fail", l ? describe(l) : "no status live" + (pixels ? " and no picture" : "") + " in 60 s; last: " + describe(seen.at(-1)?.m));
+  if (!l || !isLive(l)) return finish();   // the rest of the script needs a page that shows
+
+  step("3 rate 0: nothing for 5 s", "run");
+  fps = 0; post({ type: "rate", fps: 0 }); await sleep(500);   // what was already on its way
+  let t0 = performance.now(); await sleep(5000);
+  const noise = since(t0).filter(x => pixels ? x.m.type === "frame" : true);
+  step("3 rate 0: nothing for 5 s", noise.length ? "fail" : "pass", noise.length ? noise.length + " message(s) while resting, first " + describe(noise[0].m)
+    : "no message (a host cannot see drawing, timers or requests: check those in the page's own test)");
+
+  step("4 wake: live again at once, no other state shown", "run");
+  fps = pixels ? 10 : 30; t0 = performance.now(); live = next(isLive, 3000); post({ type: "rate", fps }); hello();
+  const woke = await live, odd = since(t0).find(x => x.m.type === "status" && x.m.state !== "live");
+  step("4 wake: live again at once, no other state shown", woke && !odd ? "pass" : "fail", odd ? "said " + describe(odd.m) + " after a rest: a rest is not a lost connection"
+    : woke ? Math.round(seen.at(-1).t - t0) + " ms after rate " + fps + " and a hello" : "no status live within 3 s of rate " + fps + " and a hello (status is sent again on each hello)");
+
+  step("5 an unknown message and an unknown field are ignored", "run");
+  t0 = performance.now(); live = next(isLive, 3000);
+  post({ type: "x-not-in-this-version", anything: [1, 2, 3] }); hello({ added_later: { any: "value" } });
+  const still = await live, upset = since(t0).find(x => x.m.type === "status" && x.m.state !== "live");
+  step("5 an unknown message and an unknown field are ignored", still && !upset ? "pass" : "fail", upset ? "said " + describe(upset.m) : still ? "still live, hello with an extra field answered" : "a hello with an extra field was not answered");
+
+  step("6 a reload says ready again and goes live again", "run");
+  ready = next(m => m.type === "ready", READY_MS); load();
+  const again = await ready; live = next(isLive, 2 * READY_MS);
+  const relive = again && await live;
+  step("6 a reload says ready again and goes live again", relive ? "pass" : "fail", !again ? "no second ready in 30 s" : relive ? "ready once per start of the page" : "ready, but no status live after the hello");
+
+  if (!operable) { step("7 use, then Esc gives leave", "skip", "the page says it cannot be operated (operable: false)"); return finish(); }
+  step("7 use, then Esc gives leave", "run", "press Esc now (20 s)");
+  use = true; el.removeAttribute("inert"); el.tabIndex = 0; post({ type: "use", active: true }); el.focus();
+  document.body.dataset.wants = "escape";
+  const left = await next(m => m.type === "leave", 20000);
+  delete document.body.dataset.wants;
+  use = false; post({ type: "use", active: false }); el.setAttribute("inert", ""); el.tabIndex = -1;
+  step("7 use, then Esc gives leave", left ? "pass" : "fail", left ? "leave received; use {active: false} sent" : "no leave in 20 s after use {active: true} (was Esc pressed inside the frame?)");
+  finish();
+})();
+</script>
+</body>
+</html>

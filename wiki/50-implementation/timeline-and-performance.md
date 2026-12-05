@@ -2,7 +2,7 @@
 title: Timeline and performance
 tldr: How long everything took on 2026-11-23, phase by phase - about 3.5 hours of planning with 16 agents, then 2 hours 46 minutes from the first implementation step to the round-2 verdict with 14 agent runs - with every agent run's duration, tokens and tool calls, the measured run times of every tool, and the model's size at each stage. All figures come from one Apple M2 machine and one run.
 status: living
-updated: 2026-12-04
+updated: 2026-12-05
 tags: [performance, timeline, agents, implementation]
 ---
 
@@ -328,7 +328,7 @@ people's surroundings were worked out three times a change (1.6 ms each).
 
 ### Starting and ending an orbit (2026-12-04, measured, nothing changed)
 
-A moving camera draws at pixel ratio 1 and a still one at ratio 2 ([live screen content](live-screen-content.md#running-cost-orbiting-and-a-still-camera)).
+A moving camera draws at pixel ratio 1 and a still one at ratio 2 ([live screen content](live-screen-cost.md#running-cost-orbiting-and-a-still-camera)).
 Each switch resizes the drawing buffer, and that frame blocks. Measured (*tested*) in headless Chrome for Testing 156 on the M2
 (Metal), the control-room demo, live content off, device pixel ratio 2, a local server, six 1.5 s drags per case, one run each:
 
@@ -378,6 +378,36 @@ Nothing is missing in the close views (looked at side by side, enlarged). The ou
 in which a person's see-through parts are drawn, which three sorts by the sphere's centre, now one centre for the whole
 person; not proven. Not measured: frame times (the saving is the shadow maps' and the view's draw calls), Firefox, WebKit.
 Script and pictures: `work/perf-plan-2026-12-04/s1/cull.ts`, `cull-*.png` (not committed).
+
+## How to measure
+
+One committed tool measures a room with its live screens: `tools/live-measure.ts` (since 2026-12-05). It replaces
+`tools/live-orbit-measure.ts`, `tools/live-pictures-measure.ts` and the scratch scripts of the December work, whose
+figures on this page and on [what live screens cost](live-screen-cost.md) stand as measured then.
+
+```
+bun run serve                                                  # a local server, in another terminal
+bun tools/live-measure.ts                                      # its homepage's demo, in Chromium
+bun tools/live-measure.ts <scene address> --engine webkit --take 2
+bun tools/live-measure.ts table work/live-measure/chromium.jsonl   # one line per measured window
+```
+
+- **One visit, about four minutes, always the same windows:** start-up (the room drawn, every screen showing), the bytes
+  each framed site fetched, rest at 32 s, 65 s, 130 s and 190 s (20 s each), an orbit drag of 20 s with the wake after it,
+  a late orbit of 10 s with its wake, then the processes named by site. Per window: CPU as % of one processor core
+  summed over the browser's processes, memory (footprint), the room page's frames a second and long frames, and the
+  animation frames each site's documents asked for.
+- **Engines:** Chromium by default (the whole Chrome for Testing in its new headless mode), `--engine webkit` or
+  `firefox` for Playwright's builds. Zen is not among them and has no committed measurement.
+- **Always headless and silent**, with a fresh profile per visit; macOS only. Rows go to `work/live-measure/`, which is
+  never committed.
+- **A demo with content frames the real apps**, on a local server too. For the room alone start the server with
+  `SYNERGON_DEMO_CONTENT=off` and pass `--screens 0`. On the public site at most three visits in a row, with nothing
+  else measuring the shared server.
+- **With every figure say** the engine, the number of visits and the machine's load, and compare before and after on
+  the same machine state. One visit is an observation, not a result. Measure on mains power: in the tool's
+  trial run on a low battery, Chromium drew a still page at 30 frames a second instead of 60.
+- What opening a scene costs in milestones and bytes is a different tool, `tools/startup-measure.ts` ([above](#opening-a-scene)).
 
 ## Model statistics per stage
 

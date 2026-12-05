@@ -642,7 +642,7 @@ Opening the demo scene was measured end to end in a real browser (`tools/startup
 
 ## 2026-11-29 · Orbiting with live screens: about 3× the frame rate
 
-The furnished demo (9 live screens, lighting view) orbited at about 18–28 frames a second in headed Chrome on the development Mac; the owner's gate is 60. Traces showed the GPU, not the main thread: Synergon's own lighting-view render took 26–28 ms per frame at pixel ratio 2 (13 screen area lights about 17 ms, 8 spot lights about 7, shadow maps redrawn every frame 2–3), and a GPU that busy made the compositor wait on every frame's surface. Five changes: shadow maps are kept while only the camera moves; a moving camera draws at pixel ratio 1 and sharp again 160 ms after it stops; area lights skip points behind them before their set-up (same picture); live pages are told `rate 0` during a sustained movement; a picture redraws only the picture screens' part of the view (pixel-identical). After, median of 3 in the same conditions: all 9 screens 17.7 → 52 fps (p95 102 → 34 ms), desk only 21 → 53, live content off 24 → 60 fps (p95 18 ms); ife.no or Fieldwork alone 60. What is left is Leitbild's: its six views keep its renderer 25–30 % busy at `rate 0` and their late frames hold the compositor (p95 33 ms). The still camera is unchanged ([live screen content](50-implementation/live-screen-content.md#running-cost-orbiting-and-a-still-camera), [failures and fixes F-34](60-lessons/failures-and-fixes.md#f-34--orbit-performance-was-measured-in-daylight-on-battery-and-on-a-shared-machine)). `tools/live-orbit-measure.ts` repeats the measurements.
+The furnished demo (9 live screens, lighting view) orbited at about 18–28 frames a second in headed Chrome on the development Mac; the owner's gate is 60. Traces showed the GPU, not the main thread: Synergon's own lighting-view render took 26–28 ms per frame at pixel ratio 2 (13 screen area lights about 17 ms, 8 spot lights about 7, shadow maps redrawn every frame 2–3), and a GPU that busy made the compositor wait on every frame's surface. Five changes: shadow maps are kept while only the camera moves; a moving camera draws at pixel ratio 1 and sharp again 160 ms after it stops; area lights skip points behind them before their set-up (same picture); live pages are told `rate 0` during a sustained movement; a picture redraws only the picture screens' part of the view (pixel-identical). After, median of 3 in the same conditions: all 9 screens 17.7 → 52 fps (p95 102 → 34 ms), desk only 21 → 53, live content off 24 → 60 fps (p95 18 ms); ife.no or Fieldwork alone 60. What is left is Leitbild's: its six views keep its renderer 25–30 % busy at `rate 0` and their late frames hold the compositor (p95 33 ms). The still camera is unchanged ([live screen content](50-implementation/live-screen-cost.md#running-cost-orbiting-and-a-still-camera), [failures and fixes F-34](60-lessons/failures-and-fixes.md#f-34--orbit-performance-was-measured-in-daylight-on-battery-and-on-a-shared-machine)). `tools/live-orbit-measure.ts` repeats the measurements.
 
 ## 2026-11-29 · The operator appears sooner
 
@@ -665,7 +665,7 @@ rest instead of 34–37 %, send nothing, and are current again 0.1–0.3 s after
 furnished demo with all nine screens holds 58 fps with a p95 of 16.8 ms (headless, production). The same day every new demo
 showed "This view could not start" on its Leitbild screens: the shared screens' workspace had reached its 2 GB storage
 budget with runs kept 24 h. Leitbild now deletes the least recently used unwatched runs to make room for a new one, keeps
-an unwatched run 6 h and sweeps every 15 min ([live screen content](50-implementation/live-screen-content.md#running-cost-orbiting-and-a-still-camera)).
+an unwatched run 6 h and sweeps every 15 min ([live screen content](50-implementation/live-screen-cost.md#running-cost-orbiting-and-a-still-camera)).
 `tools/startup-measure.ts` and `tools/live-orbit-measure.ts` no longer take focus: headless by default, `--headed` opens a
 background window on macOS. Headless cold loads with live screens are far slower than headed ones on production (operator
 18–20 s against 2.6 s), and a background window is throttled by macOS, so neither stands in for the other.
@@ -1250,7 +1250,7 @@ for content. Existing scenes, the shared example included, are not changed.
 
 With 16 shows the viewer's cap of 12 live frames left the four furthest screens on a plate with the scenario's name,
 so the cap is now 16 (`LIVE.maxFrames`). What it costs, measured once each in headless Chrome
-([live screen content](50-implementation/live-screen-content.md#running-cost-orbiting-and-a-still-camera)): still 60 → 57
+([live screen content](50-implementation/live-screen-cost.md#running-cost-orbiting-and-a-still-camera)): still 60 → 57
 fps, orbiting 43 → 36 fps, CPU with a still camera 51 → 119 % of one core, memory 1.2 → 2.2 GB. Seen locally
 (*tested*, headless): all 16 screens report `showing` in the one run; pictures in `work/demo-leitbild/shots/`.
 `server/live-content.test.ts` checks the control room's content and that the cap covers it. Updated: the demo's table
@@ -1800,7 +1800,7 @@ settled once loaded, so out of sight it is hidden and rested rather than parked 
 to rest at once and wakes them when shown (the two-minute removal stays). The lighting view's screen light colours no longer
 redraw the shadow maps. People out of the view or out of a lamp's light are no longer drawn (their culling was off). A comment
 now says why the frames' brightness filter stays.
-[Resting and waking](50-implementation/live-screen-content.md#resting-and-waking-2026-12-04),
+[Resting and waking](50-implementation/live-screen-cost.md#resting-and-waking-2026-12-04),
 [people out of sight](50-implementation/timeline-and-performance.md#people-out-of-sight-are-not-drawn-2026-12-04).
 
 Checked (*tested*, headless Chrome on the M2, local servers, one run per build unless said): unit tests for the reset, the
@@ -1837,7 +1837,7 @@ Runs fill it), "a run nobody is watching pauses", and said "proceed as you sugge
 input for 10 minutes (no pointer, wheel, key or touch, no camera move, no screen in *Use*) tells every page `rate 0`, as a
 hidden tab already did; the next input wakes them two a frame. Leitbild's part, after its stage A: a demo Run none of whose
 pages is in sight holds its clock (a hold separate from a player's pause) and resumes as soon as one is. Detail:
-[live screen content](50-implementation/live-screen-content.md#resting-and-waking-2026-12-04). Tested: the live content
+[live screen content](50-implementation/live-screen-cost.md#resting-and-waking-2026-12-04). Tested: the live content
 check with a new step (the page's clock moved on 11 minutes; every page at 0, the five in sight at 30 after one pointer
 move), all steps passed. Not verified: a real tab left for 10 minutes, Firefox and WebKit.
 
@@ -1858,7 +1858,7 @@ listened inside the pages got no frames within two minutes and was not repeated,
 The owner, on the rest released above: "Yes, add the note". While the live screens rest because nobody has touched the
 viewer for 10 minutes, a note at the top of the view says *Live screens are resting. Move the pointer or tap to wake
 them.* It looks like the *Use* bar, has no button and lets clicks through; the first input wakes the screens and removes
-it. Detail: [live screen content](50-implementation/live-screen-content.md#resting-and-waking-2026-12-04). Tested: the
+it. Detail: [live screen content](50-implementation/live-screen-cost.md#resting-and-waking-2026-12-04). Tested: the
 live content check's resting step now also requires the note while resting (shown, clicks passing through) and its
 absence after waking.
 
@@ -1871,3 +1871,55 @@ messages read inside each framed page): 16 frames; all 15 that take rates told 0
 later all 15 back (13 at 30, the two Fieldwork picture pages at 10) and the note gone; no page error. This also settles
 the release above's open point: its empty second look had opened the workspace list, not the demo (the look's script
 clicked the wrong link), so it said nothing about the release.
+
+## 2026-12-05 · The review of both stacks: a watched room costs what it did
+
+The owner asked whether the December performance work was enough, whether Synergon and Leitbild fit together cleanly, and
+what had grown. Seven investigators read and measured both projects and a fresh reviewer attacked their draft; the review
+changed and released nothing. Its result:
+
+- **A watched room costs what it did.** The public demo with all 16 screens in sight, Chromium, three visits: 82 to 100 %
+  of a processor core at rest (median 88; 95 before), 132 to 155 % while the room is turned (154 before), 3.3 to 4.2 GB.
+  WebKit (two visits) 97 to 118 % at rest with stalls; Firefox 144 (one visit) 163 to 183 % at rest and 263 to 287 %
+  turning. Zen was not measured: starting it hidden raised its pending update's password prompt on the owner's screen
+  four times. Tables: [what live screens cost](50-implementation/live-screen-cost.md#the-whole-demo-measured-again-2026-12-05).
+- **The gains are start-up and resting when unwatched:** the room drawn in 4 to 6 s (11.7 before), a Leitbild page's first
+  read 0.2 MB (4.7), and screens and simulation runs that rest out of sight, in a hidden tab and after 10 minutes idle.
+- **Where the cost is:** at rest Leitbild's 13 screens are 56 to 70 of Chromium's 88 points; about 25 are animation, about
+  37 are unexplained. Turning costs the same with every Leitbild page frozen. The next speed step is to be chosen from a
+  profile of those pages, not from guesses.
+- **The server-push prototype for Leitbild's display pages stays parked.** In Zen it lowered the browser's total from 150
+  to 132 % but not the thread that sets the frame rate, so nothing got smoother; its memory read higher in four of four
+  pairs (the method is doubted); and built for one kind of screen it could delete nothing.
+- **Slim pages are a goal for phones only.** Every screen already is its own window; making each slim for every kind of
+  screen is 280 to 500 hours and pays only on phones, where all screens on still need about 9 GB. Not now; a measurement
+  at a phone's size comes first.
+- **The integration is small and sound at its core** (seven messages, one address, one list) but was written in three
+  places that had drifted, and no test on either side failed when the other changed. That is the tidy-up below.
+
+## 2026-12-05 · Tidy-up after the review: the screen protocol written once, one measuring tool
+
+On the branch `tidy-docs`, with the viewer's faults from the review fixed on a branch of their own. Nothing a visitor sees.
+
+- **The contract is one page:** [the screen protocol](50-implementation/screen-protocol.md) (messages, address and list,
+  framing header, frame attributes, timings, what `rate 0` asks, the five rules that were each found by a breakage, additive changes
+  only). [Live screen content](50-implementation/live-screen-content.md) links to it and lost its own contract table, the
+  dead "say so in your list" rule and Leitbild's restated limits; its stale statements are fixed (the two step counts,
+  pictures of app pages, the reports' view, the hold of an unwatched run).
+- **A reference host page,** `tools/live-host.html`: frames one page with Synergon's real frame attributes and runs the
+  contract's seven steps with a pass or fail each. An app copies it into its own repository for its browser check.
+- **A contract probe,** `bun run live-apps check`: the list each app serves equals the committed copy, its page's
+  `frame-ancestors` names Synergon, no demo page forbids framing. By hand before a deploy; not in `bun run check`.
+- **One measuring tool,** `tools/live-measure.ts` (Chromium, WebKit or Firefox; always headless and silent), made from the
+  review's scripts; `tools/live-orbit-measure.ts` and `tools/live-pictures-measure.ts` are deleted.
+  [How to measure](50-implementation/timeline-and-performance.md#how-to-measure).
+- **The measurements have a page:** [what live screens cost](50-implementation/live-screen-cost.md), moved out of the
+  live content page (429 lines, now 273) with the figures of 2026-12-05 added. Also corrected: the screen light in
+  [pictures drawn alone](50-implementation/pictures-drawn-alone.md), and the [summary](00-overview/summary.md), which still
+  called live content unreleased.
+
+*Tested*, once each: the type check; the probe's unit tests (6 pass); the host page against the fake app's two greeting
+pages in headless Chromium (7 of 7 steps each; a page that never greets and one that refuses fail as they should); the
+probe against the public apps (5 of 5 lines pass, so the committed list equals what Leitbild serves); the measuring tool
+for one whole visit against a local stand-in page. Not verified: the measuring tool on a real room or in WebKit and
+Firefox; the host page against Leitbild's and Fieldwork's real pages (their own checks will, once they copy it).

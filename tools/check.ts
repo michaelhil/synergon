@@ -130,7 +130,7 @@ try {
 // have (the first automatic deploy with them failed for that reason, 2026-11-24).
 if (!own) for (const [name, dir, what] of [
   ["shared", "shared", "a person's look, body and postures, argument schemas, posed frames against an independent computation, the cabling layer's routes, lengths and fill"],
-  ["tools", `tools/gate.test.ts tools/serve-port.test.ts${fast ? "" : " tools/browser-lifeline.test.ts"}`, `the gate itself: lock, time limits, sleeps, receipt, the rule for going back a release; one server per port${fast ? "" : "; no Chrome outlives its tool"}`],
+  ["tools", `tools/gate.test.ts tools/serve-port.test.ts tools/live-apps.test.ts${fast ? "" : " tools/browser-lifeline.test.ts"}`, `the gate itself: lock, time limits, sleeps, receipt, the rule for going back a release; one server per port; the contract probe against stand-in answers${fast ? "" : "; no Chrome outlives its tool"}`],
   ["server", "server", "scenes and projects over HTTP and MCP, undo, people and their reports, live content, cabling, the viewing check, packages, housekeeping; the public server's limits and guards, streams, release switch"],
   ["viewer", "viewer/src", "reconnect rules: backoff, one resync, wakes, no reconnect after disconnect (Leitbild's cases); the person's crease weights and pore pattern equal their reference implementations"],
 ] as const) {

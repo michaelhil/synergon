@@ -2,7 +2,7 @@
 title: Pictures drawn alone
 tldr: How a live picture on a screen (a camera page's next picture) is redrawn without walking the whole scene - the picture screens alone over the kept picture and its depth, where that is proved pixel-identical to a whole render, and today's part render everywhere else - with the cases, the pixel proof in Chrome and WebKit, and what it saves.
 status: living
-updated: 2026-12-03
+updated: 2026-12-05
 tags: [implementation, viewer, live-content, performance, rendering]
 ---
 
@@ -15,7 +15,7 @@ tags: [implementation, viewer, live-content, performance, rendering]
 - Proved pixel for pixel against a whole render in Chrome and WebKit, at pixel ratios 1 and 2, with antialiasing, in 16 cases; a control without the checks finds the difference.
 - With every frame hidden from outside (the measuring rig's "out of sight"), the browser went from 38 to 31 % of a core in the lighting view, 36 to 30 % in daylight, and with real pages 56 to 33 %; the room's own render script from 96 to 107 ms a second to 56 to 67 (lighting view, mostly the screen light's full renders) and 21 to 31 (daylight). WebKit on a phone gains 3 points. The room alone is 1.5 to 2.4 %.
 
-Part of [live screen content](live-screen-content.md#running-cost-orbiting-and-a-still-camera); the screen light is in [the light in the 3D view](lighting.md).
+Part of [what live screens cost](live-screen-cost.md#pictures-drawn-alone-2026-12-03) and of [live screen content](live-screen-content.md); the screen light is in [the light in the 3D view](lighting.md).
 
 ## The cause
 
@@ -69,7 +69,7 @@ Per second, demo with 16 shows, two pictures at 10 a second; Chrome 1,470 ×
 | View glides (Overview, Left, Back …) | none while gliding: the pages are paused after 250 ms of movement | | — |
 | The first second after a lost and restored context | 0 to 3 | 7 to 15 | not everything in its own look (2 to 8 / s) |
 | *Use* on a picture screen | 0: the page in *Use* is raised over the view and its sheet is not redrawn; the other monitor is out of sight | | — |
-| The lighting view, when a picture's mean colour moves the screen light | not a fallback: the screen light asks for a full render with shadow maps (`lightTick`, about 2 a second with the fake pattern), which draws the pictures too | | |
+| The lighting view, when a picture's mean colour moves the screen light | not a fallback: the screen light asks for a full render (`lightTick`, about 2 a second with the fake pattern), which draws the pictures too. Since 2026-12-04 that render keeps the shadow maps (area lights cast no shadow, so a colour change is a look-only redraw); when this page was measured it redrew them | | |
 
 ## The pixel proof
 
@@ -117,7 +117,8 @@ provider (`work/idle-cost/probe.ts`, not committed):
 | Live content off: the room alone | 2.4, 1.7 | 2.0, 1.5 |
 
 - Synergon's own render script per second: lighting view 96 to 107 ms → 56 to 67 ms, of which about 50 are the two full
-  renders a second with shadow maps that the screen light asks for (`lightTick`, left alone here); daylight 85 to 100 ms →
+  renders a second with shadow maps that the screen light asked for then (`lightTick`; no longer with shadow maps since
+  2026-12-04, [resting and waking](live-screen-cost.md#resting-and-waking-2026-12-04), not measured again); daylight 85 to 100 ms →
   21 to 31 ms. Scene walks a second: 10 to 12 → 2 (lighting view) and 0 (daylight).
 - A third "before" sample at rest in the lighting view read 16.7 %: Synergon drew nothing in it at all (0 renders while 10
   redraws a second were asked for); it is left out. The state at rest varies most (the daylight "before" 27.7 and 46.0).
