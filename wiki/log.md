@@ -1923,3 +1923,14 @@ pages in headless Chromium (7 of 7 steps each; a page that never greets and one 
 probe against the public apps (5 of 5 lines pass, so the committed list equals what Leitbild serves); the measuring tool
 for one whole visit against a local stand-in page. Not verified: the measuring tool on a real room or in WebKit and
 Firefox; the host page against Leitbild's and Fieldwork's real pages (their own checks will, once they copy it).
+
+## 2026-12-05 — The tidy-up release: two frame faults fixed, the frame layer as one table, an app's unknown list fields ignored
+
+- A show moved to an empty screen keeps its frame and no longer loads again; a screen in *Use* counts as someone present,
+  so leaving *Use* after the idle time no longer rests the screens (both seen failing in a browser before the fix).
+- A page that greets is judged by what it says: its `status` is honoured (a refused view shows its refusal) and
+  `operable: false` is respected. No extra `rate 0` follows `hello`; `hello`'s `fps` is the rate.
+- The frame layer decides placement and rate in one pure table (`frameMode`) applied in one place, from one presence value
+  (here, resting, released). The minute-ly list refresh no longer renders. Dead switches and hooks removed
+  (`?pictureRender`, `?livePictureFps`, `?hold=`, the bench hooks).
+- An app list's fields Synergon does not know are now ignored rather than refused, as [the screen protocol](50-implementation/screen-protocol.md) says.

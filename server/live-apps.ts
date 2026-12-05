@@ -17,6 +17,10 @@ function label(x: unknown, where: string): string {
     throw new Error(where + ": a label is one line of 1–" + LIVE.maxLabel + " characters");
   return x;
 }
+/** Fields an app serves that Synergon does not know are ignored (screen protocol: changes are additive only). */
+function need(x: Record<string, unknown>, where: string, required: string[]) {
+  for (const k of required) if (!(k in x)) throw new Error(where + ": missing " + k);
+}
 function only(x: Record<string, unknown>, where: string, required: string[], optional: string[] = []) {
   for (const k of required) if (!(k in x)) throw new Error(where + ": missing " + k);
   for (const k of Object.keys(x)) if (!required.includes(k) && !optional.includes(k)) throw new Error(where + ": unknown field " + k);
@@ -38,7 +42,7 @@ export function checkItems(items: unknown, app: Pick<LiveApp, "id" | "label" | "
   return items.map((it, n): LiveItem => {
     const at = where + "[" + n + "]";
     if (!plain(it)) throw new Error(at + ": an object");
-    only(it, at, ["id", "label", "page", "views"]);
+    need(it, at, ["id", "label", "page", "views"]);
     // An item id becomes the scene's source id, so it follows the source pattern.
     if (typeof it.id !== "string" || !LIVE_PATTERNS.source.test(it.id)) throw new Error(at + ".id: 1–32 lower-case letters, digits or '-'");
     if (seen.has(it.id)) throw new Error(at + ".id: " + it.id + " twice");
@@ -49,7 +53,7 @@ export function checkItems(items: unknown, app: Pick<LiveApp, "id" | "label" | "
     const item: LiveItem = { id: it.id, label: label(it.label, at + ".label"), page: it.page, views: it.views.map((v, k) => {
       const vat = at + ".views[" + k + "]";
       if (!plain(v)) throw new Error(vat + ": an object");
-      only(v, vat, ["id", "label"]);
+      need(v, vat, ["id", "label"]);
       if (typeof v.id !== "string" || !LIVE_PATTERNS.view.test(v.id)) throw new Error(vat + ".id: 1–64 letters, digits or . _ : -");
       if (views.has(v.id)) throw new Error(vat + ".id: " + v.id + " twice");
       views.add(v.id);

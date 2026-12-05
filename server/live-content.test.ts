@@ -728,7 +728,11 @@ describe("the refresh tool (bun run live-apps refresh)", () => {
     expect(() => refreshed(file, app.id, { items: [] })).toThrow(/format/);
     expect(() => refreshed(file, "other", { format: "live-surfaces/1", items: app.items })).toThrow(/no app other/);
     expect(() => refreshed(file, app.id, { format: "live-surfaces/1", items: [{ ...app.items[0], page: "//evil.example/{run}" }] })).toThrow(/template/);
-    expect(() => refreshed(file, app.id, { format: "live-surfaces/1", items: [{ ...app.items[0], scenarioId: "internal" }] })).toThrow(/unknown field/);
+  });
+  test("ignores an item field it does not know and keeps it out of the committed list (screen protocol: additive only)", () => {
+    const r = refreshed(file, app.id, { format: "live-surfaces/1", items: [{ ...app.items[0], runs: "/runs", scenarioId: "internal" }] });
+    expect(r.text).not.toContain("scenarioId");
+    expect(r.text).not.toContain("\"runs\"");
   });
 });
 
