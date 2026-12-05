@@ -266,7 +266,7 @@ person's own materials (`person/shaders.ts`, `person/materials.ts`):
 | of it the area lights | 23 ms | 10 ms |
 | of it the key's soft shadow on the people | 5.8 ms | 2.2 ms |
 
-Orbiting with `tools/live-orbit-measure.ts` (headless Chrome, 1470 × 790, DPR 2, the demo with its nine live screens, one
+Orbiting with `tools/live-orbit-measure.ts` (removed 2026-12-05; today [`tools/live-measure.ts`](timeline-and-performance.md#how-to-measure)) (headless Chrome, 1470 × 790, DPR 2, the demo with its nine live screens, one
 Leitbild run, 6 s drags):
 
 | | before (with the quick look) | after |
