@@ -32,7 +32,7 @@ afterAll(async () => { for (const p of running) p.kill("SIGKILL"); await Promise
 
 async function start(data: string, o: { port?: number; from?: string } = {}) {
   const p = Bun.spawn([process.execPath, join(o.from ?? release, "server", "server.js"), "--mode", "local", "--port", String(o.port ?? 0), "--data", data],
-    { env: { ...process.env, SYNERGON_DEMO_CONTENT: "off" }, stdout: "pipe", stderr: "pipe" });
+    { env: process.env, stdout: "pipe", stderr: "pipe" });
   running.push(p);
   let said = "", port = 0; const reader = p.stdout.getReader();
   while (!port) { const { value, done } = await reader.read(); if (done) break; said += new TextDecoder().decode(value); port = Number(/"listening":(\d+)/.exec(said)?.[1] ?? 0); }

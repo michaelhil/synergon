@@ -7,7 +7,7 @@ import { PROJECT_BODY_BYTES } from "../shared/project.ts";
 import { loadRoomLibrary } from "../server/room-library.ts";
 import { createRoomApi } from "../server/room-api.ts";
 import { loadLiveApps } from "../server/live-apps.ts";
-import type { LiveApp } from "../shared/room-content.ts";
+import type { LayoutShow, LiveApp } from "../shared/room-content.ts";
 import { LOCAL_HOSTS } from "../server/http-guards.ts";
 import { runtimeParams } from "./bundle.ts";
 import { chooseEncoding, compress, compressAnswer } from "../server/compress.ts";
@@ -17,8 +17,9 @@ import { ROOT } from "./timeline.ts";
 /** Pages of the local installation may frame any https page and loopback http (live screen content, §3.12). */
 export const LOCAL_FRAME_POLICY = "frame-src https: http://127.0.0.1:* http://localhost:*";
 
-/** `apps` replaces the apps of live screen content (tests; otherwise server/live-apps.json or SYNERGON_APPS). */
-export async function serveRoom({ port, dataDir, emptyLibrary = false, apps, example }: { port: number; dataDir: string; emptyLibrary?: boolean; apps?: LiveApp[]; example?: "demo" | "small" }) {
+/** `apps` replaces the apps of live screen content (tests; otherwise server/live-apps.json or SYNERGON_APPS), `layout`
+ *  the screens simulation.start fills first. */
+export async function serveRoom({ port, dataDir, emptyLibrary = false, apps, layout, example }: { port: number; dataDir: string; emptyLibrary?: boolean; apps?: LiveApp[]; layout?: LayoutShow[]; example?: "demo" | "small" }) {
   mkdirSync(dataDir, { recursive: true });
   const viewRoot = join(ROOT, "viewer");
   const [library, bundle] = await Promise.all([
@@ -28,7 +29,7 @@ export async function serveRoom({ port, dataDir, emptyLibrary = false, apps, exa
   ]);
   if (!bundle.success) throw new Error(bundle.logs.map(String).join("\n"));
   let wikiDirectory: string | undefined, demoList: string[] | undefined;
-  const api = createRoomApi({ dataDir, catalog: library.catalog, apps: loadLiveApps({ apps }), example });
+  const api = createRoomApi({ dataDir, catalog: library.catalog, apps: loadLiveApps({ apps, demo: layout }), example });
   const scripts = new Map(bundle.outputs.map(o => ["/" + basename(o.path), o]));
   const html = Bun.file(join(viewRoot, "room.html"));
   const staticFiles = new Map([

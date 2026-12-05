@@ -7,9 +7,9 @@ import { LOOPBACK } from "./loopback.ts";
 
 /** The feature's constants, in one place for the server (the viewer's own are at the top of its frame layer). */
 export const LIVE = {
-  maxSources: 16, maxShows: 64, maxUrl: 2048, keyLength: 10, nameLength: 26,
+  maxUrl: 2048, keyLength: 10, nameLength: 26,
   layoutWidth: 1280,              // CSS px of every frame's layout, at the screen's aspect
-  maxFrames: 16, readyTimeoutMs: 30_000, loadTimeoutMs: 20_000, hiddenTabMs: 120_000,
+  readyTimeoutMs: 30_000, loadTimeoutMs: 20_000, hiddenTabMs: 120_000,
   seenEveryMs: 1_000, seenTtlMs: 60_000, facingUpLimit: 0.7, areaClass: 0.8, flatDepth: 0.002,
   maxContentBytes: 64 * 1024,     // JSON of one scene's content block
   maxLabel: 200,                  // characters of a source label
@@ -33,7 +33,10 @@ export interface SceneContent {
   shows: Record<string, Record<string, Show>>;            // instance id → S_ member id → show
 }
 export type ContentSource = AppSource | PageSource;
-export interface AppSource  { kind: "app";  app: string; item: string; label: string; run: { key: string } }   // key ^[a-z2-7]{10}$
+/** An app item's run: a random key the run's name is worked out from (a run of this scene), or a run's name itself
+ *  (one joined from elsewhere: another scene's run, or one the app lists). */
+export type RunRef = { key: string } | { name: string };                                                    // key ^[a-z2-7]{10}$, name ^[a-z2-7]{26}$
+export interface AppSource  { kind: "app";  app: string; item: string; label: string; run: RunRef }
 export interface PageSource { kind: "page"; url: string; label: string }                                     // url passed frameAddress
 export interface Show { source: string; view?: string }  // view ^[A-Za-z0-9._:-]{1,64}$, required iff the source is an app source
 
@@ -41,20 +44,21 @@ export interface LiveApps {
   format: "live-surfaces/1"; apps: LiveApp[]; publicSites: string[];
   /** Public sites whose pages load at once, without the one click per site per browser (a subset of publicSites). */
   trustedSites?: string[];
-  /** What a furnished demo scene starts with: content.show arguments, applied in order; an entry the scene or the
-   *  installation cannot take (an asset it lacks, a screen not offered, an item not offered) is skipped. */
-  demo?: DemoShow[];
+  /** The layout a simulation uses (simulation.start): which view of an app goes on which screen, where the item has it. A
+   *  screen named here for one app is left to that app. (The demo's own content until 2026-12-05, hence the name.) */
+  demo?: LayoutShow[];
 }
-/** One content.show of the demo's default content. */
-export interface DemoShow { instance: string; screen?: string; app?: string; item?: string; url?: string; source?: string; view?: string }
+/** One screen of the simulation layout. `item` says which item the entry was written for; it is not read. */
+export interface LayoutShow { instance: string; screen: string; app: string; item?: string; view: string }
 export interface LiveApp  { id: string; label: string; origin: string; list?: string; items: LiveItem[] }
-export interface LiveItem { id: string; label: string; page: string; views: { id: string; label: string }[] }
+/** `runs`: a path on the app's origin that lists its loaded runs (`[{name, item, started, clock, state, watchers}]`), fetched
+ *  by the browser for *Join*. */
+export interface LiveItem { id: string; label: string; page: string; runs?: string; views: { id: string; label: string }[] }
 
 export type SeenState = "starting" | "showing" | "waiting" | "ended" | "refused" | "not_answering"
-  | "awaiting_click" | "not_allowed" | "off" | "flat_only";
-/** `flat_only`: a curved screen whose page sends no pictures (it shows a plate; such a page needs a flat screen). */
+  | "awaiting_click" | "not_allowed" | "off";
 export const SEEN_STATES: readonly SeenState[] = ["starting", "showing", "waiting", "ended", "refused", "not_answering",
-  "awaiting_click", "not_allowed", "off", "flat_only"];
+  "awaiting_click", "not_allowed", "off"];
 export interface SeenReport { state: SeenState; run?: string; view?: string }   // run ^[A-Za-z0-9_-]{1,64}$
 
 export interface SurfaceInfo {                            // from RoomCatalog.surfaces(instance)
@@ -205,7 +209,7 @@ export function appRunId(item: LiveItem, runName: string): string | null {
 // ---- strict validation (§3.6 content.set) ----------------------------------------------------------------------
 
 const refuse = (where: string, what: string) => new Refusal("invalid_content", where + ": " + what,
-  "Read content.list for the apps, items, views and allowed sites; sources need kind, label and (app) app, item, run.key or (page) url; every show names a source, and a view only for app sources.");
+  "Read content.list for the apps, items, views and allowed sites; sources need kind, label and (app) app, item, run.key or run.name or (page) url; every show names a source, and a view only for app sources.");
 
 function onlyKeys(x: Record<string, unknown>, where: string, required: string[], optional: string[] = []) {
   for (const k of required) if (!(k in x)) throw refuse(where, "missing " + k);
@@ -228,9 +232,7 @@ export function validateContent(c: unknown, ctx: ContentContext): SceneContent {
   onlyKeys(c, "content", ["sources", "shows"]);
   if (!contentShapeOk(c)) throw refuse("content", "sources and shows must be objects, together at most " + LIVE.maxContentBytes + " bytes of JSON");
   const sources: Record<string, ContentSource> = {}, inSources = c.sources as Record<string, unknown>;
-  const ids = Object.keys(inSources);
-  if (ids.length > LIVE.maxSources) throw refuse("content.sources", "at most " + LIVE.maxSources + " sources");
-  for (const id of ids) {
+  for (const id of Object.keys(inSources)) {
     const where = "content.sources." + id, s = inSources[id];
     if (!LIVE_PATTERNS.source.test(id)) throw refuse(where, "a source id is 1–32 lower-case letters, digits or '-', starting with a letter or digit");
     if (!plain(s)) throw refuse(where, "must be an object");
@@ -240,10 +242,18 @@ export function validateContent(c: unknown, ctx: ContentContext): SceneContent {
       if (!app) throw refuse(where, "no app " + JSON.stringify(s.app) + " in this installation");
       const item = app.items.find((i) => i.id === s.item);
       if (!item) throw refuse(where, "no item " + JSON.stringify(s.item) + " in " + app.label);
-      if (!plain(s.run)) throw refuse(where, "run must be { key }");
-      onlyKeys(s.run, where + ".run", ["key"]);
-      if (typeof s.run.key !== "string" || !LIVE_PATTERNS.key.test(s.run.key)) throw refuse(where + ".run.key", "10 characters of a–z and 2–7");
-      sources[id] = { kind: "app", app: app.id, item: item.id, label: label(s.label, where), run: { key: s.run.key } };
+      if (!plain(s.run)) throw refuse(where, "run must be { key } or { name }");
+      let run: RunRef;
+      if ("name" in s.run) {
+        onlyKeys(s.run, where + ".run", ["name"]);
+        if (typeof s.run.name !== "string" || !LIVE_PATTERNS.name.test(s.run.name)) throw refuse(where + ".run.name", "26 characters of a–z and 2–7");
+        run = { name: s.run.name };
+      } else {
+        onlyKeys(s.run, where + ".run", ["key"]);
+        if (typeof s.run.key !== "string" || !LIVE_PATTERNS.key.test(s.run.key)) throw refuse(where + ".run.key", "10 characters of a–z and 2–7");
+        run = { key: s.run.key };
+      }
+      sources[id] = { kind: "app", app: app.id, item: item.id, label: label(s.label, where), run };
     } else if (s.kind === "page") {
       onlyKeys(s, where, ["kind", "url", "label"]);
       if (typeof s.url !== "string") throw refuse(where, "url must be text");
@@ -253,7 +263,6 @@ export function validateContent(c: unknown, ctx: ContentContext): SceneContent {
     } else throw refuse(where, "kind must be \"app\" or \"page\"");
   }
   const shows: Record<string, Record<string, Show>> = {}, inShows = c.shows as Record<string, unknown>;
-  let count = 0;
   for (const instance of Object.keys(inShows)) {
     const where = "content.shows." + instance, screens = inShows[instance];
     if (!LIVE_PATTERNS.instance.test(instance)) throw refuse(where, "not an instance id");
@@ -274,7 +283,6 @@ export function validateContent(c: unknown, ctx: ContentContext): SceneContent {
         if (show.view !== undefined) throw refuse(at, "a page source takes no view");
         (shows[instance] ??= {})[screen] = { source: show.source as string };
       }
-      if (++count > LIVE.maxShows) throw refuse("content.shows", "at most " + LIVE.maxShows + " shows");
     }
   }
   return { sources, shows };

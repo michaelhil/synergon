@@ -12,7 +12,6 @@ import { join } from "node:path";
 import { Browser } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
 import { startLiveProvider } from "./live-provider.ts";
-process.env.SYNERGON_DEMO_CONTENT = "off";
 
 const keepAt = process.argv.indexOf("--keep"), KEEP = keepAt >= 0 ? process.argv[keepAt + 1]! : "";
 const t0 = performance.now(), temp = mkdtempSync(join(tmpdir(), "synergon-screen-order-")), provider = startLiveProvider();

@@ -9,8 +9,9 @@
       "items": [
         {
           "id": "offsite-power",
-          "label": "Off-site power restoration",
+          "label": "Halden: loss of offsite power",
           "page": "/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/runs/run-ext-{run}?item={item}&view={view}&theme=dark",
+          "runs": "/api/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/live-surfaces/runs",
           "views": [
             {
               "id": "dashboard",
@@ -25,8 +26,28 @@
               "label": "Unit 2 overview"
             },
             {
+              "id": "unit-3",
+              "label": "Unit 3 overview"
+            },
+            {
+              "id": "unit-4",
+              "label": "Unit 4 overview"
+            },
+            {
               "id": "procedures-1",
               "label": "Unit 1 procedures"
+            },
+            {
+              "id": "procedures-2",
+              "label": "Unit 2 procedures"
+            },
+            {
+              "id": "procedures-3",
+              "label": "Unit 3 procedures"
+            },
+            {
+              "id": "procedures-4",
+              "label": "Unit 4 procedures"
             },
             {
               "id": "grid",
@@ -37,6 +58,317 @@
               "label": "Map"
             }
           ]
+        },
+        {
+          "id": "one-line-trip-two-futures",
+          "label": "Northern grid: one line trip, two futures",
+          "page": "/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/runs/run-ext-{run}?item={item}&view={view}&theme=dark",
+          "runs": "/api/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/live-surfaces/runs",
+          "views": [
+            {
+              "id": "dashboard",
+              "label": "Dashboard"
+            },
+            {
+              "id": "grid",
+              "label": "Grid overview"
+            },
+            {
+              "id": "map",
+              "label": "Map"
+            }
+          ]
+        },
+        {
+          "id": "medical-police-fire",
+          "label": "Halden dispatch: medical, police, fire",
+          "page": "/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/runs/run-ext-{run}?item={item}&view={view}&theme=dark",
+          "runs": "/api/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/live-surfaces/runs",
+          "views": [
+            {
+              "id": "dashboard",
+              "label": "Dashboard"
+            },
+            {
+              "id": "map",
+              "label": "Map"
+            }
+          ]
+        },
+        {
+          "id": "normal-operation",
+          "label": "Halden: normal operation",
+          "page": "/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/runs/run-ext-{run}?item={item}&view={view}&theme=dark",
+          "runs": "/api/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/live-surfaces/runs",
+          "views": [
+            {
+              "id": "dashboard",
+              "label": "Dashboard"
+            },
+            {
+              "id": "unit-1",
+              "label": "Unit 1 overview"
+            },
+            {
+              "id": "unit-2",
+              "label": "Unit 2 overview"
+            },
+            {
+              "id": "unit-3",
+              "label": "Unit 3 overview"
+            },
+            {
+              "id": "unit-4",
+              "label": "Unit 4 overview"
+            },
+            {
+              "id": "procedures-1",
+              "label": "Unit 1 procedures"
+            },
+            {
+              "id": "procedures-2",
+              "label": "Unit 2 procedures"
+            },
+            {
+              "id": "procedures-3",
+              "label": "Unit 3 procedures"
+            },
+            {
+              "id": "procedures-4",
+              "label": "Unit 4 procedures"
+            },
+            {
+              "id": "grid",
+              "label": "Grid overview"
+            },
+            {
+              "id": "map",
+              "label": "Map"
+            }
+          ]
+        },
+        {
+          "id": "nordic-frequency-event",
+          "label": "Nordic frequency event · Kvilldal trip",
+          "page": "/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/runs/run-ext-{run}?item={item}&view={view}&theme=dark",
+          "runs": "/api/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/live-surfaces/runs",
+          "views": [
+            {
+              "id": "dashboard",
+              "label": "Dashboard"
+            },
+            {
+              "id": "grid",
+              "label": "Grid overview"
+            },
+            {
+              "id": "map",
+              "label": "Map"
+            }
+          ]
+        },
+        {
+          "id": "supply-run",
+          "label": "Supply run",
+          "page": "/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/runs/run-ext-{run}?item={item}&view={view}&theme=dark",
+          "runs": "/api/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/live-surfaces/runs",
+          "views": [
+            {
+              "id": "dashboard",
+              "label": "Dashboard"
+            },
+            {
+              "id": "map",
+              "label": "Map"
+            }
+          ]
+        },
+        {
+          "id": "rhr-cooling-chain",
+          "label": "Halden: RHR cooling chain",
+          "page": "/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/runs/run-ext-{run}?item={item}&view={view}&theme=dark",
+          "runs": "/api/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/live-surfaces/runs",
+          "views": [
+            {
+              "id": "dashboard",
+              "label": "Dashboard"
+            },
+            {
+              "id": "unit-2",
+              "label": "Unit 2 overview"
+            },
+            {
+              "id": "procedures-2",
+              "label": "Unit 2 procedures"
+            },
+            {
+              "id": "map",
+              "label": "Map"
+            }
+          ]
+        },
+        {
+          "id": "cold-leg-recirculation",
+          "label": "Halden: cold-leg recirculation",
+          "page": "/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/runs/run-ext-{run}?item={item}&view={view}&theme=dark",
+          "runs": "/api/workspaces/ff425285-7069-458c-82f1-da40271b0d35/world/live-surfaces/runs",
+          "views": [
+            {
+              "id": "dashboard",
+              "label": "Dashboard"
+            },
+            {
+              "id": "unit-2",
+              "label": "Unit 2 overview"
+            },
+            {
+              "id": "procedures-2",
+              "label": "Unit 2 procedures"
+            },
+            {
+              "id": "map",
+              "label": "Map"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fieldwork",
+      "label": "Fieldwork",
+      "origin": "https://fieldwork.mightwork.ai",
+      "list": "/live-surfaces.json",
+      "items": [
+        {
+          "id": "quarry-yard",
+          "label": "Quarry and transfer yard",
+          "page": "/?room={run}&role=observer&view={view}&embed=1",
+          "views": [
+            {
+              "id": "wall",
+              "label": "Camera wall"
+            },
+            {
+              "id": "map",
+              "label": "Fleet map"
+            },
+            {
+              "id": "queue",
+              "label": "Work queue"
+            },
+            {
+              "id": "camera:EX-04",
+              "label": "Camera: excavator EX-04"
+            },
+            {
+              "id": "camera:GC-02",
+              "label": "Camera: gantry crane GC-02"
+            },
+            {
+              "id": "camera:HT-12",
+              "label": "Camera: haul truck HT-12"
+            },
+            {
+              "id": "camera:SP-03",
+              "label": "Camera: snowplow SP-03"
+            },
+            {
+              "id": "camera:HT-21",
+              "label": "Camera: haul truck HT-21"
+            },
+            {
+              "id": "camera:HT-22",
+              "label": "Camera: haul truck HT-22"
+            },
+            {
+              "id": "camera:HT-23",
+              "label": "Camera: haul truck HT-23"
+            },
+            {
+              "id": "camera:HT-24",
+              "label": "Camera: haul truck HT-24"
+            },
+            {
+              "id": "camera:HT-25",
+              "label": "Camera: haul truck HT-25"
+            },
+            {
+              "id": "camera:HT-26",
+              "label": "Camera: haul truck HT-26"
+            },
+            {
+              "id": "camera:HT-27",
+              "label": "Camera: haul truck HT-27"
+            },
+            {
+              "id": "camera:HT-28",
+              "label": "Camera: haul truck HT-28"
+            },
+            {
+              "id": "camera:HT-29",
+              "label": "Camera: haul truck HT-29"
+            },
+            {
+              "id": "camera:HT-30",
+              "label": "Camera: haul truck HT-30"
+            },
+            {
+              "id": "camera:HT-31",
+              "label": "Camera: haul truck HT-31"
+            },
+            {
+              "id": "camera:HT-32",
+              "label": "Camera: haul truck HT-32"
+            },
+            {
+              "id": "camera:HT-33",
+              "label": "Camera: haul truck HT-33"
+            },
+            {
+              "id": "camera:HT-34",
+              "label": "Camera: haul truck HT-34"
+            },
+            {
+              "id": "camera:HT-35",
+              "label": "Camera: haul truck HT-35"
+            },
+            {
+              "id": "camera:HT-36",
+              "label": "Camera: haul truck HT-36"
+            },
+            {
+              "id": "camera:HT-37",
+              "label": "Camera: haul truck HT-37"
+            },
+            {
+              "id": "camera:HT-38",
+              "label": "Camera: haul truck HT-38"
+            },
+            {
+              "id": "camera:HT-39",
+              "label": "Camera: haul truck HT-39"
+            },
+            {
+              "id": "camera:HT-40",
+              "label": "Camera: haul truck HT-40"
+            },
+            {
+              "id": "camera:HT-41",
+              "label": "Camera: haul truck HT-41"
+            },
+            {
+              "id": "camera:HT-42",
+              "label": "Camera: haul truck HT-42"
+            },
+            {
+              "id": "camera:HT-43",
+              "label": "Camera: haul truck HT-43"
+            },
+            {
+              "id": "camera:HT-44",
+              "label": "Camera: haul truck HT-44"
+            }
+          ]
         }
       ]
     }
@@ -44,8 +376,10 @@
   "publicSites": [
     "https://www.youtube-nocookie.com",
     "https://player.vimeo.com",
-    "https://ife.no",
-    "https://fieldwork.mightwork.ai"
+    "https://ife.no"
+  ],
+  "trustedSites": [
+    "https://ife.no"
   ],
   "demo": [
     {
@@ -140,23 +474,18 @@
       "view": "dashboard"
     },
     {
-      "instance": "display-a",
-      "screen": "S_screen",
-      "url": "https://ife.no/en/front-page/"
-    },
-    {
       "instance": "station-a",
       "screen": "S_mon_screen",
-      "url": "https://fieldwork.mightwork.ai/?room=synergon-demo&role=observer&view=camera:EX-04&embed=1"
+      "app": "fieldwork",
+      "item": "quarry-yard",
+      "view": "camera:EX-04"
     },
     {
       "instance": "station-b",
       "screen": "S_mon_screen",
-      "url": "https://fieldwork.mightwork.ai/?room=synergon-demo&role=observer&view=camera:GC-02&embed=1"
+      "app": "fieldwork",
+      "item": "quarry-yard",
+      "view": "camera:GC-02"
     }
-  ],
-  "trustedSites": [
-    "https://ife.no",
-    "https://fieldwork.mightwork.ai"
   ]
 }

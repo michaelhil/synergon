@@ -4,9 +4,7 @@
 // with SYNERGON_APPS=<path to a JSON array of LiveApp> (for a local Leitbild on a loopback address); tests pass them.
 import { readFileSync } from "node:fs";
 import committed from "./live-apps.json";
-import { appPage, LIVE, LIVE_PATTERNS, templateOk, type DemoShow, type LiveApp, type LiveApps, type LiveItem } from "../shared/room-content.ts";
-
-const DEMO_FIELDS = ["instance", "screen", "app", "item", "url", "source", "view"];
+import { appPage, LIVE, LIVE_PATTERNS, templateOk, type LayoutShow, type LiveApp, type LiveApps, type LiveItem } from "../shared/room-content.ts";
 
 const LOOPBACK = ["127.0.0.1", "localhost", "[::1]"];
 const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
@@ -25,6 +23,8 @@ function only(x: Record<string, unknown>, where: string, required: string[], opt
   for (const k of required) if (!(k in x)) throw new Error(where + ": missing " + k);
   for (const k of Object.keys(x)) if (!required.includes(k) && !optional.includes(k)) throw new Error(where + ": unknown field " + k);
 }
+/** A path on the app's origin (an app's `list`, an item's `runs`). */
+const pathOk = (x: unknown): x is string => typeof x === "string" && x.startsWith("/") && templateOk(x);
 /** An exact origin: https, or (not on the public site) http on a loopback host; nothing after the port. */
 function origin(x: unknown, where: string, isPublic: boolean): string {
   let u: URL;
@@ -49,8 +49,9 @@ export function checkItems(items: unknown, app: Pick<LiveApp, "id" | "label" | "
     seen.add(it.id);
     if (typeof it.page !== "string" || !templateOk(it.page)) throw new Error(at + ".page: a template relative to the app's origin, without a leading //, \\ or @");
     if (!Array.isArray(it.views) || !it.views.length) throw new Error(at + ".views: a non-empty list");
+    if (it.runs !== undefined && !pathOk(it.runs)) throw new Error(at + ".runs: a path on the app's origin");
     const views = new Set<string>();
-    const item: LiveItem = { id: it.id, label: label(it.label, at + ".label"), page: it.page, views: it.views.map((v, k) => {
+    const item: LiveItem = { id: it.id, label: label(it.label, at + ".label"), page: it.page, ...(it.runs !== undefined ? { runs: it.runs as string } : {}), views: it.views.map((v, k) => {
       const vat = at + ".views[" + k + "]";
       if (!plain(v)) throw new Error(vat + ": an object");
       need(v, vat, ["id", "label"]);
@@ -71,7 +72,7 @@ export function checkApp(a: unknown, where: string, isPublic: boolean): LiveApp 
   only(a, where, ["id", "label", "origin", "items"], ["list"]);
   if (typeof a.id !== "string" || !LIVE_PATTERNS.source.test(a.id)) throw new Error(where + ".id: 1–32 lower-case letters, digits or '-'");
   const head = { id: a.id, label: label(a.label, where + ".label"), origin: origin(a.origin, where + ".origin", isPublic) };
-  if (a.list !== undefined && (typeof a.list !== "string" || !a.list.startsWith("/") || !templateOk(a.list)))
+  if (a.list !== undefined && !pathOk(a.list))
     throw new Error(where + ".list: a path on the app's origin");
   return { ...head, ...(a.list !== undefined ? { list: a.list as string } : {}), items: checkItems(a.items, head, where + ".items") };
 }
@@ -100,18 +101,17 @@ export function checkLiveApps(x: unknown, isPublic: boolean): LiveApps {
       return o;
     });
   }
-  // The demo entries are checked for their shape only: a test or local apps file may replace the apps, and a scene
-  // may lack an asset or offer a screen differently; content.show itself decides, and a refused entry is skipped.
-  let demo: DemoShow[] | undefined;
+  // The simulation layout is checked for its shape only: a test or local apps file may replace the apps, and a scene
+  // may lack an asset or offer a screen differently; simulation.start uses an entry only where it fits.
+  let demo: LayoutShow[] | undefined;
   if (x.demo !== undefined) {
-    if (!Array.isArray(x.demo)) throw new Error("live apps: demo must be a list of content.show arguments");
-    demo = x.demo.map((e, n): DemoShow => {
+    if (!Array.isArray(x.demo)) throw new Error("live apps: demo must be a list of {instance, screen, app, item?, view}");
+    demo = x.demo.map((e, n): LayoutShow => {
       const at = "live apps: demo[" + n + "]";
-      if (!plain(e)) throw new Error(at + ": an object of content.show arguments");
-      only(e, at, ["instance"], DEMO_FIELDS.filter(k => k !== "instance"));
+      if (!plain(e)) throw new Error(at + ": an object");
+      only(e, at, ["instance", "screen", "app", "view"], ["item"]);
       for (const k of Object.keys(e)) if (typeof e[k] !== "string" || !e[k]) throw new Error(at + "." + k + ": a non-empty string");
-      if (["item", "url", "source"].filter(k => k in e).length !== 1) throw new Error(at + ": one of item, url or source");
-      return Object.fromEntries(DEMO_FIELDS.filter(k => k in e).map(k => [k, e[k]])) as unknown as DemoShow;
+      return { instance: e.instance as string, screen: e.screen as string, app: e.app as string, ...(e.item !== undefined ? { item: e.item as string } : {}), view: e.view as string };
     });
   }
   return { format: "live-surfaces/1", apps, publicSites, ...(trustedSites ? { trustedSites } : {}), ...(demo ? { demo } : {}) };
@@ -119,10 +119,11 @@ export function checkLiveApps(x: unknown, isPublic: boolean): LiveApps {
 
 /**
  * The settings of this installation: the committed file (or `file`), with `apps` replacing its apps (tests), or else
- * SYNERGON_APPS replacing them on a local installation. `public` (the public server) refuses loopback origins and
- * ignores SYNERGON_APPS. Throws at start-up on a bad file.
+ * SYNERGON_APPS replacing them on a local installation; `demo` replaces the simulation layout, which otherwise keeps
+ * only the entries of the apps there are. `public` (the public server) refuses loopback origins and ignores
+ * SYNERGON_APPS. Throws at start-up on a bad file.
  */
-export function loadLiveApps(o: { file?: string; apps?: LiveApp[]; public?: boolean } = {}): LiveApps {
+export function loadLiveApps(o: { file?: string; apps?: LiveApp[]; demo?: LayoutShow[]; public?: boolean } = {}): LiveApps {
   const isPublic = o.public === true;
   const base: unknown = o.file ? JSON.parse(readFileSync(o.file, "utf8")) : structuredClone(committed);
   let apps: unknown = plain(base) ? base.apps : undefined;
@@ -132,10 +133,9 @@ export function loadLiveApps(o: { file?: string; apps?: LiveApp[]; public?: bool
     catch (e) { throw new Error("SYNERGON_APPS=" + process.env.SYNERGON_APPS + ": " + (e instanceof Error ? e.message : String(e))); }
     if (!Array.isArray(apps)) throw new Error("SYNERGON_APPS names a file that must hold a JSON array of apps");
   }
-  const settings = checkLiveApps(plain(base) ? { ...base, apps } : base, isPublic);
-  // Checks and builds open demo scenes on throwaway servers: SYNERGON_DEMO_CONTENT=off keeps them from starting real
-  // app runs (tools/check.ts, tools/room-dist.ts and tools/deploy.ts set it).
-  if (process.env.SYNERGON_DEMO_CONTENT === "off") delete settings.demo;
+  const settings = checkLiveApps(plain(base) ? { ...base, apps, ...(o.demo ? { demo: o.demo } : {}) } : base, isPublic);
+  const ids = new Set(settings.apps.map(a => a.id));
+  if (settings.demo) settings.demo = settings.demo.filter(e => ids.has(e.app));
   return settings;
 }
 

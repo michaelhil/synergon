@@ -26,7 +26,7 @@ await import(${JSON.stringify(join(import.meta.dir, "room-public.ts"))});\n`);
 }
 async function start(limits: Partial<Limits> = {}, o: { script?: string; mode?: "local" | "deployed"; data?: string } = {}) {
   const script = o.script ?? join(release(limits), "server", "server.js"), data = o.data ?? join(root, "data-" + ++made);
-  const p = Bun.spawn([process.execPath, script, "--mode", o.mode ?? "local", "--port", "0", "--data", data], { env: { ...process.env, SYNERGON_DEMO_CONTENT: "off" }, stdout: "pipe", stderr: "inherit" });
+  const p = Bun.spawn([process.execPath, script, "--mode", o.mode ?? "local", "--port", "0", "--data", data], { env: process.env, stdout: "pipe", stderr: "inherit" });
   running.push(p);
   let said = "", port = 0; const reader = p.stdout.getReader();
   const hear = async () => { const { value, done } = await reader.read(); if (!done) said += new TextDecoder().decode(value); return !done; };

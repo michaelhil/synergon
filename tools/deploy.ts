@@ -64,7 +64,6 @@ import { lintWiki, formatFinding } from "./wiki.ts";
 import { distDigest, failedChecks, receiptRefusal, receiptsFor, workingTree } from "./gate.ts";
 import { ROOM_SCHEMA } from "../shared/room.ts";
 import { frameSrcMeta } from "../server/live-apps.ts";
-process.env.SYNERGON_DEMO_CONTENT ??= "off"; // demo scenes on this tool's throwaway servers start no real app runs
 
 interface Config { host: string; remoteRoot: string; publicUrl: string }
 interface Check { what: string; url: string; ok: boolean; detail: string; required: boolean }

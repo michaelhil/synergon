@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { FILE, framing, probe } from "./live-apps.ts";
 import { checkLiveApps } from "../server/live-apps.ts";
 
-const SITE = "https://synergon.example", settings = checkLiveApps(JSON.parse(readFileSync(FILE, "utf8")), true), app = settings.apps[0]!;
+const SITE = "https://synergon.example", all = checkLiveApps(JSON.parse(readFileSync(FILE, "utf8")), true), app = all.apps[0]!;
+const settings = { ...all, apps: [app] };
 const csp = (value: string) => new Headers({ "content-security-policy": value });
 
 describe("framing: may this site frame the page?", () => {
@@ -26,21 +27,20 @@ describe("framing: may this site frame the page?", () => {
   });
 });
 
-describe("probe: the list and the framing header of each app, the demo's pages", () => {
-  const answers = (items: unknown, pageHeaders: Record<string, string>, demoHeaders: Record<string, string> = {}) => async (url: string) =>
+describe("probe: the list and the framing header of each app", () => {
+  const answers = (items: unknown, pageHeaders: Record<string, string>) => async (url: string) =>
     url === new URL(app.list!, app.origin).href ? Response.json({ format: "live-surfaces/1", label: "x", items })
-      : new Response("<html>", { headers: url.startsWith(app.origin) ? pageHeaders : demoHeaders });
-  test("passes when the list is the committed one and the page names the site; an open demo page passes", async () => {
+      : new Response("<html>", { headers: pageHeaders });
+  test("passes when the list is the committed one and the page names the site", async () => {
     const lines = await probe(settings, SITE, answers(app.items, { "content-security-policy": "frame-ancestors 'self' " + SITE }));
     expect(lines.filter(l => !l.ok)).toEqual([]);
-    expect(lines.length).toBe(2 + new Set((settings.demo ?? []).filter(d => d.url).map(d => d.url)).size);
+    expect(lines.length).toBe(2);
   });
-  test("fails on a changed list, an app page that does not name the site, and a demo page that forbids framing", async () => {
-    const changed = [{ ...app.items[0]!, views: app.items[0]!.views.slice(1) }];
-    const lines = await probe(settings, SITE, answers(changed, {}, { "x-frame-options": "SAMEORIGIN" }));
-    expect(lines[0]).toMatchObject({ ok: false }); expect(lines[0]!.detail).toMatch(/difference\(s\).*refresh/);
+  test("fails on a changed list (a view or the runs path) and an app page that does not name the site", async () => {
+    const changed = [{ ...app.items[0]!, runs: "/elsewhere", views: app.items[0]!.views.slice(1) }];
+    const lines = await probe(settings, SITE, answers(changed, {}));
+    expect(lines[0]).toMatchObject({ ok: false }); expect(lines[0]!.detail).toMatch(/runs: .*elsewhere.*difference\(s\).*refresh|difference\(s\).*runs.*refresh/);
     expect(lines[1]).toMatchObject({ ok: false }); expect(lines[1]!.detail).toMatch(/no frame-ancestors/);
-    expect(lines.slice(2).every(l => !l.ok && /X-Frame-Options/.test(l.detail))).toBe(true);
   });
   test("a site that is down is a failed line, not a crash", async () => {
     const lines = await probe(settings, SITE, async () => { throw new Error("connection refused"); });

@@ -14,7 +14,6 @@ import { loadRoomLibrary } from "./room-library.ts";
 import { openPublicRoomLibrary, releaseLibrary } from "./room-public-library.ts";
 import { newRoom, parseRoom, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 
-process.env.SYNERGON_DEMO_CONTENT = "off";
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
 type Catalogue = Pick<Library, "catalog">;
 const root = mkdtempSync(join(tmpdir(), "synergon-house-"));

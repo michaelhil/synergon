@@ -1,7 +1,7 @@
 // The run name of an app source (§3.2): worked out from the live scene id and the source's random key, so nothing
 // secret is stored and a block copied into another scene never joins the first scene's runs. Synchronous and pure JS
 // on purpose: crypto.subtle is asynchronous and absent on plain-HTTP LAN pages. Identical in server and viewer.
-import { LIVE } from "./room-content.ts";
+import { LIVE, LIVE_PATTERNS } from "./room-content.ts";
 
 const K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -70,4 +70,13 @@ export function newKey(): string {
   let out = "";
   for (const byte of r) out += ALPHABET[byte & 31];
   return out;
+}
+
+/** The run name of an app source's run (`AppSource.run`): worked out from the live scene id and its key, or the name it
+ *  joined (another scene's run, or one the app lists); null when the stored run is neither. */
+export function sourceRunName(sceneId: string, run: unknown): string | null {
+  if (!run || typeof run !== "object") return null;
+  const r = run as { key?: unknown; name?: unknown };
+  if (typeof r.name === "string") return LIVE_PATTERNS.name.test(r.name) ? r.name : null;
+  return typeof r.key === "string" && LIVE_PATTERNS.key.test(r.key) ? runName(sceneId, r.key) : null;
 }

@@ -12,7 +12,9 @@
 //   --engine   Playwright's build of the engine (`bunx playwright install chromium|webkit|firefox`). Chromium is the
 //              newest whole Chrome for Testing in Playwright's cache, in its new headless mode (the real compositor,
 //              not the headless shell the checks draw with); --browser names another executable of the engine.
-//   --screens  how many live frames the scene is expected to make (the furnished demo: 16; 0 = do not wait for any)
+//   --screens  how many live frames the scene is expected to make (0 = do not wait for any). A demo opens with its
+//              pictures since 2026-12-05: give the address of a scene whose simulations were started (Leitbild's
+//              offsite-power, then Fieldwork's quarry-yard, fill the 16 screens of the demo)
 //   --out      rows are appended there; default work/live-measure/<engine>.jsonl (work/ is never committed)
 //
 // One visit, about four minutes, always headless and silent (no window, no focus taken, no sound):
@@ -297,7 +299,7 @@ if (import.meta.main) {
   const unknown = args.filter(a => a.startsWith("--") && !VALUED.includes(a) && a !== "--help");
   if (args.includes("--help") || unknown.length) { console.log(USAGE); process.exit(unknown.length ? 2 : 0); }
   if (rest[0] === "table") { table(rest.slice(1)); process.exit(0); }
-  const engine = opt("--engine", "chromium") as Engine, screens = Number(opt("--screens", "16"));
+  const engine = opt("--engine", "chromium") as Engine, screens = Number(opt("--screens", "0"));
   if (!(engine in ENGINES) || !Number.isInteger(screens) || screens < 0 || rest.length > 1) { console.error(USAGE); process.exit(2); }
   await visit({ address: rest[0] ?? "http://127.0.0.1:4173/", engine, take: opt("--take", "1"), screens,
     out: resolve(opt("--out", join(ROOT, "work", "live-measure", engine + ".jsonl"))), browser: opt("--browser") || undefined });

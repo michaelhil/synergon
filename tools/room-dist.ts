@@ -12,7 +12,6 @@ import { ROOM_SCHEMA } from "../shared/room.ts";
 import { runtimeParams } from "./bundle.ts";
 import { demoFiles } from "./demo-files.ts";
 import { ROOT } from "./timeline.ts";
-process.env.SYNERGON_DEMO_CONTENT ??= "off"; // demo scenes on this tool's throwaway servers start no real app runs
 
 /** `revision`: the release the page says it is of, compared with the server's on every open (viewer/release-entry.js). */
 export async function buildRoomRelease(out: string, revision?: string) {

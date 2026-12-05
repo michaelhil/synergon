@@ -185,7 +185,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     const e = group.last = snapshot(record);
     for (const send of [...group.send]) send(e);
   }
-  const projects = new ProjectStore(dataDir, catalog, publish, publicMode, apps, example);
+  const projects = new ProjectStore(dataDir, catalog, publish, publicMode, example);
   if (projects.empty()) {
     // A new installation opens with one furnished example when the library has the parts for it.
     const demo = catalog.releases.some(r => r.kind === "station") && catalog.releases.some(r => r.variant === "wall") &&
@@ -279,7 +279,6 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     const viewer = seen.get(id)?.get(data.viewer);
     if (!viewer) return fail(404, "no_viewer", "No open live stream has this viewer token.", "Open the scene's live stream and use the token of its viewer event.");
     const entries = Object.entries(data.screens);
-    if (entries.length > LIVE.maxShows) return fail(400, "invalid_report", "At most " + LIVE.maxShows + " screens in one report.");
     const shows = projects.read(id).scene.content;
     const reports: Record<string, SeenReport> = {};
     for (const [key, value] of entries) {

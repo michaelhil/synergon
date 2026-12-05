@@ -14,9 +14,9 @@ import { sitAround, type SitSource } from "../shared/room-sit.ts";
 import { chairFindings, MEASURED_FROM, REPORT_BY, REPORT_PARTS, standFindings, stationFindings, type Findings, type Solved } from "../shared/person-report.ts";
 import rawScene from "../assets/manikin/params/runtime-scene.toml";
 import { stripRuntime } from "../shared/runtime-params.ts";
-import { appRunId, contentShapeOk, LIVE_PATTERNS, type AppSource, distribute, embeddable, frameAddress, LIVE, orderScreens, screenWhy, validateContent,
-  type ContentContext, type ContentSource, type LiveApp, type LiveApps, type LiveItem, type SceneContent, type SeenReport, type Show, type SurfaceInfo } from "../shared/room-content.ts";
-import { newKey, runName } from "../shared/run-name.ts";
+import { appRunId, contentShapeOk, LIVE_PATTERNS, distribute, embeddable, frameAddress, LIVE, orderScreens, screenWhy, validateContent,
+  type ContentContext, type ContentSource, type LiveApp, type LiveItem, type RunRef, type SceneContent, type SeenReport, type Show, type SurfaceInfo } from "../shared/room-content.ts";
+import { base32, newKey, sha256, sourceRunName } from "../shared/run-name.ts";
 import { CABLE_TYPES, CABLING, CABLING_DEMOS, CABLING_RULES, cablingErrors, cablingOf, cableNumbers, compatible, freeFor, nextCableId, oneLine, planConnections, portOf, resolveCabling,
   socketsOf, systemOf, defaultCable, type CablingEnd, type CablingLayer, type CablingLink, type CablingWorld, type DemoCabling } from "../shared/room-cabling.ts";
 import { loadLiveApps } from "./live-apps.ts";
@@ -41,12 +41,12 @@ export interface RoomRecord { scene: RoomScene; history: Change[]; historyStart?
 export interface RoomWire { id: string; args?: unknown; expectedVersion?: unknown }
 /** What a new scene starts with: nothing, the demo (a control room), or the small two-station room. */
 export type RoomTemplate = "demo" | "small" | "empty";
-export function newRoom(id: string, name: string, catalog: RoomCatalog, template: RoomTemplate = "empty", apps?: LiveApps): RoomRecord {
+export function newRoom(id: string, name: string, catalog: RoomCatalog, template: RoomTemplate = "empty"): RoomRecord {
   const scene: RoomScene = { schema: ROOM_SCHEMA, id, name, version: 0,
     room: { width: 8, depth: 6, height: 2.8, door: { offset: 1, width: 1.2 }, window: { offset: 3, width: 2 } },
     instances: [], people: [] };
-  if (template === "small") smallRoom(scene, catalog, apps);
-  else if (template === "demo") controlRoom(scene, catalog, apps);
+  if (template === "small") smallRoom(scene, catalog);
+  else if (template === "demo") controlRoom(scene, catalog);
   return { scene, history: [] };
 }
 const operatorDesk = (catalog: RoomCatalog) => catalog.releases.find(r => r.asset === "operator-desk" && !r.retained) ?? catalog.releases.find(r => r.kind === "desk");
@@ -54,7 +54,7 @@ const missingRelease = () => new RoomError("missing_release", "The room demo nee
 
 /** The small room (the demo until 2026-12-01): 8 × 6 m, two stations facing a wall display, a freestanding display and
  *  an operator desk. */
-function smallRoom(scene: RoomScene, catalog: RoomCatalog, apps?: LiveApps) {
+function smallRoom(scene: RoomScene, catalog: RoomCatalog) {
   const station = catalog.releases.find(r => r.kind === "station");
   const display = catalog.releases.find(r => r.variant === "freestanding" && r.version === "1");
   const adjustableWall = catalog.releases.find(r => r.asset === "wall-display" && r.joints.some(j => j.id === "J_mount_height"));
@@ -75,7 +75,6 @@ function smallRoom(scene: RoomScene, catalog: RoomCatalog, apps?: LiveApps) {
   const desk = operatorDesk(catalog);
   if (desk) scene.instances.push({ id: "desk-a", label: "Operator desk", release: desk.id, x: 6.9, y: 1.4, yaw: 0, pose: {} });
   if (station.people && catalog.defaultPerson) scene.people = smallRoomPeople(scene, catalog, station, !!desk);
-  if (apps) { const content = demoContent(scene, catalog, apps); if (content) scene.content = content; }
   const cabling = demoCabling(scene, catalog, CABLING_DEMOS.small, ["equipment-rack", "station-a", "station-b", "desk-a", "display-a", "wall-display"]);
   if (cabling) scene.layers = { [CABLING]: cabling };
 }
@@ -92,7 +91,7 @@ const SCENE_NUMBERS = stripRuntime(rawScene) as {
  *  central double door in its rear wall and no window; the wall display (the video wall, when the library has it) on the
  *  head wall; the supervisor desk in the middle; an operator desk at 10 and at 2 o'clock; two rigs at 4 o'clock facing
  *  forward; a freestanding briefing display; a task chair at each desk. Parts the library lacks are left out. */
-function controlRoom(scene: RoomScene, catalog: RoomCatalog, apps?: LiveApps) {
+function controlRoom(scene: RoomScene, catalog: RoomCatalog) {
   const pick = (asset: string) => catalog.releases.find(r => r.asset === asset && !r.retained);
   const station = catalog.releases.find(r => r.kind === "station");
   const display = catalog.releases.find(r => r.variant === "freestanding" && r.version === "1");
@@ -123,7 +122,6 @@ function controlRoom(scene: RoomScene, catalog: RoomCatalog, apps?: LiveApps) {
   // people sit in the task chairs only when the chair is one a person can be seated in (an earlier build of it is furniture)
   const seats = !!chair?.seat;
   if (station.people && catalog.defaultPerson) scene.people = controlRoomPeople(catalog, station, seats && !!desk, seats && !!supervisor);
-  if (apps) { const content = demoContent(scene, catalog, apps); if (content) scene.content = content; }
   const cabling = demoCabling(scene, catalog, CABLING_DEMOS.demo, ["equipment-rack", "station-a", "station-b", "desk-a", "desk-b", "supervisor-desk", "display-a", "wall-display"]);
   if (cabling) scene.layers = { [CABLING]: cabling };
 }
@@ -274,7 +272,42 @@ export function parseRoom(text: string): RoomRecord {
   }
   if (d.lighting !== undefined) try { validateLighting(d.lighting, d.room.height); } catch { throw malformed(); }
   // A malformed `content` block (contentShapeOk false) is kept as it is: the scene opens and its screens wait.
+  migrateFieldworkPages(d);
   return r;
+}
+
+/** Fieldwork's views were web pages until 2026-12-05 (`https://fieldwork.mightwork.ai/?room=…&view=…&embed=1`, drawn from
+ *  the pictures they sent); since then Fieldwork is an app. On load such page sources become one app source per room, of the
+ *  item `quarry-yard`, each show keeping its view; the run key is worked out from the old room's name, so every load agrees
+ *  (a fresh run of the app: the old room's name is not a run name). Other content is left as it is. */
+const FIELDWORK = { origin: "https://fieldwork.mightwork.ai", app: "fieldwork", item: "quarry-yard", label: "Quarry and transfer yard" } as const;
+function migrateFieldworkPages(d: RoomScene) {
+  const c = d.content;
+  if (!contentShapeOk(c)) return;
+  const sources = c!.sources as Record<string, unknown>, shows = c!.shows as Record<string, Record<string, unknown>>;
+  const moved = new Map<string, { id: string; view: string }>();
+  for (const [id, s] of Object.entries(sources)) {
+    const page = plainObject(s) && s.kind === "page" && typeof s.url === "string" ? (() => { try { return new URL(s.url as string); } catch { return null; } })() : null;
+    const view = page?.searchParams.get("view") ?? "", room = page?.searchParams.get("room") ?? "";
+    if (!page || page.origin !== FIELDWORK.origin || !LIVE_PATTERNS.view.test(view)) continue;
+    const key = base32(sha256(new TextEncoder().encode("fieldwork\n" + room))).slice(0, LIVE.keyLength);
+    let target = Object.keys(sources).find(k => { const t = sources[k] as Partial<ContentSource>; return t?.kind === "app" && t.app === FIELDWORK.app && (t as { run?: { key?: string } }).run?.key === key; });
+    if (!target) {
+      target = FIELDWORK.item;
+      for (let n = 2; sources[target]; n++) target = FIELDWORK.item + "-" + n;
+      sources[target] = { kind: "app", app: FIELDWORK.app, item: FIELDWORK.item, label: FIELDWORK.label, run: { key } };
+    }
+    delete sources[id];
+    moved.set(id, { id: target, view });
+  }
+  if (!moved.size) return;
+  for (const screens of Object.values(shows)) {
+    if (!plainObject(screens)) continue;
+    for (const [screen, show] of Object.entries(screens)) {
+      const to = plainObject(show) && typeof show.source === "string" ? moved.get(show.source) : undefined;
+      if (to) screens[screen] = { source: to.id, view: to.view };
+    }
+  }
 }
 
 function releaseFor(catalog: RoomCatalog, pin: string) {
@@ -811,7 +844,7 @@ let defaultCtx: ContentCtx | undefined;
 /** Without a context (tests, tools): the committed settings, a local installation, no viewers. */
 const fallbackCtx = () => defaultCtx ??= { content: { apps: loadLiveApps(), mode: "local", self: "http://127.0.0.1" }, seen: new Map(), publicExample: false };
 
-const EDITS = new Set(["content.show", "content.move", "content.clear", "content.restart", "content.set"]);
+const EDITS = new Set(["content.show", "content.move", "content.clear", "content.restart", "content.set", "simulation.start", "simulation.stop"]);
 const plainObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const contentHint = "Read content.list for the apps, items, views, sources and offered screens.";
 /** The scene's block as commands edit it: a malformed stored block counts as empty, malformed shows are dropped,
@@ -841,8 +874,6 @@ function pruneSources(c: SceneContent) {
 }
 function store(draft: RoomScene, c: SceneContent) {
   for (const [instance, screens] of Object.entries(c.shows)) if (!Object.keys(screens).length) delete c.shows[instance];
-  if (Object.keys(c.sources).length > LIVE.maxSources) throw new RoomError("too_many", "A scene holds at most " + LIVE.maxSources + " content sources.", "Clear content you no longer need with content.clear.");
-  if (allShows(c).length > LIVE.maxShows) throw new RoomError("too_many", "A scene holds at most " + LIVE.maxShows + " shows.", "Clear content you no longer need with content.clear.");
   if (!contentShapeOk(c)) throw new RoomError("too_many", "The scene's content block would exceed " + LIVE.maxContentBytes + " bytes.", "Clear content you no longer need with content.clear.");
   if (!Object.keys(c.sources).length && !Object.keys(c.shows).length) delete draft.content;
   else draft.content = c;
@@ -852,10 +883,12 @@ function itemOf(ctx: ContentCtx, s: ContentSource | undefined): { app: LiveApp; 
   const app = ctx.content.apps.apps.find(a => a.id === s.app), item = app?.items.find(i => i.id === s.item);
   return app && item ? { app, item } : null;
 }
+/** The run name of an app source (what another scene joins with), or null. */
+const runNameOf = (scene: RoomScene, s: ContentSource | undefined) => s?.kind === "app" ? sourceRunName(scene.id, s.run) : null;
 /** The app-side run id of a source (§3.6), or null (a page, or an item this installation no longer offers). */
 function runIdOf(scene: RoomScene, ctx: ContentCtx, s: ContentSource | undefined) {
-  const found = itemOf(ctx, s);
-  return found && s?.kind === "app" && typeof s.run?.key === "string" ? appRunId(found.item, runName(scene.id, s.run.key)) : null;
+  const found = itemOf(ctx, s), name = runNameOf(scene, s);
+  return found && name ? appRunId(found.item, name) : null;
 }
 const surfacesOf = (catalog: RoomCatalog, i: RoomInstance): SurfaceInfo[] => catalog.surfaces?.(i) ?? [];
 const screenMembers = (r: RoomRelease) => r.members.filter(m => m.id.startsWith("S_"));
@@ -909,46 +942,18 @@ function contentList(scene: RoomScene, catalog: RoomCatalog, ctx: ContentCtx, in
   }));
   const sources = Object.entries(c.sources).map(([id, s]) => {
     const n = uses(id);
-    if (s.kind === "app") return { id, kind: s.kind, app: s.app, item: s.item, label: s.label, run: runIdOf(scene, ctx, s), screens: n };
+    if (s.kind === "app") return { id, kind: s.kind, app: s.app, item: s.item, label: s.label, run: runIdOf(scene, ctx, s), name: runNameOf(scene, s), screens: n };
     if (s.kind === "page") return { id, kind: s.kind, url: s.url, label: s.label, screens: n };
     return { id, kind: String((s as { kind?: unknown }).kind), label: String((s as { label?: unknown }).label ?? id), screens: n };
   });
   const waiting = waitingShows(scene, catalog, c).filter(w => only === undefined || w.instance === only);
   const { apps, publicSites, trustedSites = [] } = ctx.content.apps;
-  return { version: scene.version, mode: ctx.content.mode, viewers: ctx.seen.size,
+  return { version: scene.version, mode: ctx.content.mode, viewers: ctx.seen.size, editable: !ctx.publicExample,
     apps: apps.map(({ id, label, origin, items }) => ({ id, label, origin, items })), publicSites, trustedSites, sources, screens, waiting };
 }
 
-type ContentArgs = { instance?: string; screen?: string; item?: string; app?: string; url?: string; source?: string; view?: string;
+type ContentArgs = { instance?: string; screen?: string; item?: string; app?: string; url?: string; source?: string; view?: string; join?: string;
   from: { instance: string; screen: string }; to: { instance: string; screen: string }; content: unknown };
-
-/** The live content a furnished demo scene starts with: the settings' demo list (live-apps.json `demo`), each entry
- *  applied in order as content.show would, in the scene from the start, with fresh run keys (one per app item, so
- *  the desk and the wall share one run). An entry the scene refuses (an asset it lacks, a screen not offered here,
- *  such as a panel that faces up, an item or address the installation does not offer) is skipped and the
- *  rest still apply. None when the settings have no list or nothing could be placed. */
-export function demoContent(scene: RoomScene, catalog: RoomCatalog, apps: LiveApps): SceneContent | undefined {
-  if (!apps.demo?.length) return undefined;
-  const draft = structuredClone(scene);
-  const ctx: ContentCtx = { content: { apps, mode: "local", self: "" }, seen: new Map() as unknown as SeenStore, publicExample: false };
-  for (const args of apps.demo) {
-    // content.show works on a copy of the block and stores it only at the end, so a refused entry changes nothing.
-    try { contentEdit(draft, catalog, { id: "content.show", args: { ...args } }, ctx); } catch { /* skipped */ }
-  }
-  return draft.content && Object.keys(draft.content.shows).length ? draft.content : undefined;
-}
-/** A reset demo keeps its runs: every app source of `fresh` whose app and item the earlier scene's content also had takes
- *  that source's run key, so opening the demo again rejoins the run instead of starting one (an app counts every new run
- *  against its own limits; content.restart still starts a fresh one). `prior` is the earlier scene's content, any shape. */
-export function keepDemoRuns(fresh: SceneContent | undefined, prior: unknown): void {
-  if (!fresh || !contentShapeOk(prior as SceneContent)) return;
-  const earlier = Object.values((prior as SceneContent).sources) as Partial<AppSource>[];
-  for (const source of Object.values(fresh.sources)) {
-    if (source.kind !== "app") continue;
-    const key = earlier.find(s => s?.kind === "app" && s.app === source.app && s.item === source.item)?.run?.key;
-    if (typeof key === "string" && LIVE_PATTERNS.key.test(key)) source.run = { key };
-  }
-}
 
 /** The content edits. Returns the reply; the caller records draft.content against scene.content under key "content". */
 function contentEdit(draft: RoomScene, catalog: RoomCatalog, wire: RoomWire, ctx: ContentCtx): unknown {
@@ -1065,7 +1070,7 @@ function contentEdit(draft: RoomScene, catalog: RoomCatalog, wire: RoomWire, ctx
       if (s.kind !== "app") throw invalid("Only an app source has a run to restart; " + a.source + " is a " + String(s.kind) + ".");
       const previous = runIdOf(draft, ctx, s);
       let key = newKey();
-      while (key === s.run?.key) key = newKey();
+      while (key === (s.run as { key?: string } | undefined)?.key) key = newKey();
       s.run = { key }; store(draft, c);
       return { source: a.source, run: runIdOf(draft, ctx, s), previous };
     }
@@ -1081,8 +1086,68 @@ function contentEdit(draft: RoomScene, catalog: RoomCatalog, wire: RoomWire, ctx
       store(draft, next);
       return { content: draft.content ?? null, waiting: waitingShows(draft, catalog, next) };
     }
+    case "simulation.start": return simulationStart(draft, catalog, c, a, ctx);
+    case "simulation.stop": {
+      if (a.app !== undefined && !ctx.content.apps.apps.some(x => x.id === a.app)) throw new RoomError("unknown_app", "This installation has no app " + a.app + ".", contentHint);
+      const stopped = Object.keys(c.sources).filter(id => { const s = c.sources[id]; return s.kind === "app" && (a.app === undefined || s.app === a.app); });
+      if (!stopped.length) throw new RoomError("nothing_to_stop", a.app === undefined ? "The scene runs no simulation." : "The scene runs no simulation of " + a.app + ".", contentHint);
+      const cleared = allShows(c).filter(s => stopped.includes(s.show.source)).map(({ instance, screen }) => ({ instance, screen }));
+      for (const s of cleared) delete c.shows[s.instance][s.screen];
+      for (const id of stopped) delete c.sources[id];
+      store(draft, c);
+      return { stopped, cleared };
+    }
   }
   throw invalid("Unsupported content command");
+}
+
+/**
+ * simulation.start: one item of an app on the scene's screens, as one source (a fresh run, or the named run joined),
+ * replacing the app's earlier sources. Each offered screen that showed a view of this app keeps that view when the item
+ * has it; otherwise it takes the simulation layout's view for that screen (live-apps.json `demo`), when the item has it;
+ * the views still unplaced then go over the remaining free screens, asset by asset, as content.show distributes them.
+ * Screens beyond the item's views keep their built-in pictures. Web pages, other apps' views and screens the layout
+ * names for another app are left as they are.
+ */
+function simulationStart(draft: RoomScene, catalog: RoomCatalog, c: SceneContent, a: ContentArgs, ctx: ContentCtx) {
+  const app = ctx.content.apps.apps.find(x => x.id === a.app);
+  if (!app) throw new RoomError("unknown_app", "This installation has no app " + a.app + ".", contentHint);
+  const item = app.items.find(i => i.id === a.item);
+  if (!item) throw new RoomError("unknown_item", app.label + " offers no item " + a.item + ".", contentHint, app.items.map(i => ({ item: i.id, label: i.label })));
+  if (a.join !== undefined && !LIVE_PATTERNS.name.test(a.join))
+    throw invalid("join is a run's code: 26 characters of a–z and 2–7 (content.list gives a source's run code as name).");
+  // the app's earlier sources go; the views their screens showed are remembered
+  const earlier = new Set(Object.keys(c.sources).filter(id => { const s = c.sources[id]; return s.kind === "app" && s.app === app.id; }));
+  const before = new Map<string, string>();
+  for (const { instance, screen, show } of allShows(c)) if (earlier.has(show.source)) {
+    if (show.view) before.set(instance + "/" + screen, show.view);
+    delete c.shows[instance][screen];
+  }
+  for (const id of earlier) delete c.sources[id];
+  let id = item.id;
+  for (let n = 2; c.sources[id]; n++) id = item.id.slice(0, 32 - String(n).length - 1) + "-" + n;
+  const run: RunRef = a.join !== undefined ? { name: a.join } : { key: newKey() };
+  c.sources[id] = { kind: "app", app: app.id, item: item.id, label: item.label, run };
+  const views = item.views.map(v => v.id), has = (v: string | undefined): v is string => v !== undefined && views.includes(v);
+  const layout = new Map<string, { app: string; view: string }>((ctx.content.apps.demo ?? []).map(e => [e.instance + "/" + e.screen, e]));
+  const assigned: { instance: string; screen: string; view: string }[] = [], used = new Set<string>(), free = new Map<string, SurfaceInfo[]>();
+  const put = (instance: string, screen: string, view: string) => {
+    (c.shows[instance] ??= {})[screen] = { source: id, view }; assigned.push({ instance, screen, view }); used.add(view);
+  };
+  // first the views the screens showed, then the layout's (which may show a view twice, as a desk and the wall), then the rest spread asset by asset
+  const screens = draft.instances.flatMap(i => orderScreens(surfacesOf(catalog, i)).map(s => ({ i, s, k: i.id + "/" + s.screen })))
+    .filter(x => !screenWhy(x.s) && !c.shows[x.i.id]?.[x.s.screen]);         // offered, and not a page nor another app's view
+  for (const { i, s, k } of screens) { const was = before.get(k); if (has(was)) put(i.id, s.screen, was); }
+  for (const { i, s, k } of screens) {
+    if (c.shows[i.id]?.[s.screen]) continue;
+    const was = before.get(k), planned = layout.get(k);
+    if (planned?.app === app.id && has(planned.view)) put(i.id, s.screen, planned.view);
+    else if (was !== undefined || !planned || planned.app === app.id) (free.get(i.id) ?? free.set(i.id, []).get(i.id)!).push(s);
+  }
+  for (const [instance, screens] of free) for (const p of distribute(screens, views, used).assigned) put(instance, p.screen, p.view);
+  store(draft, c);
+  const cleared = [...before.keys()].filter(k => !assigned.some(x => x.instance + "/" + x.screen === k)).map(k => { const [instance, screen] = k.split("/"); return { instance: instance!, screen: screen! }; });
+  return { source: id, run: runIdOf(draft, ctx, c.sources[id]), name: runNameOf(draft, c.sources[id]), assigned, cleared };
 }
 
 type Args = {

@@ -10,7 +10,6 @@ import { join } from "node:path";
 import { Browser, type Page } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
 import { attributions } from "../viewer/src/credits-read.ts";
-process.env.SYNERGON_DEMO_CONTENT ??= "off";
 
 const temp = mkdtempSync(join(tmpdir(), "synergon-home-"));
 const service = await serveRoom({ port: 0, dataDir: temp }), site = service.url.origin;

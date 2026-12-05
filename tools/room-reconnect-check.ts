@@ -16,7 +16,6 @@ import { Browser } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
 import { buildRoomRelease } from "./room-dist.ts";
 import { LIMITS } from "../server/limits.ts";
-process.env.SYNERGON_DEMO_CONTENT ??= "off";
 
 const temp = mkdtempSync(join(tmpdir(), "synergon-reconnect-"));
 const start = () => serveRoom({ port: 0, dataDir: temp, example: "small" });
@@ -70,7 +69,7 @@ async function publicServer(): Promise<string> {
   await buildRoomRelease(release);
   let process_: Bun.Subprocess<"ignore", "pipe", "inherit"> | null = null, port = 0;
   const up = async (revision: string) => {
-    const p = Bun.spawn([process.execPath, join(release, "server", "server.js"), "--mode", "local", "--revision", revision, "--port", String(port), "--data", data], { stdin: "ignore", stdout: "pipe", stderr: "inherit", env: { ...process.env, SYNERGON_DEMO_CONTENT: "off" } });
+    const p = Bun.spawn([process.execPath, join(release, "server", "server.js"), "--mode", "local", "--revision", revision, "--port", String(port), "--data", data], { stdin: "ignore", stdout: "pipe", stderr: "inherit", env: process.env });
     let told = ""; const reader = p.stdout.getReader();
     while (!/"listening":\d+/.test(told)) { const { value, done } = await reader.read(); if (done) throw new Error("the public server did not start: " + told); told += new TextDecoder().decode(value); }
     reader.releaseLock(); port = Number(/"listening":(\d+)/.exec(told)![1]); process_ = p;

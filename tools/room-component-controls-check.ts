@@ -6,7 +6,6 @@ import { join } from "node:path";
 import type { RoomScene } from "../shared/room.ts";
 import { Browser, type Page } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
-process.env.SYNERGON_DEMO_CONTENT ??= "off"; // demo scenes on this tool's throwaway servers start no real app runs
 
 type Point = { x: number; y: number };
 const inspector = ".rm-scroll .rm-component-card";

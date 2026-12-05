@@ -12,8 +12,7 @@
 // check: the contract probe (wiki: 50-implementation/screen-protocol.md). Reads the other sites, changes nothing:
 //   - the list each app serves equals the committed copy (else: `refresh`, review, commit, release);
 //   - each app's page answers 200 with a `frame-ancestors` that names Synergon's origin (--site; default: the origin of
-//     publicUrl in deploy.config.json);
-//   - no page of the demo's default content forbids Synergon to frame it.
+//     publicUrl in deploy.config.json).
 // Run it by hand before a deploy and whenever a screen says *Not answering*. It exits 1 when a line fails, so a deploy
 // script can call it; it is not part of `bun run check`, which must pass with every other site down.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -21,7 +20,7 @@ import { join } from "node:path";
 import { bannedIn } from "./banned.ts";
 import { ROOT } from "./timeline.ts";
 import { checkItems, checkLiveApps } from "../server/live-apps.ts";
-import { appPage, embeddable, LIVE, type LiveApps, type LiveItem } from "../shared/room-content.ts";
+import { appPage, LIVE, type LiveApps, type LiveItem } from "../shared/room-content.ts";
 
 export const FILE = join(ROOT, "server", "live-apps.json");
 
@@ -48,6 +47,7 @@ export function describeChange(before: LiveItem[], after: LiveItem[]): string[] 
     old.delete(item.id);
     if (was.label !== item.label) lines.push("~ item " + item.id + " label: " + was.label + " → " + item.label);
     if (was.page !== item.page) lines.push("~ item " + item.id + " page: " + was.page + " → " + item.page);
+    if (was.runs !== item.runs) lines.push("~ item " + item.id + " runs: " + (was.runs ?? "none") + " → " + (item.runs ?? "none"));
     const views = new Map(was.views.map(v => [v.id, v.label]));
     item.views.forEach((v, n) => {
       if (!views.has(v.id)) lines.push("+ view " + item.id + "/" + v.id + " (" + v.label + ")");
@@ -76,11 +76,11 @@ export interface ProbeLine { ok: boolean; what: string; detail: string }
 export async function probe(settings: LiveApps, site: string, get: (url: string) => Promise<Response> = url => fetch(url, { headers: { accept: "text/html,application/json" }, signal: AbortSignal.timeout(15_000) })): Promise<ProbeLine[]> {
   const lines: ProbeLine[] = [];
   const line = async (what: string, run: () => Promise<string>) => { try { lines.push({ ok: true, what, detail: await run() }); } catch (e) { lines.push({ ok: false, what, detail: e instanceof Error ? e.message : String(e) }); } };
-  const page = async (url: string, mustName: boolean) => {
+  const page = async (url: string) => {
     const r = await get(url), how = framing(r.headers, site);
     if (r.status !== 200) throw new Error("HTTP " + r.status);
-    if (how !== "named" && (mustName || how !== "open")) throw new Error(how === "open" ? "no frame-ancestors: an app page names the sites that may frame it" : how);
-    return how === "named" ? "frame-ancestors names " + site : "no framing header (any site may frame it)";
+    if (how !== "named") throw new Error(how === "open" ? "no frame-ancestors: an app page names the sites that may frame it" : how);
+    return "frame-ancestors names " + site;
   };
   for (const app of settings.apps) {
     if (app.list) await line(app.id + ": the list it serves equals server/live-apps.json", async () => {
@@ -93,10 +93,8 @@ export async function probe(settings: LiveApps, site: string, get: (url: string)
       return app.items.length + " item(s), " + app.items.reduce((n, i) => n + i.views.length, 0) + " view(s)";
     });
     const item = app.items[0]!, address = appPage(app, item, item.views[0]!.id, "a".repeat(LIVE.nameLength));
-    await line(app.id + ": its page may be framed by Synergon", () => address.ok ? page(address.href, true) : Promise.reject(new Error(address.why)));
+    await line(app.id + ": its page may be framed by Synergon", () => address.ok ? page(address.href) : Promise.reject(new Error(address.why)));
   }
-  for (const url of new Set((settings.demo ?? []).flatMap(d => d.url ? [embeddable(d.url)] : [])))
-    await line("demo page " + new URL(url).origin + new URL(url).pathname + (new URL(url).search ? "?…" : "") + " may be framed by Synergon", () => page(url, false));
   return lines;
 }
 

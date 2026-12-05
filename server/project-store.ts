@@ -5,8 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { PROJECT_FORMAT, type ProjectDependency, type ProjectDetail, type ProjectSnapshot, type ProjectSummary, type NamedVersion, type ReleaseFiles, type ReleaseMode, type SceneLocation, type WorkspaceSummary, type WorkspaceTree } from "../shared/project.ts";
 import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
 import { currentBuilds, moveScene } from "./room-builds.ts";
-import { keepDemoRuns, newRoom, parseRoom, RoomError, storedRecord, type RoomRecord, type RoomTemplate } from "./room-model.ts";
-import type { LiveApps } from "../shared/room-content.ts";
+import { newRoom, parseRoom, RoomError, storedRecord, type RoomRecord, type RoomTemplate } from "./room-model.ts";
 import { isId } from "./names.ts";
 import { LIMITS } from "./limits.ts";
 import { id, inspectPackage, invalid, makePackage, markdown, name, object, ProjectError, projectPins, resolvePackage } from "./project-package.ts";
@@ -91,7 +90,7 @@ export class ProjectStore {
   private owners = new Map<string,Location>();
   private problems = new Map<string,Kind>();
   private logged = new Set<string>();   // each problem is written to the log once, not on every look
-  constructor(private dataDir:string, private catalog:RoomCatalog, private publish:(record:RoomRecord)=>void, private publicMode=false, private apps?:LiveApps,
+  constructor(private dataDir:string, private catalog:RoomCatalog, private publish:(record:RoomRecord)=>void, private publicMode=false,
     /** what demo.open makes: the demo (a control room), or the small room on a server of a check written for it */
     private demoTemplate:"demo"|"small"="demo") {
     this.root=join(dataDir,"projects");
@@ -443,7 +442,7 @@ export class ProjectStore {
   private createProject(workspace:string, title:string|undefined, sceneName:string|undefined, template:RoomTemplate, folder?:unknown, record?:unknown) {
     const used=[...this.index.values()].filter(p=>p.workspace===workspace).map(p=>p.name);
     const projectName=title===undefined?nextName("My project","Project",used):name(title);
-    const scene=newRoom(randomUUID(),name(sceneName??"Scene 1"),this.catalog,template,this.apps).scene;
+    const scene=newRoom(randomUUID(),name(sceneName??"Scene 1"),this.catalog,template).scene;
     const p:ProjectSnapshot={id:randomUUID(),name:projectName,markdown:markdown(record??("# "+projectName+"\n")),scenes:[scene],versions:[]};
     this.install(p,folder===undefined?this.defaultFolder(projectName):safeFolder(folder),[],undefined,workspace);
     this.refresh();
@@ -464,9 +463,7 @@ export class ProjectStore {
         // a demo scene that cannot be read counts as gone: the browser then gets a new one
         const stored=this.readable(p,ws);
         if(!stored) throw new ProjectError("not_demo","That demo scene cannot be read.","Call demo.open without a scene for a new demo.",404);
-        const next=stored.record.scene.version+1, fresh=newRoom(ws,"Control room",this.catalog,this.demoTemplate,this.apps);
-        // the demo's app runs continue (Restart starts a fresh one): opening it again starts no new run in the app
-        keepDemoRuns(fresh.scene.content,stored.record.scene.content);
+        const next=stored.record.scene.version+1, fresh=newRoom(ws,"Control room",this.catalog,this.demoTemplate);
         const record:RoomRecord={scene:{...fresh.scene,id:ws,version:next},history:[],historyStart:next};
         atom(join(p.dir,"scenes",ws+".json"),JSON.stringify({...stored,sourceRevision:next,record}));
         this.publish(record);
@@ -524,7 +521,7 @@ export class ProjectStore {
       if(p.workspace===DEMO_WORKSPACE) throw notInDemo();
       const used=this.readableScenes(p).map(s=>s.record.scene.name), title=a.name===undefined?nextName("Scene 1","Scene",used):name(a.name), template=this.template(a.template);
       this.roomForCreation(allow);
-      const record=newRoom(randomUUID(),title,this.catalog,template,this.apps);
+      const record=newRoom(randomUUID(),title,this.catalog,template);
       write(join(p.dir,"scenes",record.scene.id+".json"),{portableId:randomUUID(),sourceRevision:0,record}); this.refresh();
       return {...await this.detail(this.project(p.id)),scene:record.scene.id};
     } else if(command==="project.save") {

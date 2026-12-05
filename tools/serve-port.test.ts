@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serveRoom } from "./room-serve.ts";
 import { startServer } from "./serve.ts";
-process.env.SYNERGON_DEMO_CONTENT ??= "off";
 
 const dir = mkdtempSync(join(tmpdir(), "serve-port-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

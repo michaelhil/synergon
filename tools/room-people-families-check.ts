@@ -13,7 +13,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Browser, type Page } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
-process.env.SYNERGON_DEMO_CONTENT ??= "off";
 
 const temp = mkdtempSync(join(tmpdir(), "synergon-people-families-"));
 const service = await serveRoom({ port: 0, dataDir: temp, example: "small" }), site = service.url.origin;

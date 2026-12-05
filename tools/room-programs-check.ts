@@ -22,7 +22,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Browser, type Page } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
-process.env.SYNERGON_DEMO_CONTENT ??= "off";
 
 const LINKED = 39, DRAWN = 38, SLOW_MS = 120;
 /** Every drawing of the view: where each drawn person's joints are; kept when one moved by more than 0.05 mm. */

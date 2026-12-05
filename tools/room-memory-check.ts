@@ -16,7 +16,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Browser } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
-process.env.SYNERGON_DEMO_CONTENT ??= "off";
 
 const KEEP_S = 2;
 /** A scene of one's own in daylight is drawn: at most this share of the view is the background colour (60 % on 2026-12-03; drawn empty, nearly all). */

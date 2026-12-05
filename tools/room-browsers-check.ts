@@ -17,7 +17,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serveRoom } from "./room-serve.ts";
 import { findChrome } from "./render.ts";
-process.env.SYNERGON_DEMO_CONTENT ??= "off";
 
 const keepAt = process.argv.indexOf("--keep"), KEEP = keepAt >= 0 ? process.argv[keepAt + 1]! : "";
 if (KEEP) mkdirSync(KEEP, { recursive: true });

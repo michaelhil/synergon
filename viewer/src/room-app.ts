@@ -18,6 +18,7 @@ import { openingSpan, scaleOutline } from '../../shared/room-shape.ts';
 import { personControls, roomOperatorControls } from './room-operator-controls.ts';
 import { embeddable, frameAddress, type AppSource, type SceneContent } from '../../shared/room-content.ts';
 import { liveStorage, screenKey, siteLabel } from './room-content.ts';
+import { sourceRunName } from '../../shared/run-name.ts';
 import { CABLING, shownRelease } from './room-cabling.ts';
 
 type PanelTab = 'layout' | 'measure' | 'assessment';
@@ -636,7 +637,8 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
         : keep('chosen', ['room', scene.room, scene.lighting], roomProperties);
       const clearance = item && last.map(n => n.querySelector<HTMLElement>('.rm-clearance')).find(Boolean);
       if (clearance && clearanceAt !== scene.version) { clearanceAt = scene.version; readClearance(item, clearance); }
-      fill([...list, ...people, ...last]);
+      const simulation = keep('simulation', [scene.id, scene.content, listShape], simulationSection);
+      fill([...list, ...people, ...simulation, ...last]);
     }
     if (poseGesture && (!poseGesture.card.isConnected || poseGesture.card.closest('[hidden],[inert]'))) poseGesture.cancel();
     scroll.scrollTop = position;
@@ -835,7 +837,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   const liveLines = new Set<() => void>();
   content.onChange(() => {
     const l = content.list();
-    const shape = l ? JSON.stringify([l.apps.map(a => [a.id, a.items.map(i => [i.id, i.views.length])]), l.screens.map(x => x.instance + '/' + x.screen + ':' + x.offered)]) : '';
+    const shape = l ? JSON.stringify([l.editable, l.apps.map(a => [a.id, a.items.map(i => [i.id, i.views.length])]), l.screens.map(x => x.instance + '/' + x.screen + ':' + x.offered)]) : '';
     if (shape !== listShape) {
       listShape = shape; afterTyping(scroll, renderPanel);
       for (const [frame, ref] of popouts) { const card = cardFor(ref.instance, ref.part, frame); if (card && !frame.querySelector('[data-typing]')) replaceComponentCard(frame, card); }
@@ -900,12 +902,6 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       if (refused.length) return { line: 'This view could not start.', detail: refused[0]![1].text,
         act: { label: 'Retry', run: () => { for (const [k] of refused) content.retry(k); } }, also: card ? again : undefined };
       return { line: 'The scenario has ended.', detail: ended[0]![1].text, act: again };
-    }
-    const flat = find('flat_only');
-    if (flat.length) {
-      const live = find('showing', 'waiting').length;
-      return { line: states.length === 1 ? 'This page cannot be shown on a curved screen'
-        : live ? 'Live on ' + live + ' of ' + states.length + ' screens; the curved screen cannot show this page' : 'The curved screen cannot show this page' };
     }
     const silent = find('not_answering');
     if (silent.length) return { line: 'Not answering', act: { label: 'Retry', run: () => { for (const [k] of silent) content.retry(k); } } };
@@ -1052,6 +1048,103 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
         box.append(action('Spread over all ' + others.length + ' screens of ' + item.label, () => spread(item, source.app, source.item), undefined, 'rm-text-action rm-live-spread'));
     }
     return box;
+  }
+  // ---- the scene's simulation: an app's item (scenario) on the scene's screens, a fresh run or one joined
+  /** What the Simulation section has chosen (kept across rebuilds of the panel). */
+  const simulation = { app: '', item: '', join: false, runs: null as null | 'loading' | 'failed' | AppRun[], code: '' };
+  interface AppRun { name: string; item: string; started?: string; clock?: string; state?: string; watchers?: number }
+  const shortCode = (name: string) => name.slice(0, 4) + '…' + name.slice(-4);
+  const clockText = (iso?: string) => typeof iso === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(iso) ? iso.slice(11, 16) : '';
+  function simulationSection(): HTMLElement[] {
+    const l = content.list();
+    const apps = (l?.apps ?? []).filter(a => a.items.length);
+    if (!l || !apps.length || !l.screens.some(x => x.offered)) return [];
+    if (l.editable === false) return [section('Simulation', h('p', 'rm-help', 'Simulations cannot be started in the shared example. Open your own demo to run one.'))];
+    const c = sceneContent(), body = h('div', 'rm-sim');
+    // what runs now: one block per app source
+    for (const [id, src] of Object.entries(c.sources)) {
+      if (src.kind !== 'app') continue;
+      const app = apps.find(a => a.id === src.app), code = sourceRunName(scene.id, src.run) ?? '';
+      const keys = () => Object.entries(sceneContent().shows).flatMap(([i, screens]) => Object.entries(screens).filter(([, v]) => v.source === id).map(([k]) => screenKey(i, k)));
+      const codeBox = h('input', 'rm-sim-code'); codeBox.readOnly = true; codeBox.value = code; codeBox.setAttribute('aria-label', 'Run code');
+      codeBox.title = 'Another scene joins this run with this code'; codeBox.onfocus = () => codeBox.select();
+      const copy = action('Copy', () => { void navigator.clipboard?.writeText(code).then(() => tell('Run code copied.'), () => codeBox.select()); }, undefined, 'rm-text-action');
+      body.append(h('div', 'rm-sim-run', h('strong', null, (app?.label ?? src.app) + ' · ' + src.label),
+        statusLine(keys),
+        ...(code ? [field('Run code', h('div', 'rm-sim-row', codeBox, copy))] : []),
+        h('div', 'rm-live-actions', action('Restart', () => restart(id), undefined, 'rm-text-action'),
+          action('Stop', () => stopSimulation(src.app, src.label), undefined, 'rm-text-action'))));
+    }
+    // start or join
+    if (!apps.some(a => a.id === simulation.app)) { simulation.app = apps[0]!.id; simulation.item = ''; }
+    const app = apps.find(a => a.id === simulation.app)!;
+    if (!app.items.some(i => i.id === simulation.item)) simulation.item = app.items[0]!.id;
+    const appPick = select('App', apps.map(a => ({ value: a.id, label: a.label })), app.id); appPick.dataset.focus = 'sim-app';
+    const itemPick = select('Scenario', app.items.map(i => ({ value: i.id, label: i.label })), simulation.item); itemPick.dataset.focus = 'sim-item';
+    const joinBox = h('div', 'rm-sim-join'); joinBox.hidden = !simulation.join;
+    const paintJoin = () => {
+      const runs = simulation.runs, rows: Node[] = [];
+      if (runs === 'loading') rows.push(h('p', 'rm-help', 'Reading the runs of ' + app.label + '…'));
+      else if (runs === 'failed') rows.push(h('p', 'rm-help', app.label + ' did not list its runs. Paste a run code instead.'));
+      else if (runs && !runs.length) rows.push(h('p', 'rm-help', 'No run of ' + app.label + ' is loaded now.'));
+      else if (runs) for (const run of runs) {
+        const item = app.items.find(i => i.id === run.item);
+        const bits = [shortCode(run.name), item?.label ?? run.item, clockText(run.clock), run.state ?? '', typeof run.watchers === 'number' ? run.watchers + ' watching' : ''].filter(Boolean);
+        const row = action(bits.join(' · '), () => startSimulation(app.id, run.item, run.name), undefined, 'rm-sim-pick');
+        row.disabled = !item; row.title = item ? 'Join this run' : 'This installation does not offer this scenario';
+        rows.push(row);
+      }
+      const input = h('input'); input.type = 'text'; input.placeholder = 'Run code'; input.value = simulation.code; input.maxLength = 64;
+      input.setAttribute('aria-label', 'Run code to join'); input.dataset.focus = 'sim-code';
+      input.addEventListener('input', () => { simulation.code = input.value; });
+      const go = h('button', 'rm-button', 'Join'); go.type = 'submit';
+      const form = h('form', 'rm-live-address', input, go);
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        const code = input.value.trim().toLowerCase();
+        if (!/^[a-z2-7]{26}$/.test(code)) { tell('A run code is 26 letters and digits (a to z, 2 to 7).', true); return; }
+        startSimulation(app.id, simulation.item, code);
+      });
+      joinBox.replaceChildren(...rows, form);
+    };
+    const listRuns = async () => {
+      const path = app.items.find(i => i.id === simulation.item)?.runs ?? app.items.find(i => i.runs)?.runs;
+      if (!path) { simulation.runs = []; paintJoin(); return; }
+      simulation.runs = 'loading'; paintJoin();
+      try {
+        const r = await fetch(new URL(path, app.origin).href, { cache: 'no-store', credentials: 'omit' });
+        const json = r.ok ? await r.json() as unknown : null;
+        simulation.runs = Array.isArray(json) ? json.filter((x): x is AppRun => !!x && typeof x === 'object' && typeof x.name === 'string' && /^[a-z2-7]{26}$/.test(x.name) && typeof x.item === 'string') : 'failed';
+      } catch { simulation.runs = 'failed'; }
+      if (joinBox.isConnected) paintJoin();
+    };
+    appPick.onchange = () => { simulation.app = appPick.value; simulation.item = ''; simulation.runs = null; kept.delete('simulation'); renderPanel(); if (simulation.join) void listRuns(); };
+    itemPick.onchange = () => { simulation.item = itemPick.value; };
+    const start = action('Start new', () => startSimulation(app.id, simulation.item), 'plus', 'rm-primary');
+    const join = action('Join…', () => {
+      simulation.join = !simulation.join; joinBox.hidden = !simulation.join; join.setAttribute('aria-pressed', String(simulation.join));
+      if (simulation.join) void listRuns();
+    }, undefined, 'rm-sim-join-toggle');
+    join.setAttribute('aria-pressed', String(simulation.join));
+    paintJoin();
+    if (simulation.join && simulation.runs === null) void listRuns();
+    body.append(field('App', appPick), field('Scenario', itemPick), h('div', 'rm-sim-row', start, join), joinBox);
+    return [section('Simulation', body)];
+  }
+  /** Start an item (scenario) on the scene's screens, or join a run; the notice offers Undo. */
+  function startSimulation(app: string, item: string, join?: string) {
+    const label = content.list()?.apps.find(a => a.id === app)?.items.find(i => i.id === item)?.label ?? item;
+    void contentWrite<{ assigned: unknown[] }>('simulation.start', { app, item, ...(join ? { join } : {}) }).then(r => {
+      if (!r) return;
+      simulation.join = false; simulation.code = '';
+      const n = r.result.assigned.length;
+      tell((join ? 'Joined ' : 'Started ') + label + (n ? ' on ' + (n === 1 ? '1 screen' : n + ' screens') : ': no free screen shows it'), false, r.recorded ?? undefined);
+    });
+  }
+  function stopSimulation(app: string, label: string) {
+    void contentWrite('simulation.stop', { app }).then(r => {
+      if (r) tell('Stopped ' + label + '. Its screens show their built-in pictures again.', false, r.recorded ?? undefined);
+    });
   }
   // "Double-click to use" next to the pointer over an operable live screen
   const hint = h('div', 'rm-live-hint', 'Double-click to use'); hint.hidden = true; hint.setAttribute('aria-hidden', 'true');
