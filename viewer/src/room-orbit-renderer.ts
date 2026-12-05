@@ -8,7 +8,6 @@ import { LightTable } from "./light-table.ts";
 import { ShaderQueue, Turn, type Pass } from "./shader-queue.ts";
 import { leanShadows } from "./shadow-target.ts";
 import { pictureCounts, refillPictures, whenPicturesBack } from "./lean-pictures.ts";
-import { aloneVerdict, cover, EVERYWHERE, extentOf, hazardOf, projectPoints, rowsOf, type Extent, type Other, type Rect, type Seen } from "./picture-render.ts";
 /** Brightness of one ceiling light (visual; scaled so that the room reads alike for any grid and spread). */
 const CEILING_CANDELA = LIGHTING.ceiling.candela;
 /** The room's own light in daylight and in the lighting view (where it is dimmed so that the scene's lights show). */
@@ -27,7 +26,6 @@ import type { PadInput } from "./gamepad.ts";
 import { LOCAL } from "./local.ts";
 
 const world = ([x,y,z]: RoomPoint) => new THREE.Vector3(x,z,-y);
-const IDENTITY = new THREE.Matrix4();
 
 /** One material per line colour, kept as long as the page: a line used to bring a material of its own, and with it a shader
  *  that was built, waited for and dropped again on every drawing while something was selected (about 17 ms each, 2026-12-02). */
@@ -188,7 +186,7 @@ export class RoomOrbit {
     // A lost graphics context (a GPU reset, or pages with maps running their own WebGL) comes back with the
     // environment, shadows and textures rebuilt instead of a blank view.
     this.renderer.domElement.addEventListener("webglcontextlost", e => {
-      e.preventDefault(); this.lost = true; this.losses++; cancelAnimationFrame(this.frame); this.frame = 0; this.aloneScan = null; this.onLook?.();
+      e.preventDefault(); this.lost = true; this.losses++; cancelAnimationFrame(this.frame); this.frame = 0; this.onLook?.();
     });
     const restored = () => {
       this.lost = false; this.bufferValid = false; this.table.lost();
@@ -437,7 +435,7 @@ export class RoomOrbit {
     this.moving = moving;
   }
   /** Renders so far: all, and those only for live pictures (test hook and measurements). */
-  counts() { return { renders: this.renders, walks: this.walks, content: this.contentRenders, part: this.partRenders, screens: this.screenRenders, shadows: this.shadowRenders, asked: { ...this.asked }, fallbacks: { ...this.fallbacks }, fellBackFor: this.fellBackFor, scans: this.scans, scanMs: +this.scanMs.toFixed(1), queries: this.queries, waits: this.waits, first: this.looks.drawings, programs: this.renderer.info.programs?.length ?? 0, renderMs: this.renderMs }; }
+  counts() { return { renders: this.renders, content: this.contentRenders, part: this.partRenders, shadows: this.shadowRenders, asked: { ...this.asked }, first: this.looks.drawings, programs: this.renderer.info.programs?.length ?? 0, renderMs: this.renderMs }; }
   /** While a live screen is used: no orbit, no direct grab, no eye drag. */
   setUse(on: boolean) {
     if (on) this.finishGrab(false);
@@ -971,31 +969,22 @@ export class RoomOrbit {
     }, RoomOrbit.settleMs);
     this.schedule();
   };
-  /** Only live pictures changed: one render at the next frame, without the shadow update and the label rebuild
-   *  (merged into a full render if one is due). `screens`: nothing but the pictures of these sheets changed (the same
-   *  materials, new pixels in their textures); such a render may draw these sheets alone (drawScreens). */
-  invalidateContent = (rect?: [number, number, number, number], screens?: readonly THREE.Mesh[]) => {
+  /** Only part of the view changed (people moved): one render at the next frame, without the shadow update and the label
+   *  rebuild (merged into a full render if one is due), of only this part of the view (CSS px, x0 y0 x1 y1 from the top
+   *  left); the rest of the kept drawing buffer (preserveDrawingBuffer) stands: the same camera draws the same pixels there. */
+  private invalidatePart(rect: [number, number, number, number]) {
     this.asked.content++;
-    if (screens) for (const m of screens) this.contentScreens.add(m);
-    else { this.contentOther = true; if (!this.timing) this.looks.dirty = true; }      // a screen's material may be another; people who move keep theirs
-    if (!rect) this.contentWhole = true;
-    else { const r = this.contentRect; this.contentRect = r ? [Math.min(r[0], rect[0]), Math.min(r[1], rect[1]), Math.max(r[2], rect[2]), Math.max(r[3], rect[3])] : rect; }
+    const r = this.contentRect; this.contentRect = r ? [Math.min(r[0], rect[0]), Math.min(r[1], rect[1]), Math.max(r[2], rect[2]), Math.max(r[3], rect[3])] : rect;
     this.schedule();
-  };
-  /** A picture-only render redraws only this part of the view (CSS px, x0 y0 x1 y1 from the top left), the rest of the
-   *  kept drawing buffer (preserveDrawingBuffer) stands: the same camera draws the same pixels there. */
+  }
   private contentRect: [number, number, number, number] | null = null;
-  private contentWhole = false;
-  /** The sheets whose pictures changed since the last render, and whether anything else asked for a picture-only render. */
-  private readonly contentScreens = new Set<THREE.Mesh>();
-  private contentOther = false;
   /** The drawing buffer holds the last full render at the current size (false after a resize or a lost context). */
   private bufferValid = false;
-  /** People moved (room-people-motion.ts): the next render redraws this part of the view as for live pictures, and is timed
-   *  until the GPU has finished it (`peopleCost`). `shadows`: the shadow maps too. */
+  /** People moved (room-people-motion.ts): the next render redraws this part of the view, and is timed until the GPU has
+   *  finished it (`peopleCost`). `shadows`: the shadow maps too. */
   invalidatePeople(rect: [number, number, number, number], shadows: boolean) {
     this.timing = "asked"; this.peopleShadows ||= shadows;
-    this.invalidateContent(rect);
+    this.invalidatePart(rect);
   }
   private peopleShadows = false;
   private timing: "asked" | "running" | null = null;
@@ -1051,10 +1040,9 @@ export class RoomOrbit {
     this.frame = requestAnimationFrame(() => {
       this.frame=0;
       if (!this.visible || !this.drawing) return;
-      const contentOnly = !this.fullPending, rect = contentOnly && !this.contentWhole ? this.contentRect : null;
-      const screens = contentOnly && !this.contentOther && this.contentScreens.size ? [...this.contentScreens] : null;
-      this.fullPending = false; this.contentRect = null; this.contentWhole = false; this.contentScreens.clear(); this.contentOther = false;
-      this.draw(contentOnly, rect, screens);
+      const contentOnly = !this.fullPending, rect = contentOnly ? this.contentRect : null;
+      this.fullPending = false; this.contentRect = null;
+      this.draw(contentOnly, rect);
     });
   }
   /** The drawing buffer at the pixel ratio for now (moving or still); the CSS size, and so frame placement, is unchanged. */
@@ -1062,7 +1050,7 @@ export class RoomOrbit {
     const ratio = moving ? this.movingRatio : this.sharpRatio;
     if (this.renderer.getPixelRatio() !== ratio) { this.renderer.setPixelRatio(ratio); this.renderer.setSize(this.width, this.height, true); this.bufferValid = false; }
   }
-  private draw(contentOnly = false, rect: [number, number, number, number] | null = null, screens: THREE.Mesh[] | null = null) {
+  private draw(contentOnly = false, rect: [number, number, number, number] | null = null) {
     {
       if (!this.drawing) return;
       const camera=this.eyeActive?this.eyeCamera:this.camera;
@@ -1078,33 +1066,11 @@ export class RoomOrbit {
       for (const layer of this.layers) layer.beforeRender(camera, this.width, this.height);
       this.renders++;
       const t0 = performance.now();
-      // the shadow maps are redrawn only when the scene changed (invalidate), never for a camera move or a picture
+      // the shadow maps are redrawn only when the scene changed (invalidate), never for a camera move or people moving
       this.renderer.shadowMap.autoUpdate = false;
       const shadows = this.renderer.shadowMap.needsUpdate = this.peopleShadows || (this.shadowsDirty && !contentOnly);
       this.peopleShadows = false; if (!contentOnly) this.shadowsDirty = false;
       if (shadows) this.shadowRenders++;
-      if (contentOnly && screens) {
-        const why = this.aloneWhy(screens, camera, shadows);
-        if (why === RoomOrbit.WAIT) {
-          // the graphics chip has not answered yet whether something blended shows over the sheets: the pictures wait a frame
-          this.renders--; this.waits++;
-          for (const m of screens) this.contentScreens.add(m);
-          if (rect) { const r = this.contentRect; this.contentRect = r ? [Math.min(r[0], rect[0]), Math.min(r[1], rect[1]), Math.max(r[2], rect[2]), Math.max(r[3], rect[3])] : rect; }
-          else this.contentWhole = true;
-          this.schedule();
-          return;
-        }
-        if (!why) {
-          this.contentRenders++; this.screenRenders++;
-          const before = this.proving > 0 ? this.readBack() : null;
-          this.drawScreens(screens, camera);
-          this.afterRender?.(camera,this.width,this.height);
-          this.renderMs += performance.now() - t0;
-          if (before) this.prove(before, screens.length, "alone");
-          return;
-        }
-        this.fallbacks[why] = (this.fallbacks[why] ?? 0) + 1;
-      }
       if (contentOnly) {
         this.contentRenders++;
         const m = 2, x0 = Math.max(0, Math.floor(rect?.[0] ?? 0) - m), y0 = Math.max(0, Math.floor(rect?.[1] ?? 0) - m);
@@ -1114,18 +1080,15 @@ export class RoomOrbit {
         // people out of the part take no vertex work (about 1 ms of the GPU each), unless the shadow maps need them
         const hidden = part && !shadows && this.outside ? this.outside([x0, y0, x1, y1]).filter(o => o.visible) : [];
         for (const o of hidden) o.visible = false;
-        const undo = this.looks.swap(), before = this.proving > 0 && part ? this.readBack() : null;
+        const undo = this.looks.swap();
         try { this.renderer.render(this.scene,camera); } finally { undo(); for (const o of hidden) o.visible = true; if (part) this.renderer.setScissorTest(false); }
-        this.walked(camera);
         if (this.timing === "asked") this.timeRender();
         this.afterRender?.(camera,this.width,this.height);
         this.renderMs += performance.now() - t0;
-        if (before) this.prove(before, 0, "part");
         return;
       }
       const undo = this.looks.swap();
       try { this.renderer.render(this.scene,camera); } finally { undo(); }
-      this.walked(camera);
       if (this.timing === "asked") this.timeRender();
       this.bufferValid = true;
       this.afterRender?.(camera,this.width,this.height);
@@ -1152,204 +1115,8 @@ export class RoomOrbit {
       this.onLook?.();
     }
   }
-  // ---- the picture-only render (picture-render.ts)
-  /** Renders that walked the whole scene (full and part renders), and the camera of the last one as it was then. */
-  private walks = 0;
-  private readonly walkedView = { camera: null as THREE.Camera | null, world: new THREE.Matrix4(), projection: new THREE.Matrix4() };
-  private walked(camera: THREE.Camera) {
-    this.walks++;
-    this.walkedView.camera = camera; this.walkedView.world.copy(camera.matrixWorld); this.walkedView.projection.copy(camera.projectionMatrix);
-  }
-  /** What the scene holds besides the sheets, as found once after each walk (nothing else is drawn until the next one): the lights
-   *  three lists for the camera, and the verdict for the sheets of that time. */
-  private aloneScan: { walk: number; key: string; why: string | null; lights: THREE.Light[]; query: WebGLQuery[] | null; shows: boolean | null; frames: number } | null = null;
-  /** aloneWhy: ask again at the next frame. */
-  private static readonly WAIT = "wait";
-  /** Why these sheets may not be drawn alone over the kept picture now, null if they may, or WAIT (picture-render.ts). */
-  private aloneWhy(screens: readonly THREE.Mesh[], camera: THREE.Camera, shadows: boolean): string | null {
-    if (this.lost || !this.bufferValid) return "no whole picture kept";       // after a resize, a new pixel ratio, a lost context
-    if (shadows || this.shadowsDirty) return "shadow maps due";
-    if (!this.looks.full) return "not everything in its own look";
-    // the camera as at the last walk (its depth buffer is the one kept)
-    if (camera.parent === null && camera.matrixWorldAutoUpdate) camera.updateMatrixWorld();
-    const v = this.walkedView;
-    if (v.camera !== camera || !v.world.equals(camera.matrixWorld) || !v.projection.equals(camera.projectionMatrix)) return "camera moved";
-    const key = screens.map(m => m.id + ":" + (m.material as THREE.Material).id).join(",");
-    if (this.aloneScan?.walk !== this.walks || this.aloneScan.key !== key) {
-      const t = performance.now();
-      this.dropQuery();
-      this.aloneScan = { walk: this.walks, key, ...this.scanAlone(screens, camera), shows: null, frames: 0 };
-      this.scanMs += performance.now() - t; this.scans++;
-    }
-    const scan = this.aloneScan;
-    if (scan.why || !scan.query) return scan.why;
-    if (scan.shows === null) {
-      const gl = this.renderer.getContext() as WebGL2RenderingContext;
-      if (scan.query.every(q => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE))) scan.shows = scan.query.some(q => !!gl.getQueryParameter(q, gl.QUERY_RESULT));
-      else return ++scan.frames > RoomOrbit.queryFrames ? "no answer from the graphics chip in time" : RoomOrbit.WAIT;
-    }
-    if (scan.shows) this.fellBackFor = this.askedAbout;
-    return scan.shows ? "a blended object shows over a picture screen" : null;
-  }
-  /** Frames a picture waits for the occlusion query before it is drawn by a part render. */
-  private static readonly queryFrames = 4;
-  private dropQuery() { const gl = this.renderer.getContext() as WebGL2RenderingContext; if (!this.lost) for (const q of this.aloneScan?.query ?? []) gl.deleteQuery(q); }
-  private scanAlone(screens: readonly THREE.Mesh[], camera: THREE.Camera): { why: string | null; lights: THREE.Light[]; query: WebGLQuery[] | null } {
-    const lights: THREE.Light[] = [], sheets: Seen[] = [], others: Other[] = [], objects: THREE.Object3D[] = [], own = new Set<THREE.Object3D>(screens), pictures = new Set<THREE.Texture>();
-    const w = this.width, h = this.height, no = (why: string) => ({ why, lights, query: null });
-    for (const mesh of screens) {
-      const m = mesh.material;
-      if (Array.isArray(m) || hazardOf(m) || m.side !== THREE.FrontSide && m.side !== THREE.DoubleSide) return no("a picture screen is not drawn as an opaque surface");
-      if (!mesh.layers.test(camera.layers)) return no("a picture screen is not drawn");
-      for (let n: THREE.Object3D | null = mesh; n; n = n.parent) if (!n.visible) return no("a picture screen is not drawn");
-      for (const t of [(m as THREE.MeshStandardMaterial).emissiveMap, (m as THREE.MeshStandardMaterial).map]) if (t) pictures.add(t);
-      mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
-      const points = projectPoints(mesh.geometry.attributes.position!, mesh.matrixWorld, camera, w, h);
-      sheets.push({ extent: extentOf(mesh.geometry.boundingBox!, mesh.matrixWorld, camera, w, h, 2),
-        rows: points ? rowsOf(points, mesh.geometry.index?.array ?? null, RoomOrbit.sheetBands, 2) : [[-Infinity, -Infinity, Infinity, Infinity]] });
-    }
-    const view: Extent = { x0: 0, y0: 0, x1: w, y1: h, near: -Infinity, far: Infinity }, p = new THREE.Vector3(), box = new THREE.Box3();
-    this.scene.traverseVisible(o => {
-      if (!o.layers.test(camera.layers)) return;
-      if ((o as THREE.Light).isLight) { lights.push(o as THREE.Light); return; }
-      if (own.has(o)) return;
-      const drawn = o as THREE.Mesh;
-      if (!drawn.material || !(drawn.isMesh || (o as THREE.Line).isLine || (o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite)) return;
-      for (const m of Array.isArray(drawn.material) ? drawn.material : [drawn.material]) {
-        const shares = [(m as THREE.MeshStandardMaterial).emissiveMap, (m as THREE.MeshStandardMaterial).map].some(t => !!t && pictures.has(t));
-        const hazard = shares ? "shares" : hazardOf(m);
-        if (!hazard) continue;
-        let extent: Extent;
-        if ((o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite) extent = EVERYWHERE;
-        else if ((o as THREE.SkinnedMesh).isSkinnedMesh) {
-          // posed, a body reaches past its bind-pose box: its bones as posed and what can hang about them (a person's lashes, the
-          // eyes' wet line and glasses are blended); coarse, as what is blended is asked about anyway
-          const bones = (o as THREE.SkinnedMesh).skeleton?.bones ?? [];
-          box.makeEmpty(); for (const b of bones) box.expandByPoint(p.setFromMatrixPosition(b.matrixWorld));
-          extent = bones.length ? extentOf(box.expandByScalar(.35), IDENTITY, camera, w, h, 8) : EVERYWHERE;
-        } else {
-          const g = drawn.geometry as THREE.BufferGeometry, instanced = drawn as THREE.InstancedMesh;
-          if (instanced.isInstancedMesh) { instanced.boundingBox ?? instanced.computeBoundingBox(); box.copy(instanced.boundingBox!); }
-          else { g.boundingBox ?? g.computeBoundingBox(); box.copy(g.boundingBox!); }
-          extent = extentOf(box, o.matrixWorld, camera, w, h, 2 + ((m as { linewidth?: number }).linewidth ?? 0));
-        }
-        others.push({ extent, hazard }); objects.push(o);
-      }
-    });
-    const verdict = aloneVerdict(sheets, others, view), name = (o: THREE.Object3D) => (o.name || o.parent?.name || o.type);
-    if (verdict.why) { this.fellBackFor = name(objects[verdict.at]!); return no(verdict.why); }
-    // a person's blended parts (lashes, the eyes' wet line, glasses) were judged by the box of their bones: now by their vertices as
-    // posed (blend shapes and bones), without touching the mesh's own box
-    const posed = new Map<THREE.Object3D, Extent>();
-    const asks = verdict.ask.flatMap(a => {
-      const o = objects[a.at]!;
-      if (!(o as THREE.SkinnedMesh).isSkinnedMesh) return [a];
-      let e = posed.get(o);
-      if (!e) {
-        const skinned = o as THREE.SkinnedMesh, n = skinned.geometry.attributes.position?.count ?? 0;
-        box.makeEmpty(); for (let i = 0; i < n; i++) box.expandByPoint(skinned.getVertexPosition(i, p));
-        posed.set(o, e = extentOf(box, o.matrixWorld, camera, w, h, 1));
-      }
-      const sheet = sheets[a.sheet]!, rect = e.near < sheet.extent.far ? cover(e, sheet.rows) : null;
-      return rect && rect[2] > Math.max(0, rect[0]) && rect[3] > Math.max(0, rect[1]) && rect[0] < w && rect[1] < h ? [{ ...a, rect }] : [];
-    });
-    if (!asks.length) return { why: null, lights, query: null };
-    this.askedAbout = [...new Set(asks.map(a => name(objects[a.at]!)))].slice(0, 3).join(", ");
-    const queries: WebGLQuery[] = [];
-    for (const i of new Set(asks.map(a => a.sheet))) {
-      const mine = asks.filter(a => a.sheet === i), rect: Rect = [Infinity, Infinity, -Infinity, -Infinity];
-      for (const a of mine) { rect[0] = Math.min(rect[0], a.rect[0]); rect[1] = Math.min(rect[1], a.rect[1]); rect[2] = Math.max(rect[2], a.rect[2]); rect[3] = Math.max(rect[3], a.rect[3]); }
-      const q = this.askShows([...new Set(mine.map(a => objects[a.at]!))], rect, camera, lights);
-      if (q) queries.push(q);
-    }
-    return { why: null, lights, query: queries };
-  }
-  /** Rows a picture sheet's outline is held in (picture-render.ts rowsOf). */
-  private static readonly sheetBands = 24;
-  /** Asks the graphics chip whether any of these objects shows anywhere in `rect` (CSS px from the top left) of the kept picture:
-   *  each drawn with its own program (so at the depth a whole render gives it), without colour and without writing depth, tested
-   *  "less or equal" against the kept depth, under an occlusion query. None shows: where the sheets are drawn again, a whole render
-   *  would draw nothing of them over the sheets either (their depth there is the opaque depth, and none passes it). The answer
-   *  comes a frame or more later. */
-  private askShows(objects: readonly THREE.Object3D[], rect: [number, number, number, number], camera: THREE.Camera, lights: readonly THREE.Light[]): WebGLQuery | null {
-    const gl = this.renderer.getContext() as WebGL2RenderingContext, r = this.renderer, L = RoomOrbit.screenLayer;
-    const x0 = Math.max(0, Math.floor(rect[0])), y0 = Math.max(0, Math.floor(rect[1])), x1 = Math.min(this.width, Math.ceil(rect[2])), y1 = Math.min(this.height, Math.ceil(rect[3]));
-    const query = gl.createQuery();
-    if (!query) return null;
-    if (x1 <= x0 || y1 <= y0) { gl.deleteQuery(query); return null; }
-    const kept: [THREE.Material, boolean, boolean, THREE.DepthModes][] = [], mask = camera.layers.mask, clear = r.autoClear;
-    for (const o of objects) {
-      for (const m of Array.isArray((o as THREE.Mesh).material) ? (o as THREE.Mesh).material as THREE.Material[] : [(o as THREE.Mesh).material as THREE.Material])
-        if (!kept.some(k => k[0] === m)) { kept.push([m, m.colorWrite, m.depthWrite, m.depthFunc]); m.colorWrite = false; m.depthWrite = false; m.depthFunc = THREE.LessEqualDepth; }
-      o.layers.enable(L);
-    }
-    for (const l of lights) l.layers.enable(L);
-    camera.layers.set(L); r.autoClear = false;
-    r.setScissor(x0, this.height - y1, x1 - x0, y1 - y0); r.setScissorTest(true);
-    gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, query);
-    try { r.render(this.scene, camera); }
-    finally {
-      gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE);
-      r.setScissorTest(false); camera.layers.mask = mask; r.autoClear = clear;
-      for (const [m, colour, depth, func] of kept) { m.colorWrite = colour; m.depthWrite = depth; m.depthFunc = func; }
-      for (const o of objects) o.layers.disable(L);
-      for (const l of lights) l.layers.disable(L);
-    }
-    this.queries++;
-    return query;
-  }
-  private queries = 0;
-  private waits = 0;
-  private askedAbout = "";
-  /** Why picture-only renders drew the whole scene (part renders) instead of the sheets alone, by reason, and the object that
-   *  last ruled the sheets out (checks, measurements). */
-  private readonly fallbacks: Record<string, number> = {};
-  private fellBackFor = "";
-  /** Scans of the scene for the picture-only render, and their time (ms). */
-  private scans = 0;
-  private scanMs = 0;
-  /** Draws these sheets alone into the kept drawing buffer: nothing is cleared, the camera and everything else stand as at the
-   *  last walk, so each sheet passes the depth test exactly where it was seen then and what stands in front of it stays. three
-   *  draws what is on the camera's layers: for this render the sheets, and the lights it lists for the camera in a whole render,
-   *  in the same order, so every program and uniform is the one of a whole render (light-table.ts). */
-  private drawScreens(screens: readonly THREE.Mesh[], camera: THREE.Camera) {
-    const L = RoomOrbit.screenLayer, r = this.renderer, mask = camera.layers.mask, clear = r.autoClear, lights = this.aloneScan!.lights;
-    for (const l of lights) l.layers.enable(L);
-    for (const m of screens) m.layers.enable(L);
-    camera.layers.set(L); r.autoClear = false;
-    try { r.render(this.scene, camera); }
-    finally { camera.layers.mask = mask; r.autoClear = clear; for (const m of screens) m.layers.disable(L); for (const l of lights) l.layers.disable(L); }
-  }
-  /** The layer of a picture-only render (shader-queue.ts has 30). */
-  private static readonly screenLayer = 29;
-  private screenRenders = 0;
   /** What asked for a render, by kind (checks and measurements). */
   private readonly asked = { scene: 0, look: 0, view: 0, content: 0 };
-  /** Test hook (local installations): each of the next `n` renders that draw sheets alone (or, where they may not, part renders
-   *  for pictures) is followed, in the same task, by a whole render, and the two pictures are compared pixel by pixel (proofs). */
-  proveAlone(n: number) { this.proving = n; this.proofs.length = 0; }
-  private proving = 0;
-  readonly proofs: { kind: "alone" | "part"; w: number; h: number; ratio: number; sheets: number; moving: boolean; drawn: number; differ: number; elsewhere: number; most: number; box: number[] | null }[] = [];
-  private readBack() { const gl = this.renderer.getContext(), px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4); gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; }
-  /** `drawn`: pixels the render changed; `differ`: pixels where it and the whole render differ, `elsewhere` of them where the render
-   *  changed nothing (something else is not as a whole render draws it now, such as eyes that moved less than a step). */
-  private prove(before: Uint8Array, sheets: number, kind: "alone" | "part") {
-    this.proving--;
-    const gl = this.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, alone = this.readBack();
-    this.draw(false);
-    const whole = this.readBack(), box = [Infinity, Infinity, -Infinity, -Infinity];
-    let drawn = 0, differ = 0, elsewhere = 0, most = 0;
-    for (let i = 0; i < whole.length; i += 4) {
-      let d = 0, c = 0;
-      for (let k = 0; k < 4; k++) { d = Math.max(d, Math.abs(alone[i + k]! - whole[i + k]!)); c = Math.max(c, Math.abs(alone[i + k]! - before[i + k]!)); }
-      if (c) drawn++;
-      if (!d) continue;
-      differ++; most = Math.max(most, d); if (!c) elsewhere++;
-      const x = (i / 4) % w, y = Math.floor(i / 4 / w);
-      box[0] = Math.min(box[0]!, x); box[1] = Math.min(box[1]!, y); box[2] = Math.max(box[2]!, x); box[3] = Math.max(box[3]!, y);
-    }
-    this.proofs.push({ kind, w, h, ratio: this.renderer.getPixelRatio(), sheets, moving: this.moving, drawn, differ, elsewhere, most, box: differ ? box : null });
-  }
   dispose() {
     this.finishGrab(false);
     this.visible=false; this.unwatchRatio();

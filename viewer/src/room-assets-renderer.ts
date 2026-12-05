@@ -304,18 +304,7 @@ export class PlacedAsset {
     const meshes = this.parts.filter(m => m.userData.roomMember === member);
     return meshes.find(m => ownList(m).some(x => x instanceof THREE.MeshStandardMaterial && x.emissiveMap)) ?? meshes[0] ?? null;
   }
-  /** The colour of an S_ member's screen light: a picture's mean colour (sRGB 0–255), or null for the default.
-   *  Returns whether the light is on now (only then does the change show). */
-  setScreenLight(member: string, rgb: [number, number, number] | null): boolean {
-    const mesh = this.screenMesh(member);
-    const light = mesh?.children.find((c): c is THREE.RectAreaLight => c instanceof THREE.RectAreaLight && this.screenLights.includes(c));
-    if (!light) return false;
-    light.userData.colour ??= light.color.clone();
-    if (rgb) light.color.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
-    else light.color.copy(light.userData.colour as THREE.Color);
-    return light.visible;
-  }
-  /** Draw an S_ member's sheet as its built-in picture, a hole or a picture (plate or live). */
+  /** Draw an S_ member's sheet as its built-in picture, a hole or a plate. */
   setScreenLook(member: string, look: ScreenLook) {
     const mesh = this.screenMesh(member), original = mesh && own(mesh);
     if (!mesh || !original || Array.isArray(original)) return;

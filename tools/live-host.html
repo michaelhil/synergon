@@ -10,7 +10,7 @@
        bun -e 'Bun.serve({ hostname: "127.0.0.1", port: 4199, fetch: () => new Response(Bun.file("live-host.html")) })'
      then open  http://127.0.0.1:4199/?page=<the page's address, URL-encoded>
        &kind=page   a plain page of a trusted site that greets (no allow-forms, credentialless), default: app
-       &width=1280&height=720   the layout size (and the picture size asked of a page that sends pictures)
+       &width=1280&height=720   the layout size
      A browser check waits for document.body.dataset.result ("pass" or "fail"), reads window.liveHost.steps, and
      presses Esc when document.body.dataset.wants is "escape" (the frame then has the keyboard). -->
 <html lang="en">
@@ -21,7 +21,6 @@
   body { margin: 16px; font: 14px/1.45 system-ui, sans-serif; background: #14171c; color: #e3e6eb; }
   #stage { position: relative; width: 640px; height: 360px; overflow: hidden; background: #000; }
   #stage iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; }
-  #stage canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
   li.pass::marker { content: "PASS  "; color: #5fce93; } li.fail::marker { content: "FAIL  "; color: #ff7b72; }
   li.skip::marker { content: "skip  "; color: #9ba4b1; } li.run::marker { content: "…     "; }
   ol { padding-left: 4.5em; } pre { color: #9ba4b1; white-space: pre-wrap; } small { color: #9ba4b1; }
@@ -58,7 +57,7 @@
   if (!/^https?:\/\//.test(origin)) { step("a page address in ?page=", "fail", "give the page's full address, URL-encoded"); return finish(); }
 
   // ---- the frame, exactly as Synergon makes it
-  const el = document.createElement("iframe"), canvas = document.createElement("canvas");
+  const el = document.createElement("iframe");
   el.setAttribute("sandbox", SANDBOX + (kind === "app" ? " allow-forms" : ""));
   el.setAttribute("allow", ALLOW);
   el.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
@@ -68,17 +67,15 @@
   $("stage").style.height = Math.round(640 * H / W) + "px";
 
   // ---- messages: only from the frame's own window and the page's exact origin, as Synergon reads them
-  let pixels = false, operable = false, use = false, fps = 30, waiting = [];
+  let operable = false, use = false, fps = 30, waiting = [];
   const post = m => { try { el.contentWindow.postMessage({ protocol: PROTOCOL, ...m }, origin); } catch (e) {} };
-  const hello = (extra = {}) => post({ type: "hello", width: W, height: H, fps, use, ...(pixels ? { pixels: true } : {}), ...extra });
+  const hello = (extra = {}) => post({ type: "hello", width: W, height: H, fps, use, ...extra });
   addEventListener("message", e => {
     if (e.source !== el.contentWindow || e.origin !== origin || !e.data || e.data.protocol !== PROTOCOL) return;
     const m = e.data, t = performance.now();
-    if (m.type === "frame" && m.bitmap) {   // a picture: drawn as Synergon's screen would show it, then closed
-      canvas.width = m.bitmap.width; canvas.height = m.bitmap.height; canvas.getContext("2d").drawImage(m.bitmap, 0, 0); m.bitmap.close();
-    } else $("log").textContent = (seen.slice(-11).map(x => x.line).join("\n") + "\n" + (Math.round(t) + " ms  " + JSON.stringify(m)).slice(0, 200)).trim();
-    seen.push({ t, m, line: (Math.round(t) + " ms  " + (m.type === "frame" ? "frame" : JSON.stringify(m))).slice(0, 200) });
-    if (m.type === "ready") { pixels = m.pixels === true; operable = m.operable === true; el.style.opacity = pixels ? "0" : "1"; hello(); }
+    $("log").textContent = (seen.slice(-11).map(x => x.line).join("\n") + "\n" + (Math.round(t) + " ms  " + JSON.stringify(m)).slice(0, 200)).trim();
+    seen.push({ t, m, line: (Math.round(t) + " ms  " + JSON.stringify(m)).slice(0, 200) });
+    if (m.type === "ready") { operable = m.operable === true; hello(); }
     waiting = waiting.filter(w => !(w.test(m) && (w.done(m), true)));
   });
   /** The next message that passes `test`, or null after `ms`. */
@@ -87,9 +84,9 @@
     waiting.push(w);
   });
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const isLive = m => (m.type === "status" && m.state === "live") || (pixels && m.type === "frame");
+  const isLive = m => m.type === "status" && m.state === "live";
   const since = t => seen.filter(x => x.t >= t);
-  const describe = m => m ? JSON.stringify(m.type === "frame" ? { type: "frame" } : m) : "nothing";
+  const describe = m => m ? JSON.stringify(m) : "nothing";
   el.addEventListener("load", () => hello());   // Synergon says hello on every load; the one after `ready` counts
   const load = () => { el.src = address; };   // setting it again loads the page again
 
@@ -97,23 +94,23 @@
   step("1 ready within 30 s", "run"); step("2 hello answered with status live", "run");
   const settled = m => isLive(m) || (m.type === "status" && (m.state === "refused" || m.state === "ended"));
   let ready = next(m => m.type === "ready", READY_MS), live = next(settled, 2 * READY_MS);
-  $("stage").append(canvas, el); load();
+  $("stage").append(el); load();
   const r = await ready;
-  step("1 ready within 30 s", r ? "pass" : "fail", r ? "operable " + operable + ", pixels " + pixels : "the page never said ready: is this host's origin on its list, and in its frame-ancestors?");
+  step("1 ready within 30 s", r ? "pass" : "fail", r ? "operable " + operable : "the page never said ready: is this host's origin on its list, and in its frame-ancestors?");
   if (!r) { step("2 hello answered with status live", "skip"); return finish(); }
   const l = await live;
-  step("2 hello answered with status live", l && isLive(l) ? "pass" : "fail", l ? describe(l) : "no status live" + (pixels ? " and no picture" : "") + " in 60 s; last: " + describe(seen.at(-1)?.m));
+  step("2 hello answered with status live", l && isLive(l) ? "pass" : "fail", l ? describe(l) : "no status live in 60 s; last: " + describe(seen.at(-1)?.m));
   if (!l || !isLive(l)) return finish();   // the rest of the script needs a page that shows
 
   step("3 rate 0: nothing for 5 s", "run");
   fps = 0; post({ type: "rate", fps: 0 }); await sleep(500);   // what was already on its way
   let t0 = performance.now(); await sleep(5000);
-  const noise = since(t0).filter(x => pixels ? x.m.type === "frame" : true);
+  const noise = since(t0);
   step("3 rate 0: nothing for 5 s", noise.length ? "fail" : "pass", noise.length ? noise.length + " message(s) while resting, first " + describe(noise[0].m)
     : "no message (a host cannot see drawing, timers or requests: check those in the page's own test)");
 
   step("4 wake: live again at once, no other state shown", "run");
-  fps = pixels ? 10 : 30; t0 = performance.now(); live = next(isLive, 3000); post({ type: "rate", fps }); hello();
+  fps = 30; t0 = performance.now(); live = next(isLive, 3000); post({ type: "rate", fps }); hello();
   const woke = await live, odd = since(t0).find(x => x.m.type === "status" && x.m.state !== "live");
   step("4 wake: live again at once, no other state shown", woke && !odd ? "pass" : "fail", odd ? "said " + describe(odd.m) + " after a rest: a rest is not a lost connection"
     : woke ? Math.round(seen.at(-1).t - t0) + " ms after rate " + fps + " and a hello" : "no status live within 3 s of rate " + fps + " and a hello (status is sent again on each hello)");

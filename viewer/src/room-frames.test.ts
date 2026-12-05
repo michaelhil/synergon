@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { frameAddress, type AddressPolicy, type LiveApp, type SceneContent } from "../../shared/room-content.ts";
 import { runName } from "../../shared/run-name.ts";
-import { FRAMES, frameMode, homography, mapPoint, PictureBudget, pictureSize, presenceOf, stackFrames, wakeOrder, type FrameFacts, type ScreenQuad } from "./room-frames.ts";
+import { FRAMES, frameMode, homography, mapPoint, presenceOf, quadHolds, stackFrames, wakeOrder, type FrameFacts, type ScreenQuad } from "./room-frames.ts";
 import {
   acceptMessage, cleanText, isPhone, liveGuard, liveStartsOn, MessageGate, readableDetail, readMessage, reportBody, ReportSchedule, resolveShows, ScreenStatus, siteLabel,
   type ContentListResult,
@@ -151,14 +151,6 @@ describe("the state of a screen", () => {
     s.onStatus("live"); expect(s.state).toBe("showing");
     s.onStatus("ended", undefined, "Run over"); expect(s.state).toBe("ended"); expect(s.text).toBe("Run over"); expect(s.hole).toBe(false);
   });
-  test("pictures: ready with pixels marks the page; its first picture settles it (a page too)", () => {
-    const s = new ScreenStatus("page", 0, t);
-    // (true also because a web page that says it cannot be operated no longer is)
-    expect(s.onReady(false, true)).toBe(true); expect(s.pixels).toBe(true); expect(s.settled).toBe(false);
-    expect(s.onFrame()).toBe(true); expect(s.settled).toBe(true); expect(s.onFrame()).toBe(false);
-    const a = new ScreenStatus("app", 0, t); a.onLoad(1234);
-    expect(a.loadedAt).toBe(1234); expect(a.onReady(true)).toBe(true); expect(a.pixels).toBe(false);
-  });
   test("app: settled (rate 0 allowed out of sight) only after its first live, ended or refused", () => {
     const s = new ScreenStatus("app", 0, t);
     s.onReady(true); s.onStatus("starting"); s.onStatus("waiting");
@@ -175,16 +167,9 @@ describe("the state of a screen", () => {
     expect(s.onStatus("live")).toBe(true); expect(s.settled).toBe(true);
     expect(s.onStatus("live")).toBe(false);
   });
-  test("page: a plain page is settled once it loaded (hidden out of sight, not parked); one that sends pictures by its first picture", () => {
+  test("page: a plain page is settled once it loaded (hidden out of sight, not parked)", () => {
     const p = new ScreenStatus("page", 0, t);
     expect(p.settled).toBe(false); p.onLoad(); expect(p.settled).toBe(true);
-    const q = new ScreenStatus("page", 0, t);
-    q.onReady(false, true); q.onLoad(); expect(q.settled).toBe(false);
-    q.onFrame(); expect(q.settled).toBe(true);
-    // loaded before it said it sends pictures
-    const r = new ScreenStatus("page", 0, t);
-    r.onLoad(); expect(r.settled).toBe(true); r.onReady(false, true); expect(r.settled).toBe(false);
-    r.onFrame(); expect(r.settled).toBe(true);
     // an app is not settled by its load
     const a = new ScreenStatus("app", 0, t); a.onLoad(); expect(a.settled).toBe(false);
   });
@@ -212,7 +197,7 @@ describe("the state of a screen", () => {
   test("a page is judged by its greeting, not its stored kind: a web address that greets and refuses shows the refusal", () => {
     // the script greets and reports before the frame's load: the load does not turn a refusal into showing
     const s = new ScreenStatus("page", 0, t);
-    s.onReady(false, true); s.onStatus("starting");
+    s.onReady(false); s.onStatus("starting");
     expect(s.state).toBe("starting"); expect(s.onLoad()).toBe(false); expect(s.state).toBe("starting"); expect(s.settled).toBe(false);
     expect(s.onStatus("refused", undefined, "Unknown vehicle")).toBe(true);
     expect(s.state).toBe("refused"); expect(s.text).toBe("Unknown vehicle"); expect(s.hole).toBe(false); expect(s.settled).toBe(true);
@@ -265,44 +250,30 @@ describe("is anybody watching", () => {
 
 describe("the mode of a frame: where it is and the rate its page is told", () => {
   // a settled page on a flat screen, in sight, somebody watching
-  const base: FrameFacts = { presence: "here", paused: false, using: false, settled: true, picture: false, curved: false, inSight: true, fits: true, pictureRate: 10 };
-  const all: Partial<FrameFacts>[] = [{}, { using: true }, { settled: false }, { fits: false, inSight: false }, { picture: true }, { picture: true, using: true },
-    { picture: true, settled: false, inSight: false, fits: false }, { paused: true }, { paused: true, using: true }];
+  const base: FrameFacts = { presence: "here", paused: false, using: false, settled: true, fits: true };
+  const all: Partial<FrameFacts>[] = [{}, { using: true }, { settled: false }, { fits: false }, { settled: false, fits: false }, { paused: true }, { paused: true, using: true }];
   const mode = (x: Partial<FrameFacts>) => frameMode({ ...base, ...x });
   test("the rate, somebody watching: in sight or not yet settled full, paused while the camera moves except in Use", () => {
-    expect(all.map(x => mode(x).rate)).toEqual([FRAMES.fps, FRAMES.fps, FRAMES.fps, 0, 10, FRAMES.fps, 10, 0, FRAMES.fps]);
+    expect(all.map(x => mode(x).rate)).toEqual([FRAMES.fps, FRAMES.fps, FRAMES.fps, 0, FRAMES.fps, 0, FRAMES.fps]);
     expect(mode({ paused: true, settled: false }).rate).toBe(FRAMES.fps);
-    // a picture screen: its own rate in sight (30 for a large one in the operator's-eye view), 0 out of sight once settled
-    expect(mode({ picture: true, pictureRate: 30 }).rate).toBe(30);
-    expect(mode({ picture: true, inSight: false, fits: false }).rate).toBe(0);
   });
   test("the rate, nobody watching (a hidden tab, an idle one, a released one): 0 for every page at once, the one in Use and one not yet settled too", () => {
     for (const presence of ["resting", "released"] as const) for (const x of all) expect(mode({ ...x, presence }).rate).toBe(0);
   });
-  test("the place of a page on a flat screen: over its screen when it fits; out of sight parked until it has settled, then hidden", () => {
+  test("the place of a page, flat or curved screen alike: over its screen when it fits; else parked until it has settled, then hidden", () => {
     expect(mode({}).place).toBe("over");
     expect(mode({ settled: false }).place).toBe("over");
-    expect(mode({ fits: false, inSight: false }).place).toBe("hidden");
+    // out of sight, or in sight but larger than three viewports (zoomed right into it)
+    expect(mode({ fits: false }).place).toBe("hidden");
     // an app that has not said live yet must lay out and draw to get there: display none would leave it Starting… for good
-    expect(mode({ fits: false, inSight: false, settled: false }).place).toBe("parked");
-    // in sight but larger than three viewports (zoomed right into it): out of the way like one out of sight
-    expect(mode({ fits: false, inSight: true }).place).toBe("hidden");
-  });
-  test("the place of a picture page and of any page on a curved screen: parked always, in sight or not, settled or not; over only in Use", () => {
-    for (const kind of [{ picture: true }, { curved: true }, { picture: true, curved: true }]) {
-      for (const x of [{}, { settled: false }, { fits: false, inSight: false }, { fits: false, inSight: false, settled: false }, { paused: true }])
-        expect(mode({ ...kind, ...x }).place).toBe("parked");
-      expect(mode({ ...kind, using: true }).place).toBe("over");
-      // in Use but not yet laid in front of the view (the render after Use begins does that): parked, not hidden
-      expect(mode({ ...kind, using: true, fits: false }).place).toBe("parked");
-    }
+    expect(mode({ fits: false, settled: false }).place).toBe("parked");
   });
   test("the place does not depend on who is watching or on a moving camera: a rest changes rates only", () => {
     for (const x of all) for (const presence of ["here", "resting"] as const) for (const paused of [false, true])
       expect(mode({ ...x, presence, paused }).place).toBe(mode(x).place);
   });
   test("raised above the canvas in Use, and only then", () => {
-    expect(all.map(x => mode(x).raised)).toEqual([false, true, false, false, false, true, false, false, true]);
+    expect(all.map(x => mode(x).raised)).toEqual([false, true, false, false, false, false, true]);
   });
   test("woken after the camera rests: the largest on screen first, those out of sight last", () => {
     const sq = (x: number, s: number): [number, number][] => [[x, 0], [x + s, 0], [x + s, s], [x, s]];
@@ -317,10 +288,10 @@ describe("messages from a framed page", () => {
   const ok = (data: object) => ({ source: win, origin: "http://localhost:43100", data: { protocol: "live-surfaces/1", ...data } });
   const frame = { window: win, origin: "http://localhost:43100" };
   test("only from the frame's own window and its expected origin", () => {
-    expect(acceptMessage(ok({ type: "ready", operable: true }), frame, new MessageGate(), 0)).toEqual({ type: "ready", operable: true, pixels: false });
+    expect(acceptMessage(ok({ type: "ready", operable: true }), frame, new MessageGate(), 0)).toEqual({ type: "ready", operable: true });
     expect(acceptMessage({ ...ok({ type: "ready" }), source: other }, frame, new MessageGate(), 0)).toBeNull();
     expect(acceptMessage({ ...ok({ type: "ready" }), origin: "http://localhost:43101" }, frame, new MessageGate(), 0)).toBeNull();
-    expect(acceptMessage({ ...ok({ type: "ready" }), origin: "null" }, { window: win, origin: "null" }, new MessageGate(), 0)).toEqual({ type: "ready", operable: false, pixels: false });
+    expect(acceptMessage({ ...ok({ type: "ready" }), origin: "null" }, { window: win, origin: "null" }, new MessageGate(), 0)).toEqual({ type: "ready", operable: false });
     expect(acceptMessage(ok({ type: "ready" }), { window: null, origin: "http://localhost:43100" }, new MessageGate(), 0)).toBeNull();
   });
   test("at most 60 a second per frame", () => {
@@ -330,33 +301,15 @@ describe("messages from a framed page", () => {
     expect(results.at(-1)).toBeNull();
     expect(acceptMessage(ok({ type: "leave" }), frame, gate, 1000)).toEqual({ type: "leave" });
   });
-  test("pictures: ready says pixels; a frame carries an ImageBitmap and a clamped avg, or is dropped", () => {
-    expect(readMessage({ protocol: "live-surfaces/1", type: "ready", v: 1, pixels: true, operable: false })).toEqual({ type: "ready", operable: false, pixels: true });
-    expect(readMessage({ protocol: "live-surfaces/1", type: "ready", pixels: "yes" })).toEqual({ type: "ready", operable: false, pixels: false });
-    const had = (globalThis as { ImageBitmap?: unknown }).ImageBitmap;
-    class FakeBitmap { width = 4; height = 2; close() {} }
-    (globalThis as { ImageBitmap?: unknown }).ImageBitmap = FakeBitmap;
-    try {
-      const bitmap = new FakeBitmap();
-      expect(readMessage({ protocol: "live-surfaces/1", type: "frame", bitmap, avg: [300, -2, 40.5] })).toEqual({ type: "frame", bitmap: bitmap as never, avg: [255, 0, 40.5] });
-      expect(readMessage({ protocol: "live-surfaces/1", type: "frame", bitmap, avg: [1, 2] })).toEqual({ type: "frame", bitmap: bitmap as never });
-      expect(readMessage({ protocol: "live-surfaces/1", type: "frame", bitmap: { width: 4, height: 2 } })).toBeNull();
-      expect(readMessage({ protocol: "live-surfaces/1", type: "frame" })).toBeNull();
-    } finally { (globalThis as { ImageBitmap?: unknown }).ImageBitmap = had; }
+  test("pictures are no longer read: pixels in ready and frame messages are ignored", () => {
+    expect(readMessage({ protocol: "live-surfaces/1", type: "ready", v: 1, pixels: true, operable: false })).toEqual({ type: "ready", operable: false });
+    expect(readMessage({ protocol: "live-surfaces/1", type: "frame", bitmap: { width: 4, height: 2 } })).toBeNull();
   });
-  test("picture size: about 1,600 px per metre, at most 2,048 wide, at the sheet's aspect", () => {
-    // the rig's 49-inch curved monitor: 1.197 m along its arc, 0.336 m high
-    expect(pictureSize(1.197, 0.336)).toEqual([1915, 538]);
-    expect(pictureSize(1.6, 0.9)).toEqual([2048, 1152]);
-    expect(pictureSize(0.3, 0.2)).toEqual([480, 320]);
-    expect(pictureSize(0, 1)).toEqual([1280, 720]);
-  });
-  test("pictures: at most fps + 2 in any second", () => {
-    const b = new PictureBudget();
-    expect(Array.from({ length: 15 }, (_, i) => b.allow(i * 50, 10)).filter(Boolean).length).toBe(12);
-    expect(b.allow(1000, 10)).toBe(true);
-    const zero = new PictureBudget();
-    expect([0, 1, 2].map(t => zero.allow(t, 0))).toEqual([true, true, false]);
+  test("a curved screen's frame covers the outline: quadHolds", () => {
+    const q: [number, number][] = [[0, 0], [100, 0], [100, 50], [0, 50]];
+    expect(quadHolds(q, [[0, 0], [50, 25], [100, 50]])).toBe(true);
+    expect(quadHolds(q, [[50, 51]])).toBe(false);
+    expect(quadHolds([...q].reverse(), [[10, 10]])).toBe(true);
   });
   test("unknown shapes, protocols, states and patterns are dropped", () => {
     expect(readMessage({ type: "ready" })).toBeNull();

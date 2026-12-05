@@ -1,12 +1,11 @@
 // Live screen content, the part without three.js: which address each screen's frame loads, what state it is in, the
-// greeting with the framed page (live-surfaces/1, with pictures since step 2), the loading rule, and the reports a
-// viewer sends back. The frame
+// greeting with the framed page (live-surfaces/1), the loading rule, and the reports a viewer sends back. The frame
 // layer (room-frames.ts) owns the DOM and the 3D side and drives these pieces.
 import {
   appPage, appRunId, frameAddress, LIVE, LIVE_PATTERNS,
   type LiveApp, type SceneContent, type SeenReport, type SeenState, type Show,
 } from "../../shared/room-content.ts";
-import { runName } from "../../shared/run-name.ts";
+import { sourceRunName } from "../../shared/run-name.ts";
 
 /** GET /api/scenes/<id>/content (§3.7). */
 export interface ContentListScreen {
@@ -14,9 +13,11 @@ export interface ContentListScreen {
   facing: "up" | "operator"; offered: boolean; why?: string; shows: Show | null;
   seen: { viewer: string; state: SeenState; run?: string; view?: string; at: string }[];
 }
-export interface ContentListSource { id: string; kind: "app" | "page"; app?: string; item?: string; label: string; run?: string; url?: string; screens: number }
+export interface ContentListSource { id: string; kind: "app" | "page"; app?: string; item?: string; label: string; run?: string; name?: string | null; url?: string; screens: number }
 export interface ContentListResult {
   version: number; mode: "public" | "local"; viewers: number; apps: LiveApp[]; publicSites: string[];
+  /** false where the server refuses content edits (the shared example on the public site) */
+  editable?: boolean;
   /** public sites whose pages load at once, without the click (absent from an older server) */
   trustedSites?: string[];
   sources: ContentListSource[]; screens: ContentListScreen[];
@@ -87,8 +88,9 @@ export function resolveShows(content: SceneContent | undefined, sceneId: string,
         const label = item?.label ?? (typeof source.label === "string" ? source.label : show.source);
         const head = { ...base, kind: "app" as const, label, view, viewLabel, app: app?.label };
         if (!app || !item) { out.push({ ...head, refused: "this app or item is not set up here" }); continue; }
-        if (typeof source.run?.key !== "string" || !LIVE_PATTERNS.key.test(source.run.key)) { out.push({ ...head, refused: "no run key" }); continue; }
-        const name = runName(sceneId, source.run.key), page = appPage(app, item, view, name);
+        const name = sourceRunName(sceneId, source.run);
+        if (!name) { out.push({ ...head, refused: "no run" }); continue; }
+        const page = appPage(app, item, view, name);
         if (!page.ok) { out.push({ ...head, refused: page.why }); continue; }
         const address = frameAddress(page.href, { ...policy, app });
         const run = appRunId(item, name) ?? undefined;
@@ -131,11 +133,7 @@ export class ScreenStatus {
   run?: string;
   ready = false;
   loaded = false;
-  /** when the frame fired `load` (performance.now()), 0 before */
-  loadedAt = 0;
-  /** The page said `ready {pixels: true}`: it sends pictures, and its screen is drawn by the picture path. */
-  pixels = false;
-  /** The app has said `live`, `ended` or `refused` (a picture page: sent a picture; a plain page: loaded): from then on
+  /** The app has said `live`, `ended` or `refused` (a plain page: loaded): from then on
    *  an out-of-sight frame may be told `rate 0` and hidden (an app may report `live` only after it has drawn, which a
    *  paused page never does). False again when the page says `ready` a second time: it started again. */
   settled = false;
@@ -153,27 +151,21 @@ export class ScreenStatus {
     this.state = state; this.text = text; return true;
   }
   /** The frame fired `load`. */
-  onLoad(now = performance.now()): boolean {
-    this.loaded = true; this.loadedAt = now;
+  onLoad(): boolean {
+    this.loaded = true;
     // a web page that has not reported a state has nothing more to say: loaded, it shows, and may be hidden out of sight
-    // (not parked at full size and playing); one that sends pictures settles with its first picture
-    if (this.kind === "page" && !this.spoke) { this.shown = true; if (!this.pixels) this.settled = true; return this.set("showing"); }
+    // (not parked at full size and playing)
+    if (this.kind === "page" && !this.spoke) { this.shown = true; this.settled = true; return this.set("showing"); }
     return false;
   }
-  /** `ready {operable, pixels}` from the page. */
-  onReady(operable: boolean, pixels = false): boolean {
-    const was = this.operable, wasPixels = this.pixels;
-    // a second ready: the page started again (a reload) and is not settled until it says so again (a picture page:
-    // its first picture, also when it loaded before it said it sends pictures)
-    if (this.readies++ > 0 || (pixels && !wasPixels)) this.settled = false;
-    this.ready = true; this.operable = operable; this.pixels = pixels;
+  /** `ready {operable}` from the page. */
+  onReady(operable: boolean): boolean {
+    const was = this.operable;
+    // a second ready: the page started again (a reload) and is not settled until it says so again
+    if (this.readies++ > 0) this.settled = false;
+    this.ready = true; this.operable = operable;
     if (this.state === "not_answering") return this.set(this.kind === "page" && this.loaded ? "showing" : "starting") || true;
-    return was !== this.operable || wasPixels !== this.pixels;
-  }
-  /** A picture arrived: a picture page says `live` once it sends frames, so from now on it may be told `rate 0`. */
-  onFrame(): boolean {
-    if (this.settled) return false;
-    this.settled = true; return true;
+    return was !== this.operable;
   }
   /** `status` from a page that greets: an app page, or a web page that has said `ready`. From a page that never
    *  greeted, only the run id is kept. */
@@ -210,9 +202,10 @@ export class ScreenStatus {
 // ---- the greeting (§3.10) ---------------------------------------------------------------------------------------
 
 export const PROTOCOL = "live-surfaces/1";
+/** What Synergon reads from a page. A page may still send `pixels` in `ready` and `frame` messages (pictures, read until
+ *  2026-12-05): they are ignored, as any message or field Synergon does not know. */
 export type LiveMessage =
-  | { type: "ready"; operable: boolean; pixels: boolean }
-  | { type: "frame"; bitmap: ImageBitmap; avg?: [number, number, number] }
+  | { type: "ready"; operable: boolean }
   | { type: "status"; state: "starting" | "live" | "waiting" | "ended" | "refused"; run?: string; text?: string }
   | { type: "leave" };
 const STATUS = ["starting", "live", "waiting", "ended", "refused"] as const;
@@ -226,25 +219,10 @@ export function cleanText(s: unknown): string | undefined {
   return line ? line.slice(0, 140) : undefined;
 }
 
-/** The ImageBitmap a message carries, if any (whoever receives one owns it and must close it). */
-export function bitmapOf(data: unknown): ImageBitmap | null {
-  return typeof ImageBitmap !== "undefined" && plain(data) && data.bitmap instanceof ImageBitmap ? data.bitmap : null;
-}
-/** `avg`: three numbers 0–255, clamped; otherwise undefined. */
-function readAvg(x: unknown): [number, number, number] | undefined {
-  if (!Array.isArray(x) || x.length !== 3 || !x.every(v => typeof v === "number" && Number.isFinite(v))) return undefined;
-  return x.map(v => Math.max(0, Math.min(255, v))) as [number, number, number];
-}
 /** A message from a framed page, or null when it is not one Synergon understands. */
 export function readMessage(data: unknown): LiveMessage | null {
   if (!plain(data) || data.protocol !== PROTOCOL) return null;
-  if (data.type === "ready") return { type: "ready", operable: data.operable === true, pixels: data.pixels === true };
-  if (data.type === "frame") {
-    const bitmap = bitmapOf(data);
-    if (!bitmap) return null;
-    const avg = readAvg(data.avg);
-    return { type: "frame", bitmap, ...(avg ? { avg } : {}) };
-  }
+  if (data.type === "ready") return { type: "ready", operable: data.operable === true };
   if (data.type === "leave") return { type: "leave" };
   if (data.type !== "status" || !STATUS.includes(data.state as never)) return null;
   if (data.run !== undefined && (typeof data.run !== "string" || !LIVE_PATTERNS.run.test(data.run))) return null;
@@ -340,7 +318,7 @@ export type Reports = Record<string, SeenReport>;
 /** The report a viewer sends: only the fields §3.8 allows. */
 export function reportBody(viewer: string, screens: Reports) {
   const out: Reports = {};
-  for (const [key, r] of Object.entries(screens).slice(0, LIVE.maxShows)) {
+  for (const [key, r] of Object.entries(screens)) {
     out[key] = { state: r.state, ...(r.run && LIVE_PATTERNS.run.test(r.run) ? { run: r.run } : {}),
       ...(r.view && LIVE_PATTERNS.view.test(r.view) ? { view: r.view } : {}) };
   }

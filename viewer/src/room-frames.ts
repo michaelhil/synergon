@@ -1,11 +1,9 @@
-// Live screen content, the frame layer: one cross-origin page per live screen, under the 3D canvas. Two ways to draw
-// it: the frame path, for flat screens, lays the page exactly over its screen with its own matrix3d (from the four
-// projected corners), seen through a depth-correct hole that the screen cuts once its page shows; the picture path,
-// for pages that send pictures (`ready {pixels: true}`), on flat and curved screens, uploads each picture into the
-// screen's own material, so it follows the curve, is lit, hidden behind nearer things and in saved pictures, while its
-// frame stays parked (full size, transparent, inert) under the canvas. A curved screen never shows a flat frame: a page
-// there that sends no pictures gets a plate. Outside *Use* every frame is inert and under the canvas, so the room
-// orbits, zooms and selects exactly as before; *Use* raises one frame above the canvas and gives it the pointer and
+// Live screen content, the frame layer: one cross-origin page per live screen, under the 3D canvas. Each page is laid
+// over its screen with its own matrix3d (from four projected corners) and seen through a depth-correct hole that the
+// screen's own mesh cuts once its page shows. A curved screen's page is a flat frame on the plane of the sheet's ends,
+// enlarged until it covers the sheet's whole outline in the picture: the curved mesh cuts the hole, so the page shows
+// exactly where the sheet is. Outside *Use* every frame is inert and under the canvas, so the room orbits, zooms and
+// selects exactly as before; *Use* raises one frame above the canvas and gives it the pointer and
 // keyboard. A hole shows whatever lies under the canvas there, not one page in particular: where screens overlap in the
 // picture, the frames must be stacked as the screens stand in the room, the nearest on top (stackFrames, every render).
 // The address, state, greeting and report logic is in room-content.ts; this file owns the DOM and the 3D side.
@@ -13,7 +11,7 @@ import * as THREE from "three";
 import { LIVE, type SeenState } from "../../shared/room-content.ts";
 import type { RoomScene } from "../../shared/room.ts";
 import {
-  acceptMessage, bitmapOf, FAST_TIMEOUTS, readableDetail, liveGuard, liveStartsOn, liveStorage, MessageGate, PROTOCOL, reportBody, ReportSchedule, resolveShows,
+  acceptMessage, FAST_TIMEOUTS, readableDetail, liveGuard, liveStartsOn, liveStorage, MessageGate, PROTOCOL, reportBody, ReportSchedule, resolveShows,
   ScreenStatus, TIMEOUTS, type ContentListResult, type Reports, type ResolvedShow,
 } from "./room-content.ts";
 import type { PlacedAsset, ScreenLook } from "./room-assets-renderer.ts";
@@ -23,8 +21,6 @@ import { LOCAL } from "./local.ts";
 
 /** The viewer's constants for live content (the shared ones are `LIVE` in shared/room-content.ts). */
 export const FRAMES = {
-  /** frames per viewer; the furthest shows beyond this keep a plate */
-  maxFrames: LIVE.maxFrames,
   /** a tab hidden this long releases its frames */
   hiddenTabMs: LIVE.hiddenTabMs,
   /** the rate a shown greeting page is told (0 when its screen is out of sight) */
@@ -33,6 +29,8 @@ export const FRAMES = {
   brightness: 0.9,
   /** a frame larger than this many viewports is hidden (zoomed right into it), except in *Use* */
   oversize: 3,
+  /** a curved sheet's frame is enlarged in 1 % steps until it covers the sheet's outline, at most to this factor */
+  curvedGrowMax: 1.5,
   /** *Use*: the sheet fills this share of the stage, the view turns within this time, and nothing nearer than this
    *  many metres in front of the sheet is drawn meanwhile */
   useFraction: 0.85, useGlideMs: 380, useClearMetres: 0.35,
@@ -45,14 +43,6 @@ export const FRAMES = {
   reportEveryMs: 30_000, reportGapMs: LIVE.seenEveryMs * 1.5,
   /** the state machine's clock */
   tickMs: 250,
-  /** pictures: about this many device px per metre of screen width, at most this wide; the rate of a picture screen
-   *  in sight, and of a large one (at least this share of the view's height) in the operator's-eye view */
-  pictureDensity: 1600, pictureMaxWidth: 2048, pictureFps: 10, pictureFpsLarge: 30, pictureLargeShare: 1 / 3,
-  /** screen light from a picture's mean colour: applied this often, smoothed by this factor per step, and only when it
-   *  moved more than this (0–255 per channel, Euclidean) */
-  lightTickMs: 500, lightSmoothing: 0.5, lightThreshold: 4,
-  /** a plain page on a curved screen that has loaded and not said it sends pictures within this time gets the plate */
-  curvedGraceMs: 3_000,
   /** when the camera comes to rest (or the tab is shown again), at most this many paused pages are woken per frame,
    *  the largest on screen first, rather than all at once */
   wakePerFrame: 2,
@@ -159,11 +149,17 @@ export function stackFrames(quads: ScreenQuad[]): number[] {
 
 /** The sheet's corners in its mesh's frame, top-left first as the operator sees it: the sheet lies in the node's
  *  y–z plane facing −x, so +y is the operator's left and +z up. A curved sheet bends towards the viewer (−x) at its
- *  ends: its corners, and the chord through them, lie at the box's −x side. */
-function sheetCorners(box: THREE.Box3, curved = false): THREE.Vector3[] {
-  const x = curved ? box.min.x : (box.min.x + box.max.x) / 2;
-  return [[box.max.y, box.max.z], [box.min.y, box.max.z], [box.min.y, box.min.z], [box.max.y, box.min.z]]
-    .map(([y, z]) => new THREE.Vector3(x, y, z));
+ *  ends: its corners, and the chord through them, lie at the box's −x side. `grow` enlarges the rectangle about its
+ *  centre (a curved sheet's frame is enlarged until it covers the sheet's outline). */
+function sheetCorners(box: THREE.Box3, curved = false, grow = 1): THREE.Vector3[] {
+  const x = curved ? box.min.x : (box.min.x + box.max.x) / 2, cy = (box.min.y + box.max.y) / 2, cz = (box.min.z + box.max.z) / 2;
+  const hy = (box.max.y - box.min.y) / 2 * grow, hz = (box.max.z - box.min.z) / 2 * grow;
+  return [[cy + hy, cz + hz], [cy - hy, cz + hz], [cy - hy, cz - hz], [cy + hy, cz - hz]].map(([y, z]) => new THREE.Vector3(x, y, z));
+}
+/** Does the convex quad (four points in order) hold every one of the points (layer px)? */
+export function quadHolds(quad: [number, number][], points: [number, number][]): boolean {
+  const sign = Math.sign(turn(quad[0]!, quad[1]!, quad[2]![0], quad[2]![1]));
+  return points.every(p => quad.every((a, k) => sign * turn(a, quad[(k + 1) % 4]!, p[0], p[1]) >= -0.5));
 }
 
 /** Is anybody watching this viewer? `here`: yes. `resting`: every page is told rate 0 (their own timers and polls rest
@@ -181,7 +177,7 @@ export function presenceOf(f: { hidden: boolean; hiddenMs: number; idleMs: numbe
 
 /** Where a frame is. `over`: laid over its screen with its own matrix3d, seen through the screen's hole (in *Use*:
  *  raised above the canvas). `parked`: laid out at full size at the stage origin, fully transparent and inert, under
- *  the opaque canvas, so the page lays out, draws and (picture path) keeps sending pictures. `hidden`: display: none. */
+ *  the opaque canvas, so the page lays out and draws. `hidden`: display: none. */
 export type FramePlace = "over" | "parked" | "hidden";
 /** Everything the mode of one frame depends on (see `frameMode`). */
 export interface FrameFacts {
@@ -193,46 +189,28 @@ export interface FrameFacts {
   using: boolean;
   /** the page has settled (ScreenStatus.settled) */
   settled: boolean;
-  /** the page sends pictures (picture path) */
-  picture: boolean;
-  /** its screen is curved */
-  curved: boolean;
-  /** its screen is in the view (at the last render) */
-  inSight: boolean;
-  /** a flat frame can be laid over its screen: in the 3D view, in sight, and not larger than FRAMES.oversize viewports
+  /** the frame can be laid over its screen: in the 3D view, in sight, and not larger than FRAMES.oversize viewports
    *  (the one in *Use* may be) */
   fits: boolean;
-  /** the picture rate in sight */
-  pictureRate: number;
 }
 export interface FrameMode { place: FramePlace; /** above the canvas, with the pointer and the keyboard (*Use*) */ raised: boolean; rate: number }
-/** Drawn into its screen (the picture path), never laid over it: a page that sends pictures, and any page on a curved
- *  screen (a flat frame is not where a curved sheet is), except the one in *Use*, which is raised flat in front of the view. */
-export const drawnInside = (f: { picture: boolean; curved: boolean; using: boolean }) => (f.picture || f.curved) && !f.using;
 /**
  * The mode of one frame: where its element is and the rate its page is told. The one table; `apply` carries it out.
  *
- * Place. A frame drawn into its screen is parked. Any other is laid over its screen when it fits there. Out of sight,
- * a frame whose app has not yet said live, ended or refused is parked rather than hidden: an app lays out and draws
- * only in a frame that has a size and is in the page (a map in a 0 × 0 frame never becomes ready, and a display never
- * draws), so display: none before that would leave it Starting… or refused for good. That holds again after a second
- * `ready` (the page started again and is not settled). A picture page and any page on a curved screen stay parked
- * (they are drawn into the screen, never over it); only a settled page of a flat screen is hidden.
+ * Place. A frame is laid over its screen when it fits there. Out of sight, a frame whose app has not yet said live,
+ * ended or refused is parked rather than hidden: an app lays out and draws only in a frame that has a size and is in
+ * the page (a map in a 0 × 0 frame never becomes ready, and a display never draws), so display: none before that would
+ * leave it Starting… or refused for good. That holds again after a second `ready` (the page started again and is not
+ * settled). A settled page out of sight is hidden.
  *
  * Rate. Nobody watching: 0 for every page, the one in *Use* and one not yet settled too. While the camera moves (and
- * until a page's turn to wake after it), settled pages pause (the screen keeps their last picture), except the one in
- * *Use*. Frame path: full while the frame is over its screen, and also until the app has first said `live` (or ended
- * or refused), so that a page out of sight still starts; 0 only after that. Picture path: 10 a second in sight (30
- * for a large screen in the operator's-eye view, and in *Use*), 10 until the first picture or `live`, then 0 out of sight.
+ * until a page's turn to wake after it), settled pages pause, except the one in *Use*. Otherwise full while the frame
+ * is over its screen, and also until the app has first said `live` (or ended or refused), so that a page out of sight
+ * still starts; 0 only after that.
  */
 export function frameMode(f: FrameFacts): FrameMode {
-  const inside = drawnInside(f);
-  const place: FramePlace = !inside && f.fits ? "over" : f.picture || f.curved || !f.settled ? "parked" : "hidden";
-  let rate: number;
-  if (f.presence !== "here") rate = 0;
-  else if (f.paused && f.settled && !f.using) rate = 0;
-  else if (f.picture) rate = f.using ? FRAMES.fps : f.inSight ? f.pictureRate : f.settled ? 0 : FRAMES.pictureFps;
-  else rate = place === "over" || !f.settled ? FRAMES.fps : 0;
+  const place: FramePlace = f.fits ? "over" : !f.settled ? "parked" : "hidden";
+  const rate = f.presence !== "here" || (f.paused && f.settled && !f.using) ? 0 : place === "over" || !f.settled ? FRAMES.fps : 0;
   return { place, raised: f.using, rate };
 }
 /** The order in which paused pages are woken: the largest on screen first (by the area of their four corners in
@@ -247,24 +225,11 @@ export function wakeOrder(frames: { key: string; corners?: [number, number][] | 
   return frames.map(f => ({ key: f.key, a: area(f.corners) })).sort((x, y) => y.a - x.a).map(f => f.key);
 }
 
-/** The picture size Synergon asks for: about `density` device px per metre of the sheet's width (along its surface),
- *  at most `maxWidth` wide, at the sheet's aspect. */
-export function pictureSize(width: number, height: number, density: number = FRAMES.pictureDensity, maxWidth: number = FRAMES.pictureMaxWidth): [number, number] {
-  if (!(width > 0 && height > 0)) return [LIVE.layoutWidth, Math.round(LIVE.layoutWidth * 9 / 16)];
-  const w = Math.max(16, Math.min(maxWidth, Math.round(width * density)));
-  return [w, Math.max(1, Math.min(maxWidth, Math.round(w * height / width)))];
-}
-/** At most `fps + 2` pictures in any second (the margin lets in-flight pictures land after a rate change). */
-export class PictureBudget {
-  private times: number[] = [];
-  allow(now: number, fps: number) {
-    while (this.times.length && now - this.times[0]! >= 1000) this.times.shift();
-    if (this.times.length >= Math.max(0, fps) + 2) return false;
-    this.times.push(now); return true;
-  }
-}
-/** A sheet's shape: its local box, width (along its surface: area over height, so a curved sheet's arc) and height. */
+/** A sheet's shape: its local box, width (along its surface: area over height, so a curved sheet's arc) and height, and
+ *  whether it is curved. A plate is drawn at `size`'s aspect (it follows the sheet's own texture coordinates); a frame is
+ *  laid out at the aspect of the rectangle through the sheet's corners. */
 interface SheetShape { box: THREE.Box3; size: [number, number]; curved: boolean }
+const frameAspect = (s: SheetShape) => { const w = s.box.max.y - s.box.min.y, h = s.box.max.z - s.box.min.z; return w > 0 && h > 0 ? w / h : 16 / 9; };
 const shapes = new WeakMap<THREE.BufferGeometry, SheetShape>();
 function shapeOf(geometry: THREE.BufferGeometry): SheetShape {
   const known = shapes.get(geometry);
@@ -318,7 +283,6 @@ function drawPlate(canvas: HTMLCanvasElement, t: PlateText) {
 export const SENTENCES = {
   starting: "Starting…", startingApp: "Starting… (up to 30 s)", notAnswering: "Not answering", notAllowed: "Not allowed here",
   refused: "This view could not start.", ended: "The scenario has ended.", awaiting: "Select it, then press Show",
-  curved: "This page cannot be shown on a curved screen",
 } as const;
 
 // ---- the layer -----------------------------------------------------------------------------------------------------
@@ -354,13 +318,7 @@ interface Entry {
   /** the frame, while the show loads or shows */
   el?: HTMLIFrameElement; status?: ScreenStatus; gate?: MessageGate; href?: string;
   /** no frame: why */
-  idle?: "awaiting_click" | "not_allowed" | "capped" | "off" | "flat_only";
-  /** this address, on this curved screen, sends no pictures: it keeps the plate (and no frame) */
-  flatOnly?: string;
-  /** the picture rate while in sight (10, or 30 for a large screen in the operator's-eye view) */
-  pictureRate: number;
-  /** the screen light's colour from the picture's mean colour: smoothed, and the one last applied (0–255) */
-  light?: number[]; lightApplied?: number[];
+  idle?: "awaiting_click" | "not_allowed" | "off";
   W: number; H: number; oversize: boolean; loads: number;
   /** What `apply` last did to the frame: where it is, its transform and filter, whether it is raised for *Use*, and
    *  the rate its page was last told, by `rate` or `hello` (null: none yet). Nothing else writes these. */
@@ -370,31 +328,15 @@ interface Entry {
   matrix: string | null; dim: string;
   /** the sheet's centre in layer px at the last render, when in view (checks aim with it) */
   point?: [number, number] | null;
-  /** its four corners (top-left first, as the operator sees it) in layer px at the last render, when in view */
+  /** its four corners (top-left first, as the operator sees it) in layer px at the last render, when in view (a curved
+   *  sheet's: those of its enlarged frame) */
   corners?: [number, number][] | null;
-  /** a picture screen's projected box (layer px, x0 y0 x1 y1) at the last render, when in view */
-  bounds?: [number, number, number, number] | null;
   plate?: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; key: string };
 }
 
 /** An entry without a frame (and a frame as it is made: display: none, told nothing). */
 const NO_FRAME = { el: undefined, status: undefined, gate: undefined, href: undefined, place: "hidden", transform: "", filter: "", raised: false,
   rate: null, matrix: null, dim: "" } as const satisfies Partial<Entry>;
-
-/** The picture path's state of one frame (it moves with the frame when its show moves to another screen). */
-interface Picture {
-  /** the size agreed in the last hello with pixels (0 before) */
-  width: number; height: number;
-  texture?: THREE.Texture;
-  /** the picture uploaded last (kept open: a restored graphics context uploads it again) and the one waiting */
-  bitmap?: ImageBitmap; pending?: ImageBitmap;
-  avg?: [number, number, number];
-  /** the first picture has been uploaded: the screen draws pictures from now on */
-  shown: boolean;
-  /** the upload failed (a tainted picture): this frame's pictures are not used */
-  failed: boolean;
-  budget: PictureBudget; received: number; uploads: number; dropped: number;
-}
 
 export interface LiveContentOptions {
   /** the .rv-stage element */
@@ -430,8 +372,6 @@ export function mountLiveContent(o: LiveContentOptions) {
   let viewer: string | undefined, lastContent = "", lastInstances = "", listTimer: ReturnType<typeof setTimeout> | undefined;
   let listEpoch = 0, hoverFrame = 0, swallow: number | null = null;
   const lastLooks = new Map<string, string>();
-  const pictures = new Map<HTMLIFrameElement, Picture>();
-  let tickTimer: ReturnType<typeof setTimeout> | undefined, lastTick = -Infinity, ticks = 0, uploadMs = 0, uploadsDone = 0;
   /** the camera is moving (orbit, zoom, a glide): pages are told rate 0 until it is still again */
   let moving = false;
   /** after the camera came to rest: the frames still paused, in the order they are woken (wake), and the next step */
@@ -470,29 +410,9 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (!mesh) return null;
     return { mesh, ...shapeOf(mesh.geometry) };
   }
-  /** The page sends pictures: its screen is drawn by the picture path (the frame stays parked outside *Use*). */
-  const isPicture = (entry: Entry) => !!entry.status?.pixels && !!entry.el && !pictures.get(entry.el)?.failed;
   const curved = (entry: Entry) => !!sheet(entry)?.curved;
-  function pictureOf(entry: Entry): Picture | undefined {
-    if (!entry.el) return undefined;
-    let p = pictures.get(entry.el);
-    if (!p) { p = { width: 0, height: 0, shown: false, failed: false, budget: new PictureBudget(), received: 0, uploads: 0, dropped: 0 }; pictures.set(entry.el, p); }
-    return p;
-  }
-  function dropPicture(el: HTMLIFrameElement | undefined) {
-    const p = el && pictures.get(el);
-    if (!p || !el) return;
-    p.bitmap?.close(); p.pending?.close(); p.texture?.dispose();
-    pictures.delete(el);
-  }
-  function makePictureTexture() {
-    const t = new THREE.Texture();
-    // glTF sheets have v = 0 at the top and the picture's first row is its top: no flip (and ImageBitmaps ignore flipY)
-    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.name = "live-picture";
-    return t;
-  }
   function layoutSize(entry: Entry) {
-    const s = sheet(entry), aspect = s && s.size[1] > 0 ? s.size[0] / s.size[1] : 16 / 9;
+    const s = sheet(entry), aspect = s ? frameAspect(s) : 16 / 9;
     entry.W = LIVE.layoutWidth; entry.H = Math.max(1, Math.round(LIVE.layoutWidth / aspect));
   }
   function post(entry: Entry, message: Record<string, unknown>) {
@@ -500,16 +420,11 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (!target || !origin) return;
     try { target.postMessage({ protocol: PROTOCOL, ...message }, origin); } catch { /* the page went */ }
   }
-  /** hello: the layout size, or for a page that sends pictures the picture size (device px) with `pixels: true`. */
+  /** hello: the layout size, the rate and whether the page is in *Use*. */
   function hello(entry: Entry) {
     // hello carries the rate (a page that is to rest starts resting): the mode is brought up to date, and no `rate` follows
     apply(entry, frameMode(facts(entry)), true);
-    const fps = entry.rate ?? 0, use = usingKey === entry.key;
-    if (entry.status?.pixels) {
-      const p = pictureOf(entry)!, s = sheet(entry);
-      [p.width, p.height] = s ? pictureSize(s.size[0], s.size[1]) : [entry.W, entry.H];
-      post(entry, { type: "hello", width: p.width, height: p.height, fps, use, pixels: true });
-    } else post(entry, { type: "hello", width: entry.W, height: entry.H, fps, use });
+    post(entry, { type: "hello", width: entry.W, height: entry.H, fps: entry.rate ?? 0, use: usingKey === entry.key });
   }
   function makeFrame(entry: Entry) {
     const show = entry.show, el = document.createElement("iframe");
@@ -542,23 +457,18 @@ export function mountLiveContent(o: LiveContentOptions) {
   }
   function dropFrame(entry: Entry) {
     if (usingKey === entry.key) done(0);
-    dropPicture(entry.el);
     entry.el?.remove();
     Object.assign(entry, NO_FRAME);
   }
   function stateOf(entry: Entry): SeenState {
     if (!enabled) return "off";
-    if (entry.idle === "capped") return "starting";
-    if (entry.idle === "flat_only") return "flat_only";
     if (entry.idle) return entry.idle;
     return entry.status?.state ?? "starting";
   }
   function plateText(entry: Entry): PlateText {
     const s = entry.show, state = stateOf(entry);
-    if (entry.idle === "capped") return { title: s.label, line: "", dim: true };
     if (state === "awaiting_click") return { title: s.label, line: SENTENCES.awaiting };
     if (state === "not_allowed") return { title: s.label, line: SENTENCES.notAllowed };
-    if (state === "flat_only") return { title: s.label, line: SENTENCES.curved };
     if (state === "not_answering") return { title: s.label, line: SENTENCES.notAnswering };
     if (state === "refused") return { title: s.label, line: SENTENCES.refused, detail: readableDetail(entry.status?.text) };
     if (state === "ended") return { title: s.label, line: SENTENCES.ended, detail: readableDetail(entry.status?.text) };
@@ -578,15 +488,13 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (entry.plate.key !== key) { drawPlate(entry.plate.canvas, t); entry.plate.texture.needsUpdate = true; entry.plate.key = key; }
     return { plate: entry.plate.texture };
   }
-  /** What the entry's sheet draws now: its picture, a hole (flat screens only), or a plate. */
+  /** What the entry's sheet draws now: a hole (its page shows through), or a plate. */
   function look(entry: Entry): ScreenLook {
     if (!enabled || entry.idle === "off") return "builtin";
-    const p = entry.el ? pictures.get(entry.el) : undefined;
-    if (p?.shown && p.texture && !p.failed && entry.status?.hole) return { plate: p.texture };
-    if (entry.el && entry.status?.hole && !entry.oversize && !isPicture(entry) && !curved(entry)) return "hole";
+    if (entry.el && entry.status?.hole && !entry.oversize) return "hole";
     return plateFor(entry, plateText(entry));
   }
-  const lookKey = (entry: Entry, l: ScreenLook) => typeof l === "string" ? l : l.plate === entry.plate?.texture ? "plate:" + entry.plate.key : "picture:" + l.plate.id;
+  const lookKey = (entry: Entry, l: ScreenLook) => typeof l === "string" ? l : "plate:" + entry.plate?.key;
   function applyLooks() {
     for (const entry of entries.values()) {
       const l = look(entry), key = lookKey(entry, l);
@@ -602,37 +510,12 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (entry.el) { entry.el.dataset.state = stateOf(entry); refresh(entry); }
     applyLooks(); report(); notify();
   }
-  /** A curved screen whose page will send no pictures: it said so (or its pictures failed), or a plain page loaded
-   *  and did not offer pictures within the grace time. */
-  function flatOnlyNow(entry: Entry, now: number) {
-    const st = entry.status;
-    if (!entry.el || !st || isPicture(entry) || !curved(entry)) return false;
-    if (st.ready) return true;
-    return st.kind === "page" && st.loaded && now - st.loadedAt >= FRAMES.curvedGraceMs;
-  }
-  /** The screen light of a picture screen and the default colour back when it shows no picture. */
-  function forgetLight(entry: Entry) {
-    if (entry.lightApplied) o.model(entry.instance)?.setScreenLight(entry.screen, null);
-    entry.light = undefined; entry.lightApplied = undefined;
-  }
-
   /** Resolve the scene's shows and bring the frames in line, replacing a frame only when its address changed. */
   function sync() {
     if (disposed) return;
     const shows = scene ? resolveShows(scene.content, scene.id, list, location.origin, liveStorage.typed()) : [];
     const wanted = new Map(shows.map(s => [s.key, s]));
     const before = frameSet();
-    // the nearest shows get frames (cap); shows of assets out of the view's scope count last
-    const camera = orbit?.currentCamera().position;
-    const distance = (s: ResolvedShow) => {
-      const mesh = o.model(s.instance)?.screenMesh(s.screen);
-      if (!mesh) return Infinity;
-      let inScope = true;
-      for (let n: THREE.Object3D | null = mesh; n; n = n.parent) if (!n.visible) inScope = false;
-      const p = mesh.getWorldPosition(new THREE.Vector3());
-      return (inScope ? 0 : 1e6) + (camera ? p.distanceTo(camera) : 0);
-    };
-    const framed = new Set(shows.filter(s => s.href).sort((a, b) => distance(a) - distance(b)).slice(0, FRAMES.maxFrames).map(s => s.key));
     // Sites the settings trust load at once, as if accepted in this browser; other sites wait for the one click.
     const accepted = [...liveStorage.accepted(), ...(list?.trustedSites ?? [])], typed = liveStorage.typed();
     // A frame whose show moved to another screen (content.move, a swapped view) goes with it: same page, same element,
@@ -644,14 +527,13 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (entry.el && (!next || next.href !== entry.href)) { if (usingKey === key) done(0); loose(entry); }
     }
     for (const [key, entry] of entries) if (!wanted.has(key)) {
-      dropFrame(entry); entry.plate?.texture.dispose(); entries.delete(key); forgetLight(entry);
+      dropFrame(entry); entry.plate?.texture.dispose(); entries.delete(key);
       o.model(entry.instance)?.setScreenLook(entry.screen, "builtin"); lastLooks.delete(key);
     }
     for (const show of shows) {
       let entry = entries.get(show.key);
       if (!entry) {
-        entry = { key: show.key, instance: show.instance, screen: show.screen, show, W: LIVE.layoutWidth, H: 720, oversize: false, loads: 0,
-          pictureRate: FRAMES.pictureFps, ...NO_FRAME };
+        entry = { key: show.key, instance: show.instance, screen: show.screen, show, W: LIVE.layoutWidth, H: 720, oversize: false, loads: 0, ...NO_FRAME };
         entries.set(show.key, entry);
       }
       const previous = entry.show; entry.show = show;
@@ -659,8 +541,6 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (!enabled || presence === "released") idle = "off";
       else if (!show.href) idle = "not_allowed";
       else if (show.kind === "page" && !accepted.includes(show.origin!) && !typed.includes(show.href)) idle = "awaiting_click";
-      else if (entry.flatOnly && entry.flatOnly === show.href) idle = "flat_only";
-      else if (!framed.has(show.key)) idle = "capped";
       if (usingKey === show.key && (idle || previous.href !== show.href)) done(0);
       entry.idle = idle;
       const moved = !idle && !entry.el ? pool.get(show.href!) : undefined;
@@ -669,16 +549,14 @@ export function mountLiveContent(o: LiveContentOptions) {
         pool.delete(show.href!);
         Object.assign(entry, { el: moved.el, status: moved.status, gate: moved.gate, href: moved.href, loads: moved.loads, W: moved.W, H: moved.H,
           place: moved.place, transform: moved.transform, filter: moved.filter, raised: moved.raised, rate: moved.rate, matrix: moved.matrix, dim: moved.dim });
-        const s = sheet(entry), H = s && s.size[0] > 0 ? Math.max(1, Math.round(LIVE.layoutWidth * s.size[1] / s.size[0])) : entry.H;
-        const p = entry.el && pictures.get(entry.el), size = p && s ? pictureSize(s.size[0], s.size[1]) : null;
-        if (H !== entry.H) entry.el!.style.height = H + "px";
-        if (H !== entry.H || (entry.status?.pixels && size && (size[0] !== p!.width || size[1] !== p!.height))) { entry.H = H; hello(entry); }
+        const s = sheet(entry), H = s ? Math.max(1, Math.round(LIVE.layoutWidth / frameAspect(s))) : entry.H;
+        if (H !== entry.H) { entry.el!.style.height = H + "px"; entry.H = H; hello(entry); }
         entry.el!.dataset.key = entry.key; entry.el!.title = show.label + (show.viewLabel ? " · " + show.viewLabel : "");
       }
       else if (!entry.el || entry.href !== show.href) { if (entry.el) dropFrame(entry); makeFrame(entry); }
       else if (entry.el && previous.viewLabel !== show.viewLabel) entry.el.title = show.label + (show.viewLabel ? " · " + show.viewLabel : "");
     }
-    for (const left of pool.values()) { dropPicture(left.el); left.el?.remove(); }
+    for (const left of pool.values()) left.el?.remove();
     if (o.mode() !== "3d") outOfSight();
     applyLooks(); report(); notify(); markShowing();
     // frames came, went or moved: one render (which keeps the shadow maps) lays them out; a sync that changed nothing (the
@@ -695,8 +573,7 @@ export function mountLiveContent(o: LiveContentOptions) {
   const centre = new THREE.Vector3(), toCamera = new THREE.Vector3();
   /** What one frame's mode depends on, now (frameMode). */
   function facts(entry: Entry): FrameFacts {
-    return { presence, paused: moving || waking.includes(entry.key), using: usingKey === entry.key, settled: !!entry.status?.settled,
-      picture: isPicture(entry), curved: curved(entry), inSight: !!entry.point, fits: !!entry.matrix, pictureRate: entry.pictureRate };
+    return { presence, paused: moving || waking.includes(entry.key), using: usingKey === entry.key, settled: !!entry.status?.settled, fits: !!entry.matrix };
   }
   /**
    * Carry out a frame's mode: the one place that touches a frame's style (but for its size, and its level among the
@@ -755,15 +632,12 @@ export function mountLiveContent(o: LiveContentOptions) {
     };
     step();
   }
-  /** A frame made before its asset had loaded was laid out (and a picture page asked for pictures) at 16:9: once the
-   *  sheet is known, the layout takes the sheet's aspect and a picture page is asked again for the right size. */
-  function fitSize(entry: Entry, size: [number, number]) {
-    if (!entry.el || !(size[0] > 0 && size[1] > 0)) return;
-    const H = Math.max(1, Math.round(LIVE.layoutWidth * size[1] / size[0])), p = pictures.get(entry.el);
-    const [pw, ph] = pictureSize(size[0], size[1]);
-    const picture = !!entry.status?.pixels && !!p && p.width > 0 && (p.width !== pw || p.height !== ph);
-    if (H === entry.H && !picture) return;
-    if (H !== entry.H) { entry.H = H; entry.el.style.height = H + "px"; }
+  /** A frame made before its asset had loaded was laid out at 16:9: once the sheet is known, the layout takes its aspect. */
+  function fitSize(entry: Entry, s: SheetShape) {
+    if (!entry.el) return;
+    const H = Math.max(1, Math.round(LIVE.layoutWidth / frameAspect(s)));
+    if (H === entry.H) return;
+    entry.H = H; entry.el.style.height = H + "px";
     hello(entry);
   }
   /** No frame fits over its screen (the plan view): each is parked or hidden, as frameMode has it. */
@@ -772,12 +646,16 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (o.mode() !== "3d") { outOfSight(); return; }
     camera.updateMatrixWorld();
     projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    const lamps = o.lighting() === "lamps", eye = !!orbit?.inEye();
+    const lamps = o.lighting() === "lamps";
     let looksChanged = false;
     const shown: { el: HTMLIFrameElement; quad: ScreenQuad }[] = [];
+    const project = (p: THREE.Vector3, world: THREE.Matrix4): [number, number, number] | null => {
+      corner.copy(p).applyMatrix4(world);
+      v4.set(corner.x, corner.y, corner.z, 1).applyMatrix4(projView);
+      return v4.w <= 1e-6 ? null : [(v4.x / v4.w + 1) / 2 * w, (1 - v4.y / v4.w) / 2 * h, v4.z / v4.w];
+    };
     for (const entry of entries.values()) {
       const s = sheet(entry);
-      const inside = drawnInside({ picture: isPicture(entry), curved: !!s?.curved, using: usingKey === entry.key });
       let visible = !!s && w > 1 && h > 1;
       if (s) for (let n: THREE.Object3D | null = s.mesh; n && visible; n = n.parent) if (!n.visible) visible = false;
       const points: [number, number][] = [], depths: number[] = [];
@@ -788,44 +666,36 @@ export function mountLiveContent(o: LiveContentOptions) {
         if ((camera as THREE.OrthographicCamera).isOrthographicCamera) camera.getWorldDirection(toCamera).negate();
         else toCamera.copy(camera.position).sub(centre);
         if (normal.dot(toCamera) <= 0) visible = false;
-        for (const c of sheetCorners(s.box, s.curved)) {
-          if (!visible) break;
-          corner.copy(c).applyMatrix4(s.mesh.matrixWorld);
-          v4.set(corner.x, corner.y, corner.z, 1).applyMatrix4(projView);
-          if (v4.w <= 1e-6) { visible = false; break; }
-          points.push([(v4.x / v4.w + 1) / 2 * w, (1 - v4.y / v4.w) / 2 * h]); depths.push(v4.z / v4.w);
+        // a curved sheet: the frame on the plane of its ends, enlarged until it covers the sheet's box in the picture
+        // (so its whole outline: the curved mesh cuts the hole, and the page shows exactly there)
+        const box = s.curved && visible ? [0, 1, 2, 3, 4, 5, 6, 7].map(k => project(new THREE.Vector3(k & 1 ? s.box.max.x : s.box.min.x,
+          k & 2 ? s.box.max.y : s.box.min.y, k & 4 ? s.box.max.z : s.box.min.z), s.mesh.matrixWorld)) : [];
+        if (box.some(p => !p)) visible = false;
+        for (let grow = 1; visible; grow += 0.01) {
+          points.length = 0; depths.length = 0;
+          for (const c of sheetCorners(s.box, s.curved, grow)) {
+            const p = project(c, s.mesh.matrixWorld);
+            if (!p) { visible = false; break; }
+            points.push([p[0], p[1]]); depths.push(p[2]);
+          }
+          if (!visible || !s.curved || grow >= FRAMES.curvedGrowMax || quadHolds(points, box.map(p => [p![0], p![1]]))) break;
         }
         // nearer than the camera draws (*Use* clears what stands before its screen): its page would fill the holes behind it
         if (visible && depths.every(z => z < -1)) visible = false;
       }
-      let oversize = false, large = false;
+      let oversize = false;
       if (visible) {
         const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
         const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
         if (x1 < 0 || y1 < 0 || x0 > w || y0 > h) visible = false;
-        else if (!inside && usingKey !== entry.key && (x1 - x0 > FRAMES.oversize * w || y1 - y0 > FRAMES.oversize * h)) { visible = false; oversize = true; }
-        large = eye && y1 - y0 >= FRAMES.pictureLargeShare * h;
+        else if (usingKey !== entry.key && (x1 - x0 > FRAMES.oversize * w || y1 - y0 > FRAMES.oversize * h)) { visible = false; oversize = true; }
       }
       entry.point = visible ? [points.reduce((a, p) => a + p[0], 0) / 4, points.reduce((a, p) => a + p[1], 0) / 4] : null;
       entry.corners = visible ? points : null;
-      // a picture screen's whole box in layer px (a curved sheet's arc can reach past its corners): what a picture redraws
-      entry.bounds = null;
-      if (visible && s && inside) {
-        const b = [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number];
-        for (let k = 0; k < 8; k++) {
-          corner.set(k & 1 ? s.box.max.x : s.box.min.x, k & 2 ? s.box.max.y : s.box.min.y, k & 4 ? s.box.max.z : s.box.min.z).applyMatrix4(s.mesh.matrixWorld);
-          v4.set(corner.x, corner.y, corner.z, 1).applyMatrix4(projView);
-          if (v4.w <= 1e-6) { b[0] = -Infinity; break; }
-          const x = (v4.x / v4.w + 1) / 2 * w, y = (1 - v4.y / v4.w) / 2 * h;
-          b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y);
-        }
-        entry.bounds = Number.isFinite(b[0]) ? b : null;
-      }
-      entry.pictureRate = large ? FRAMES.pictureFpsLarge : FRAMES.pictureFps;
       if (!entry.el) continue;
-      if (s) fitSize(entry, s.size);
+      if (s) fitSize(entry, s);
       if (oversize !== entry.oversize) { entry.oversize = oversize; looksChanged = true; }
-      entry.matrix = visible && !inside ? homography(entry.W, entry.H, points) : null;
+      entry.matrix = visible ? homography(entry.W, entry.H, points) : null;
       if (entry.matrix) {
         const level = lamps ? Math.max(0, o.model(entry.instance)?.screenLevel ?? 1) : 1;
         // Keep this filter. Taking it off gained nothing in Chromium (two investigations, 2026-12-03 and -04), and in
@@ -844,135 +714,36 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (looksChanged) applyLooks();
   }
 
-  // ---- pictures: one content tick uploads every waiting picture and redraws once, only if one of them is in sight
-  function onFrame(entry: Entry, bitmap: ImageBitmap, avg: [number, number, number] | undefined): boolean {
-    const st = entry.status, p = pictureOf(entry);
-    if (!st?.pixels || !p || p.failed || !p.width || bitmap.width !== p.width || bitmap.height !== p.height
-      || !p.budget.allow(performance.now(), entry.rate ?? 0)) { if (p) p.dropped++; return false; }
-    p.pending?.close(); p.pending = bitmap; p.received++;
-    if (avg) p.avg = avg;
-    if (st.onFrame()) changed(entry);
-    scheduleTick();
-    return true;
-  }
-  function tickHz() {
-    let hz: number = FRAMES.pictureFps;
-    for (const e of entries.values()) if (isPicture(e) && (e.point || usingKey === e.key)) hz = Math.max(hz, e.rate ?? 0);
-    return hz;
-  }
-  function scheduleTick() {
-    if (tickTimer !== undefined || disposed) return;
-    tickTimer = setTimeout(contentTick, Math.max(0, lastTick + 1000 / tickHz() - performance.now()));
-  }
-  function upload(entry: Entry, p: Picture): boolean {
-    const bitmap = p.pending!, previous = p.bitmap;
-    p.pending = undefined;
-    const image = p.texture?.image as ImageBitmap | undefined;
-    // a new size needs a new texture (its storage is allocated once)
-    if (p.texture && image && (image.width !== bitmap.width || image.height !== bitmap.height)) { p.texture.dispose(); p.texture = undefined; }
-    p.texture ??= makePictureTexture();
-    p.texture.image = bitmap; p.texture.needsUpdate = true; p.bitmap = bitmap;
-    const renderer = orbit?.renderer;
-    if (renderer && !renderer.getContext().isContextLost()) {
-      // uploaded here, not inside a render: a picture that cannot be used (a tainted canvas) fails this screen alone
-      const t0 = performance.now();
-      try { renderer.initTexture(p.texture); uploadMs += performance.now() - t0; uploadsDone++; }
-      catch {
-        p.failed = true; p.bitmap = undefined; bitmap.close(); previous?.close(); p.texture.dispose(); p.texture = undefined;
-        if (entry.status) entry.status.pixels = false;
-        changed(entry); hello(entry);
-        return false;
-      }
-    }
-    if (previous && previous !== bitmap) previous.close();
-    p.uploads++;
-    return true;
-  }
-  function contentTick() {
-    tickTimer = undefined; lastTick = performance.now(); ticks++;
-    let redraw = false, relook = false, whole = false;
-    const rect = [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number], sheets: THREE.Mesh[] = [];
-    for (const entry of entries.values()) {
-      const p = entry.el ? pictures.get(entry.el) : undefined;
-      if (!p?.pending) continue;
-      const before = p.texture;
-      if (!upload(entry, p)) { relook = true; continue; }
-      if (!p.shown || p.texture !== before) { p.shown = true; relook = true; }
-      else if (entry.point && usingKey !== entry.key && entry.status?.hole) {
-        redraw = true;
-        const mesh = sheet(entry)?.mesh;
-        if (mesh) sheets.push(mesh); else whole = true;
-        // only the part of the view the picture screens cover is drawn again (their boxes at the last render)
-        const b = entry.bounds;
-        if (!b) whole = true;
-        else { rect[0] = Math.min(rect[0], b[0]); rect[1] = Math.min(rect[1], b[1]); rect[2] = Math.max(rect[2], b[2]); rect[3] = Math.max(rect[3], b[3]); }
-      }
-    }
-    if (relook) applyLooks();
-    // nothing but these sheets' pictures changed: the view may draw them alone (picture-render.ts)
-    else if (redraw) orbit?.invalidateContent(whole ? undefined : rect, whole ? undefined : sheets);
-  }
-  /** Screen light from the pictures' mean colours: smoothed, at most twice a second, only when it moved, and a full
-   *  redraw only when a screen light is on (the lamps view). No read-back: the colour is the page's own estimate. */
-  function lightTick() {
-    let redraw = false;
-    for (const entry of entries.values()) {
-      const model = o.model(entry.instance), p = entry.el ? pictures.get(entry.el) : undefined;
-      if (!model) continue;
-      const l = look(entry), target = p?.avg && typeof l !== "string" && l.plate === p.texture ? p.avg : null;
-      if (!target) { if (entry.lightApplied) redraw = model.setScreenLight(entry.screen, null) || redraw; entry.light = entry.lightApplied = undefined; continue; }
-      const k = FRAMES.lightSmoothing;
-      entry.light = entry.light ? entry.light.map((v, i) => v + (target[i]! - v) * k) : [...target];
-      const moved = !entry.lightApplied || Math.hypot(...entry.light.map((v, i) => v - entry.lightApplied![i]!)) > FRAMES.lightThreshold;
-      if (moved) { entry.lightApplied = [...entry.light]; redraw = model.setScreenLight(entry.screen, entry.light as [number, number, number]) || redraw; }
-    }
-    // a screen light is an area light, which casts no shadow: the shadow maps stay
-    if (redraw) orbit?.invalidateLook();
-  }
-  const lights = setInterval(lightTick, FRAMES.lightTickMs);
-
   // ---- the greeting
   function onMessage(e: MessageEvent) {
-    // a transferred picture is ours: kept for upload, or closed at once
-    const bitmap = bitmapOf(e.data);
-    let kept = false;
-    try {
-      for (const entry of entries.values()) {
-        if (!entry.el || e.source !== entry.el.contentWindow) continue;
-        const m = acceptMessage(e, { window: entry.el.contentWindow, origin: entry.show.origin ?? "" }, entry.gate!, performance.now());
-        if (!m || !entry.status) return;
-        if (m.type === "ready") {
-          const c = entry.status.onReady(m.operable, m.pixels && !pictures.get(entry.el)?.failed);
-          // A second ready: the page started again, awake, and is no longer settled; out of sight it is parked again
-          // (place() does not run while the view stands still) until it says live, then hidden (changed). hello brings
-          // the mode up to date and carries the rate.
-          hello(entry);
-          if (c) changed(entry);
-        }
-        else if (m.type === "frame") kept = onFrame(entry, m.bitmap, m.avg);
-        else if (m.type === "status") { if (entry.status.onStatus(m.state, m.run, m.text)) changed(entry); }
-        else if (m.type === "leave" && usingKey === entry.key) done();
-        return;
+    for (const entry of entries.values()) {
+      if (!entry.el || e.source !== entry.el.contentWindow) continue;
+      const m = acceptMessage(e, { window: entry.el.contentWindow, origin: entry.show.origin ?? "" }, entry.gate!, performance.now());
+      if (!m || !entry.status) return;
+      if (m.type === "ready") {
+        const c = entry.status.onReady(m.operable);
+        // A second ready: the page started again, awake, and is no longer settled; out of sight it is parked again
+        // (place() does not run while the view stands still) until it says live, then hidden (changed). hello brings
+        // the mode up to date and carries the rate.
+        hello(entry);
+        if (c) changed(entry);
       }
-    } finally { if (bitmap && !kept) bitmap.close(); }
+      else if (m.type === "status") { if (entry.status.onStatus(m.state, m.run, m.text)) changed(entry); }
+      else if (m.type === "leave" && usingKey === entry.key) done();
+      return;
+    }
   }
   window.addEventListener("message", onMessage);
   const clock = setInterval(() => {
     const now = performance.now();
-    let flatOnly = false;
-    for (const entry of entries.values()) {
-      if (entry.status?.tick(now)) changed(entry);
-      if (flatOnlyNow(entry, now)) { entry.flatOnly = entry.href; flatOnly = true; }
-    }
-    if (flatOnly) sync();
+    for (const entry of entries.values()) if (entry.status?.tick(now)) changed(entry);
     attend();
   }, FRAMES.tickMs);
 
   // ---- Use
   function canUse(key: string) {
     const entry = entries.get(key);
-    return !framed && enabled && !!orbit && o.mode() === "3d" && !!entry?.el && !!entry.status?.hole && entry.status.operable && !!sheet(entry)
-      && (isPicture(entry) || !curved(entry));
+    return !framed && enabled && !!orbit && o.mode() === "3d" && !!entry?.el && !!entry.status?.hole && entry.status.operable && !!sheet(entry);
   }
   function use(key: string) {
     if (usingKey === key) return;
@@ -993,7 +764,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     o.stage.dataset.liveUse = key;
     hoveredKey = null; orbit.canvas.style.cursor = "";
     post(entry, { type: "use", active: true });
-    // raised (a picture screen's frame is laid flat in front of the view by the next render), then given the keyboard
+    // raised above the canvas, then given the keyboard
     refresh(entry);
     el.focus({ preventScroll: true });
     // (the camera and one frame move, no shadow caster: the shadow maps stay; so too when Use ends)
@@ -1007,7 +778,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     const entry = entries.get(key), el = entry?.el;
     if (entry && el) {
       post(entry, { type: "use", active: false });
-      // inert again, under the canvas; a picture screen's frame is parked, and the screen draws its pictures again
+      // inert again, under the canvas
       refresh(entry);
     }
     bar.hidden = true; dim.hidden = true; delete o.stage.dataset.liveUse;
@@ -1021,8 +792,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (!orbit) return null;
     const live = new Map<THREE.Object3D, string>();
     for (const entry of entries.values()) {
-      const drawn = entry.place === "over" || (isPicture(entry) && !!entry.el && !!pictures.get(entry.el)?.shown && !!entry.point);
-      if (!drawn || !entry.status?.hole || !entry.status.operable) continue;
+      if (entry.place !== "over" || !entry.status?.hole || !entry.status.operable) continue;
       const mesh = sheet(entry)?.mesh;
       if (mesh) live.set(mesh, entry.key);
     }
@@ -1106,7 +876,6 @@ export function mountLiveContent(o: LiveContentOptions) {
   function report() {
     const screens: Reports = {};
     for (const entry of entries.values()) {
-      if (entry.idle === "capped") continue;
       const state = stateOf(entry);
       screens[entry.key] = { state, ...(entry.status?.run ? { run: entry.status.run } : {}), ...(entry.show.view ? { view: entry.show.view } : {}) };
     }
@@ -1124,7 +893,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     },
     onChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
     accept(origin) { if (framed) return; liveStorage.accept(origin); sync(); },
-    retry(key) { const entry = entries.get(key); if (entry) entry.flatOnly = undefined; if (entry?.el) { dropFrame(entry); } sync(); },
+    retry(key) { const entry = entries.get(key); if (entry?.el) dropFrame(entry); sync(); },
     use, done: () => done(), using: () => usingKey,
     enabled: () => enabled,
     setEnabled(on) { enabled = on; offWhy = null; liveStorage.setEnabled(on); if (!on) done(0); sync(); },
@@ -1150,18 +919,13 @@ export function mountLiveContent(o: LiveContentOptions) {
       next.onMotion = on => { moving = on; lastStir = performance.now(); attend(true); if (on) rateAll(); else wake(); };
       next.onContextRestored = () => {
         for (const entry of entries.values()) if (entry.plate) { entry.plate.key = ""; }
-        // every picture again from its last bitmap (kept open for this)
-        for (const p of pictures.values()) if (p.texture && p.bitmap) p.texture.needsUpdate = true;
         lastLooks.clear(); applyLooks();
       };
       canvas.addEventListener("pointerleave", () => setHovered(null));
       if (LOCAL) {
         const w = window as unknown as Record<string, unknown>;
         w.__synergonLoseContext = () => next.loseContext();
-        w.__synergonRenders = () => ({ ...next.counts(), ticks, uploads: uploadsDone, uploadMs });
-        // the picture-only render against a whole one, pixel by pixel (picture-render.ts)
-        w.__synergonProveAlone = (n: number) => next.proveAlone(n);
-        w.__synergonProofs = () => next.proofs.slice();
+        w.__synergonRenders = () => next.counts();
         w.__synergonLiveAt = (x: number, y: number) => { const any = next.pickAny(x, y); return { screen: screenAt(x, y), any: any ? String(any.object.userData.roomInstance) + "/" + String(any.object.userData.roomMember) + ":" + any.object.name : null }; };
       }
       // frames made before the view existed are laid out by its next render
@@ -1176,7 +940,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     /** A placed asset loaded or changed its display: draw holes and plates on it again. */
     paint() { applyLooks(); },
     setViewer(token: string) { viewer = token; schedule.resend(); report(); },
-    /** Any frame on screen now? (Save picture asks for the tab then; pictures are in the canvas already.) */
+    /** Any frame on screen now? (Save picture asks for the tab then.) */
     liveVisible: () => [...entries.values()].some(e => e.place === "over" && e.status?.hole),
     /** For a picture without tab capture: every hole becomes a plate "<item> · <view>", drawn at once; call the
      *  returned function after reading the canvas, within the same task. */
@@ -1191,18 +955,12 @@ export function mountLiveContent(o: LiveContentOptions) {
       return () => { for (const entry of swapped) o.model(entry.instance)?.setScreenLook(entry.screen, look(entry)); lastLooks.clear(); applyLooks(); orbit?.invalidateLook(); };
     },
     /** Test hook: per screen, its state and how often its frame loaded. */
-    debug: () => Object.fromEntries([...entries.values()].map(e => {
-      const p = e.el ? pictures.get(e.el) : undefined, l = look(e);
-      return [e.key, { state: stateOf(e), loads: e.loads, framed: !!e.el, displayed: e.place === "over",
-        hole: l === "hole", run: e.status?.run ?? null, href: e.href ?? null, point: e.point ?? null, operable: !!e.status?.operable,
-        corners: e.corners ?? null, parked: e.place === "parked", rate: e.rate, curved: curved(e), pixels: !!e.status?.pixels,
-        picture: !!p && typeof l !== "string" && l.plate === p.texture,
-        pictures: p ? { width: p.width, height: p.height, received: p.received, uploads: p.uploads, dropped: p.dropped } : null,
-        light: e.lightApplied ?? null }];
-    })),
+    debug: () => Object.fromEntries([...entries.values()].map(e => [e.key, { state: stateOf(e), loads: e.loads, framed: !!e.el,
+      displayed: e.place === "over", hole: look(e) === "hole", run: e.status?.run ?? null, href: e.href ?? null, point: e.point ?? null,
+      operable: !!e.status?.operable, corners: e.corners ?? null, parked: e.place === "parked", rate: e.rate, curved: curved(e) }])),
     dispose() {
       disposed = true; done(0);
-      clearInterval(listEvery); clearInterval(clock); clearInterval(lights); clearTimeout(tickTimer); clearTimeout(listTimer); cancelAnimationFrame(hoverFrame); cancelAnimationFrame(wakeFrame);
+      clearInterval(listEvery); clearInterval(clock); clearTimeout(listTimer); cancelAnimationFrame(hoverFrame); cancelAnimationFrame(wakeFrame);
       schedule.stop();
       window.removeEventListener("message", onMessage); window.removeEventListener("keydown", keys, true);
       window.removeEventListener("blur", focusGuard); document.removeEventListener("visibilitychange", visibility);
