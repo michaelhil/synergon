@@ -114,9 +114,16 @@ export const TIMEOUTS: Timeouts = { ready: LIVE.readyTimeoutMs, load: LIVE.loadT
 export const FAST_TIMEOUTS: Timeouts = { ready: 1_500, load: 1_500 };
 
 /**
- * A framed screen's state: `starting` until the page shows (app: `status live`; page: `load`), then `showing`;
- * `waiting`, `ended`, `refused` from the app; `not_answering` when an app page has not said `ready` (or a plain page
- * has not loaded) in time. A late `ready` or `load` always recovers. Each method says whether anything changed.
+ * A framed screen's state: `starting` until the page shows, then `showing`; `waiting`, `ended`, `refused` from a page
+ * that reports its state; `not_answering` when an app page has not said `ready` (or a plain page has not loaded) in
+ * time. A late `ready` or `load` always recovers. Each method says whether anything changed.
+ *
+ * A page is judged by its greeting, not by the kind its address was stored as. The stored kind (`app`: an item of an
+ * app's list; `page`: a web address) only says what to expect before the page has said anything: an app page must
+ * say `ready` in time and cannot be operated until it says so; a web page shows once it has loaded and can be
+ * operated. From then on: a page that said `ready` can be operated if and only if it said `operable: true`, and
+ * once such a page sends `status`, its state is what it reports (so a view stored as a web address that greets and
+ * refuses shows its refusal, not Starting… for ever).
  */
 export class ScreenStatus {
   state: SeenState = "starting";
@@ -136,6 +143,8 @@ export class ScreenStatus {
   readies = 0;
   operable: boolean;
   private shown = false;
+  /** The page has sent `status`: its state is what it reports from then on, not what its `load` suggests. */
+  private spoke = false;
   constructor(readonly kind: "app" | "page", private started: number, private t: Timeouts = TIMEOUTS) {
     this.operable = kind === "page";
   }
@@ -146,9 +155,9 @@ export class ScreenStatus {
   /** The frame fired `load`. */
   onLoad(now = performance.now()): boolean {
     this.loaded = true; this.loadedAt = now;
-    // a plain page has nothing more to say: loaded, it may be hidden out of sight (not parked at full size and
-    // playing); one that sends pictures settles with its first picture
-    if (this.kind === "page") { this.shown = true; if (!this.pixels) this.settled = true; return this.set("showing"); }
+    // a web page that has not reported a state has nothing more to say: loaded, it shows, and may be hidden out of sight
+    // (not parked at full size and playing); one that sends pictures settles with its first picture
+    if (this.kind === "page" && !this.spoke) { this.shown = true; if (!this.pixels) this.settled = true; return this.set("showing"); }
     return false;
   }
   /** `ready {operable, pixels}` from the page. */
@@ -157,7 +166,7 @@ export class ScreenStatus {
     // a second ready: the page started again (a reload) and is not settled until it says so again (a picture page:
     // its first picture, also when it loaded before it said it sends pictures)
     if (this.readies++ > 0 || (pixels && !wasPixels)) this.settled = false;
-    this.ready = true; this.operable = this.kind === "page" || operable; this.pixels = pixels;
+    this.ready = true; this.operable = operable; this.pixels = pixels;
     if (this.state === "not_answering") return this.set(this.kind === "page" && this.loaded ? "showing" : "starting") || true;
     return was !== this.operable || wasPixels !== this.pixels;
   }
@@ -166,13 +175,17 @@ export class ScreenStatus {
     if (this.settled) return false;
     this.settled = true; return true;
   }
-  /** `status` from an app page. */
+  /** `status` from a page that greets: an app page, or a web page that has said `ready`. From a page that never
+   *  greeted, only the run id is kept. */
   onStatus(state: "starting" | "live" | "waiting" | "ended" | "refused", run?: string, text?: string): boolean {
     const runChanged = run !== undefined && run !== this.run;
     if (run !== undefined) this.run = run;
-    if (this.kind === "page") return runChanged;
+    if (this.kind === "page" && !this.ready) return runChanged;
     this.ready = true;
     const wasSettled = this.settled;
+    // a web page's first report takes back what its load suggested (showing, settled): it speaks for itself now
+    if (!this.spoke && this.kind === "page") { this.shown = false; this.settled = false; }
+    this.spoke = true;
     if (state === "live" || state === "ended" || state === "refused") this.settled = true;
     let changed: boolean;
     if (state === "live") { this.shown = true; changed = this.set("showing"); }
@@ -186,7 +199,8 @@ export class ScreenStatus {
   tick(now: number): boolean {
     if (this.state !== "starting") return false;
     if (this.kind === "app" && !this.ready && now - this.started >= this.t.ready) return this.set("not_answering");
-    if (this.kind === "page" && !this.loaded && now - this.started >= this.t.load) return this.set("not_answering");
+    // (a web page that has greeted is answering, though it may still be loading)
+    if (this.kind === "page" && !this.loaded && !this.ready && now - this.started >= this.t.load) return this.set("not_answering");
     return false;
   }
   /** The page shows: cut the hole. */
@@ -199,7 +213,7 @@ export const PROTOCOL = "live-surfaces/1";
 export type LiveMessage =
   | { type: "ready"; operable: boolean; pixels: boolean }
   | { type: "frame"; bitmap: ImageBitmap; avg?: [number, number, number] }
-  | { type: "status"; state: "starting" | "live" | "waiting" | "ended" | "refused"; run?: string; view?: string; text?: string }
+  | { type: "status"; state: "starting" | "live" | "waiting" | "ended" | "refused"; run?: string; text?: string }
   | { type: "leave" };
 const STATUS = ["starting", "live", "waiting", "ended", "refused"] as const;
 const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
@@ -234,11 +248,9 @@ export function readMessage(data: unknown): LiveMessage | null {
   if (data.type === "leave") return { type: "leave" };
   if (data.type !== "status" || !STATUS.includes(data.state as never)) return null;
   if (data.run !== undefined && (typeof data.run !== "string" || !LIVE_PATTERNS.run.test(data.run))) return null;
-  if (data.view !== undefined && (typeof data.view !== "string" || !LIVE_PATTERNS.view.test(data.view))) return null;
   const text = cleanText(data.text);
   return { type: "status", state: data.state as (typeof STATUS)[number],
-    ...(data.run !== undefined ? { run: data.run as string } : {}), ...(data.view !== undefined ? { view: data.view as string } : {}),
-    ...(text ? { text } : {}) };
+    ...(data.run !== undefined ? { run: data.run as string } : {}), ...(text ? { text } : {}) };
 }
 
 /** At most `limit` messages a second per frame; the rest are dropped. */

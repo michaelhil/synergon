@@ -9,7 +9,6 @@ import type { RoomInstance, RoomLighting, RoomRelease } from "../../shared/room.
 import { LIGHTING } from "./room-lighting-params.ts";
 import { patchLightChunks } from "./light-chunks.ts";
 import { LeanPictures, dropImage } from "./lean-pictures.ts";
-import { HOLD } from "./hold.ts";
 
 export interface RoomAsset { source: THREE.Group; manifest: Manifest; nodes: KNode[]; /** its decoded pictures, let go of once the chip has them */ pictures?: LeanPictures }
 /** What a screen sheet draws: its built-in picture, a depth-correct hole for the live page under the canvas, or a
@@ -42,7 +41,7 @@ const isBitmap = (image: unknown): image is ImageBitmap => typeof ImageBitmap !=
  *  pictures are 1.5 MB, their pictures decoded 19 MB): no line is needed then, and a release that changed the library on the
  *  server meanwhile cannot change the picture. Only pictures three decoded to ImageBitmaps (every current browser). */
 function leanModel(release: RoomRelease, data: ArrayBuffer, textures: THREE.Texture[]): LeanPictures | undefined {
-  if (HOLD.has("bitmaps") || !textures.some(t => isBitmap(t.image))) return undefined;
+  if (!textures.some(t => isBitmap(t.image))) return undefined;
   const pictures = new LeanPictures(async sources => {
     const fresh = modelTextures(await parseModel(release, data));
     if (fresh.length !== textures.length) throw new Error(`${release.label} ${release.version} has other pictures than when it was first read.`);

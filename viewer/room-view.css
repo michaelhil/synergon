@@ -27,7 +27,6 @@
 .rv-part.rv-chosen { fill: #96c8b6; stroke: #0e6956; stroke-width: 1.35; }
 .rv-object-label { fill: #39483d; font-size: 11px; font-weight: 590; paint-order: stroke; stroke: var(--rv-floor); stroke-width: 3.5; stroke-linejoin: round; }
 .rv-active-label { fill: #076050; }
-.rv-seated-tag { fill: var(--rv-teal); font-weight: 450; }
 .rv-selected-bounds { fill: none; stroke: var(--rv-teal); stroke-width: 1.4; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; pointer-events: none; }
 .rv-stem { stroke: var(--rv-teal); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
 .rv-rotation { cursor: crosshair; }

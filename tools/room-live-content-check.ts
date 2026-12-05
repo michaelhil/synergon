@@ -307,6 +307,24 @@ try {
   await key(A, "Escape", 27);   // focus is in the page; the fake app sends leave for an Esc it did not use
   await outAndKeys("the page's leave (Esc in the page)");
 
+  // 5b. somebody who operated a screen for longer than the idle time is here: leaving Use (by the page's own leave, whose
+  // input never reached Synergon) does not rest the screens, not even for a moment. The clock is moved on as in 1b, and
+  // stays so until this page is loaded again in step 8 (the camera glides back meanwhile: its timers never see time go back).
+  await click(A, t5[0], t5[1], 2);
+  const used5b = await until(A, `document.querySelector('.rv-stage').dataset.liveUse`, 3000); await sleep(600);
+  await A.evaluate(`(() => { const n = document.querySelector('.rv-rest-note'); window.__restsSeen = 0;
+    window.__restWatch = new MutationObserver(() => { if (!n.hidden) window.__restsSeen++; }); window.__restWatch.observe(n, { attributes: true, attributeFilter: ['hidden'] });
+    const now = performance.now.bind(performance); performance.now = () => now() + ${FRAMES.idleRestMs + 1000}; })()`);
+  await sleep(FRAMES.tickMs * 3);   // in Use, the idle time long past: nothing rests
+  const zeros5b = await zeros();
+  await key(A, "Escape", 27);
+  const left5b = await until(A, `!document.querySelector('.rv-stage').dataset.liveUse`, 3000);
+  await sleep(FRAMES.useGlideMs + FRAMES.tickMs * 3);
+  const rests5b = await A.evaluate("window.__restWatch.disconnect(), window.__restsSeen") as number;
+  const awake5b = await until(A, `${inSightRates}.every(r => r > 0)`, 3000);
+  step(!!used5b && !!left5b && rests5b === 0 && !!awake5b, "leaving Use after the idle time does not rest the screens",
+    `rest notes shown ${rests5b}, in sight awake ${!!awake5b}, rate-0 messages ${(await zeros()) - zeros5b}`);
+
   // 4b. oblique: Use in the operator's eye view keeps the view; the wall display seen from the seat, at its own angle
   await command("content.show", { instance: "wall-display", screen: "S_screen", item: "demo", app: "fake", view: "map" });
   await A.evaluate(`document.querySelector('[aria-label="Return to whole scene"]')?.click()`);
@@ -363,6 +381,22 @@ try {
   await sleep(300);
   step(!!followed && !!movedA && await loads(A) === loadsA && await loads(B) === loadsB,
     "a second browser follows content.move within 2 s; instances.move moves the frames; no frame reloads", `${tMove} ms; loads A ${loadsA}→${await loads(A)}, B ${loadsB}→${await loads(B)}`);
+
+  // 6b. a show moved to a screen that shows nothing takes its frame along: the same element, not loaded again; and back
+  const wallKey = "wall-display/S_screen", spareKey = "display-a/S_screen", frameOf = (k: string) => `document.querySelector('.rv-frames iframe[data-key="${k}"]')`;
+  const wallLoads = (await debug(A))[wallKey]?.loads;
+  await A.evaluate(`window.__movedFrame = ${frameOf(wallKey)}`);
+  await command("content.move", { from: { instance: "wall-display", screen: "S_screen" }, to: { instance: "display-a", screen: "S_screen" } });
+  const went = await until(A, `(() => { const d = window.__synergonLive(); return !d['${wallKey}'] && d['${spareKey}']?.framed; })()`, 3000);
+  const same = await A.evaluate(`!!window.__movedFrame && ${frameOf(spareKey)} === window.__movedFrame`);
+  await sleep(300);
+  const spareLoads = (await debug(A))[spareKey]?.loads;
+  await command("content.move", { from: { instance: "display-a", screen: "S_screen" }, to: { instance: "wall-display", screen: "S_screen" } });
+  const cameBack = await until(A, `(() => { const d = window.__synergonLive(); return !d['${spareKey}'] && d['${wallKey}']?.framed; })()`, 3000);
+  const sameBack = await A.evaluate(`!!window.__movedFrame && ${frameOf(wallKey)} === window.__movedFrame`);
+  await sleep(300);
+  step(!!went && !!same && !!cameBack && !!sameBack && wallLoads === 1 && spareLoads === 1 && (await debug(A))[wallKey]?.loads === 1,
+    "a show moved to an empty screen does not load again", `same frame ${!!same}, and back ${!!sameBack}; loads ${wallLoads}→${spareLoads}→${(await debug(A))[wallKey]?.loads}`);
 
   // 7. Restart gives a new run; Undo brings the old one back
   const runBefore = (await debug(A))[bigL]!.run;

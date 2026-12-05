@@ -11,12 +11,11 @@
 // are on) was drawn empty. Made later, a map nobody draws (the ceiling's in daylight, the light table's spare lamps) costs nothing,
 // as before.
 import * as THREE from "three";
-import { HOLD } from "./hold.ts";
 
 /** A shadow map's target as WebGLShadowMap makes it for a directional or spot light and the PCF filter (the room's:
  *  room-orbit-renderer.ts), but for the colour picture. `name` as three names the depth map after its light. */
 export function shadowTarget(width: number, height: number, name = ""): THREE.WebGLRenderTarget {
-  const map = new THREE.WebGLRenderTarget(width, height, HOLD.has("shadows") ? {} : { format: THREE.RedFormat, type: THREE.UnsignedByteType });
+  const map = new THREE.WebGLRenderTarget(width, height, { format: THREE.RedFormat, type: THREE.UnsignedByteType });
   const depth = map.depthTexture = new THREE.DepthTexture(width, height, THREE.UnsignedIntType);
   depth.name = name + ".shadowMap"; depth.format = THREE.DepthFormat;
   depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = THREE.LinearFilter; depth.magFilter = THREE.LinearFilter;

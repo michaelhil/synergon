@@ -14,10 +14,11 @@ import * as THREE from "three";
 import { LIGHTING } from "./room-lighting-params.ts";
 import { FirstLook, stands } from "./first-look.ts";
 import { shadowTarget } from "./shadow-target.ts";
+import { LOCAL } from "./local.ts";
 
 const Q = LIGHTING.queue, F = LIGHTING.first_look, LAYER = 30, sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 /** `?look=first` on a local installation keeps the first look (pictures for the designer). */
-const HOLD = typeof location !== "undefined" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) && new URLSearchParams(location.search).get("look") === "first";
+const HOLD = LOCAL && new URLSearchParams(location.search).get("look") === "first";
 type Drawn = THREE.Mesh | THREE.Line;
 /** One object in one pass: the view, the shadow maps (with a material of their own), or a drawing apart from the scene (`target`). */
 export interface Pass { object: Drawn; material: THREE.Material; shadow?: boolean; target?: THREE.WebGLRenderTarget }

@@ -19,6 +19,7 @@ import {
 import type { PlacedAsset, ScreenLook } from "./room-assets-renderer.ts";
 import type { RoomOrbit } from "./room-orbit-renderer.ts";
 import { earlyFetch } from "./room-early.ts";
+import { LOCAL } from "./local.ts";
 
 /** The viewer's constants for live content (the shared ones are `LIVE` in shared/room-content.ts). */
 export const FRAMES = {
@@ -60,7 +61,6 @@ export const FRAMES = {
    *  is in sight, so an abandoned tab no longer keeps a simulation playing on the shared server (owner, 2026-12-04) */
   idleRestMs: 10 * 60_000,
 } as const;
-const LOOPBACK = ["127.0.0.1", "localhost", "[::1]"];
 const SANDBOX = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox";
 // (no picture-in-picture entry: YouTube's player asks for it and logs a permissions-policy warning when denied)
 const ALLOW = "gamepad 'none'; storage-access 'none'; media-playback-while-not-visible 'none'";
@@ -180,8 +180,8 @@ export interface RateFacts {
   picture: boolean;
   /** its screen is in the view (picture path), its frame shown over the screen (frame path) */
   inSight: boolean; displayed: boolean;
-  /** the picture rate in sight, and before the first picture */
-  pictureRate: number; pictureFps: number;
+  /** the picture rate in sight */
+  pictureRate: number;
 }
 /** The rate a frame is told. A hidden tab: 0 for every page, the one in *Use* too. While the camera moves (and until a
  *  page's turn to wake after it), settled pages pause (the screen keeps their last picture), except the one in *Use*.
@@ -193,7 +193,7 @@ export function frameRate(f: RateFacts): number {
   if (f.paused && f.settled && !f.using) return 0;
   if (f.picture) {
     if (f.using) return FRAMES.fps;
-    return f.inSight ? f.pictureRate : f.settled ? 0 : f.pictureFps;
+    return f.inSight ? f.pictureRate : f.settled ? 0 : FRAMES.pictureFps;
   }
   return f.displayed || !f.settled ? FRAMES.fps : 0;
 }
@@ -373,11 +373,7 @@ export function mountLiveContent(o: LiveContentOptions) {
   doneButton.type = "button"; doneButton.className = "rv-use-done"; doneButton.textContent = "Done";
   doneButton.onclick = () => done();
   bar.append(barText, doneButton);
-  const local = LOOPBACK.includes(location.hostname);
-  const timeouts = local && new URLSearchParams(location.search).get("liveTimeouts") === "fast" ? FAST_TIMEOUTS : TIMEOUTS;
-  // `?livePictureFps=<1–30>`: the picture rate in sight, on a local installation only (measurements)
-  const askedFps = local ? Number(new URLSearchParams(location.search).get("livePictureFps")) : NaN;
-  const pictureFps = Number.isInteger(askedFps) && askedFps >= 1 && askedFps <= 30 ? askedFps : FRAMES.pictureFps;
+  const timeouts = LOCAL && new URLSearchParams(location.search).get("liveTimeouts") === "fast" ? FAST_TIMEOUTS : TIMEOUTS;
   const framed = (() => { try { return window.top !== window; } catch { return true; } })();
   const entries = new Map<string, Entry>(), listeners = new Set<() => void>();
   let scene: RoomScene | undefined, list: ContentListResult | null = null, orbit: RoomOrbit | undefined;
@@ -549,7 +545,8 @@ export function mountLiveContent(o: LiveContentOptions) {
       const model = o.model(entry.instance);
       if (!model) continue;
       model.setScreenLook(entry.screen, l);
-      if (lastLooks.get(entry.key) !== key) { lastLooks.set(entry.key, key); orbit?.invalidate(); }
+      // what a sheet draws changes no shadow (the sheet is the same): the shadow maps stay
+      if (lastLooks.get(entry.key) !== key) { lastLooks.set(entry.key, key); orbit?.invalidateLook(); }
     }
   }
   function changed(entry: Entry) {
@@ -575,10 +572,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (disposed) return;
     const shows = scene ? resolveShows(scene.content, scene.id, list, location.origin, liveStorage.typed()) : [];
     const wanted = new Map(shows.map(s => [s.key, s]));
-    for (const [key, entry] of entries) if (!wanted.has(key)) {
-      dropFrame(entry); entry.plate?.texture.dispose(); entries.delete(key); forgetLight(entry);
-      o.model(entry.instance)?.setScreenLook(entry.screen, "builtin"); lastLooks.delete(key); orbit?.invalidate();
-    }
+    const before = frameSet();
     // the nearest shows get frames (cap); shows of assets out of the view's scope count last
     const camera = orbit?.currentCamera().position;
     const distance = (s: ResolvedShow) => {
@@ -602,13 +596,13 @@ export function mountLiveContent(o: LiveContentOptions) {
     }
     for (const [key, entry] of entries) if (!wanted.has(key)) {
       dropFrame(entry); entry.plate?.texture.dispose(); entries.delete(key); forgetLight(entry);
-      o.model(entry.instance)?.setScreenLook(entry.screen, "builtin"); lastLooks.delete(key); orbit?.invalidate();
+      o.model(entry.instance)?.setScreenLook(entry.screen, "builtin"); lastLooks.delete(key);
     }
     for (const show of shows) {
       let entry = entries.get(show.key);
       if (!entry) {
         entry = { key: show.key, instance: show.instance, screen: show.screen, show, W: LIVE.layoutWidth, H: 720, transform: "",
-          displayed: false, rate: null, filter: "", oversize: false, loads: 0, pictureRate: pictureFps };
+          displayed: false, rate: null, filter: "", oversize: false, loads: 0, pictureRate: FRAMES.pictureFps };
         entries.set(show.key, entry);
       }
       const previous = entry.show; entry.show = show;
@@ -637,8 +631,13 @@ export function mountLiveContent(o: LiveContentOptions) {
     }
     for (const left of pool.values()) { dropPicture(left.el); left.el?.remove(); }
     if (o.mode() !== "3d") hideAll();
-    applyLooks(); report(); notify(); orbit?.invalidate(); markShowing();
+    applyLooks(); report(); notify(); markShowing();
+    // frames came, went or moved: one render (which keeps the shadow maps) lays them out; a sync that changed nothing (the
+    // list is read again every minute) asks for none
+    if (frameSet() !== before) orbit?.invalidateLook();
   }
+  /** Which screens have an entry, which of them a frame, of which address, and why not: what a sync can change. */
+  function frameSet() { return [...entries.values()].map(e => [e.key, e.idle ?? "", e.el ? e.href : ""].join("|")).join("\n"); }
   /** The crash guard's mark: set while this tab shows live frames in front, removed otherwise and when the page unloads. */
   function markShowing() { liveGuard.set(!disposed && enabled && !document.hidden && [...entries.values()].some(e => e.el)); }
 
@@ -649,7 +648,7 @@ export function mountLiveContent(o: LiveContentOptions) {
   function wantRate(entry: Entry) {
     return frameRate({ hidden: document.hidden || away, paused: moving || waking.includes(entry.key), using: usingKey === entry.key,
       settled: !!entry.status?.settled, picture: isPicture(entry), inSight: !!entry.point, displayed: entry.displayed,
-      pictureRate: entry.pictureRate, pictureFps });
+      pictureRate: entry.pictureRate });
   }
   /** Every frame's rate at once: when the camera starts to move, and when the tab is hidden. */
   function rateAll() {
@@ -768,7 +767,7 @@ export function mountLiveContent(o: LiveContentOptions) {
         }
         entry.bounds = Number.isFinite(b[0]) ? b : null;
       }
-      entry.pictureRate = large ? Math.max(pictureFps, FRAMES.pictureFpsLarge) : pictureFps;
+      entry.pictureRate = large ? FRAMES.pictureFpsLarge : FRAMES.pictureFps;
       if (!entry.el) continue;
       if (s) fitSize(entry, s.size);
       if (oversize !== entry.oversize) { entry.oversize = oversize; looksChanged = true; }
@@ -807,7 +806,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     return true;
   }
   function tickHz() {
-    let hz: number = pictureFps;
+    let hz: number = FRAMES.pictureFps;
     for (const e of entries.values()) if (isPicture(e) && (e.point || usingKey === e.key)) hz = Math.max(hz, e.rate ?? 0);
     return hz;
   }
@@ -894,9 +893,8 @@ export function mountLiveContent(o: LiveContentOptions) {
         if (!m || !entry.status) return;
         if (m.type === "ready") {
           const c = entry.status.onReady(m.operable, m.pixels && !pictures.get(entry.el)?.failed);
+          // hello carries the rate (a page that is to rest, as in a hidden tab, starts resting)
           entry.rate = wantRate(entry); hello(entry);
-          // an app may ignore hello's fps (Leitbild does): a page that is to rest (a hidden tab) is told so as a rate
-          if (entry.rate === 0) post(entry, { type: "rate", fps: 0 });
           // a second ready: the page started again, awake, and is no longer settled; out of sight it is parked again
           // (place() does not run while the view stands still) until it says live, then hidden (changed)
           if (entry.status.readies > 1 && !entry.displayed) hide(entry);
@@ -918,7 +916,10 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (flatOnlyNow(entry, now)) { entry.flatOnly = entry.href; flatOnly = true; }
     }
     if (flatOnly) sync();
-    if (!away && !usingKey && !moving && now - lastStir >= FRAMES.idleRestMs) {
+    // a screen in Use is somebody here, though what they do in its page does not reach this window: the time is stamped
+    // for as long as it lasts, so the rest cannot begin under their hands, nor the moment they leave Use
+    if (usingKey) lastStir = now;
+    else if (!away && !moving && now - lastStir >= FRAMES.idleRestMs) {
       away = true; rateAll();
       restNote.hidden = ![...entries.values()].some(e => e.el);
     }
@@ -952,12 +953,14 @@ export function mountLiveContent(o: LiveContentOptions) {
     el.focus({ preventScroll: true });
     post(entry, { type: "use", active: true });
     setRate(entry, wantRate(entry));
-    notify(); orbit.invalidate();
+    // (the camera and one frame move, no shadow caster: the shadow maps stay; so too when Use ends)
+    notify(); orbit.invalidateLook();
   }
   function done(glideMs?: number) {
     const key = usingKey;
     if (!key) return;
-    usingKey = null;
+    // whoever used the screen is here now (their input went to the page, not to this window): the idle time starts again
+    usingKey = null; lastStir = performance.now();
     const entry = entries.get(key), el = entry?.el;
     if (entry && el) {
       post(entry, { type: "use", active: false });
@@ -970,7 +973,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     orbit?.setUse(false);
     orbit?.canvas.focus({ preventScroll: true });
     restoreCamera?.(glideMs); restoreCamera = undefined;
-    notify(); orbit?.invalidate();
+    notify(); orbit?.invalidateLook();
   }
   /** The live, operable screen under a viewport point, if nothing stands in front of it. */
   function screenAt(x: number, y: number): string | null {
@@ -1031,7 +1034,7 @@ export function mountLiveContent(o: LiveContentOptions) {
   };
   document.addEventListener("visibilitychange", visibility);
   // Nobody here: after FRAMES.idleRestMs with no input on the viewer, no camera move and no screen in *Use* (input
-  // inside a used page does not reach this window), every page rests as in a hidden tab, and Leitbild holds its demo
+  // inside a used page does not reach this window: the state clock stamps the time while Use lasts), every page rests as in a hidden tab, and Leitbild holds its demo
   // Run. The next input wakes them a few per frame. Input only stamps the time; the state clock checks it.
   /** Someone is here: stamp the time; if the pages were resting for nobody, wake them (unless `quiet`: the caller
    *  sets the rates itself). */
@@ -1107,18 +1110,17 @@ export function mountLiveContent(o: LiveContentOptions) {
         lastLooks.clear(); applyLooks();
       };
       canvas.addEventListener("pointerleave", () => setHovered(null));
-      if (local) {
+      if (LOCAL) {
         const w = window as unknown as Record<string, unknown>;
         w.__synergonLoseContext = () => next.loseContext();
-        w.__synergonContent = (rect?: [number, number, number, number]) => next.invalidateContent(rect);
-        w.__synergonBench = (n: number, opts?: Parameters<RoomOrbit["bench"]>[1]) => next.bench(n, opts);
         w.__synergonRenders = () => ({ ...next.counts(), ticks, uploads: uploadsDone, uploadMs });
         // the picture-only render against a whole one, pixel by pixel (picture-render.ts)
         w.__synergonProveAlone = (n: number) => next.proveAlone(n);
         w.__synergonProofs = () => next.proofs.slice();
         w.__synergonLiveAt = (x: number, y: number) => { const any = next.pickAny(x, y); return { screen: screenAt(x, y), any: any ? String(any.object.userData.roomInstance) + "/" + String(any.object.userData.roomMember) + ":" + any.object.name : null }; };
       }
-      sync();
+      // frames made before the view existed are laid out by its next render
+      sync(); next.invalidateLook();
     },
     /** The view changed between the plan and 3D, the operator's eye or the focus scope. */
     viewChanged() {
@@ -1141,7 +1143,7 @@ export function mountLiveContent(o: LiveContentOptions) {
         swapped.push(entry);
       }
       orbit?.renderNow();
-      return () => { for (const entry of swapped) o.model(entry.instance)?.setScreenLook(entry.screen, look(entry)); lastLooks.clear(); applyLooks(); orbit?.invalidate(); };
+      return () => { for (const entry of swapped) o.model(entry.instance)?.setScreenLook(entry.screen, look(entry)); lastLooks.clear(); applyLooks(); orbit?.invalidateLook(); };
     },
     /** Test hook: per screen, its state and how often its frame loaded. */
     debug: () => Object.fromEntries([...entries.values()].map(e => {

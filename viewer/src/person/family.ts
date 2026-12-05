@@ -17,15 +17,14 @@ import { NO_MASK } from "./materials.ts";
 import { section } from "./params.ts";
 import { joinKtx2 } from "../../../shared/ktx2-levels.ts";
 import { OnNeed } from "./on-need.ts";
-import { HOLD } from "../hold.ts";
+import { LOCAL } from "../local.ts";
 import { LeanPictures, dropImage, dropLevels, type Picture } from "../lean-pictures.ts";
 
 const LOOK = section("look"), STYLE = section("materials").style;
 /** `?person_keep=<s>` on a local installation: the check of the memory given back does not wait a minute for it. */
-const LOCAL = typeof location !== "undefined" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 const KEEP_MS: number = 1000 * (LOCAL && Number(new URLSearchParams(location.search).get("person_keep")) || section("runtime").family_keep);
 /** How long the decoders' workers stay after the last file they decoded; `?decoders_keep=<s>` on a local installation (checks). */
-const DECODERS_KEEP_MS: number = HOLD.has("decoders") ? Infinity : 1000 * (LOCAL && Number(new URLSearchParams(location.search).get("decoders_keep")) || section("runtime").decoders_keep);
+const DECODERS_KEEP_MS: number = 1000 * (LOCAL && Number(new URLSearchParams(location.search).get("decoders_keep")) || section("runtime").decoders_keep);
 
 /** Every file of a person package, and the KTX2 transcoder, is fetched with the release's revision appended (`?v=`): the live site
  *  sends no-cache on pages and data only, so a browser that kept one release's textures or shape files would otherwise pair them
@@ -242,7 +241,6 @@ const pageOf = (r: THREE.WebGLRenderer) => { let p = PAGES.get(r); if (!p) PAGES
 const REMAKE = new WeakMap<Picture, () => Promise<THREE.Texture>>(), LEVELS = new WeakMap<Picture, { data: unknown; width: number; height: number }[]>();
 function lean(pictures: LeanPictures, t: THREE.Texture, make: () => Promise<THREE.Texture>) {
   const source = t.source as Picture, levelled = !!(t as THREE.CompressedTexture).isCompressedTexture;
-  if (HOLD.has(levelled ? "levels" : "masks")) return;
   if (levelled) {
     if (!t.mipmaps?.length) return;
     if (!LEVELS.has(source)) LEVELS.set(source, t.mipmaps as { data: unknown; width: number; height: number }[]);

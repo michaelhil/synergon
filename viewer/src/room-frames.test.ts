@@ -153,6 +153,7 @@ describe("the state of a screen", () => {
   });
   test("pictures: ready with pixels marks the page; its first picture settles it (a page too)", () => {
     const s = new ScreenStatus("page", 0, t);
+    // (true also because a web page that says it cannot be operated no longer is)
     expect(s.onReady(false, true)).toBe(true); expect(s.pixels).toBe(true); expect(s.settled).toBe(false);
     expect(s.onFrame()).toBe(true); expect(s.settled).toBe(true); expect(s.onFrame()).toBe(false);
     const a = new ScreenStatus("app", 0, t); a.onLoad(1234);
@@ -204,12 +205,49 @@ describe("the state of a screen", () => {
     expect(s.operable).toBe(true);
     expect(s.tick(19_999)).toBe(false); expect(s.tick(20_000)).toBe(true); expect(s.state).toBe("not_answering");
     expect(s.onLoad()).toBe(true); expect(s.state).toBe("showing"); expect(s.hole).toBe(true);
-    s.onStatus("ended"); expect(s.state).toBe("showing");
+    // a status from a page that never said ready is not believed; its run id is kept
+    expect(s.onStatus("ended", "run-ext-x")).toBe(true); expect(s.state).toBe("showing"); expect(s.run).toBe("run-ext-x");
+    expect(s.operable).toBe(true);
+  });
+  test("a page is judged by its greeting, not its stored kind: a web address that greets and refuses shows the refusal", () => {
+    // the script greets and reports before the frame's load: the load does not turn a refusal into showing
+    const s = new ScreenStatus("page", 0, t);
+    s.onReady(false, true); s.onStatus("starting");
+    expect(s.state).toBe("starting"); expect(s.onLoad()).toBe(false); expect(s.state).toBe("starting"); expect(s.settled).toBe(false);
+    expect(s.onStatus("refused", undefined, "Unknown vehicle")).toBe(true);
+    expect(s.state).toBe("refused"); expect(s.text).toBe("Unknown vehicle"); expect(s.hole).toBe(false); expect(s.settled).toBe(true);
+    // loaded first, greeted afterwards: its first report takes back what the load suggested
+    const late = new ScreenStatus("page", 0, t);
+    late.onLoad(); expect(late.state).toBe("showing"); expect(late.settled).toBe(true);
+    late.onReady(true); expect(late.onStatus("starting")).toBe(true); expect(late.state).toBe("starting"); expect(late.settled).toBe(false);
+    late.onStatus("waiting"); expect(late.state).toBe("starting");
+    late.onStatus("live"); expect(late.state).toBe("showing"); expect(late.settled).toBe(true); expect(late.hole).toBe(true);
+    late.onStatus("ended", undefined, "Over"); expect(late.state).toBe("ended");
+    // a greeting web page that reports nothing is a web page still: showing on load
+    const quiet = new ScreenStatus("page", 0, t);
+    quiet.onReady(true); expect(quiet.onLoad()).toBe(true); expect(quiet.state).toBe("showing"); expect(quiet.settled).toBe(true);
+  });
+  test("operable is what the page says: a web page that greets with operable false cannot be used; one that says nothing can", () => {
+    const s = new ScreenStatus("page", 0, t);
+    expect(s.operable).toBe(true);
+    expect(s.onReady(false)).toBe(true); expect(s.operable).toBe(false);
+    expect(s.onReady(true)).toBe(true); expect(s.operable).toBe(true);
+    const a = new ScreenStatus("app", 0, t);
+    expect(a.operable).toBe(false); a.onReady(false); expect(a.operable).toBe(false); a.onReady(true); expect(a.operable).toBe(true);
+  });
+  test("a web page that has greeted is answering while it still loads; a late load after Not answering recovers either way", () => {
+    const s = new ScreenStatus("page", 0, t);
+    s.onReady(true); s.onStatus("starting");
+    expect(s.tick(60_000)).toBe(false); expect(s.state).toBe("starting");
+    const n = new ScreenStatus("page", 0, t);
+    expect(n.tick(20_000)).toBe(true); expect(n.state).toBe("not_answering");
+    expect(n.onReady(true)).toBe(true); expect(n.state).toBe("starting");
+    n.onStatus("live"); expect(n.state).toBe("showing"); expect(n.onLoad()).toBe(false); expect(n.state).toBe("showing");
   });
 });
 
 describe("the rate a page is told", () => {
-  const base: RateFacts = { hidden: false, paused: false, using: false, settled: true, picture: false, inSight: true, displayed: true, pictureRate: 10, pictureFps: 10 };
+  const base: RateFacts = { hidden: false, paused: false, using: false, settled: true, picture: false, inSight: true, displayed: true, pictureRate: 10 };
   const all: Partial<RateFacts>[] = [{}, { using: true }, { settled: false }, { displayed: false }, { picture: true }, { picture: true, using: true },
     { picture: true, settled: false, inSight: false }, { paused: true }, { paused: true, using: true }];
   test("a visible tab: as before (in sight or not yet settled full, paused while the camera moves except in Use)", () => {
@@ -278,7 +316,8 @@ describe("messages from a framed page", () => {
     expect(readMessage({ protocol: "live-surfaces/2", type: "ready" })).toBeNull();
     expect(readMessage({ protocol: "live-surfaces/1", type: "status", state: "exploded" })).toBeNull();
     expect(readMessage({ protocol: "live-surfaces/1", type: "status", state: "live", run: "../x" })).toBeNull();
-    expect(readMessage({ protocol: "live-surfaces/1", type: "status", state: "live", view: "a b" })).toBeNull();
+    // (a status's view is not read: the screen's view is the scene's)
+    expect(readMessage({ protocol: "live-surfaces/1", type: "status", state: "live", view: "a b" })).toEqual({ type: "status", state: "live" });
     expect(readMessage("ready")).toBeNull();
   });
   test("text: one line, at most 140 characters, without control or bidi-override characters", () => {

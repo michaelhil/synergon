@@ -4,6 +4,7 @@ import { lastRefill, pictureCounts } from "./lean-pictures.ts";
 import { RoomPlan, type Drawing, type Lighting, type RoomMeasurement, type RoomViewCallbacks } from "./room-plan-renderer.ts";
 import type { Change, RoomOrbit } from "./room-orbit-renderer.ts";
 import { mountLiveContent } from "./room-frames.ts";
+import { LOCAL } from "./local.ts";
 import type { RoomAvatar } from "./room-person-renderer.ts";
 import type { PeopleMotion } from "./room-people-motion.ts";
 import type { PeopleDetail } from "./room-people-detail.ts";
@@ -53,7 +54,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   const models=new Map<string,PlacedAsset>();
   // live screen content: pages laid over the flat screens (room-frames.ts)
   const live=mountLiveContent({stage,api:options.api,model:id=>models.get(id),mode:()=>mode,lighting:()=>lighting});
-  const local=["127.0.0.1","localhost","[::1]"].includes(location.hostname);
+  const local=LOCAL;
   if (local) (window as unknown as Record<string,unknown>).__synergonLive=live.debug;
   // checks and review pictures on a local installation: the people as drawn, and a perspective view from anywhere
   if (local) (window as unknown as Record<string,unknown>).__synergonView={
@@ -92,9 +93,6 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     /** the viewing check as drawn in the room: in 3D (the layer's objects, marks and labels) and in the plan */
     assessment:()=>({shown:!!assess,finding:assess?.selection?.index ?? null,orbit:assessLayer?.state() ?? null,
       plan:{eyes:plan.svg.querySelectorAll(".as-plan .as-eye").length,limits:plan.svg.querySelectorAll(".as-plan .as-limit").length}}),
-    /** frame cost with the people shown or not: orbit.bench at the current camera (shadow maps redrawn only with `shadows`;
-     *  `clip`: only this part of the view, CSS px from the bottom left: x, y, width, height) */
-    bench:(n=60,people=true,pixelRatio?:number,more:{shadows?:boolean;clip?:[number,number,number,number]}={})=>{ const shown=[...figures.values()].map(f=>f.avatar?.object()).filter((o):o is NonNullable<typeof o>=>!!o && o.visible); if(!people) shown.forEach(o=>o.visible=false); try { return orbit?.bench(n,{shadows:false,pixelRatio,...more}); } finally { shown.forEach(o=>o.visible=true); } },
     /** per drawn person: the lowest sole point above its floor (mm) and how many skin points lie inside a part of an asset.
      *  A standing person: inside a part's mesh box in its own frame, grown by `margin` metres. The operators seated in a
      *  station are skipped: they sit on their seat. A person on a plain chair (`seated`: its chair) touches parts on purpose

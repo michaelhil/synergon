@@ -3,6 +3,7 @@
 // (`contentShapeOk`); a command's block is checked strictly (`validateContent`). Everything here is pure and runs
 // unchanged in the server and the viewer.
 import { Refusal } from "./schema.ts";
+import { LOOPBACK } from "./loopback.ts";
 
 /** The feature's constants, in one place for the server (the viewer's own are at the top of its frame layer). */
 export const LIVE = {
@@ -78,7 +79,6 @@ export function contentShapeOk(x: unknown): boolean {
 
 // ---- the address check (§3.3) ----------------------------------------------------------------------------------
 
-const LOOPBACK = ["127.0.0.1", "localhost", "[::1]"];
 const originOf = (s: string) => { try { return new URL(s).origin; } catch { return s; } };
 
 /** The one address check (§3.3). Every frame address in server and viewer comes from `href` returned here. */

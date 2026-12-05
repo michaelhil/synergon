@@ -24,6 +24,7 @@ import { roomDirectGrab } from "./room-direct-grab.ts";
 import { CablingMeshes } from "./room-cabling-3d.ts";
 import { CABLING, shownRelease } from "./room-cabling.ts";
 import type { PadInput } from "./gamepad.ts";
+import { LOCAL } from "./local.ts";
 
 const world = ([x,y,z]: RoomPoint) => new THREE.Vector3(x,z,-y);
 const IDENTITY = new THREE.Matrix4();
@@ -437,60 +438,6 @@ export class RoomOrbit {
   }
   /** Renders so far: all, and those only for live pictures (test hook and measurements). */
   counts() { return { renders: this.renders, walks: this.walks, content: this.contentRenders, part: this.partRenders, screens: this.screenRenders, shadows: this.shadowRenders, asked: { ...this.asked }, fallbacks: { ...this.fallbacks }, fellBackFor: this.fellBackFor, scans: this.scans, scanMs: +this.scanMs.toFixed(1), queries: this.queries, waits: this.waits, first: this.looks.drawings, programs: this.renderer.info.programs?.length ?? 0, renderMs: this.renderMs }; }
-  /** Measurement hook (local installations): `n` renders, each waited for on the GPU (a one-pixel read), with the
-   *  given pixel ratio and shadow-map updates on or off; ms per render and the last render's counts. */
-  bench(n: number, o: { pixelRatio?: number; shadows?: boolean; hide?: string[]; antialias?: boolean; clip?: [number, number, number, number] } = {}) {
-    if (!this.drawing) return null;
-    const hidden: THREE.Object3D[] = [];
-    if (o.hide) this.scene.traverseVisible(l => { if ((l as THREE.Light).isLight && o.hide!.includes(l.type)) hidden.push(l); });
-    for (const l of hidden) l.visible = false;
-    const gl = this.renderer.getContext(), px = new Uint8Array(4), ratio = this.renderer.getPixelRatio();
-    if (o.pixelRatio) this.renderer.setPixelRatio(o.pixelRatio), this.renderer.setSize(this.width, this.height, true);
-    const camera = this.currentCamera(), undo = this.looks.swap();
-    this.renderer.info.autoReset = false;
-    if (o.clip) { this.renderer.setScissor(...o.clip); this.renderer.setScissorTest(true); }
-    const one = () => {
-      this.renderer.info.reset();
-      this.renderer.shadowMap.autoUpdate = o.shadows ?? true;
-      this.renderer.render(this.scene, camera);
-      this.renderer.shadowMap.autoUpdate = true;
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    };
-    one();
-    const t0 = performance.now();
-    for (let i = 0; i < n; i++) one();
-    const ms = (performance.now() - t0) / n, { calls, triangles } = this.renderer.info.render;
-    // GPU time alone, where the browser offers timer queries (read back once available: `gpu` resolves later)
-    let gpu: Promise<number | null> = Promise.resolve(null);
-    const timer = (gl as WebGL2RenderingContext).getExtension?.("EXT_disjoint_timer_query_webgl2");
-    if (timer) {
-      const g = gl as WebGL2RenderingContext, q = g.createQuery()!;
-      g.beginQuery(timer.TIME_ELAPSED_EXT, q); this.renderer.shadowMap.autoUpdate = o.shadows ?? true; this.renderer.render(this.scene, camera); this.renderer.shadowMap.autoUpdate = true; g.endQuery(timer.TIME_ELAPSED_EXT);
-      g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
-      gpu = new Promise(resolve => {
-        let tries = 0;
-        const poll = () => {
-          if (g.getQueryParameter(q, g.QUERY_RESULT_AVAILABLE)) { const ok = !g.getParameter(timer.GPU_DISJOINT_EXT); resolve(ok ? +(g.getQueryParameter(q, g.QUERY_RESULT) / 1e6).toFixed(2) : null); g.deleteQuery(q); }
-          else if (++tries > 60) { resolve(null); g.deleteQuery(q); } else requestAnimationFrame(poll);
-        };
-        poll();
-      });
-    }
-    let cpuMs = performance.now();
-    this.renderer.shadowMap.autoUpdate = o.shadows ?? true; this.renderer.render(this.scene, camera); this.renderer.shadowMap.autoUpdate = true;
-    cpuMs = +(performance.now() - cpuMs).toFixed(2);
-    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    if (o.clip) this.renderer.setScissorTest(false);
-    undo(); this.renderer.info.autoReset = true; this.bufferValid = false;
-    for (const l of hidden) l.visible = true;
-    if (o.pixelRatio) this.renderer.setPixelRatio(ratio), this.renderer.setSize(this.width, this.height, true), this.bufferValid = false;
-    this.invalidate();
-    const lights: Record<string, number> = {};
-    this.scene.traverseVisible(l => { if ((l as THREE.Light).isLight) { const k = l.type + ((l as THREE.Light).castShadow ? "+shadow" : ""); lights[k] = (lights[k] ?? 0) + 1; } });
-    const result = { ms: +ms.toFixed(2), cpuMs, timer: !!timer, calls, triangles, programs: this.renderer.info.programs?.length ?? 0, lights,
-      buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight] };
-    return gpu.then(gpuMs => ({ ...result, gpuMs }));
-  }
   /** While a live screen is used: no orbit, no direct grab, no eye drag. */
   setUse(on: boolean) {
     if (on) this.finishGrab(false);
@@ -864,7 +811,6 @@ export class RoomOrbit {
     });
   }
   private litShown = false;
-  private activeCamera() { return this.eyeActive ? this.eyeCamera : this.camera; }
   /** Only the first lamps of the scene, in its order, cast a shadow of their own (runtime-lighting.toml [lamp_shadow] count):
    *  each shadow map takes one of the texture units a material may use, and a second desk's lamps went past them. */
   private lampShadows(d: Drawing) {
@@ -1090,7 +1036,7 @@ export class RoomOrbit {
   private unwatchRatio = () => {};
   /** The one while the camera moves (at most 1: a quarter of the pixels at DPR 2). `?movingRatio=<0.5–2>` on a local
    *  installation only (measurements). */
-  private readonly askedRatio = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) ? Number(new URLSearchParams(location.search).get("movingRatio")) : NaN;
+  private readonly askedRatio = LOCAL ? Number(new URLSearchParams(location.search).get("movingRatio")) : NaN;
   private get movingRatio() { return Math.min(this.sharpRatio, this.askedRatio >= .5 && this.askedRatio <= 2 ? this.askedRatio : 1); }
   static settleMs = 160;
   static pauseMs = 250;
@@ -1207,10 +1153,6 @@ export class RoomOrbit {
     }
   }
   // ---- the picture-only render (picture-render.ts)
-  /** `?pictureRender=part` on a local installation: every picture-only render is a part render of the whole scene, as until
-   *  2026-12-03 (measurements compare the two); `unguarded`: sheets are drawn alone even where something blended or unordered
-   *  overlaps them (the pixel proof's control: it must find the difference). */
-  private readonly pictureMode = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) ? new URLSearchParams(location.search).get("pictureRender") : null;
   /** Renders that walked the whole scene (full and part renders), and the camera of the last one as it was then. */
   private walks = 0;
   private readonly walkedView = { camera: null as THREE.Camera | null, world: new THREE.Matrix4(), projection: new THREE.Matrix4() };
@@ -1225,7 +1167,6 @@ export class RoomOrbit {
   private static readonly WAIT = "wait";
   /** Why these sheets may not be drawn alone over the kept picture now, null if they may, or WAIT (picture-render.ts). */
   private aloneWhy(screens: readonly THREE.Mesh[], camera: THREE.Camera, shadows: boolean): string | null {
-    if (this.pictureMode === "part") return "part renders asked for";
     if (this.lost || !this.bufferValid) return "no whole picture kept";       // after a resize, a new pixel ratio, a lost context
     if (shadows || this.shadowsDirty) return "shadow maps due";
     if (!this.looks.full) return "not everything in its own look";
@@ -1295,7 +1236,6 @@ export class RoomOrbit {
         others.push({ extent, hazard }); objects.push(o);
       }
     });
-    if (this.pictureMode === "unguarded") return { why: null, lights, query: null };
     const verdict = aloneVerdict(sheets, others, view), name = (o: THREE.Object3D) => (o.name || o.parent?.name || o.type);
     if (verdict.why) { this.fellBackFor = name(objects[verdict.at]!); return no(verdict.why); }
     // a person's blended parts (lashes, the eyes' wet line, glasses) were judged by the box of their bones: now by their vertices as

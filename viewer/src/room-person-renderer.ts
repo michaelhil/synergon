@@ -10,12 +10,13 @@ import type { RoomInstance, RoomPerson, RoomPoint, RoomRelease, StandPoints } fr
 import { Stander, roomToPackage, packageToRoom } from "./person/standing.ts";
 import { Box3, CanvasTexture, Color, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, Vector3 } from "three";
 import type { PlacedAsset } from "./room-assets-renderer.ts";
+import { LOCAL } from "./local.ts";
 import { personPackageUrl, TRANSCODER } from "./room-person-prefetch.ts";
 
 /** Garments in the room in the lighter recipe (materials.ts cloth): several people under the room's many lights; the sheen
  *  also drew streaks on the trousers under the ceiling lights (REVIEW-P2/P3). `?person_cloth=full` on a local installation
  *  draws the full recipe (measurements). */
-const CLOTH_LITE = !(["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) && new URLSearchParams(location.search).get("person_cloth") === "full");
+const CLOTH_LITE = !(LOCAL && new URLSearchParams(location.search).get("person_cloth") === "full");
 const timing = section("runtime"), CONTACT = section("standing").contact, LOOK = section("look");
 const LIFE = section("operator"), RAD = Math.PI / 180;
 /** A person not placed this long after its turn began is reported (room-view.ts syncPerson). */
