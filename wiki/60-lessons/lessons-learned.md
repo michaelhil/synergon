@@ -435,3 +435,13 @@ tags: [lessons, measurement, modelling, review, agents, viewer, planning]
 - The first automatic deploy failed its checks on the GitHub runner (F-32): full Chrome asks for a favicon that the local headless browser never requests, and software rendering made a benchmark take two minutes. Nothing was uploaded, because the deploy refuses on any failed check.
 - The model file's bytes also differ between the macOS and Linux builds (SHA-256 `0b6d8248…` locally, `7e71301a…` on the runner): floating-point functions differ slightly between platforms. Each platform is deterministic on its own (two builds, same hash), so the determinism check holds per platform and the live check compares against the build that was uploaded.
 - Now: the CI-specific behaviour is explicit in the check (`CI` set: no frame-rate measurement); the deployed model's hash is the runner's.
+
+<a id="l-59"></a>
+**L-59. A measuring tool can be the leak: take memory over time without DevTools attached.**
+
+- On 2026-12-05 a 20-minute visit under Playwright found Leitbild's page process growing from 1.05 to 3.31 GB, and the
+  target plan named it the next problem. On 2026-12-06 the same pages in Chrome started without DevTools levelled off
+  (the room 1.42 -> 1.59 GB); under Playwright they grew about 20 MB a minute a page, in Blink's buffer partition.
+  Playwright attaches DevTools to every page, and that keeps what the pages receive.
+- Now: memory over time is taken in plain Chrome (the scripts in `work/memory-growth-2026-12-06/`); a figure from a
+  Playwright visit says how long the visit lasted, and a growth seen only under a test tool is checked without it first.

@@ -1983,3 +1983,13 @@ no refresh was needed. Then on the public demo in headless Chrome (*tested*, onc
 *Start new* of Leitbild's *Supply run* showed "Live on 5 screens" (dashboard and map pages, the map on the wall);
 Leitbild's runs route listed the run as playing with one watcher; *Stop* took the 5 frames away; *Join…* then listed
 two runs (off-site power playing, supply run held after its watcher left); no page error. The demo scene was reset after.
+
+## 2026-12-06 · Leitbild's memory growth was the measuring tool
+
+The growth of Leitbild's page process on the public demo (1.05 -> 3.31 GB in 20 minutes, 2026-12-05) is not Leitbild's:
+it happens only with DevTools attached, as Playwright attaches it (*tested*, one take each, headless Chrome for Testing,
+Leitbild 0878c97db). Under Playwright every Leitbild view grew 120 to 190 MB in 20 minutes on its own and the room's
+Leitbild process 0.74 -> 2.54 GB; in plain Chrome a single view went up and back down (dashboard 121 to 205 MB, 122 at the
+end) and the room's process 1.42 -> 1.59 GB, flat from minute 9. [Live screen cost](50-implementation/live-screen-cost.md)
+marks its memory rows and says so; lesson [L-59](60-lessons/lessons-learned.md#l-59). Evidence (not committed):
+`work/memory-growth-2026-12-06/FINDINGS.md`.

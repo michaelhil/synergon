@@ -181,9 +181,16 @@ scratch scripts of that campaign (not committed), mostly one visit each.
 | Frames at rest | 59.6 a second | 59.4 to 60 |
 | Turning the room, 20 s | 154 %, 55.1 frames a second, 17 frames over 50 ms | 132, 154, 155 %; 57.7 and 56.8 frames a second; 9 and 9 over 50 ms (the first visit's frame figures were lost) |
 | After the turn: last page told its rate | 211 to 228 ms (stand-in pages) | 248 to 339 ms with the real pages (5 wakes); CPU settles in about 1 s |
-| Memory | 3.2 to 3.7 GB | 3.3 to 4.2 GB |
+| Memory (under Playwright: inflated, see below) | 3.2 to 3.7 GB | 3.3 to 4.2 GB |
 | A Leitbild page's first read | 4.7 MB (401 kB on the wire) | 0.17 to 0.23 MB (15 to 18 kB) |
 | Leitbild's bytes at start | 3.0 MB on the wire, 46.7 MB unpacked | 2.6 to 3.6 MB, 37.7 to 44.8 MB |
+
+**Memory over time is not measured under Playwright** (2026-12-06). Playwright attaches DevTools to every page, and with it
+attached each Leitbild page grows about 20 MB a minute without end (dashboard alone 198 -> 424 MB in 12 min; the room's
+Leitbild process 0.74 -> 2.54 GB in 20 min). In Chrome started without DevTools the same pages level off (dashboard 121
+to 205 MB and back; the room 1.42 -> 1.59 GB, flat from minute 9). The growth reported on 2026-12-05 (1.05 -> 3.31 GB in
+20 minutes) was this, not a leak in Leitbild. The memory rows above come from visits of a few minutes and are high by an
+unknown part ([lessons](../60-lessons/lessons-learned.md#l-59)).
 
 **Other engines** (no earlier figures to compare with):
 
