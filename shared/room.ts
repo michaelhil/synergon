@@ -117,6 +117,8 @@ export interface RoomMember { id: string; label: string; controls?: string[]; ki
 export interface RoomJoint {
   id: string; label?: string; type: JointType; lower: number; upper: number;
   neutral: JointValue; locked?: boolean; assumed?: boolean;
+  /** Moved by the operator while working (a joystick, a pedal: the manifest kind "control"), not set up before use. */
+  control?: boolean;
   /** Signed unit axis in the joint mount frame. Ball joints use three angles. */
   axis?: number[] | null;
 }

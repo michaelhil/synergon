@@ -13,7 +13,7 @@
 //                 built: the full look comes, and nothing is drawn after it
 //   edits         somebody stands up, and another edit comes before the programs for that are there: the full look comes back
 //   a camera that never rests: the people come all the same, and the frames that held the view for over 100 ms are few
-//   design mode   switching it on links one program (its four looks share it), confirming, delegating, outlining and a desk added
+//   design mode   switching it on links one program (its six looks share it), confirming, assigning, outlining, the badges-only look and a desk added
 //                 none; every asset and the room wear a look; switching it off gives the same picture as before; ten times on and off
 //                 leave the graphics chip's geometries and textures as they were
 // `bun tools/room-programs-check.ts <case> ...` runs some of them (the names of CASES).
@@ -157,8 +157,8 @@ const CASES: Record<string, () => Promise<void>> = {
     assert(off < is.length * .001, `${off} of ${is.length} values differ after a lost context`);
     numbers = `${linked} linked, ${drawn} drawn before all seven people are there (${LINKED}, ${DRAWN} allowed); none for daylight, the ceiling, a third and a fourth desk${numbers}; a returning visitor never saw it`;
   },
-  /** design mode: one program for its four looks and two for its outlines, none for its edits, outlines drawn, the same picture
-   *  after it is off */
+  /** design mode: one program for its six looks and two for its outlines, none for its edits, outlines or the badges-only look,
+   *  a badge over each object, outlines drawn, the same picture after it is off */
   design: async () => {
     const { scene: own } = await post("/api/projects/command", { id: "demo.open", args: {} }), command = (id: string, args: object) => post(`/api/scenes/${own}/command`, { id, args });
     const page = await open(own); await page.waitFor(FULL, "the demo", 120_000); await still(page);
@@ -171,12 +171,21 @@ const CASES: Record<string, () => Promise<void>> = {
     // the outline's colour (--dm-outline, #2563eb) in the picture: none before a row is pressed, a line round the objects after
     const blue = "(() => { const f = window.__synergonView.frame(); let n = 0; for (let i = 0; i < f.px.length; i += 4) if (f.px[i] < 70 && Math.abs(f.px[i + 1] - 99) < 30 && f.px[i + 2] > 200) n++; return n; })()";
     const unlined = await page.evaluate(blue) as number;
-    await command("design.set", { object: "desk-a", properties: ["position"], to: "confirmed" }); await command("design.set", { object: "room", properties: ["shape"], to: "delegated", owner: "Architect" });
-    await page.evaluate("document.querySelector('[data-focus=dm-row-partly]').click(); document.querySelector('[data-focus=dm-row-delegated-partly]').click()");
-    await page.waitFor("document.querySelectorAll('.dm-object').length >= 1", "the list of the pressed rows", 10_000); await still(page);
+    assert(await page.evaluate("document.querySelectorAll('span.rv-dm-badge').length") as number >= 5, "a badge over each object");
+    await command("design.set", { object: "desk-a", decisions: ["placement"], to: "confirmed" }); await command("design.set", { object: "room", decisions: ["floor"], to: "delegated", owner: "Architect" });
+    await page.waitFor("!!document.querySelector('[data-focus=\"dm-show-waiting:architect\"]')", "the waiting group", 10_000);
+    // a badge picks its object (the review one line, its decisions next), and back to the list
+    await page.evaluate("document.querySelector('span.rv-dm-badge[data-instance=desk-a]').click()"); await page.waitFor("!!document.querySelector('.dm-review-compact') && !!document.querySelector('.dm-decisions')", "desk A picked by its badge", 10_000);
+    await page.evaluate("document.querySelector('[data-focus=dm-back]').click()"); await page.waitFor("!!document.querySelector('[data-focus=dm-show-open]')", "the to-do list again", 10_000);
+    await page.evaluate("document.querySelector('[data-focus=dm-show-open]').click()");
+    await page.waitFor("document.querySelector('[data-focus=dm-show-open]')?.getAttribute('aria-pressed') === 'true'", "the unchecked group shown", 10_000); await still(page);
     { const p = await programs(page) as any; assert.equal(p.linked - on, 0, "programs linked by design edits and outlines: " + p.names.slice(on).join(", ")); }
     const lined = await page.evaluate(blue) as number;
     assert(lined > unlined + 1000, `the outlines drew ${lined - unlined} pixels of their colour`);
+    // the badges-only look: every mesh with its own material, and back, without a program
+    await page.evaluate("document.querySelector('[data-focus=dm-look-badges]').click()"); await page.waitFor(worn + " === 0", "the badges-only look", 10_000);
+    await page.evaluate("document.querySelector('[data-focus=dm-look-colours]').click()"); await page.waitFor(worn + " > 100", "the colours again", 10_000); await still(page);
+    assert.equal((await programs(page)).linked - on, 0, "programs linked by the badges-only look");
     await page.evaluate(button + ".click()"); await page.waitFor(worn + " === 0", "every mesh with its own material again", 10_000); await still(page);
     const is = await page.evaluate(picture) as number[], off = is.filter((v, i) => Math.abs(v - was[i]!) > 2).length;
     assert(off < is.length * .002, `${off} of ${is.length} values differ after design mode was switched off`);

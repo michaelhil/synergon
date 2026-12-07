@@ -44,6 +44,8 @@ stripe_period = { value = 0.2, unit = "m", range = 0.08, class = "assumed", basi
 
 outline_width = { value = 3, unit = "px", range = 1, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "Width of the line drawn round the silhouette of each object a pressed legend row outlines, in CSS pixels (doubled on a sharp screen). The accepted draft of 2026-12-07 drew 3 px round each object (three's OutlinePass); the owner asked on 2026-12-07 for that instead of the boxes Synergon first drew." }
 
+self_light = { value = 0.35, unit = "ratio", range = 0.15, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "Share of a design look's own colour that it gives off (added to its lit colour), so that the statuses keep their hues in the lighting view's dim room. Without it the graphics review of 2026-12-07 measured the changed, waiting and deficient looks there as three browns (luminance 0.08 to 0.14) and the white of unchecked as grey #51514f; the review proposed 0.4 to 0.5, 0.35 keeps daylight from washing out." }
+
 # The room's own light (room-orbit-renderer.ts): a key (directional, casting the room's shadow), a sky (hemisphere) and the
 # studio environment's reflections, in daylight and in the lighting view, where they are dimmed so that the scene's own
 # lights (ceiling, screens, lamps) show. A demo opens in the lighting view. Before 2026-12-02 these were numbers in the code.

@@ -2,7 +2,7 @@
 import { API, apiRoot, publicSite, sceneURL } from './room-paths.ts';
 import { earlyFetch } from './room-early.ts';
 import { h, link } from './dom.ts';
-import { action, brand, displayNumber, field, icon, iconAction, section, select, wirePanel, type Glyph } from './room-controls.ts';
+import { action, brand, displayNumber, field, icon, iconAction, section, select, store, stored, wirePanel, type Glyph } from './room-controls.ts';
 import { sliderRow, type SliderSpec, type Drag } from "./room-slider.ts";
 import { componentCard, componentPanel, floatingCard, placeFloatingCard, replaceComponentCard, type BeginPoseGesture } from './room-component-card.ts';
 import {mountRoomWorkspaceTools} from './room-workspace-tools.ts';
@@ -20,7 +20,7 @@ import { embeddable, frameAddress, type AppSource, type SceneContent } from '../
 import { liveStorage, screenKey, siteLabel } from './room-content.ts';
 import { sourceRunName } from '../../shared/run-name.ts';
 import { CABLING, shownRelease } from './room-cabling.ts';
-import { DESIGN } from '../../shared/room-design-names.ts';
+import { DESIGN, ROOM_OBJECT } from '../../shared/room-design-names.ts';
 
 type PanelTab = 'layout' | 'measure' | 'assessment';
 type Args = Record<string, unknown>;
@@ -236,11 +236,35 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     designLoading = true;
     try {
       const { createDesignPanel } = await import('./room-design-panel.ts');
-      designPanel = createDesignPanel({ scene: listed, releases: () => releases, selected: () => current()?.id ?? null, choose: id => choose(id),
-        write: (id, args) => write(id, args), outline: rows => view.setDesignRows(rows), render: renderPanel });
+      view.setDesignShaded(stored('synergon.designLook') !== 'badges');
+      designPanel = createDesignPanel({ scene: () => scene, releases: () => releases, write: (id, args) => write(id, args), outline: ids => view.setDesignOutline(ids), render: renderPanel,
+        shaded: () => view.designShaded(), shade: on => { view.setDesignShaded(on); store('synergon.designLook', on ? 'colours' : 'badges'); },
+        picked: designPicked,
+        // the objects of a layer that is off (cabling equipment): not drawn, so without a badge
+        hidden: () => ({ ids: new Set(scene.instances.filter(i => !shown(i)).map(i => i.id)), show: () => workspaceTools.showCabling(true) }),
+        choose: id => {
+          if (id === ROOM_OBJECT) { choose(null); return; }
+          // an object of a layer that is off (cabling equipment): its layer is shown, so that what is picked can be seen
+          const release = byRelease.get(scene.instances.find(i => i.id === id)?.release ?? '');
+          if (release?.layer === CABLING && !view.layers().has(CABLING)) workspaceTools.showCabling(true);
+          choose(id); scroll.scrollTop = 0;
+        } });
       renderPanel();
     } catch (error) { scroll.replaceChildren(h('p', 'rm-error', 'Design mode could not open. ' + errorText(error)), action('Retry', () => void loadDesign())); }
     finally { designLoading = false; }
+  }
+  /** The object design mode's panel shows the decisions of: the picked instance (with a part of it, or focused on it), the
+   *  room when nothing is picked, none for a person. */
+  function designPicked(): string | null {
+    const id = docked?.instance ?? (selected?.startsWith(PERSON_SELECTION) ? null : selected ?? view.focusedAsset());
+    if (id === null && selected?.startsWith(PERSON_SELECTION)) return null;
+    return id && scene.instances.some(i => i.id === id) ? id : ROOM_OBJECT;
+  }
+  /** Design mode's review and the picked object's decisions, for the panels that show a part or a focused asset. */
+  function designTop(): HTMLElement[] {
+    const design = view.layers().has(DESIGN) ? designPanel : undefined, id = design && designPicked();
+    if (!design || !id) return [];
+    return [...keep('design-review', design.shows(), design.review), ...keep('design-decisions', [id, design.shows()], () => design.decisions(id))];
   }
   function changeTab(next: typeof tab) { if (tab === 'assessment' && next !== tab) assessment?.deactivate(); tab = next; library = false; renderPanel(); }
   let docked: { instance:string; part:string } | null = null;
@@ -422,11 +446,14 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   }
   function choose(id: string | null, part = '') {
     id ??= view.focusedAsset();
+    // design mode: another object picked shows its decisions, at the top of the panel
+    const other = view.layers().has(DESIGN) && id !== selected;
     selected = id; member = part;
     docked = id && part ? {instance:id,part} : null;
     if (docked) { if (tab === 'assessment') assessment?.deactivate(); tab='layout'; scroll.scrollTop=0; }
     if (tab === 'layout') library = false;
     view.select(selected, member || undefined); renderPanel();
+    if (other && tab === 'layout') scroll.scrollTop = 0;
   }
   /** The scene version a notice with Undo announced; a later edit hides that notice (its Undo would mislead). */
   let undoNoticeAt: number | null = null;
@@ -566,6 +593,8 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       if (frame) { e.preventDefault();clearPopup(frame);return; }
     }
     if (e.defaultPrevented || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return;
+    // design mode: Escape goes back from a picked object to the to-do list
+    if (e.key === 'Escape' && !e.altKey && !e.ctrlKey && !e.metaKey && view.layers().has(DESIGN) && tab === 'layout' && selected !== null && !view.focusedAsset()) { e.preventDefault(); choose(null); return; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); if (!undo.disabled) undo.click(); }
   });
   /** Sections the person closed that open by themselves otherwise (Screens). */
@@ -612,25 +641,28 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       if (assessment) scroll.replaceChildren(assessment.render());
       else { scroll.replaceChildren(h('p','rm-help','Opening assessment…')); void loadAssessment(); }
     } else if (tab === 'measure') scroll.replaceChildren(measurePanel());
-    else if (view.layers().has(DESIGN)) {
-      if (designPanel) { const panel = designPanel; fill(keep('design', panel.shows(), panel.render)); }
-      else { scroll.replaceChildren(h('p', 'rm-help', 'Opening design mode…')); void loadDesign(); }
-    } else if (docked) {
+    else if (docked) {
       const card=cardFor(docked.instance,docked.part);
-      if (card) replaceComponentCard(scroll,card);
+      // design mode: the object's decisions over the part's card
+      if (card) { replaceComponentCard(scroll,card); scroll.prepend(...designTop()); }
       else {docked=null;renderPanel();return;}
     } else if (view.focusedAsset() && current()) {
       const item=current()!, release=byRelease.get(item.release);
-      if (release) scroll.replaceChildren(...inspect(item,release,true));
+      if (release) scroll.replaceChildren(...designTop(), ...inspect(item,release,true));
     } else if (library) scroll.replaceChildren(libraryPanel());
     else {
       const places = listed().instances.map(i => [i.id, i.label, i.release]), crowd = scene.people.map(p => [p.id, p.label, p.seat, !!p.stand]);
-      const list = keep('objects', [places, selected], () => {
+      // design mode: the review at the top, a status dot on each object, the picked object's decisions first in its card
+      const design = view.layers().has(DESIGN) ? designPanel ?? null : undefined;
+      if (design === null) void loadDesign();
+      const review = design ? keep('design-review', design.shows(), design.review) : design === null ? [h('p', 'rm-help', 'Opening design mode…')] : [];
+      const dot = (id: string) => { const s = design?.status(id); return s && design ? design.pill(s.status, s.left, s.late) : null; };
+      const list = keep('objects', [places, selected, design ? design.shows() : null], () => {
         const rows = h('div', 'rm-object-list');
-        rows.append(objectRow('room', 'Room envelope', '', selected === null, () => choose(null)));
+        rows.append(objectRow('room', 'Room envelope', '', selected === null, () => choose(null), dot(ROOM_OBJECT)));
         for (const item of listed().instances) {
           const asset = byRelease.get(item.release);
-          rows.append(objectRow(asset?.kind ?? 'display', item.label, asset?.label ?? '', selected === item.id, () => choose(item.id)));
+          rows.append(objectRow(asset?.kind ?? 'display', item.label, asset?.label ?? '', selected === item.id, () => choose(item.id), dot(item.id)));
         }
         return [section('Scene objects', rows, action('Add object', () => { addId = ''; library = true; renderPanel(); }, 'plus', 'rm-primary rm-wide'))];
       });
@@ -655,7 +687,11 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       const clearance = item && last.map(n => n.querySelector<HTMLElement>('.rm-clearance')).find(Boolean);
       if (clearance && clearanceAt !== scene.version) { clearanceAt = scene.version; readClearance(item, clearance); }
       const simulation = keep('simulation', [scene.id, scene.content, listShape], simulationSection);
-      fill([...list, ...people, ...simulation, ...last]);
+      const picked = standing ? null : item && release ? item.id : ROOM_OBJECT;
+      const decisions = design && picked ? keep('design-decisions', [picked, design.shows()], () => design.decisions(picked)) : [];
+      // design mode, always in this order: the review (one line while an object is picked), the picked object's (or the
+      // room's) decisions next to its card, then the lists
+      fill(design === undefined ? [...list, ...people, ...simulation, ...last] : [...review, ...decisions, ...last, ...list, ...people, ...simulation]);
     }
     if (poseGesture && (!poseGesture.card.isConnected || poseGesture.card.closest('[hidden],[inert]'))) poseGesture.cancel();
     scroll.scrollTop = position;
@@ -672,9 +708,10 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   }
   // checks on a local installation: the panel built anew, to compare with the kept one
   if (!isPublic) (window as unknown as Record<string, unknown>).__synergonPanel = () => { kept.clear(); renderPanel(); };
-  function objectRow(glyph: Glyph, name: string, info: string, active: boolean, run: () => void) {
+  function objectRow(glyph: Glyph, name: string, info: string, active: boolean, run: () => void, status: HTMLElement | null = null) {
     const btn = action(name, run, glyph, 'rm-object-row'); btn.setAttribute('aria-pressed', String(active));
     if (info) { btn.title = info; }
+    if (status) btn.append(status);
     if (active) btn.append(h('i', 'rm-selected-dot')); return btn;
   }
   const freeSpot = () => freeSpotIn(scene, byRelease);

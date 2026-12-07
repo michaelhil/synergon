@@ -17,7 +17,7 @@ import { stripRuntime } from "../shared/runtime-params.ts";
 import { appRunId, contentShapeOk, LIVE_PATTERNS, distribute, embeddable, frameAddress, LIVE, orderScreens, screenWhy, validateContent,
   type ContentContext, type ContentSource, type LiveApp, type LiveItem, type RunRef, type SceneContent, type SeenReport, type Show, type SurfaceInfo } from "../shared/room-content.ts";
 import { base32, newKey, sha256, sourceRunName } from "../shared/run-name.ts";
-import { DESIGN, ROOM_OBJECT, designCounts, designLook, designObjects, designOf, propertyKey, propertyState, settled, type DesignState } from "../shared/room-design.ts";
+import { DESIGN, DESIGN_STATUSES, ROOM_OBJECT, decisionState, designCounts, designObjects, designOf, designStatus, keptOf, prevOf, settled, validDay, type DesignState, type DesignStatus } from "../shared/room-design.ts";
 import { CABLE_TYPES, CABLING, CABLING_DEMOS, CABLING_RULES, cablingErrors, cablingOf, cableNumbers, compatible, freeFor, nextCableId, oneLine, planConnections, portOf, resolveCabling,
   socketsOf, systemOf, defaultCable, type CablingEnd, type CablingLayer, type CablingLink, type CablingWorld, type DemoCabling } from "../shared/room-cabling.ts";
 import { loadLiveApps } from "./live-apps.ts";
@@ -717,10 +717,13 @@ function storeLayer(draft: RoomScene, layer: string, block: object | null) {
 const layerHint = "Read layer.list for the ports, paths, cables and cable types.";
 
 // ---- design mode (design.*; shared/room-design.ts) ------------------------------------------------------------------------
-type DesignArgs = { object: string; properties?: string[]; to: "confirmed" | "deficient" | "na" | "delegated" | "open"; owner?: string; note?: string };
-/** The object a design command names: "room", or a placed asset by id or name. */
+type DesignArgs = { object: string; decisions?: string[]; to: "confirmed" | "deficient" | "na" | "delegated" | "open"; owner?: string; due?: string; note?: string; by?: string };
+/** The object a design command names: "room", a placed asset by id or name, or the id of a removed one whose decisions are
+ *  kept (to discard them). */
 function designObject(scene: RoomScene, catalog: RoomCatalog, name: string) {
-  return name === ROOM_OBJECT ? ROOM_OBJECT : getInstance(scene, catalog, name).id;
+  if (name === ROOM_OBJECT) return ROOM_OBJECT;
+  if (!scene.instances.some(i => i.id === name) && designOf(scene)[name]) return name;
+  return getInstance(scene, catalog, name).id;
 }
 /** An object's stored block as it is in the scene (an undo entry's before): null when it has none. */
 function designStored(scene: RoomScene, object: string): Prior {
@@ -734,37 +737,64 @@ function storeDesign(draft: RoomScene, object: string, states: Record<string, De
 }
 function designList(scene: RoomScene, catalog: RoomCatalog, instance?: string) {
   const only = instance === undefined ? undefined : designObject(scene, catalog, instance), stored = designOf(scene);
-  const looks: Record<string, number> = {};
-  const objects = designObjects(scene, catalog.releases).filter(o => only === undefined || o.id === only).map(o => {
-    const counts = designCounts(stored[o.id], o.groups), look = designLook(counts);
-    looks[look] = (looks[look] ?? 0) + 1;
-    return { id: o.id, label: o.label, kind: o.kind, look, counts, groups: o.groups.map(g => ({ id: g.id, label: g.label,
-      properties: g.properties.map(p => ({ ...p, ...propertyState(stored[o.id], g.id, p) })) })) };
+  const statuses = Object.fromEntries(DESIGN_STATUSES.map(s => [s, 0])) as Record<DesignStatus, number>;
+  const all = designObjects(scene, catalog.releases), objects = all.filter(o => only === undefined || o.id === only).map(o => {
+    const counts = designCounts(stored[o.id], o.decisions), status = designStatus(counts);
+    statuses[status]++;
+    return { id: o.id, label: o.label, kind: o.kind, status, counts,
+      decisions: o.decisions.map(d => { const { basis: _, ...state } = { ...decisionState(stored[o.id], d) } as Record<string, unknown>; return { id: d.id, label: d.label, value: d.value, ...state }; }) };
   });
-  return { version: scene.version, looks, objects };
+  // decisions kept for removed objects (Undo brings them back with the object; design.set {object, to: "open"} discards them)
+  const removed = only !== undefined ? [] : Object.entries(stored).filter(([id]) => id !== ROOM_OBJECT && !scene.instances.some(i => i.id === id))
+    .map(([id, states]) => ({ id, kept: Object.keys(states).length, unsettled: Object.values(states).filter(s => !settled(s)).length }));
+  return { version: scene.version, statuses, objects, ...(removed.length ? { removed } : {}) };
 }
 const today = () => new Date().toISOString().slice(0, 10);
-function designSet(scene: RoomScene, catalog: RoomCatalog, object: string, args: DesignArgs): Record<string, DesignState> | null {
+type Skipped = { decision: string; reason: string };
+function designSet(scene: RoomScene, catalog: RoomCatalog, object: string, args: DesignArgs): { states: Record<string, DesignState> | null; skipped: Skipped[] } {
   const o = designObjects(scene, catalog.releases).find(x => x.id === object);
-  if (!o) throw new RoomError("release_missing", "The build of " + object + " is not installed here, so its properties are not known.", "Swap it for an installed build, or remove it.");
-  const all = o.groups.flatMap(g => g.properties.map(p => ({ key: propertyKey(g.id, p.id), group: g.id, p })));
-  const chosen = args.properties === undefined ? all : args.properties.flatMap(k => {
-    const hits = all.filter(x => x.key === k || x.group === k);
-    if (!hits.length) throw new RoomError("unknown_property", o.label + " has no property " + k + ".", "Read design.list for its groups and properties.");
-    return hits;
-  });
-  if (args.to === "delegated" && !args.owner?.trim()) throw invalid("Delegating needs owner: the person or role who decides.");
-  const stored = { ...designOf(scene)[object] }, at = today(), note = args.note?.trim() ? { note: args.note.trim() } : {};
-  for (const { key, group, p } of chosen) {
-    const now = propertyState(stored, group, p);
-    // a state given again keeps its date (and its note, unless a note is given)
-    if (args.to === "open") delete stored[key];
-    else if (args.to === "confirmed") { if (now.s !== "confirmed") stored[key] = { s: "confirmed", value: p.value, at }; }
-    else if (args.to === "deficient") { if (now.s !== "deficient" || args.note?.trim()) stored[key] = { s: "deficient", value: p.value, ...note, at }; }
-    else if (args.to === "na") { if (now.s !== "na" || args.note?.trim()) stored[key] = { s: "na", ...note, at }; }
-    else if (!settled(now)) stored[key] = { s: "delegated", owner: args.owner!.trim(), ...note, at };
+  if (!o && object !== ROOM_OBJECT && !scene.instances.some(i => i.id === object)) {
+    // a removed object: its kept decisions can only be discarded
+    if (args.to === "open" && args.decisions === undefined) return { states: null, skipped: [] };
+    throw new RoomError("removed", object + " was removed; its decisions are kept for Undo.", "Discard them with design.set {\"object\": \"" + object + "\", \"to\": \"open\"}, or undo the removal.");
   }
-  return Object.keys(stored).length ? stored : null;
+  if (!o) throw new RoomError("release_missing", "The build of " + object + " is not installed here, so its properties are not known.", "Swap it for an installed build, or remove it.");
+  const chosen = args.decisions === undefined ? o.decisions : args.decisions.map(k => {
+    const hit = o.decisions.find(d => d.id === k);
+    if (!hit) throw new RoomError("unknown_decision", o.label + " has no decision " + k + ".", "Read design.list for its decisions.");
+    return hit;
+  });
+  if (args.to === "delegated" && !args.owner?.trim()) throw invalid("Assigning needs owner: the person or role who decides.");
+  if (args.due !== undefined && !validDay(args.due)) throw invalid("due is a day, YYYY-MM-DD.");
+  const stored = { ...designOf(scene)[object] }, at = today(), text = args.note?.trim(), by = args.by?.trim() ? { by: args.by.trim() } : {}, skipped: Skipped[] = [];
+  const owner = args.owner?.trim(), due = args.due ? { due: args.due } : {};
+  for (const d of chosen) {
+    const was = stored[d.id], now = decisionState(stored, d);
+    // the note: the one given, else the one it has (a state given again keeps its date and who gave it)
+    const keepNote = text ? { note: text } : "note" in now && now.note ? { note: now.note } : {};
+    const owned = "owner" in now && now.owner ? { owner: now.owner, ...(now.due ? { due: now.due } : {}) } : {};
+    let next: DesignState | undefined;
+    if (args.to === "open") { if (was && was.s !== "open") next = { s: "open", prev: prevOf(was), ...by, at }; }
+    else if (args.to === "confirmed") { if (now.s !== "confirmed") next = { s: "confirmed", ...keptOf(d), ...by, at }; }
+    // flagged: it keeps who it waits on, if it was assigned
+    else if (args.to === "deficient") { if (now.s !== "deficient" || text) next = { s: "deficient", ...keptOf(d), ...keepNote, ...owned, ...by, at }; }
+    else if (args.to === "na") { if (now.s !== "na" || text) next = { s: "na", ...(text ? { note: text } : {}), ...by, at }; }
+    // assigned: a deficient decision stays deficient (and red) with its owner; a settled one is left as it is
+    else if (now.s === "deficient") next = { ...now, owner: owner!, ...due, ...keepNote, ...by, at };
+    else if (settled(now)) skipped.push({ decision: d.id, reason: now.s === "na" ? "not applicable" : "confirmed" });
+    else next = { s: "delegated", owner: owner!, ...due, ...keepNote, ...by, at };
+    if (!next) continue;
+    if (next.s === "deficient" && args.to === "delegated" && !args.due) delete (next as { due?: string }).due;
+    // the state it replaces is kept, one level, when the new one would lose something of it (another state, its note, its
+    // value, the owner it waited on); else what that one kept. Assigning a deficient decision loses nothing.
+    const { prev: _, ...bare } = next as DesignState & { prev?: unknown };
+    const old = was as { note?: string; owner?: string; value?: string } | undefined, now_ = next as { note?: string; owner?: string; value?: string };
+    const differs = was && old && (was.s !== next.s || (!!old.note && old.note !== now_.note) || (old.value !== undefined && old.value !== now_.value)
+      || (was.s === "delegated" && old.owner !== now_.owner));
+    const prev = differs ? prevOf(was) : was?.prev;
+    stored[d.id] = (prev ? { ...bare, prev } : bare) as DesignState;
+  }
+  return { states: Object.keys(stored).length ? stored : null, skipped };
 }
 function layerList(scene: RoomScene, catalog: RoomCatalog, args: LayerArgs = {}) {
   layerName(args);
@@ -1317,9 +1347,12 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     key = designKey(object);
     guard(record, wire.expectedVersion, object === ROOM_OBJECT ? ["room", layerKey(CABLING)] : [instanceKey(object)]);
     before = designStored(scene, object);
-    after = designSet(scene, catalog, object, wire.args as DesignArgs);
-    storeDesign(draft, object, after as Record<string, DesignState> | null);
-    result = designList(draft, catalog, object).objects[0];
+    const { states, skipped } = designSet(scene, catalog, object, wire.args as DesignArgs);
+    after = states as Prior;
+    storeDesign(draft, object, states);
+    // a removed object's decisions discarded: it is no object of the list any more
+    result = { ...(designList(draft, catalog, object === ROOM_OBJECT || draft.instances.some(i => i.id === object) ? object : undefined).objects.find(o => o.id === object) ?? { id: object, discarded: true }),
+      ...(skipped.length ? { skipped } : {}) };
   } else if (wire.id === "scene.reset") {
     const items=a.instance ? [getInstance(draft,catalog,a.instance)] : draft.instances;
     guard(record,wire.expectedVersion,items.map(i=>instanceKey(i.id)));
@@ -1454,6 +1487,8 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     const r = placeable(catalog, a.release), id = a.instance ?? randomUUID();
     key = instanceKey(id); guard(record, wire.expectedVersion, [key]);
     if (draft.instances.some(i => i.id === id)) throw new RoomError("duplicate_instance", "The scene already has instance " + id + ".", "Choose an unused instance ID or omit it.");
+    // a removed object's design decisions are kept for its Undo: a new object never takes them over
+    if (designOf(draft)[id]) throw new RoomError("duplicate_instance", "Design decisions of a removed object " + id + " are kept.", "Choose another instance ID, or discard them with design.set {\"object\": \"" + id + "\", \"to\": \"open\"}.");
     if (!a.allowAssumed && Object.keys(a.pose ?? {}).some(id=>r.joints.some(j=>j.id===id && j.locked && j.assumed)))
       throw invalid("Set allowAssumed to use this modeled adjustment.");
     let label: string;
@@ -1512,6 +1547,9 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
       if (waiting.length) result = { ...(result as object), content: { waiting } };
       const cables = resolveCabling(draft, cablingWorld(draft, catalog)).waiting;
       if (cables.length) result = { ...(result as object), layer: { cabling: { waiting: cables } } };
+      // its design decisions are kept too, for Undo; design.list lists them under removed
+      const kept = wire.id === "instances.remove" ? designOf(draft)[i.id] : undefined;
+      if (kept) result = { ...(result as object), design: { kept: Object.keys(kept).length, unsettled: Object.values(kept).filter(s => !settled(s)).length } };
     }
   }
   if (isDeepStrictEqual(before, after)) return reply(result);

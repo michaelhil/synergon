@@ -176,6 +176,19 @@ test("project and workspace handles keep their owner after a folder is replaced 
   expect((await app.run("open", { project: a.id })).markdown).toBe("First record");
 });
 
+test("restoring a named version keeps today's design decisions", async () => {
+  const app = installation("design-restore", library);
+  const project: ProjectDetail = await app.run("create", { name: "Design", sceneName: "North" });
+  const scene = project.scenes[0].id;
+  await app.room(scene, "instances.add", { instance: "left", release: one, x: 1, y: 1 });
+  const saved = await app.run("save", { project: project.id, scene, name: "Before" });
+  await app.room(scene, "design.set", { object: "left", decisions: ["model"], to: "confirmed", by: "Ana" });
+  const { scene: now } = await app.room(scene, "state");
+  await app.run("restore", { project: project.id, version: saved.versions[0].id, expectedVersion: now.version });
+  const list = await app.room(scene, "design.list", { instance: "left" });
+  expect(list.objects[0].decisions.find((d: any) => d.id === "model")).toMatchObject({ s: "confirmed", by: "Ana" });
+});
+
 test("an embedded re-import restores a previously linked release for the same workspace across restart", async () => {
   const source = installation("link-recovery-source", library);
   const p = await source.run("create", { name: "Link recovery" });

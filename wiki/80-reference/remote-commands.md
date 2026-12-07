@@ -153,30 +153,35 @@ POST /api/scenes/{scene}/command
 
 ## Design mode
 
-Which design decisions of a scene are taken ([design mode](../50-implementation/design-mode.md)). The properties are
-derived from the scene and the builds, the same way for every asset; open (unchecked) properties are not stored
-(`layers.design`). Each object's edits are one undo chain of their own, so two people can work on different objects at
-once.
+Which design decisions of a scene are taken ([design mode](../50-implementation/design-mode.md)). The decisions are
+derived from the scene and the builds, the same way for every asset; stored in `layers.design` (an unchecked decision only
+when it was reopened, for what it was before). Each object's edits are one undo chain of their own, so two people can work
+on different objects at once. Every state keeps the one it replaced as `prev` (one level), so that a note is never lost; a
+removed object's decisions are kept for its Undo (`removed` in `design.list`, discarded with `design.set {object, to: "open"}`;
+an object added with that id is refused until then).
 
 | Command | Arguments | Reply |
 |---|---|---|
-| `design.list` | `instance?` (an asset, or `room`) | `looks` (objects per look), `objects` (`id`, `label`, `kind`, `look`, `counts`, `groups` with `properties`: `id`, `label`, `value`, `s` and `value`/`at` (confirmed), `value`/`note`/`at` (deficient), `note`/`at` (na), `owner`/`note`/`at` (delegated), or `was`/`had` (open)) |
-| `design.set` | `object`, `properties?` (`group` or `group/property`; absent: all), `to` (`confirmed`, `deficient`, `na`, `delegated`, `open`), `owner?`, `note?` | the object as `design.list` gives it |
+| `design.list` | `instance?` (an asset, or `room`) | `statuses` (objects per status), `objects` (`id`, `label`, `kind`, `status`, `counts`, `decisions`: `id`, `label`, `value`, `s` and `value`/`by`/`at` (confirmed), `value`/`note`/`owner?`/`due?`/`by`/`at` (deficient; assigned, it stays deficient), `note`/`by`/`at` (na), `owner`/`due`/`note`/`by`/`at` (delegated), or `was`/`had` with what it had (open, changed since checked); each with `prev?`), `removed?` (`id`, `kept`, `unsettled`) |
+| `design.set` | `object`, `decisions?` (ids; absent: all), `to` (`confirmed`, `deficient`, `na`, `delegated`, `open`), `owner?`, `due?` (YYYY-MM-DD), `note?`, `by?` | the object as `design.list` gives it, and `skipped` (`decision`, `reason`) for confirmed or not applicable decisions an assignment left as they are |
 
 ```json
-{"id":"design.set","args":{"object":"desk-a","properties":["position"],"to":"confirmed"}}
-{"id":"design.set","args":{"object":"room","properties":["door"],"to":"delegated","owner":"Architect","note":"Fire exit width"}}
+{"id":"design.set","args":{"object":"desk-a","decisions":["placement"],"to":"confirmed","by":"Hanna"}}
+{"id":"design.set","args":{"object":"room","decisions":["door"],"to":"delegated","owner":"Architect","due":"2027-01-15","note":"Fire exit width"}}
 ```
 
+- **Decisions:** `model`, `placement` (gaps to the two nearest walls of different direction, and the turn), one
+  `set-<section>` per section of adjustments set up before use (`set-monitor`, `set-desk`; never controls such as
+  joysticks and pedals, nor locked joints), `screens`; the room's `floor`, `ceiling`, `door`, `window`, `raised-floor`.
 - **States:** `confirmed`, `deficient` (something is wrong; `note` says what), `na` (not applicable: needs no decision,
-  counts as settled like `confirmed`), `delegated` (to `owner`; leaves confirmed and not applicable ones as they are),
-  `open` (removes every state).
-- **Looks:** `confirmed` (every property confirmed or not applicable), `deficient` (any property deficient), `partly`,
-  `open` (none settled), `delegated` (some delegated, none settled), `delegated-partly`.
-- **A confirmation and a deficiency keep their value.** When the value is different later the property is `open` with `was` and `had`; confirm again
-  to accept the new one. Values are rounded to centimetres and degrees, which is the tolerance.
-- **Refusals:** `unknown_property`, `unknown_instance` (or `ambiguous`), `invalid_args` (delegating without an owner),
-  `stale` (the object was changed since `expectedVersion`).
+  counts as settled like `confirmed`), `delegated` (waiting on `owner`; leaves confirmed and not applicable ones as they
+  are), `open` (removes every state). `by` is stored with the state.
+- **Statuses** (the worst of an object's decisions): `deficient`, `changed`, `open`, `waiting`, `done`.
+- **A confirmation and a deficiency keep their value.** When the value is different later the decision is `open` with
+  `was` and `had` (the status `changed`); confirm again to accept the new one. Values are rounded to centimetres and
+  degrees, which is the tolerance.
+- **Refusals:** `unknown_decision`, `unknown_instance` (or `ambiguous`), `invalid_args` (assigning without an owner, a
+  due date that is not a day), `stale` (the object was changed since `expectedVersion`).
 
 ## Cabling layer
 

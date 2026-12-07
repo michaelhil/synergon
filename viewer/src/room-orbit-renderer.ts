@@ -25,7 +25,7 @@ import { CABLING, shownRelease } from "./room-cabling.ts";
 import type { PadInput } from "./gamepad.ts";
 import { LOCAL } from "./local.ts";
 import { wear } from "./room-assets-renderer.ts";
-import { ROOM_OBJECT } from "../../shared/room-design-names.ts";
+import { ROOM_OBJECT, roomMarkAt } from "../../shared/room-design-names.ts";
 import type { DesignLook } from "../../shared/room-design.ts";
 import type { DesignMaterials, Silhouettes } from "./room-design-look.ts";
 
@@ -114,6 +114,8 @@ export class RoomOrbit {
   /** Objects or people of the scene are still to come. */
   loading?: () => boolean;
   private readonly tags = document.createElement("div");
+  /** Design mode's status badges, one over each object (written at every whole drawing while design mode is on). */
+  private readonly badges = document.createElement("div");
   private readonly pointer = new THREE.Vector2();
   private readonly ray = new THREE.Raycaster();
   private drawing?: Drawing;
@@ -190,8 +192,13 @@ export class RoomOrbit {
       ahead.normalize().multiplyScalar(-pixels * perPixel);
       this.camera.position.add(ahead); this.controls.target.add(ahead); this.controls.update();
     }, { capture: true, passive: false });
-    this.tags.className = "rv-orbit-tags";
-    host.append(this.renderer.domElement,this.tags);
+    this.tags.className = "rv-orbit-tags"; this.badges.className = "rv-dm-badges";
+    // a badge picks its object (the room's: the room)
+    this.badges.addEventListener("click", e => {
+      const id = (e.target as HTMLElement).closest<HTMLElement>("[data-instance]")?.dataset.instance;
+      if (id !== undefined) callbacks.onSelect(id === ROOM_OBJECT ? null : id);
+    });
+    host.append(this.renderer.domElement,this.tags,this.badges);
     this.scene.add(this.room,this.furniture,this.people,this.overlay,this.sky,this.shadow,this.shadow.target);
     // the cabling layer's colours are the plan's (room-view.css --rv-cable-*)
     const colour = (name: string) => getComputedStyle(host).getPropertyValue(name).trim();
@@ -622,9 +629,10 @@ export class RoomOrbit {
       if (model.holder.visible!==visible) { model.holder.visible=visible; cast=true; }
       model.select(model.id === d.selected ? d.member : null);
       model.applyLighting(effectiveLighting(d.scene), this.litShown);
-      model.setLook(this.designLook(d, d.design?.looks.get(model.id)));
+      model.setLook(this.designLook(d, d.design?.statuses.get(model.id)?.look));
     }
-    { const look = this.designLook(d, d.design?.looks.get(ROOM_OBJECT)); if (look !== this.roomLook || this.roomBuilt) { this.roomLook = look; this.roomBuilt = false; this.room.traverse(o => { if (o instanceof THREE.Mesh) wear(o, look); }); } }
+    // the room's look on its walls only (design-look wallLook), never on the floor
+    { const look = this.designLook(d, d.design?.statuses.get(ROOM_OBJECT)?.look); if (look !== this.roomLook || this.roomBuilt) { this.roomLook = look; this.roomBuilt = false; for (const w of this.wallGroups) w.group.traverse(o => { if (o instanceof THREE.Mesh) wear(o, look); }); } }
     this.lampShadows(d);
     this.setTable(d);
     this.looks.dirty = true;
@@ -684,6 +692,47 @@ export class RoomOrbit {
     this.labels=visible; if (visible) this.invalidateLook(); else this.tags.replaceChildren();
   }
   private labels=false;
+  /** Design mode's badges: a small round mark over each object shown, by its status (room-view.css .rv-dm-badge), and the
+   *  room's over the middle of its ceiling; one that would cover another is moved aside. A click picks its object. Written anew
+   *  only when what they show or where they are is another. */
+  private badgesKey = "";
+  private drawBadges(camera: THREE.Camera) {
+    const d = this.drawing, design = d && !d.focused ? d.design : null;
+    if (!d || !design) { if (this.badgesKey) { this.badges.replaceChildren(); this.badgesKey = ""; } return; }
+    type Mark = { id: string; name: string; status: string; left: number; late: boolean; x: number; y: number };
+    const marks: Mark[] = [];
+    const at = (id: string, name: string, p: [number, number, number]) => {
+      const s = design.statuses.get(id), v = world(p).project(camera);
+      if (!s || v.z < -1 || v.z > 1) return;
+      marks.push({ id, name, status: s.status, left: s.left, late: s.late, x: Math.round((v.x + 1) * this.width / 2), y: Math.round((1 - v.y) * this.height / 2) });
+    };
+    for (const i of d.scene.instances) {
+      const model = d.models.get(i.id);
+      if (!model || !model.holder.visible) continue;
+      at(i.id, i.label, [i.x, i.y, model.asset.manifest.totals.bbox.max[2] - model.release.anchor[2] + .09]);
+    }
+    { const [rx, ry] = roomMarkAt(d.scene.room); at(ROOM_OBJECT, "Room", [rx, ry, d.scene.room.height]); }
+    // one that covers one already placed (nearer the top first) moves aside, right or left, by a badge's width
+    const placed: Mark[] = [], size = 22;
+    for (const m of [...marks].sort((a, b) => a.y - b.y || a.x - b.x)) {
+      for (let step = 1; step < 8 && placed.some(p => Math.abs(p.x - m.x) < size && Math.abs(p.y - m.y) < size - 2); step++) m.x += (step % 2 ? 1 : -1) * step * size;
+      placed.push(m);
+    }
+    const key = JSON.stringify([marks, this.labels, d.selected]);
+    if (key === this.badgesKey) return;
+    this.badgesKey = key;
+    this.badges.toggleAttribute("data-labels", this.labels);
+    const words: Record<string, string> = { deficient: "something deficient", changed: "changed since checked", open: "unchecked", waiting: "waiting on someone", done: "all settled" };
+    this.badges.replaceChildren(...marks.map(m => {
+      const b = document.createElement("span"); b.className = "rv-dm-badge" + (m.id === ROOM_OBJECT ? " rv-dm-room" : ""); b.dataset.status = m.status; b.dataset.instance = m.id;
+      // the room's says so: it stands in the air, over no object
+      b.textContent = (m.id === ROOM_OBJECT ? "Room " : "") + (m.status === "open" ? String(m.left) : "");
+      b.title = m.name + ": " + (m.status === "open" ? m.left + " " : "") + words[m.status] + (m.late ? ", overdue" : "");
+      if (m.late) b.setAttribute("data-late", "");
+      if (d.selected === m.id) b.setAttribute("data-active", "");
+      b.style.left = m.x + "px"; b.style.top = m.y + "px"; return b;
+    }));
+  }
   private shown="";
   /** The people's own soft key (room-person-renderer.ts setKey): the room key's colour and daylight strength, and whether the
    *  lighting view dims the room. */
@@ -887,7 +936,7 @@ export class RoomOrbit {
       });
     })();
   }
-  // ---- design mode (room-design-look.ts): the four looks are drawn only once their one program is built ----------------------
+  // ---- design mode (room-design-look.ts): the looks and outlines, drawn only once their programs are built, and status badges ----
   private designMaterials: DesignMaterials | undefined;
   /** The room's look as its meshes wear it; the room was built anew since (its meshes wear none yet). */
   private roomLook: THREE.Material | null = null;
@@ -900,15 +949,16 @@ export class RoomOrbit {
   private outlined = new Map<string, { of: object; meshes: THREE.Mesh[] }>();
   /** Another object each time the room is built. */
   private roomKey = {};
-  /** The material of a look: null for confirmed (the object's own), for no look, and while the program is being built. */
-  private designLook(d: Drawing, look: DesignLook | undefined) { return d.design && look && look !== "confirmed" && this.designMaterials?.[look] || null; }
-  /** Build the looks' program (one for the four) on the floor slab, and the outlines' two, then draw with them. */
+  /** The material of a look: null for none (the object's own), and while the program is being built. */
+  private designLook(d: Drawing, look: DesignLook | null | undefined) { return d.design && look && this.designMaterials?.[look] || null; }
+  /** Build the looks' program (one for the six) on the floor slab, and the outlines' two, then draw with them. */
   async warmDesign(materials: DesignMaterials, silhouettes: Silhouettes) {
     if (this.designMaterials) return;
     const probe = this.floorSlab;
     if (!probe) throw new Error("The room is not built yet.");
     const list: Pass[] = [...Object.values(materials).map(material => ({ object: probe, material })),
-      { object: probe, material: silhouettes.maskMaterial, target: silhouettes.mask }, { object: probe, material: silhouettes.roomMaterial, target: silhouettes.mask }, { object: silhouettes.quad, material: silhouettes.line }];
+      { object: probe, material: silhouettes.maskMaterial, target: silhouettes.mask }, { object: probe, material: silhouettes.roomMaterial, target: silhouettes.mask },
+      { object: silhouettes.quad, material: silhouettes.line }];
     await this.looks.want(list, Turn.Room); this.looks.show(list);
     this.designMaterials = materials; this.silhouettes = silhouettes;
     if (this.drawing) this.update(this.drawing, "look");
@@ -1177,6 +1227,7 @@ export class RoomOrbit {
         }
         this.tags.replaceChildren(labels);
       }
+      this.drawBadges(camera);
       for (const layer of this.layers) layer.afterRender(camera, this.width, this.height);
       this.onLook?.();
     }
@@ -1189,6 +1240,6 @@ export class RoomOrbit {
     cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide); clearTimeout(this.settle); this.ended = true; this.looks.dispose(); this.picturesBack();
     this.controls.dispose(); clearObjects(this.room); clearObjects(this.overlay); this.silhouettes?.set([]); this.outlined.clear(); this.cabling.dispose();
     this.shadow.shadow.dispose(); this.ceilingShadow.shadow.dispose(); this.environment?.dispose(); this.table.dispose(); this.renderer.dispose();
-    this.renderer.domElement.remove(); this.tags.remove();
+    this.renderer.domElement.remove(); this.tags.remove(); this.badges.remove();
   }
 }

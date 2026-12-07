@@ -1,108 +1,169 @@
-// Design mode: which design decisions of a scene are taken. Every object of the scene (each placed asset, and the room) has
-// properties in groups (Position, Size, Settings, Screens, Resolution; the room's shape, walls and openings), derived the same
-// way for every asset from the scene and the release records, never from a list of assets. Each property is unchecked,
-// confirmed (green), deficient (red: something is wrong with it), not applicable (grey: needs no decision, and counts as
-// settled like a confirmation) or delegated (to an owner, with a note).
+// Design mode: the design decisions of a scene and how far they are taken. Every placed asset and the room has a few
+// decisions, derived the same way for every asset from the scene and the release records, never from a list of assets:
 //
-// Stored (scene.layers.design, read leniently): { "<object id>": { "<group>/<property>": DesignState } }, the object id an
-// instance id or "room". Unchecked properties are not stored. A confirmation and a deficiency keep the value the property had
-// when they were given: when the value is different now (the desk was moved, the wall changed), the property counts as
-// unchecked again and says what it was. Values are formatted here, once, with fixed decimals, so that the rounding is
-// the tolerance and the server and the viewer agree.
-import { editionOf, type RoomJoint, type RoomRelease, type RoomScene } from "./room.ts";
-import { openingSpan, roomOutline, roomWalls } from "./room-shape.ts";
+// - a placed asset: its Model; its Placement (the gaps to the two nearest walls of different direction, and its turn); and one
+//   decision for each section of its adjustments that is set up before use (the words' sections: "Monitor", "Desk"; controls
+//   moved while working, such as joysticks and pedals, and locked joints are none);
+// - the room: its Floor, Ceiling height, Door, Window and Raised floor.
+//
+// Each decision is unchecked, confirmed (green), deficient (red: something is wrong with it), not applicable (grey: needs no
+// decision, and counts as settled like a confirmation) or waiting (assigned to an owner, with a due date and a note). A
+// deficient decision can be assigned too and stays deficient. Each state keeps the one it replaced (`prev`, one level), so
+// that reopening or flagging again never loses a note; a decision reopened is stored as "open" for that alone.
+//
+// Stored (scene.layers.design, read leniently): { "<object id>": { "<decision id>": DesignState } }, the object id an instance
+// id or "room". Unchecked decisions are not stored. A confirmation and a deficiency keep the value the decision had when
+// they were given (and its basis, when that is more than the value shown): when it is different now (the desk was moved, the
+// wall changed), the decision counts as unchecked again and says what it was. Values are formatted here, once, with fixed
+// decimals, so that the rounding is the tolerance and the server and the viewer agree.
+import { editionOf, roomPoint, type RoomInstance, type RoomJoint, type RoomRelease, type RoomScene } from "./room.ts";
+import { openingSpan, roomOutline, roomWalls, type RoomWall, type XY } from "./room-shape.ts";
 import type { JointValue } from "./pose.ts";
+import { adjWords } from "./words.ts";
 import { DESIGN, ROOM_OBJECT } from "./room-design-names.ts";
 export { DESIGN, ROOM_OBJECT } from "./room-design-names.ts";
 
+/** What a decision was before its last state (one level, without its own `prev`). */
+export interface DesignPrev { s: "confirmed" | "deficient" | "na" | "delegated"; value?: string; note?: string; owner?: string; due?: string; by?: string; at: string }
 export type DesignState =
-  | { s: "confirmed"; value: string; at: string }
-  | { s: "deficient"; value: string; note?: string; at: string }
-  | { s: "na"; note?: string; at: string }
-  | { s: "delegated"; owner: string; note?: string; at: string };
-/** The states a property's status is clicked through, in order (Shift-click: back to "open"). */
+  | { s: "confirmed"; value: string; basis?: string; by?: string; at: string; prev?: DesignPrev }
+  | { s: "deficient"; value: string; basis?: string; note?: string; owner?: string; due?: string; by?: string; at: string; prev?: DesignPrev }
+  | { s: "na"; note?: string; by?: string; at: string; prev?: DesignPrev }
+  | { s: "delegated"; owner: string; due?: string; note?: string; by?: string; at: string; prev?: DesignPrev }
+  /** Reopened: unchecked, kept for what it was. */
+  | { s: "open"; prev: DesignPrev; by?: string; at: string };
+/** The states a decision's status is clicked through, in order (Shift-click: back to "open"). */
 export const DESIGN_CYCLE = ["open", "confirmed", "deficient", "na"] as const;
 export type DesignMark = typeof DESIGN_CYCLE[number];
 export type DesignBlock = Record<string, Record<string, DesignState>>;
-export interface DesignProperty { id: string; label: string; value: string }
-export interface DesignGroup { id: string; label: string; properties: DesignProperty[] }
-export interface DesignObject { id: string; label: string; kind: string; groups: DesignGroup[] }
-/** The state of one property now: a confirmation or deficiency whose value is different now is "open", with `was` (and
- *  `had`, which of the two it was). */
-export type PropertyState = { s: "open"; was?: string; had?: "confirmed" | "deficient" } | DesignState;
+/** A gap from a corner of an object's footprint to a wall, square to the wall (metres; plan coordinates). */
+export interface WallGap { wall: string; metres: number; from: XY; to: XY }
+export interface Decision {
+  id: string; label: string; value: string;
+  /** What a confirmation is compared with, when it is more than the value shown (the floor's corners). */
+  basis?: string;
+  /** Placement: the gaps its value gives, drawn as dimensions in the plan. */
+  gaps?: WallGap[];
+}
+export interface DesignObject { id: string; label: string; kind: string; decisions: Decision[] }
+/** The state of one decision now: a confirmation or deficiency whose value is different now is "open", with `was` (and
+ *  `had`, which of the two it was, and what else it had: its note, owner, who and when). */
+export type DecisionState = { s: "open"; was?: string; had?: "confirmed" | "deficient"; note?: string; owner?: string; due?: string; by?: string; at?: string; prev?: DesignPrev }
+  | Exclude<DesignState, { s: "open" }>;
 /** Settled: confirmed, or not applicable (it needs no decision). */
-export const settled = (s: PropertyState) => s.s === "confirmed" || s.s === "na";
-/** How an object looks in design mode: every property settled; something deficient; some settled, none; delegated with
- *  none or some settled. */
-export type DesignLook = "confirmed" | "deficient" | "partly" | "open" | "delegated" | "delegated-partly";
-export const DESIGN_LOOKS: readonly DesignLook[] = ["confirmed", "deficient", "partly", "open", "delegated", "delegated-partly"];
-export const DESIGN_LIMITS = { owner: 80, note: 600 } as const;
+export const settled = (s: DecisionState) => s.s === "confirmed" || s.s === "na";
+/** An object's status, the worst of its decisions': something deficient; something changed since it was confirmed; something
+ *  unchecked; something waiting on an owner; everything settled. */
+export type DesignStatus = "deficient" | "changed" | "open" | "waiting" | "done";
+export const DESIGN_STATUSES: readonly DesignStatus[] = ["deficient", "changed", "open", "waiting", "done"];
+export const DESIGN_LIMITS = { owner: 80, note: 600, by: 80 } as const;
 
 const m = (v: number) => v.toFixed(2) + " m";
 const deg = (rad: number) => Math.round(rad * 180 / Math.PI) + "°";
 const turn = (d: number) => Math.round(((d % 360) + 360) % 360) + "°";
-const xy = ([x, y]: [number, number]) => "(" + x.toFixed(2) + ", " + y.toFixed(2) + ") m";
+const signed = (text: string) => /^-?0(\.0+)?(°| m)$/.test(text) ? text.replace("-", "") : text.startsWith("-") ? "−" + text.slice(1) : "+" + text;
 
+// an adjustment is a setting from its joint's zero, so it is signed ("height +0.04 m", "tilt −7°"): never read as a size
 function jointValue(joint: RoomJoint, value: JointValue): string {
-  if (Array.isArray(value)) return value.map(deg).join(", ");
-  return joint.type === "prismatic" ? m(value) : deg(value);
+  // a three-angle mount: each angle by its word ("lean 15°")
+  if (Array.isArray(value)) return adjWords(joint).map(w => w.label.toLowerCase() + " " + signed(deg(value[w.comp ?? 0] ?? 0))).join(" · ");
+  return signed(joint.type === "prismatic" ? m(value) : deg(value));
+}
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "other";
+
+/** The gaps from an object's footprint to the walls: for each wall, the corner nearest to it whose foot falls on the wall
+ *  (or just past its end: an object against a wall has corners in line with the wall across); the nearest of all, and the
+ *  nearest of the walls across that one (more than 60° to it). */
+export function wallGaps(corners: readonly XY[], walls: readonly RoomWall[]): WallGap[] {
+  const gaps: (WallGap & { along: XY })[] = [], past = 0.25;
+  for (const w of walls) {
+    let best: (WallGap & { along: XY }) | undefined;
+    for (const c of corners) {
+      const dx = c[0] - w.a[0], dy = c[1] - w.a[1], t = dx * w.along[0] + dy * w.along[1], d = dx * w.inward[0] + dy * w.inward[1];
+      if (t < -past || t > w.length + past || d < -0.5) continue;
+      const foot = Math.min(Math.max(t, 0), w.length);
+      if (!best || d < best.metres) best = { wall: w.name, metres: Math.max(0, d), from: [c[0], c[1]], to: [w.a[0] + foot * w.along[0], w.a[1] + foot * w.along[1]], along: w.along };
+    }
+    if (best) gaps.push(best);
+  }
+  gaps.sort((a, b) => a.metres - b.metres);
+  const first = gaps[0];
+  if (!first) return [];
+  const second = gaps.find(g => Math.abs(g.along[0] * first.along[0] + g.along[1] * first.along[1]) < 0.5);
+  return (second ? [first, second] : [first]).map(({ along: _, ...g }) => g);
 }
 
-/** Every object of the scene with its property groups and their current values. */
+function placement(i: RoomInstance, r: RoomRelease, walls: readonly RoomWall[]): Decision {
+  const { min, max } = r.footprint;
+  const corners = ([[min[0], min[1]], [max[0], min[1]], [max[0], max[1]], [min[0], max[1]]] as XY[]).map(([x, y]) => { const p = roomPoint(i, [x, y, 0]); return [p[0], p[1]] as XY; });
+  const gaps = wallGaps(corners, walls);
+  const value = [...gaps.map(g => g.metres < 0.005 ? "against the " + g.wall + " wall" : m(g.metres) + " to the " + g.wall + " wall"), "turned " + turn(i.yaw)].join(" · ");
+  // the gaps alone say nothing about a slide along a wall with no second wall in sight: the place itself is the basis then
+  return { id: "placement", label: "Placement", value, gaps, ...(gaps.length < 2 ? { basis: value + " @ " + i.x.toFixed(2) + ", " + i.y.toFixed(2) } : {}) };
+}
+
+/** Every object of the scene (each placed asset whose build is known, and the room) with its decisions. */
 export function designObjects(scene: Pick<RoomScene, "room" | "instances" | "layers">, releases: readonly RoomRelease[]): DesignObject[] {
   const byId = new Map(releases.map(r => [r.id, r]));
-  const objects: DesignObject[] = [];
+  const room = scene.room, walls = roomWalls(room), objects: DesignObject[] = [];
   for (const i of scene.instances) {
     const r = byId.get(i.release);
     if (!r) continue;
-    const groups: DesignGroup[] = [
-      { id: "position", label: "Position", properties: [
-        { id: "east", label: "East", value: m(i.x) }, { id: "north", label: "North", value: m(i.y) }, { id: "heading", label: "Turned", value: turn(i.yaw) }] },
-      { id: "size", label: "Size", properties: [
-        { id: "width", label: "Width", value: m(r.footprint.max[1] - r.footprint.min[1]) },
-        { id: "depth", label: "Depth", value: m(r.footprint.max[0] - r.footprint.min[0]) },
-        ...(r.height !== undefined ? [{ id: "height", label: "Height", value: m(r.height) }] : [])] },
-      { id: "model", label: "Model", properties: [{ id: "build", label: "Build", value: r.label + " (" + (editionOf(r.id) || r.asset + "@" + r.version) + ")" }] },
+    const decisions: Decision[] = [
+      // the model by its name; which build of it is what a confirmation compares
+      { id: "model", label: "Model", value: r.label, basis: editionOf(r.id) || r.asset + "@" + r.version },
+      placement(i, r, walls),
     ];
-    const joints = r.joints.filter(j => !j.locked);
-    if (joints.length) groups.push({ id: "settings", label: "Settings", properties: joints.map(j => ({ id: j.id, label: j.label ?? j.id, value: jointValue(j, i.pose[j.id] ?? j.neutral) })) });
-    const screens = r.screens ?? [];
-    if (screens.length) {
-      groups.push({ id: "screens", label: screens.length > 1 ? "Screen sizes" : "Screen size", properties: screens.map(s => ({ id: s.id, label: s.label, value: s.size[0].toFixed(2) + " × " + s.size[1].toFixed(2) + " m" })) });
-      groups.push({ id: "resolution", label: "Resolution", properties: screens.map(s => ({ id: s.id, label: s.label, value: "not stated" })) });
+    // the adjustments set up before use, one decision for each section of them ("Monitor: height" is in "Monitor")
+    const sections = new Map<string, string[]>();
+    for (const j of r.joints) {
+      if (j.locked || j.control) continue;
+      const label = j.label ?? j.id, cut = label.indexOf(": ");
+      let section = cut < 0 ? label : label.slice(0, cut), part = cut < 0 ? "" : label.slice(cut + 2);
+      // a joint the words have no section for ("Other: mount height") is a section of its own
+      if (section === "Other" && part) { section = part[0]!.toUpperCase() + part.slice(1); part = ""; }
+      const value = jointValue(j, i.pose[j.id] ?? j.neutral);
+      sections.set(section, [...sections.get(section) ?? [], part ? part + " " + value : value]);
     }
-    objects.push({ id: i.id, label: i.label, kind: r.kind, groups });
+    for (const [section, values] of sections) decisions.push({ id: "set-" + slug(section), label: section, value: values.join(" · ") });
+    objects.push({ id: i.id, label: i.label, kind: r.kind, decisions });
   }
-  const room = scene.room, outline = roomOutline(room), walls = roomWalls(room);
-  const groups: DesignGroup[] = [
-    { id: "shape", label: "Shape", properties: [
-      { id: "corners", label: "Corners", value: String(outline.length) },
-      { id: "box", label: "Width × depth", value: room.width.toFixed(2) + " × " + room.depth.toFixed(2) + " m" },
-      { id: "height", label: "Ceiling height", value: m(room.height) }] },
-    ...walls.map(w => ({ id: "wall-" + w.index, label: w.name[0]!.toUpperCase() + w.name.slice(1) + " wall", properties: [
-      { id: "ends", label: "From, to", value: xy(w.a) + " to " + xy(w.b) }, { id: "length", label: "Length", value: m(w.length) }] })),
+  const outline = roomOutline(room);
+  const decisions: Decision[] = [
+    { id: "floor", label: "Floor", value: room.width.toFixed(2) + " × " + room.depth.toFixed(2) + " m" + (room.outline ? ", " + outline.length + " corners" : ""),
+      ...(room.outline ? { basis: outline.map(([x, y]) => x.toFixed(2) + " " + y.toFixed(2)).join(", ") } : {}) },
+    { id: "ceiling", label: "Ceiling height", value: m(room.height) },
   ];
   for (const key of ["door", "window"] as const) {
     const span = openingSpan(room, key);
-    if (!span) continue;
-    groups.push({ id: key, label: key === "door" ? "Door" : "Window", properties: [
-      { id: "wall", label: "In wall", value: span.wall.name + " wall" },
-      { id: "along", label: "Along the wall", value: span.from.toFixed(2) + " to " + span.to.toFixed(2) + " m" },
-      { id: "width", label: "Width", value: m(span.to - span.from) }] });
+    if (span) decisions.push({ id: key, label: key === "door" ? "Door" : "Window", value: m(span.to - span.from) + " wide, " + span.wall.name + " wall, " + m(span.from) + " from its corner" });
   }
   const cabling = scene.layers?.cabling, floor = plain(cabling) && plain(cabling.floor) ? cabling.floor.void : undefined;
-  if (typeof floor === "number" && Number.isFinite(floor)) groups.push({ id: "raised-floor", label: "Raised floor", properties: [{ id: "void", label: "Void depth", value: m(floor) }] });
-  objects.push({ id: ROOM_OBJECT, label: "Room", kind: "room", groups });
+  if (typeof floor === "number" && Number.isFinite(floor)) decisions.push({ id: "raised-floor", label: "Raised floor", value: m(floor) + " void" });
+  objects.push({ id: ROOM_OBJECT, label: "Room", kind: "room", decisions });
   return objects;
 }
 
 const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
-function validState(x: unknown): x is DesignState {
-  if (!plain(x) || typeof x.at !== "string") return false;
-  if (x.s === "confirmed") return typeof x.value === "string";
-  if (x.s === "deficient") return typeof x.value === "string" && (x.note === undefined || typeof x.note === "string");
-  if (x.s === "na") return x.note === undefined || typeof x.note === "string";
-  return x.s === "delegated" && typeof x.owner === "string" && (x.note === undefined || typeof x.note === "string");
+const optional = (x: Record<string, unknown>, ...keys: string[]) => keys.every(k => x[k] === undefined || typeof x[k] === "string");
+const KEPT = ["confirmed", "deficient", "na", "delegated"];
+const validPrev = (x: unknown): x is DesignPrev => plain(x) && KEPT.includes(x.s as string) && typeof x.at === "string" && optional(x, "value", "note", "owner", "due", "by");
+/** A stored state as it is kept: anything malformed is none, and a malformed `prev` is left out of it. */
+function validState(x: unknown): DesignState | undefined {
+  if (!plain(x) || typeof x.at !== "string" || !optional(x, "by", "note")) return undefined;
+  const { prev, ...own } = x, ok = x.s === "confirmed" ? typeof x.value === "string" && optional(x, "basis")
+    : x.s === "deficient" ? typeof x.value === "string" && optional(x, "basis", "owner", "due")
+    : x.s === "na" ? true
+    : x.s === "delegated" ? typeof x.owner === "string" && optional(x, "due")
+    : x.s === "open" && validPrev(prev);
+  if (!ok) return undefined;
+  return (validPrev(prev) ? { ...own, prev } : own) as DesignState;
+}
+/** What a state keeps of the one it replaces. */
+export function prevOf(s: DesignState): DesignPrev {
+  if (s.s === "open") return s.prev;
+  const { prev: _, basis: __, ...rest } = s as DesignState & { basis?: string };
+  return rest as DesignPrev;
 }
 /** Lenient: the stored states, with anything malformed left out (a damaged block never stops a scene). */
 export function designOf(scene: Pick<RoomScene, "layers">): DesignBlock {
@@ -110,39 +171,54 @@ export function designOf(scene: Pick<RoomScene, "layers">): DesignBlock {
   if (!plain(block)) return out;
   for (const [object, props] of Object.entries(block)) {
     if (!plain(props)) continue;
-    const kept = Object.fromEntries(Object.entries(props).filter(([, s]) => validState(s))) as Record<string, DesignState>;
+    const kept: Record<string, DesignState> = {};
+    for (const [k, s] of Object.entries(props)) { const v = validState(s); if (v) kept[k] = v; }
     if (Object.keys(kept).length) out[object] = kept;
   }
   return out;
 }
 
-/** A property's key within its object. */
-export const propertyKey = (group: string, property: string) => group + "/" + property;
-export function propertyState(stored: Record<string, DesignState> | undefined, group: string, p: DesignProperty): PropertyState {
-  const s = stored?.[propertyKey(group, p.id)];
+/** A decision's state now. */
+export function decisionState(stored: Record<string, DesignState> | undefined, d: Decision): DecisionState {
+  const s = stored?.[d.id];
   if (!s) return { s: "open" };
-  if ((s.s === "confirmed" || s.s === "deficient") && s.value !== p.value) return { s: "open", was: s.value, had: s.s };
+  if ((s.s === "confirmed" || s.s === "deficient") && (s.basis ?? s.value) !== (d.basis ?? d.value)) {
+    const { s: had, value: was, basis: _, ...rest } = s as typeof s & { basis?: string };
+    return { s: "open", was, had, ...rest };
+  }
   return s;
 }
-/** Counts of an object's (or a group's) properties by state. */
-export function designCounts(stored: Record<string, DesignState> | undefined, groups: readonly DesignGroup[]) {
-  let total = 0, confirmed = 0, na = 0, deficient = 0, delegated = 0, changed = 0;
-  for (const g of groups) for (const p of g.properties) {
-    const s = propertyState(stored, g.id, p);
-    total++;
-    if (s.s === "confirmed") confirmed++;
-    else if (s.s === "na") na++;
-    else if (s.s === "deficient") deficient++;
-    else if (s.s === "delegated") delegated++;
-    else if (s.was !== undefined) changed++;
+/** What a confirmation or a deficiency keeps of a decision. */
+export const keptOf = (d: Decision) => ({ value: d.value, ...(d.basis !== undefined ? { basis: d.basis } : {}) });
+export interface DesignCounts { total: number; settled: number; deficient: number; changed: number; open: number; waiting: number }
+/** Counts of an object's decisions by state (`open`: unchecked and not changed). */
+export function designCounts(stored: Record<string, DesignState> | undefined, decisions: readonly Decision[]): DesignCounts {
+  const c = { total: 0, settled: 0, deficient: 0, changed: 0, open: 0, waiting: 0 };
+  for (const d of decisions) {
+    const s = decisionState(stored, d);
+    c.total++;
+    if (settled(s)) c.settled++;
+    else if (s.s === "deficient") c.deficient++;
+    else if (s.s === "delegated") c.waiting++;
+    else if (s.was !== undefined) c.changed++;
+    else c.open++;
   }
-  return { total, confirmed, na, deficient, delegated, changed };
+  return c;
 }
-/** Something deficient first; then settled (confirmed or not applicable) as before. */
-export function designLook(c: { total: number; confirmed: number; na: number; deficient: number; delegated: number }): DesignLook {
-  const ok = c.confirmed + c.na;
-  if (c.deficient) return "deficient";
-  if (ok === c.total) return "confirmed";
-  if (c.delegated) return ok ? "delegated-partly" : "delegated";
-  return ok ? "partly" : "open";
+export function designStatus(c: DesignCounts): DesignStatus {
+  return c.deficient ? "deficient" : c.changed ? "changed" : c.open ? "open" : c.waiting ? "waiting" : "done";
 }
+/** How an object is shaded in the views (null: its own colours, everything settled): something deficient (red); something
+ *  changed since it was confirmed (orange); nothing settled yet (white); some settled (white with grey stripes); waiting on
+ *  someone with nothing settled (amber) or with some settled (amber with white stripes). */
+export type DesignLook = "deficient" | "changed" | "open" | "partly" | "waiting" | "waiting-partly";
+export const DESIGN_LOOKS: readonly DesignLook[] = ["deficient", "changed", "open", "partly", "waiting", "waiting-partly"];
+export function designLook(c: DesignCounts): DesignLook | null {
+  const status = designStatus(c);
+  if (status === "done") return null;
+  if (status === "open") return c.settled ? "partly" : "open";
+  if (status === "waiting") return c.settled ? "waiting-partly" : "waiting";
+  return status;
+}
+/** A due date as the server takes it: YYYY-MM-DD, a real day. */
+export const validDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s + "T12:00:00Z")) && new Date(s + "T12:00:00Z").toISOString().slice(0, 10) === s;

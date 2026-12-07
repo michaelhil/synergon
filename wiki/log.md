@@ -2060,3 +2060,40 @@ Release **20261207T185502Z-fcc5a2c** (the entry above), on the owner's word. The
 public site in headless, muted Chrome (*tested*, once, read only): the command catalogue offers `deficient` and `na`, the
 Control room example's legend has the *Something deficient* row, the room's status button says what a click gives, no
 page error. The four reviewers' findings are in the owner's hands (the next step is the owner's choice).
+
+## 2026-12-07 · Design mode version 2, reviewed and fixed (not released)
+
+The owner said *Yes, start it* to the simpler design the four reviewers proposed for version 1, and while it was built: keep
+the objects shaded by status ("good, bad and ugly" at a glance), with the quieter badges as an option. Version 2 (branch
+`design-v2`, [design mode](50-implementation/design-mode.md)): a few decisions per object derived the same way for every
+asset instead of 247 raw properties; placement as gaps to the walls; the review and each object's decisions inside the
+Layout panel; changed since checked; assign with owner, due date and note; badges in both views; *Colours* / *Badges only*.
+
+The same four reviewers (UI, UX, graphic design, project management) then reviewed version 2 on a local demo in headless,
+muted Chrome. All four: clearly better. Their worst findings, and what was done:
+
+- *The tracker forgets* (project management): assigning a deficient decision erased its red X; a note vanished when a value
+  changed or a decision was reopened; a removed object's open items vanished and a new object with its id took them over;
+  restoring a named version wiped the sign-offs. Now a deficient decision assigned stays deficient with its owner and due
+  date; every state keeps the one it replaced (`prev`); a changed decision keeps its note, owner and who checked it; removed
+  objects' decisions are listed, kept for Undo and can be discarded, and their id is refused to a new object; a restore keeps
+  today's decisions; `design.set` says which decisions an assignment skipped.
+- *Rows slide under the pointer* (UI): a settled row vanished and the next took its place, so a second click confirmed a
+  decision nobody had looked at. Rows settled in the list now stay in place until their group is folded. *Next to do* walks
+  the list; while an object is picked the review is one line and the object's decisions come next, titled with its name,
+  the decision highlighted; clicking an object, a part or a badge in either view shows them too; Escape goes back.
+- *The room floods the view* and *the lighting view crushes the colours* (graphics): one deficient room decision turned the
+  whole floor red. The room now never colours its floor, only its walls and only for deficient, changed or waiting, and has
+  its own badge; each look gives off a share of its own colour (`runtime-lighting.toml` `[design] self_light`, 0.35); the
+  warm colours differ in lightness (red darker, amber lighter with dark marks); waiting is a clock everywhere; overdue a red
+  ring; badges that would overlap move aside; gap lines in the selection's teal on a light casing, with "was" after a change.
+- Smaller: the screens decision (a repeat of the model) dropped; the model by its name; adjustments signed ("height +0.04 m")
+  so they never read as sizes; a second gap for an object against a wall; the not-applicable-through-deficient form bug;
+  overdue first, owners merged without regard to capitals, past names suggested; the CSV with the scene, revision, ids,
+  overdue and before, and cells a spreadsheet would read as formulas escaped; the assign form's owner on its own row; a key
+  to the marks; a line for decisions on objects of a layer that is off. 72 decisions in the demo.
+
+Left (on the page's *Not done yet*): one Tab stop per row, values that open their editors, Revert, viewing and clearance
+decisions, a door decision colouring only its wall, the cabling colours near the changed orange and the outline blue.
+Tested: `server/room-design.test.ts` (17) and `server/project.test.ts` (8) pass; `tools/room-programs-check.ts design` and
+`tools/room-edit-path-check.ts` pass; pictures of a local demo (headless, muted). Not committed, not released.

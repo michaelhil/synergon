@@ -1,6 +1,7 @@
-// Design mode's commands on the real library: every object's properties derived from the scene and the builds, design.set
-// confirming, delegating and reopening (whole object, a group, one property), a confirmation that no longer matches, undo
-// per object, edits of different objects at the same version, history entry sizes, transfer and the MCP tools.
+// Design mode's commands on the real library: every object's decisions derived from the scene and the builds (model,
+// placement, the adjustments set up before use, screens; the room's floor, ceiling, door, window), design.set confirming,
+// flagging, assigning and reopening, a confirmation that no longer matches, undo per object, edits of different objects at
+// the same version, history entry sizes, transfer and the MCP tools.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,6 +10,8 @@ import { loadRoomLibrary } from "./room-library.ts";
 import { newRoom, parseRoom, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 import { sceneShape } from "./project-package.ts";
 import { roomToolList } from "../shared/room-commands.ts";
+import { wallGaps } from "../shared/room-design.ts";
+import { roomWalls } from "../shared/room-shape.ts";
 import type { RoomCatalog } from "../shared/room.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "room-design-"));
@@ -24,36 +27,50 @@ const refused = (record: RoomRecord, id: string, args: object, expectedVersion?:
   try { run(record, id, args, expectedVersion); } catch (e) { if (e instanceof RoomError) return e.code; throw e; }
   return "accepted";
 };
-const props = (o: any) => o.groups.flatMap((g: any) => g.properties.map((p: any) => ({ key: g.id + "/" + p.id, ...p })));
+const one = (r: RoomRecord, object: string) => run(r, "design.list", { instance: object }).result.objects[0];
+const decision = (r: RoomRecord, object: string, id: string) => one(r, object).decisions.find((d: any) => d.id === id);
 
-describe("which properties", () => {
-  test("every placed asset and the room, all open at first, with values from the scene and the builds", () => {
+describe("which decisions", () => {
+  test("every placed asset and the room, all open at first, a few human decisions each", () => {
     const r = demo(), list = run(r, "design.list").result;
     expect(list.objects.map((o: any) => o.id)).toEqual([...r.scene.instances.map(i => i.id), "room"]);
-    expect(list.looks).toEqual({ open: list.objects.length });
+    expect(list.statuses.open).toBe(list.objects.length);
     for (const o of list.objects) {
-      expect(o.counts.confirmed).toBe(0);
-      for (const p of props(o)) { expect(p.s).toBe("open"); expect(p.value).not.toBe(""); }
+      expect(o.counts.settled).toBe(0);
+      expect(o.decisions.length).toBeLessThanOrEqual(10);
+      for (const d of o.decisions) { expect(d.s).toBe("open"); expect(d.value).not.toBe(""); expect(d.basis).toBeUndefined(); }
     }
-    const first = list.objects[0], item = r.scene.instances[0]!;
-    expect(first.groups.slice(0, 3).map((g: any) => g.label)).toEqual(["Position", "Size", "Model"]);
-    expect(props(first).find((p: any) => p.key === "position/east").value).toBe(item.x.toFixed(2) + " m");
+    const first = list.objects[0];
+    expect(first.decisions.slice(0, 2).map((d: any) => d.id)).toEqual(["model", "placement"]);
+    expect(first.decisions[1].value).toMatch(/^\d+\.\d\d m to the [a-z-]+ wall · (\d+\.\d\d m to the [a-z-]+ wall · )?turned \d+°$/);
     const room = list.objects.at(-1);
-    expect(room.groups.map((g: any) => g.id)).toContain("shape");
-    expect(room.groups.filter((g: any) => g.id.startsWith("wall-")).length).toBeGreaterThanOrEqual(4);
-    expect(props(room).find((p: any) => p.key === "shape/height").value).toBe(r.scene.room.height.toFixed(2) + " m");
+    expect(room.decisions.map((d: any) => d.id)).toEqual(expect.arrayContaining(["floor", "ceiling", "door"]));
+    expect(room.decisions.find((d: any) => d.id === "ceiling").value).toBe(r.scene.room.height.toFixed(2) + " m");
   });
-  test("assets with screens list their sizes and an unstated resolution; adjustable ones their settings", () => {
-    const all = run(demo(), "design.list").result.objects;
-    const screened = all.filter((o: any) => o.groups.some((g: any) => g.id === "screens"));
-    expect(screened.length).toBeGreaterThan(0);
-    for (const o of screened) {
-      const sizes = o.groups.find((g: any) => g.id === "screens").properties, res = o.groups.find((g: any) => g.id === "resolution").properties;
-      expect(res.map((p: any) => p.id)).toEqual(sizes.map((p: any) => p.id));
-      for (const p of sizes) expect(p.value).toMatch(/^\d+\.\d\d × \d+\.\d\d m$/);
-      for (const p of res) expect(p.value).toBe("not stated");
+  test("adjustments set up before use are decisions, by section; controls (joysticks, pedals) and locked joints are not", () => {
+    const r = demo(), all = run(r, "design.list").result.objects;
+    const ids = all.flatMap((o: any) => o.decisions.map((d: any) => d.id));
+    expect(ids.some((id: string) => id.startsWith("set-"))).toBe(true);
+    for (const o of all) for (const d of o.decisions) expect(d.label).not.toMatch(/joystick|pedal|press/i);
+    for (const o of all) {
+      const item = r.scene.instances.find(i => i.id === o.id); if (!item) continue;
+      const release = catalog.releases.find(x => x.id === item.release)!;
+      const sections = new Set(release.joints.filter(j => !j.locked && !j.control).map(j => { const [s, p] = (j.label ?? j.id).split(": "); return s === "Other" ? p : s; }));
+      expect(o.decisions.filter((d: any) => d.id.startsWith("set-")).length).toBe(sections.size);
     }
-    expect(all.some((o: any) => o.groups.some((g: any) => g.id === "settings"))).toBe(true);
+    // a setting reads as a setting from its zero, never as a size; the model by its name; no decision repeats the model
+    for (const o of all) for (const d of o.decisions.filter((d: any) => d.id.startsWith("set-")))
+      for (const part of d.value.split(" · ")) expect(part).toMatch(/(^| )([+−]\d|0(\.00)?( m|°)$)/);
+    for (const o of all) { expect(o.decisions.some((d: any) => d.id === "screens")).toBe(false); if (o.id !== "room") expect(o.decisions[0].value).not.toMatch(/@|\(/); }
+  });
+  test("the placement's gaps: square to the two nearest walls of different direction", () => {
+    const room = { width: 6, depth: 4, height: 3, door: { offset: 1, width: 0.9 } } as any, walls = roomWalls(room);
+    const gaps = wallGaps([[1, 0.5], [2, 0.5], [2, 1.5], [1, 1.5]], walls);
+    expect(gaps.map(g => [g.wall, +g.metres.toFixed(3)])).toEqual([["south", 0.5], ["west", 1]]);
+    expect(gaps[0]!.to).toEqual([1, 0]);
+    // against a wall: the gap along it to the wall across, from the corners in line with that wall
+    const against = wallGaps([[2, 0], [3, 0], [3, 0.3], [2, 0.3]], walls);
+    expect(against.map(g => [g.wall, +g.metres.toFixed(3)])).toEqual([["south", 0], ["west", 2]]);
   });
   test("design.list {instance} gives that object only, by id or name", () => {
     const r = demo(), item = r.scene.instances[0]!;
@@ -63,99 +80,108 @@ describe("which properties", () => {
 });
 
 describe("design.set", () => {
-  test("confirm a whole object, a group, one property; reopen; the looks follow", () => {
+  test("confirm a whole object, some decisions; reopen; the statuses follow", () => {
     let r = demo();
-    const [a, b, c] = r.scene.instances;
-    r = run(r, "design.set", { object: a!.id, to: "confirmed" }).record;
-    let got = run(r, "design.set", { object: b!.id, properties: ["position"], to: "confirmed" });
+    const [a, b] = r.scene.instances;
+    r = run(r, "design.set", { object: a!.id, to: "confirmed", by: " Ana " }).record;
+    const got = run(r, "design.set", { object: b!.id, decisions: ["placement", "model"], to: "confirmed" });
     r = got.record;
-    expect(got.result.look).toBe("partly");
-    expect(got.result.counts.confirmed).toBe(3);
-    r = run(r, "design.set", { object: c!.id, properties: ["size/width"], to: "confirmed" }).record;
+    expect(got.result.counts.settled).toBe(2);
+    expect(got.result.status).toBe(got.result.counts.total > 2 ? "open" : "done");
     const list = run(r, "design.list").result;
-    const look = (id: string) => list.objects.find((o: any) => o.id === id).look;
-    expect([look(a!.id), look(b!.id), look(c!.id), look("room")]).toEqual(["confirmed", "partly", "partly", "open"]);
-    const stored = (r.scene.layers as any).design[b!.id]["position/east"];
-    expect(stored).toMatchObject({ s: "confirmed", value: b!.x.toFixed(2) + " m" });
+    expect(list.objects.find((o: any) => o.id === a!.id).status).toBe("done");
+    const stored = (r.scene.layers as any).design[a!.id].placement;
+    expect(stored).toMatchObject({ s: "confirmed", by: "Ana" });
     expect(stored.at).toMatch(/^\d{4}-\d\d-\d\d$/);
-    got = run(r, "design.set", { object: a!.id, properties: ["model"], to: "open" });
-    expect(got.result.look).toBe("partly");
-    // reopening everything removes the object's block, and the layer with the last one
-    r = run(got.record, "design.set", { object: a!.id, to: "open" }).record;
+    // reopening everything leaves every decision unchecked, each keeping what it was
+    r = run(r, "design.set", { object: a!.id, to: "open" }).record;
     r = run(r, "design.set", { object: b!.id, to: "open" }).record;
-    r = run(r, "design.set", { object: c!.id, to: "open" }).record;
-    expect(r.scene.layers?.design).toBeUndefined();
+    for (const o of [a!, b!]) expect(one(r, o.id).counts.open).toBe(one(r, o.id).counts.total);
+    expect((r.scene.layers as any).design[a!.id].placement).toMatchObject({ s: "open", prev: { s: "confirmed", by: "Ana" } });
   });
-  test("delegate with owner and note; confirmed properties stay confirmed; owner is required", () => {
+  test("assign with owner, due date and note; settled decisions stay; owner is required, the due date a day", () => {
     let r = demo();
     const item = r.scene.instances[0]!;
-    r = run(r, "design.set", { object: item.id, properties: ["position/east"], to: "confirmed" }).record;
-    const got = run(r, "design.set", { object: item.label, properties: ["position"], to: "delegated", owner: " Facilities ", note: "Check the floor box" });
-    expect(got.result.look).toBe("delegated-partly");
-    const position = got.result.groups.find((g: any) => g.id === "position").properties;
-    expect(position.map((p: any) => p.s)).toEqual(["confirmed", "delegated", "delegated"]);
-    expect(position[1]).toMatchObject({ owner: "Facilities", note: "Check the floor box" });
+    r = run(r, "design.set", { object: item.id, decisions: ["model"], to: "confirmed" }).record;
+    const got = run(r, "design.set", { object: item.label, to: "delegated", owner: " Facilities ", due: "2027-01-15", note: "Check the floor box" });
+    expect(got.result.status).toBe("waiting");
+    expect(got.result.decisions[0].s).toBe("confirmed");
+    expect(got.result.decisions[1]).toMatchObject({ s: "delegated", owner: "Facilities", due: "2027-01-15", note: "Check the floor box" });
     expect(refused(r, "design.set", { object: item.id, to: "delegated" })).toBe("invalid_args");
     expect(refused(r, "design.set", { object: item.id, to: "delegated", owner: "  " })).toBe("invalid_args");
-    // only delegated, nothing confirmed
-    const only = run(demo(), "design.set", { object: "room", properties: ["door"], to: "delegated", owner: "Architect" });
-    expect(only.result.look).toBe("delegated");
+    expect(refused(r, "design.set", { object: item.id, to: "delegated", owner: "A", due: "2027-02-30" })).toBe("invalid_args");
+    expect(refused(r, "design.set", { object: item.id, to: "delegated", owner: "A", due: "soon" })).toBe("invalid_args");
   });
-  test("unknown properties, objects and malformed arguments are refused", () => {
+  test("unknown decisions, objects and malformed arguments are refused", () => {
     const r = demo(), item = r.scene.instances[0]!;
-    expect(refused(r, "design.set", { object: item.id, properties: ["position/up"], to: "confirmed" })).toBe("unknown_property");
-    expect(refused(r, "design.set", { object: item.id, properties: ["colour"], to: "confirmed" })).toBe("unknown_property");
+    expect(refused(r, "design.set", { object: item.id, decisions: ["colour"], to: "confirmed" })).toBe("unknown_decision");
     expect(refused(r, "design.set", { object: "no such desk", to: "confirmed" })).toBe("unknown_instance");
     expect(refused(r, "design.set", { object: item.id, to: "maybe" })).toBe("invalid_args");
     expect(refused(r, "design.set", { object: item.id })).toBe("invalid_args");
     expect(refused(r, "design.set", { object: item.id, to: "delegated", owner: "x".repeat(81) })).toBe("invalid_args");
+    expect(refused(r, "design.set", { object: item.id, to: "confirmed", by: "x".repeat(81) })).toBe("invalid_args");
   });
-  test("a confirmed position that was changed afterwards counts as open and says what it was", () => {
+  test("a confirmed placement that was changed afterwards counts as changed and says what it was", () => {
     let r = demo();
     const item = r.scene.instances[0]!;
-    r = run(r, "design.set", { object: item.id, properties: ["position"], to: "confirmed" }).record;
-    r = run(r, "instances.move", { instance: item.id, x: item.x + 0.25 }).record;
-    const east = run(r, "design.list", { instance: item.id }).result.objects[0].groups[0].properties[0];
-    expect(east).toMatchObject({ s: "open", was: item.x.toFixed(2) + " m", value: (item.x + 0.25).toFixed(2) + " m" });
-    // confirming again stores the new value
-    r = run(r, "design.set", { object: item.id, properties: ["position/east"], to: "confirmed" }).record;
-    expect((r.scene.layers as any).design[item.id]["position/east"].value).toBe((item.x + 0.25).toFixed(2) + " m");
+    r = run(r, "design.set", { object: item.id, decisions: ["placement"], to: "confirmed" }).record;
+    const before = decision(r, item.id, "placement").value;
+    r = run(r, "instances.move", { instance: item.id, x: item.x + 0.25, y: item.y + 0.25 }).record;
+    expect(decision(r, item.id, "placement")).toMatchObject({ s: "open", was: before, had: "confirmed" });
+    expect(one(r, item.id).status).toBe("changed");
+    // moved back where it was confirmed: confirmed again
+    r = run(r, "instances.move", { instance: item.id, x: item.x, y: item.y }).record;
+    expect(decision(r, item.id, "placement").s).toBe("confirmed");
   });
-  test("deficient and not applicable: stored with a note, the looks follow, not applicable counts as settled", () => {
+  test("deficient and not applicable: stored with a note, the statuses follow, not applicable counts as settled", () => {
     let r = demo();
-    const item = r.scene.instances[0]!, look = (rec: RoomRecord) => run(rec, "design.list", { instance: item.id }).result.objects[0];
-    r = run(r, "design.set", { object: item.id, properties: ["position"], to: "deficient", note: "Blocks the escape route" }).record;
-    const stored = (r.scene.layers as any).design[item.id];
-    expect(stored["position/east"]).toMatchObject({ s: "deficient", value: item.x.toFixed(2) + " m", note: "Blocks the escape route" });
-    expect(look(r).look).toBe("deficient");
-    expect(look(r).counts).toMatchObject({ deficient: 3, confirmed: 0, na: 0 });
-    // everything else not applicable, then the position confirmed: all settled, its own colours
+    const item = r.scene.instances[0]!;
+    r = run(r, "design.set", { object: item.id, decisions: ["placement"], to: "deficient", note: "Blocks the escape route" }).record;
+    expect((r.scene.layers as any).design[item.id].placement).toMatchObject({ s: "deficient", note: "Blocks the escape route" });
+    expect(one(r, item.id).status).toBe("deficient");
+    // flagged again without a note keeps the note
+    r = run(r, "design.set", { object: item.id, decisions: ["placement"], to: "deficient" }).record;
+    expect((r.scene.layers as any).design[item.id].placement.note).toBe("Blocks the escape route");
     r = run(r, "design.set", { object: item.id, to: "na" }).record;
-    expect(look(r).counts.na).toBe(look(r).counts.total);
-    r = run(r, "design.set", { object: item.id, properties: ["position"], to: "confirmed" }).record;
-    expect(look(r).look).toBe("confirmed");
-    expect(look(r).counts.confirmed).toBe(3);
-    // delegating leaves settled ones (confirmed, not applicable) alone and takes a deficient one
-    r = run(r, "design.set", { object: item.id, properties: ["size"], to: "deficient" }).record;
-    r = run(r, "design.set", { object: item.id, to: "delegated", owner: "Vendor" }).record;
+    expect(one(r, item.id).counts.settled).toBe(one(r, item.id).counts.total);
+    expect(one(r, item.id).status).toBe("done");
+    // assigning leaves settled ones alone (and says so) and a deficient one stays deficient, with its owner and note
+    r = run(r, "design.set", { object: item.id, decisions: ["model"], to: "deficient", note: "Wrong edition" }).record;
+    const got = run(r, "design.set", { object: item.id, to: "delegated", owner: "Vendor", due: "2027-01-10" });
+    expect(got.result.skipped).toEqual(expect.arrayContaining([{ decision: "placement", reason: "not applicable" }]));
+    r = got.record;
     const after = (r.scene.layers as any).design[item.id];
-    expect(after["position/east"].s).toBe("confirmed"); expect(after["model/build"].s).toBe("na"); expect(after["size/width"]).toMatchObject({ s: "delegated", owner: "Vendor" });
-    // a deficiency whose value changed reopens, saying what it was
-    r = run(r, "design.set", { object: item.id, properties: ["position/north"], to: "deficient" }).record;
-    r = run(r, "instances.move", { instance: item.id, y: item.y + 0.5 }).record;
-    expect(look(r).groups[0].properties[1]).toMatchObject({ s: "open", had: "deficient", was: item.y.toFixed(2) + " m" });
-    // open clears every state
+    expect(after.placement.s).toBe("na"); expect(after.model).toMatchObject({ s: "deficient", owner: "Vendor", due: "2027-01-10", note: "Wrong edition" });
+    expect(one(r, item.id).status).toBe("deficient");
+    // reopened, it is unchecked and keeps what it was: the note is never lost
     r = run(r, "design.set", { object: item.id, to: "open" }).record;
-    expect((r.scene.layers as any)?.design?.[item.id]).toBeUndefined();
-    expect(refused(r, "design.set", { object: item.id, to: "wrong" })).toBe("invalid_args");
+    expect(one(r, item.id).counts.open).toBe(one(r, item.id).counts.total);
+    expect(decision(r, item.id, "model")).toMatchObject({ s: "open", prev: { s: "deficient", note: "Wrong edition", owner: "Vendor" } });
+    r = run(r, "design.set", { object: item.id, decisions: ["model"], to: "confirmed" }).record;
+    expect(decision(r, item.id, "model")).toMatchObject({ s: "confirmed", prev: { s: "deficient", note: "Wrong edition" } });
   });
-  test("a room change reopens the room's confirmed shape", () => {
+  test("a removed object's decisions are kept for Undo, listed, can be discarded, and never go to a new object", () => {
     let r = demo();
-    r = run(r, "design.set", { object: "room", properties: ["shape/height"], to: "confirmed" }).record;
+    const item = r.scene.instances.find(i => !r.scene.people.some(p => p.seat === i.id))!;
+    r = run(r, "design.set", { object: item.id, decisions: ["model"], to: "deficient", note: "Too old" }).record;
+    const gone = run(r, "instances.remove", { instance: item.id });
+    expect(gone.result.design).toEqual({ kept: 1, unsettled: 1 });
+    r = gone.record;
+    expect(run(r, "design.list").result.removed).toEqual([{ id: item.id, kept: 1, unsettled: 1 }]);
+    expect(refused(r, "instances.add", { release: item.release, instance: item.id })).toBe("duplicate_instance");
+    expect(refused(r, "design.set", { object: item.id, to: "confirmed" })).toBe("removed");
+    const back = run(r, "undo").record;
+    expect(decision(back, item.id, "model")).toMatchObject({ s: "deficient", note: "Too old" });
+    r = run(r, "design.set", { object: item.id, to: "open" }).record;
+    expect(run(r, "design.list").result.removed).toBeUndefined();
+    expect(refused(r, "instances.add", { release: item.release, instance: item.id })).toBe("accepted");
+  });
+  test("a room change reopens the room's confirmed ceiling and leaves its floor", () => {
+    let r = demo();
+    r = run(r, "design.set", { object: "room", decisions: ["ceiling", "floor"], to: "confirmed" }).record;
     r = run(r, "room.set", { height: r.scene.room.height + 0.2 }).record;
-    const height = run(r, "design.list", { instance: "room" }).result.objects[0].groups[0].properties.find((p: any) => p.id === "height");
-    expect(height.s).toBe("open");
-    expect(height.was).toBeDefined();
+    expect(decision(r, "room", "ceiling")).toMatchObject({ s: "open", had: "confirmed" });
+    expect(decision(r, "room", "floor").s).toBe("confirmed");
   });
 });
 
@@ -164,34 +190,34 @@ describe("history and concurrency", () => {
     let r = demo();
     const [a, b] = r.scene.instances;
     r = run(r, "design.set", { object: a!.id, to: "confirmed" }).record;
-    r = run(r, "design.set", { object: b!.id, properties: ["model"], to: "confirmed" }).record;
-    r = run(r, "design.set", { object: a!.id, properties: ["position"], to: "open" }).record;
+    r = run(r, "design.set", { object: b!.id, decisions: ["model"], to: "confirmed" }).record;
+    r = run(r, "design.set", { object: a!.id, decisions: ["placement"], to: "open" }).record;
     expect(r.history.at(-1)!.key).toBe("layer/design/" + a!.id);
     r = run(r, "undo").record;
     const design = (r.scene.layers as any).design;
-    expect(Object.keys(design[a!.id]).length).toBe(run(r, "design.list", { instance: a!.id }).result.objects[0].counts.total);
-    expect(Object.keys(design[b!.id])).toEqual(["model/build"]);
+    expect(Object.keys(design[a!.id]).length).toBe(one(r, a!.id).counts.total);
+    expect(Object.keys(design[b!.id])).toEqual(["model"]);
   });
   test("edits of different objects made at the same version both go through; a moved object refuses an old confirmation", () => {
     const start = demo(), v = start.scene.version, [a, b] = start.scene.instances;
     let r = run(start, "design.set", { object: a!.id, to: "confirmed" }, v).record;
     r = run(r, "design.set", { object: b!.id, to: "confirmed" }, v).record;
     r = run(r, "design.set", { object: "room", to: "confirmed" }, v).record;
-    expect(run(r, "design.list").result.looks.confirmed).toBe(3);
+    expect(run(r, "design.list").result.statuses.done).toBe(3);
     const w = r.scene.version;
     r = run(r, "instances.move", { instance: a!.id, x: a!.x + 0.1 }, w).record;
-    expect(refused(r, "design.set", { object: a!.id, properties: ["position"], to: "confirmed" }, w)).toBe("stale");
-    expect(refused(r, "design.set", { object: b!.id, properties: ["position"], to: "open" }, w)).toBe("accepted");
+    expect(refused(r, "design.set", { object: a!.id, decisions: ["placement"], to: "confirmed" }, w)).toBe("stale");
+    expect(refused(r, "design.set", { object: b!.id, decisions: ["placement"], to: "open" }, w)).toBe("accepted");
   });
-  test("history entries stay small: one property's edit and a whole object's", () => {
+  test("history entries stay small", () => {
     let r = demo();
     const item = r.scene.instances[0]!;
-    r = run(r, "design.set", { object: item.id, properties: ["position/east"], to: "confirmed" }).record;
-    r = run(r, "design.set", { object: item.id, properties: ["position/north"], to: "confirmed" }).record;
-    expect(JSON.stringify(r.history.at(-1)).length).toBeLessThan(300);
+    r = run(r, "design.set", { object: item.id, decisions: ["model"], to: "confirmed" }).record;
+    r = run(r, "design.set", { object: item.id, decisions: ["placement"], to: "confirmed" }).record;
+    expect(JSON.stringify(r.history.at(-1)).length).toBeLessThan(600);
     r = run(r, "design.set", { object: item.id, to: "delegated", owner: "Facilities", note: "n".repeat(600) }).record;
     r = run(r, "design.set", { object: item.id, to: "open" }).record;
-    expect(JSON.stringify(r.history.at(-1)).length).toBeLessThan(40_000);
+    expect(JSON.stringify(r.history.at(-1)).length).toBeLessThan(10_000);
   });
 });
 
@@ -202,12 +228,12 @@ describe("storage, transfer and agents", () => {
     r = run(r, "design.set", { object: item.id, to: "confirmed" }).record;
     const back = parseRoom(JSON.stringify(r));
     expect(back.scene.layers).toEqual(r.scene.layers);
-    const broken = parseRoom(JSON.stringify({ ...r, scene: { ...r.scene, layers: { design: { [item.id]: { "position/east": { s: "confirmed" } }, room: 3 } } } }));
-    expect(run(broken, "design.list").result.looks).toEqual({ open: r.scene.instances.length + 1 });
+    const broken = parseRoom(JSON.stringify({ ...r, scene: { ...r.scene, layers: { design: { [item.id]: { placement: { s: "confirmed" } }, room: 3 } } } }));
+    expect(run(broken, "design.list").result.statuses.open).toBe(r.scene.instances.length + 1);
   });
   test("a project transfer keeps the design layer", () => {
     let r = demo();
-    r = run(r, "design.set", { object: "room", properties: ["door"], to: "delegated", owner: "Architect" }).record;
+    r = run(r, "design.set", { object: "room", decisions: ["door"], to: "delegated", owner: "Architect" }).record;
     expect(sceneShape(structuredClone(r.scene)).layers).toEqual(r.scene.layers);
   });
   test("the MCP tool list has design_list (a read) and design_set (an edit with expectedVersion)", () => {

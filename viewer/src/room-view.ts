@@ -19,7 +19,6 @@ import type { AssessShown } from "./assess-room.ts";
 import type { AssessLayer } from "./room-assess-3d.ts";
 import type { PadInput } from "./gamepad.ts";
 import { DESIGN } from "../../shared/room-design-names.ts";
-import type { DesignLook } from "../../shared/room-design.ts";
 
 export type { RoomMeasurement, RoomPlacement, RoomViewCallbacks } from "./room-plan-renderer.ts";
 export type RoomViewMode = "plan" | "3d";
@@ -207,9 +206,11 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   /** The information layers shown in this browser (not a scene edit), and the cabling layer's layer.list reply. */
   let layers=new Set<string>(), cabling:CablingList|null=null;
   const showLegend=()=>{ legend.hidden=!layers.has(CABLING) || !!focused; };
-  // Design mode (room-design-look.ts, loaded when it is first switched on): the looks of the objects, and which looks the
-  // panel's legend outlines. The 3D view draws the looks once their program is built (RoomOrbit.warmDesign).
-  let designRows=new Set<DesignLook>(), designCode:typeof import("./room-design-look.ts")|undefined, designLoading:Promise<void>|undefined, designWarm:RoomOrbit|undefined;
+  // Design mode (room-design-look.ts, loaded when it is first switched on): the objects' statuses and looks, and the objects the
+  // panel's to-do list outlines. The 3D view draws the looks and outlines once their programs are built (RoomOrbit.warmDesign).
+  /** Design mode's shading of the objects by their look; off: the badges alone (a choice of this browser, the panel's). */
+  let designShaded=true;
+  let designOutline:ReadonlySet<string>=new Set(), designCode:typeof import("./room-design-look.ts")|undefined, designLoading:Promise<void>|undefined, designWarm:RoomOrbit|undefined;
   function syncDesign() {
     if (!layers.has(DESIGN) || disposed) return;
     if (!designCode) {
@@ -221,7 +222,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       void o.warmDesign(designCode.designMaterials(), designCode.designSilhouettes()).catch(e=>{ if (designWarm===o) designWarm=undefined; report(e); });
     }
   }
-  /** Two scenes that differ in their design decisions only (and the version): nothing is drawn anew but the looks. */
+  /** Two scenes that differ in their design decisions only (and the version): nothing is drawn anew but the statuses. */
   const designOnly=(a:RoomScene,b:RoomScene)=>{
     if (JSON.stringify(a.layers?.[DESIGN])===JSON.stringify(b.layers?.[DESIGN])) return false;
     const field=(s:RoomScene,k:string)=>JSON.stringify(k==="layers" ? {...s.layers,[DESIGN]:undefined} : (s as unknown as Record<string,unknown>)[k]);
@@ -349,7 +350,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     if (!scene || disposed) return;
     const showMeasurement=!focused || measurement?.instances?.every(id=>id===focused);
     const data:Drawing={scene,releases,models,focused,selected,member,measurement:showMeasurement?measurement:null,hiddenParts,colours,lighting,layers,cabling,
-      overlay:assess && !focused ? assess.plan : null, design:layers.has(DESIGN) && designCode ? designCode.designShown(scene,releases,designRows) : null};
+      overlay:assess && !focused ? assess.plan : null, design:layers.has(DESIGN) && designCode ? designCode.designShown(scene,releases,designOutline,selected,designShaded) : null};
     showLegend();
     for(const model of models.values())if(!focused || model.id===focused)model.applyDisplay(hiddenParts,colours);
     if (mode === "plan") plan.update(data);
@@ -716,8 +717,11 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       cablingLegend(legend,cabling); paint(layers.has(CABLING)===cablingWas ? "look" : "scene");
       stage.dispatchEvent(new Event("rv-layers",{bubbles:true}));
     },
-    /** Design mode: the looks whose objects are outlined (the panel's legend rows that are pressed). */
-    setDesignRows(rows:Iterable<DesignLook>){ designRows=new Set(rows); paint("look"); },
+    /** Design mode: the objects outlined (the to-do groups whose Show is pressed). */
+    setDesignOutline(ids:ReadonlySet<string>){ designOutline=new Set(ids); paint("look"); },
+    /** Design mode: objects shaded by their look (true), or their own colours with the badges alone (false). */
+    setDesignShaded(on:boolean){ if (designShaded===on) return; designShaded=on; paint("look"); },
+    designShaded(){ return designShaded; },
     /** The cabling layer's layer.list reply (drawn while the layer is shown). */
     setCabling(next:CablingList|null){ if(!layers.has(CABLING)) return; cabling=next; cablingLegend(legend,cabling); paint("look"); },
     /** True when a shown asset has lamps (the Settings switch is offered only then). */

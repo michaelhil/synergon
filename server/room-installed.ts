@@ -121,7 +121,7 @@ function prepareSource(pin:string, payload:Payload, at:string) {
     members:[...manifest.components,...manifest.surfaces,...manifest.datums,...manifest.joints].map(n=>({
       id:n.id,...(adjustments.has(n.id) ? {controls:adjustments.get(n.id)} : {}),label:people || n.id.startsWith("J_") ? labelOf(info,n.id) : "label" in n ? n.label : n.id,
       kind:n.id.startsWith("D_") ? "datum" : n.id.startsWith("J_") ? "joint" : "part" })),
-    joints:manifest.joints.map(({id,type,axis,lower,upper,neutral,locked,evidence})=>({id,label:labelOf(info,id),type,axis,lower,upper,neutral,locked,assumed:evidence==="assumed"})),
+    joints:manifest.joints.map(({id,type,axis,lower,upper,neutral,locked,evidence,kind})=>({id,label:labelOf(info,id),type,axis,lower,upper,neutral,locked,assumed:evidence==="assumed",...(kind==="control"?{control:true}:{})})),
     footprint:{min:[min[0]-anchor[0],min[1]-anchor[1]],max:[max[0]-anchor[0],max[1]-anchor[1]]},
     ...(manifest.layer ? {layer:manifest.layer} : {}),...(ports.length ? {ports} : {}),
     height:max[2]-anchor[2],

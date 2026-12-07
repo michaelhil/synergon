@@ -149,13 +149,59 @@
 .rv-cabling-note { display: block; color: #5b6b61; }
 .rv-cabling-problems { display: block; margin-top: 4px; color: #a3400a; cursor: help; }
 @media (max-width: 600px) { .rv-cabling-legend { top: 8px; right: 8px; } }
-/* Design mode (room-design-look.ts, the floor plan, the panel): the looks of objects by how many of their design decisions are
-   taken. Confirmed: the object's own colours. The 3D view reads these once, when design mode is first switched on. */
-:root { --dm-open: #f7f7f4; --dm-stripe: #bfc5cc; --dm-delegated: #f3bd4f; --dm-deficient: #e8675f; --dm-outline: #2563eb; --dm-check: #1f9d55; --dm-amber: #e39b17; --dm-cross: #d92d20; --dm-na: #9aa0a6; }
+/* Design mode (room-design-look.ts, the floor plan, the panel): each object shaded by its look (its own colours when all is
+   settled; red deficient, orange changed, white unchecked, white with grey stripes partly settled, amber waiting), and a badge
+   over each says its status: the worst of its decisions. Red ✕: something deficient; orange !: changed since checked; white
+   with a number: that many unchecked; amber with a clock: waiting on someone; a small green tick: all settled; a red ring:
+   overdue. The three warm colours differ in lightness too (dark red, mid orange, light amber), so that they stay apart in
+   greyscale and for red-green colour blindness. The room shows only what needs attention, on its walls. The 3D view reads the
+   outline colour once. */
+:root { --dm-outline: #2563eb; --dm-check: #1f9d55; --dm-amber: #f3bd4f; --dm-amber-ink: #3d2b00; --dm-cross: #c0352b; --dm-changed: #e8590c; --dm-na: #8a9199;
+  --dm-open-ring: #6d766f; --dm-open: #f7f7f4; --dm-stripe: #bfc5cc; --dm-delegated: #f3bd4f; --dm-deficient: #d9473d; --dm-changed-fill: #f2945a;
+  --dm-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 5.5V12l4 2.7' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .rv-dm-base.rv-dm-deficient, .rv-dm-stripe.rv-dm-deficient { fill: var(--dm-deficient); }
-.rv-dm-base.rv-dm-open, .rv-dm-stripe.rv-dm-open, .rv-dm-base.rv-dm-partly, .rv-dm-stripe.rv-dm-delegated-partly { fill: var(--dm-open); }
+.rv-dm-base.rv-dm-changed, .rv-dm-stripe.rv-dm-changed { fill: var(--dm-changed-fill); }
+.rv-dm-base.rv-dm-open, .rv-dm-stripe.rv-dm-open, .rv-dm-base.rv-dm-partly, .rv-dm-stripe.rv-dm-waiting-partly { fill: var(--dm-open); }
 .rv-dm-stripe.rv-dm-partly { fill: var(--dm-stripe); }
-.rv-dm-base.rv-dm-delegated, .rv-dm-stripe.rv-dm-delegated, .rv-dm-base.rv-dm-delegated-partly { fill: var(--dm-delegated); }
-.rv-dm-floor { pointer-events: none; }
+.rv-dm-base.rv-dm-waiting, .rv-dm-stripe.rv-dm-waiting, .rv-dm-base.rv-dm-waiting-partly { fill: var(--dm-delegated); }
+.rv-wall.rv-dm-wall-deficient { stroke: var(--dm-deficient); }
+.rv-wall.rv-dm-wall-changed { stroke: var(--dm-changed-fill); }
+.rv-wall.rv-dm-wall-waiting { stroke: var(--dm-delegated); }
 /* twice the outline's width (runtime-lighting.toml [design] outline_width): the parts drawn over it hide the inner half */
 .rv-dm-outline { fill: none; stroke: var(--dm-outline); stroke-width: 6; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.rv-dm-badges { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+span.rv-dm-badge, g.rv-dm-badge { pointer-events: auto; cursor: pointer; }
+span.rv-dm-badge { position: absolute; transform: translate(-50%,-100%); min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 10px; display: grid; place-items: center;
+  font: 700 11px/1 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 35%); font-variant-numeric: tabular-nums; }
+.rv-dm-badges[data-labels] span.rv-dm-badge { margin-top: -21px; }
+span.rv-dm-badge[data-status=open] { color: #2f3833; background: #fff; border-color: var(--dm-open-ring); }
+span.rv-dm-badge[data-status=deficient] { background: var(--dm-cross); }
+span.rv-dm-badge[data-status=deficient]::after { content: '✕'; }
+span.rv-dm-badge[data-status=changed] { background: var(--dm-changed); }
+span.rv-dm-badge[data-status=changed]::after { content: '!'; }
+span.rv-dm-badge[data-status=waiting] { background: var(--dm-amber); color: var(--dm-amber-ink); }
+span.rv-dm-badge[data-status=waiting]::after { content: ''; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--dm-clock) center / contain no-repeat; mask: var(--dm-clock) center / contain no-repeat; }
+span.rv-dm-badge[data-status=done] { min-width: 14px; height: 14px; padding: 0; border-width: 1.5px; background: var(--dm-check); font-size: 8px; opacity: .9; }
+span.rv-dm-badge[data-status=done]::after { content: '✓'; }
+span.rv-dm-badge[data-active] { outline: 2px solid #13705f; outline-offset: 1px; }
+span.rv-dm-badge[data-late] { box-shadow: 0 0 0 2px var(--dm-cross), 0 1px 3px rgb(0 0 0 / 35%); }
+g.rv-dm-badge circle { stroke: #fff; stroke-width: 2; filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 35%)); }
+g.rv-dm-badge path { fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+g.rv-dm-badge[data-status=open] circle { fill: #fff; stroke: var(--dm-open-ring); stroke-width: 1.5; }
+g.rv-dm-badge[data-status=deficient] circle { fill: var(--dm-cross); }
+g.rv-dm-badge[data-status=changed] circle { fill: var(--dm-changed); }
+g.rv-dm-badge[data-status=waiting] circle { fill: var(--dm-amber); }
+g.rv-dm-badge[data-status=waiting] path { stroke: var(--dm-amber-ink); }
+g.rv-dm-badge[data-status=done] circle { fill: var(--dm-check); stroke-width: 1.5; }
+g.rv-dm-badge[data-status=done] path { stroke-width: 1.5; }
+g.rv-dm-badge[data-active] circle { stroke: #13705f; }
+g.rv-dm-badge circle.rv-dm-late { fill: none; stroke: var(--dm-cross); stroke-width: 2; filter: none; }
+.rv-dm-count { font-size: 10px; font-weight: 700; fill: #2f3833; font-variant-numeric: tabular-nums; }
+span.rv-dm-badge.rv-dm-room { gap: 3px; grid-auto-flow: column; padding: 0 7px; font-weight: 650; }
+span.rv-dm-badge.rv-dm-room[data-status=done] { min-width: 0; height: 18px; padding: 0 6px; font-size: 10px; }
+.rv-dm-room-label { text-anchor: start; font-size: 11px; font-weight: 650; fill: #3d4d45; paint-order: stroke; stroke: var(--rv-floor); stroke-width: 3px; pointer-events: none; }
+/* a placement's gaps: in the selection's teal, on a light casing that keeps them readable on any fill */
+.rv-dm-gap { pointer-events: none; }
+.rv-dm-gap-casing { stroke: var(--rv-floor); stroke-width: 4.5; stroke-linecap: round; }
+.rv-dm-gap-line { stroke: var(--rv-teal); stroke-width: 1.5; stroke-linecap: round; }
+.rv-dm-gap-label { font-size: 11.5px; font-weight: 650; fill: #0d4f45; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--rv-floor); stroke-width: 4px; stroke-linejoin: round; }

@@ -4,6 +4,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { PROJECT_FORMAT, type ProjectDependency, type ProjectDetail, type ProjectSnapshot, type ProjectSummary, type NamedVersion, type ReleaseFiles, type ReleaseMode, type SceneLocation, type WorkspaceSummary, type WorkspaceTree } from "../shared/project.ts";
 import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
+import { DESIGN } from "../shared/room-design-names.ts";
 import { currentBuilds, moveScene } from "./room-builds.ts";
 import { newRoom, parseRoom, RoomError, storedRecord, type RoomRecord, type RoomTemplate } from "./room-model.ts";
 import { isId } from "./names.ts";
@@ -543,7 +544,12 @@ export class ProjectStore {
       if(a.expectedVersion!==stored.record.scene.version) throw conflict("The scene changed or its revision was omitted.","Read its current revision before restoring.");
       for(const pin of sceneReleases(version.scene)) if(!this.catalog.releases.some(r=>r.id===pin)) throw new ProjectError("missing_release","Missing "+pin,"Install its exact release before restoring.");
       const next=stored.record.scene.version+1;
-      const record:RoomRecord={scene:{...version.scene,id:stored.record.scene.id,version:next},history:[],historyStart:next};
+      // design mode's decisions are today's, not the version's: they stay (a confirmation whose value the version changes
+      // reads as changed)
+      const layers={...version.scene.layers}, design=stored.record.scene.layers?.[DESIGN];
+      if(design!==undefined) layers[DESIGN]=design; else delete layers[DESIGN];
+      const {layers:_,...rest}=version.scene;
+      const record:RoomRecord={scene:{...rest,...(Object.keys(layers).length?{layers}:{}),id:stored.record.scene.id,version:next},history:[],historyStart:next};
       write(join(p.dir,"scenes",record.scene.id+".json"),{...stored,record,sourceRevision:next});
       this.publish(record);
     } else if(command==="project.export") {

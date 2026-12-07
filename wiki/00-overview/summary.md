@@ -8,7 +8,7 @@ tags: [overview, summary, results]
 
 # Summary
 
-**Design mode** (2026-12-07, released as 4628f5e): which design decisions of a scene are taken. Every object's properties (position, size, model, settings, screens, resolution; the room's shape, walls and openings) are open, confirmed or delegated to an owner with a note. A *Design* button colours the room by it (own colours, white with stripes, white, amber), a legend outlines and lists the objects of a state, and a checklist confirms and delegates property by property, group by group or the whole object. AI agents use `design.list` and `design.set`. [Design mode](../50-implementation/design-mode.md)
+**Design mode** (2026-12-07; version 2 the same day, after two four-expert reviews): which design decisions of a scene are taken. A few decisions per object, derived the same way for every asset (model, placement as gaps to the walls, the adjustments set up before use; the room's floor, ceiling, door, window, raised floor), each unchecked, confirmed, deficient, not applicable or waiting on an owner with a due date, each keeping the state it replaced. A *Design* button shades the objects by status (or shows badges only; the room only on its walls), puts a to-do list (changed since checked, deficient, waiting, unchecked, walked with *Next to do*) and each object's decisions into the Layout panel, and draws the picked object's gaps to the walls in the plan. AI agents use `design.list` and `design.set`. [Design mode](../50-implementation/design-mode.md)
 
 **Live screens in front of each other** (2026-12-03): the wall display's page no longer covers the screens of a desk that stands in front of it; pages are stacked as their screens stand in the room. [F-36](../60-lessons/failures-and-fixes.md#f-36)
 

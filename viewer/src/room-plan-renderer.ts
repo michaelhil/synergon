@@ -8,8 +8,8 @@ import type { PlacedAsset } from "./room-assets-renderer.ts";
 import type { JointValue } from "../../shared/pose.ts";
 import { CABLING, planCabling, shownRelease, type CablingList } from "./room-cabling.ts";
 import type { PadInput } from "./gamepad.ts";
-import { ROOM_OBJECT } from "../../shared/room-design-names.ts";
-import type { DesignLook } from "../../shared/room-design.ts";
+import { ROOM_OBJECT, roomMarkAt } from "../../shared/room-design-names.ts";
+import type { DesignLook, DesignStatus, WallGap } from "../../shared/room-design.ts";
 
 type Point = [number, number];
 const NS = "http://www.w3.org/2000/svg";
@@ -44,9 +44,9 @@ export interface RoomViewCallbacks {
   onBusy?(key: string, message: string | null): void;
 }
 export type Lighting = "day" | "lamps";
-/** Design mode (room-design-look.ts): each object's look (instance ids and ROOM_OBJECT), the objects outlined and the outline's
- *  colour. */
-export interface DesignShown { looks: ReadonlyMap<string, DesignLook>; outlined: ReadonlySet<string> }
+/** Design mode (room-design-look.ts): each object's status, how many of its decisions are not settled and its look (instance
+ *  ids and ROOM_OBJECT), the objects outlined, and the placement gaps of the object picked. */
+export interface DesignShown { statuses: ReadonlyMap<string, { status: DesignStatus; left: number; look: DesignLook | null; late: boolean }>; outlined: ReadonlySet<string>; gaps: readonly (WallGap & { was?: number })[] }
 export interface Drawing {
   focused?:string|null;
   scene: RoomScene; releases: RoomRelease[]; models: Map<string, PlacedAsset>;
@@ -251,22 +251,24 @@ export class RoomPlan {
     const minor = step * s, major = 2 * minor;
     grid.append(path(`M${minor} 0V${major}M0 ${minor}H${major}`, "rv-minor"), path(`M0 ${major}V0H${major}`, "rv-major"));
     defs.append(grid); content.append(defs);
-    // design mode: a fill for each look but confirmed (the object's own), its base and its stripe coloured by room-view.css
-    // (two of each: in pixels for the floor, in metres for the objects, which are drawn in their own metres)
-    const design = this.drawing.design, fill = (look: DesignLook, metres = false) => `url(#${this.uid}-dm${metres ? "m" : ""}-${look})`;
-    if (design) for (const look of ["deficient", "open", "partly", "delegated", "delegated-partly"] as const) for (const [unit, size] of [["", 8], ["m", 8 / s]] as const) {
+    // design mode: a fill for each look (an object with none keeps its own colours), its base and its stripe coloured by
+    // room-view.css (two of each: in pixels for the floor, in metres for the objects, which are drawn in their own metres);
+    // status badges over the objects, the picked one's placement gaps, outlines
+    const design = this.drawing.design, badges = element("g", { class: "rv-dm-badges" }), fill = (look: DesignLook, metres = false) => `url(#${this.uid}-dm${metres ? "m" : ""}-${look})`;
+    if (design) for (const look of ["deficient", "changed", "open", "partly", "waiting", "waiting-partly"] as const) for (const [unit, size] of [["", 8], ["m", 8 / s]] as const) {
       const p = element("pattern", { id: `${this.uid}-dm${unit}-${look}`, width: size, height: size, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
       p.append(element("rect", { width: size, height: size, class: "rv-dm-base rv-dm-" + look }), element("rect", { width: size / 2, height: size, class: "rv-dm-stripe rv-dm-" + look }));
       defs.append(p);
     }
     const floor = "M" + outline.map(p => P(p[0], p[1]).join(" ")).join("L") + "Z";
     content.append(element("path", { d: floor, class: "rv-floor" }));
-    const roomLook = design?.looks.get(ROOM_OBJECT);
-    if (roomLook && roomLook !== "confirmed") content.append(element("path", { d: floor, fill: fill(roomLook), class: "rv-dm-floor" }));
     content.append(element("path", { d: floor, fill: `url(#${this.uid}-grid)` }));
-
+    // the room's look (only something deficient, changed or waiting) on its walls, never over the floor
+    const room_ = design?.statuses.get(ROOM_OBJECT), wallClass = "rv-wall" + (room_?.look ? " rv-dm-wall-" + room_.look : "");
     for (const wall of walls) for (const [from, to] of wallRuns(room, wall))
-      content.append(line(P(wall.a[0] + wall.along[0] * from, wall.a[1] + wall.along[1] * from), P(wall.a[0] + wall.along[0] * to, wall.a[1] + wall.along[1] * to), "rv-wall"));
+      content.append(line(P(wall.a[0] + wall.along[0] * from, wall.a[1] + wall.along[1] * from), P(wall.a[0] + wall.along[0] * to, wall.a[1] + wall.along[1] * to), wallClass));
+    // the room's badge (a click on it picks nothing: the room), named
+    if (room_) { const [rx, ry] = P(...roomMarkAt(room)); badges.append(this.badge([rx, ry], room_.status, room_.left, false, room_.late, "Room"), label([rx + 13, ry + 4], "Room", "rv-dm-room-label")); }
     // the room outlined: along its walls, over them
     if (design?.outlined.has(ROOM_OBJECT)) content.append(element("path", { d: floor, class: "rv-dm-outline" }));
     // An opening is drawn in its wall's own frame: x along the wall from the opening's first end, -y into the room.
@@ -315,7 +317,7 @@ export class RoomPlan {
         transform: `translate(${cx},${cy}) scale(${s},${-s}) rotate(${i.yaw})` });
       group.append(element("title", {}, i.label + " · " + rel.label));
       group.append(element("rect", { x: min[0], y: min[1], width: max[0]-min[0], height: max[1]-min[1], class: "rv-footprint" }));
-      const model = models.get(i.id), look = design?.looks.get(i.id), dmFill = look && look !== "confirmed" ? fill(look, true) : undefined;
+      const model = models.get(i.id), look = design?.statuses.get(i.id)?.look, dmFill = look ? fill(look, true) : undefined;
       // outlined: a wide line in the outline's colour along every part's edge, under the parts, so that half of it shows round
       // the object's shape (as in the 3D view)
       const outlined = design?.outlined.has(i.id);
@@ -346,6 +348,13 @@ export class RoomPlan {
         marker.append(person);handles.append(marker);
       }
       labels.append(name);
+      const status = design?.statuses.get(i.id);
+      if (status) {
+        // at the far corner of its footprint, clear of its name and of an operator's mark under it
+        const [bx, by] = P(Math.max(...corners.map(p => p[0])), Math.max(...corners.map(p => p[1])));
+        const badge = this.badge([bx - 4, by + 4], status.status, status.left, i.id === selected, status.late, i.label);
+        badge.setAttribute("data-instance", i.id); badges.append(badge);
+      }
       if (sel) {
         const gap = 4/s, handle = 21/s, mid = (min[0]+max[0])/2;
         group.append(element("rect", { x:min[0]-gap,y:min[1]-gap,width:max[0]-min[0]+2*gap,height:max[1]-min[1]+2*gap,class:"rv-selected-bounds" }),
@@ -378,13 +387,15 @@ export class RoomPlan {
       const name = label([cx, cy + .3 * s + 12], q.label, sel ? "rv-object-label rv-active-label" : "rv-object-label");
       name.dataset.above = String(cy - .3 * s - 6); labels.append(name);
     }
+    // design mode: the picked object's gaps to the walls its placement gives
+    if (design) for (const g of design.gaps) content.append(this.gap(P(g.from[0], g.from[1]), P(g.to[0], g.to[1]), format(g.metres) + (g.was !== undefined ? " (was " + format(g.was) + ")" : "")));
     // only a measurement asked for draws a line; selecting an object draws none (its doorway clearance is in the panel)
     const measurement = this.drawing.measurement;
     if (measurement && !this.preview) content.append(this.measured(measurement.points.map(p => P(p[0],p[1])) as [Point,Point], measurement.label));
     // a module's own drawing (the viewing check: zone, eyes), over the measured line and under the names
     const over = this.drawing.overlay?.(P, [this.width, this.height]);
     if (over) content.append(over);
-    content.append(labels, handles, this.legend());
+    content.append(labels, badges, handles, this.legend());
     this.svg.replaceChildren(content);
     this.arrangeNames(labels);
   }
@@ -418,6 +429,31 @@ export class RoomPlan {
       }
       if (!placed) name.remove();
     }
+  }
+
+  /** Design mode's status badge of an object (room-view.css .rv-dm-badge): a round mark, the number of decisions left in it
+   *  while some are unchecked; a red ring when something of it is overdue. A click picks its object. */
+  private badge(at: Point, status: DesignStatus, left: number, active: boolean, late: boolean, name: string) {
+    const g = element("g", { class: "rv-dm-badge", "data-status": status, transform: `translate(${at[0]},${at[1]})`, ...(active ? { "data-active": "" } : {}), ...(late ? { "data-late": "" } : {}) });
+    const words: Record<DesignStatus, string> = { deficient: "something deficient", changed: "changed since checked", open: left + " unchecked", waiting: "waiting on someone", done: "all settled" };
+    g.append(element("title", {}, name + ": " + words[status] + (late ? ", overdue" : "")));
+    if (late) g.append(element("circle", { r: (status === "done" ? 6 : 9) + 3, class: "rv-dm-late" }));
+    g.append(element("circle", { r: status === "done" ? 6 : 9 }));
+    const mark = status === "done" ? "M-2.6 .2l1.8 1.8 3.4-3.8" : status === "deficient" ? "M-3 -3l6 6M3 -3l-6 6" : status === "changed" ? "M0 -4.2v4.6M0 3.4v.4" : status === "waiting" ? "M0 -4.4V0l2.8 1.9" : "";
+    if (mark) g.append(element("path", { d: mark }));
+    else g.append(label([0, .5], String(left), "rv-dm-count"));
+    return g;
+  }
+  /** A gap from an object to a wall: a line with its two ends marked and its length beside its middle. */
+  private gap(a: Point, b: Point, text: string) {
+    const g = element("g", { class: "rv-dm-gap" }), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 1) return g;
+    const n: Point = [-(b[1] - a[1]) / len * 4, (b[0] - a[0]) / len * 4];
+    // a light casing under the line, so that it reads on any fill
+    for (const cls of ["rv-dm-gap-casing", "rv-dm-gap-line"])
+      g.append(line(a, b, cls), line([a[0] - n[0], a[1] - n[1]], [a[0] + n[0], a[1] + n[1]], cls), line([b[0] - n[0], b[1] - n[1]], [b[0] + n[0], b[1] + n[1]], cls));
+    if (len > 24) g.append(label([(a[0] + b[0]) / 2 + n[0] * 2.6, (a[1] + b[1]) / 2 + n[1] * 2.6], text, "rv-dm-gap-label"));
+    return g;
   }
 
   private dimension(a: Point, b: Point, offset: number, text: string, vertical = false) {
