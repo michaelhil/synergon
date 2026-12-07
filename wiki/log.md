@@ -2135,3 +2135,13 @@ The owner compared version 2 with the accepted draft and found it worse in five 
 Left from the draft (on the page's *Not done yet*): the floating legend with counts per look, and the hover label over an
 object. Tested: `server/room-design.test.ts` (18) passes; `tools/room-programs-check.ts design` and
 `tools/room-edit-path-check.ts` pass; pictures of a local demo in daylight and the lighting view (headless, muted).
+
+## 2026-12-07 · Released: design mode fixes of the owner's regressions
+
+Release **20261207T212629Z-4ca6859** (the entry above, committed as 4ca6859), on the owner's word. The full check passed on the
+working files (790.5 s), the dry run on the clean commit (791.3 s); pushed to `main` by fast-forward; `bun run deploy
+--prepared` (16.1 s, all live checks passed). On the public site in headless, muted Chrome (*tested*, once, read only, no
+edit): the command catalogue's `design.set` has no `skipped` and takes an empty owner; the Control room example with
+`#layers=design` shows the review (0 of 35 settled), a badge over each of its seven objects and *Room 4*, the white
+objects drawn with their edge lines; *Next to do* picked Station A, whose title has the control for all of its decisions,
+and no decision shows *Assign* (none is assigned); no page error.

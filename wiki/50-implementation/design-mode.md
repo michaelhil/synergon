@@ -20,7 +20,7 @@ tags: [implementation, layers, design, agents, viewer]
   lighting view). Version 2 was released the same evening (62ad252). The owner then found regressions against the
   accepted draft, fixed the same evening: white objects hard to see (the draft drew their edges, and version 2's own light
   flattened their shading), no way to settle a whole object at once, an object with something assigned shaded white,
-  and an assignment lost when its status was clicked on.
+  and an assignment lost when its status was clicked on (released as 4ca6859).
 - **Decisions are derived, never listed per asset** (`designObjects` in `shared/room-design.ts`, for the server, agents and
   the viewer). Every placed asset has *Model* (its name; a confirmation also compares which build); *Placement* (the gaps
   from its footprint to the two nearest walls more than 60° apart, and its turn: "1.64 m to the north wall · 1.88 m to the
