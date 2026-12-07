@@ -33,11 +33,11 @@ const POSES = String.raw`(() => { if (window.top !== window) return; const X = w
     let drawn = false; const now = {}; o.traverse(b => { if (b.isSkinnedMesh && b.visible && b.layers.mask) drawn = true; if (b.isBone) now[b.name] = b.matrixWorld.elements.slice(12, 15); }); if (!drawn) return;
     const l = X[id] ??= [], last = l.at(-1)?.now; let far = 0, joint = ''; if (last) for (const n in now) { const d = Math.hypot(...now[n].map((v, k) => v - last[n][k])); if (d > far) { far = d; joint = n; } } if (!last || far > 5e-5) l.push({ joint, mm: Math.round(far * 1000), now }); }); }; }; hook(); })()`;
 const HOOK = (slow: number) => String.raw`(() => { if (window.top !== window) return;
-  const P = WebGL2RenderingContext.prototype, X = window.__programs = { linked: 0, drawn: 0, early: [], before: null }, at = new WeakMap(), seen = new WeakSet(), names = new WeakMap(), text = new WeakMap(); let cur = null;
+  const P = WebGL2RenderingContext.prototype, X = window.__programs = { linked: 0, drawn: 0, early: [], before: null, names: [] }, at = new WeakMap(), seen = new WeakSet(), names = new WeakMap(), text = new WeakMap(); let cur = null;
   const wrap = (n, f) => { const g = P[n]; P[n] = function (...a) { return f.call(this, g, a); }; }, DONE = 0x91B1, status = P.getProgramParameter;
   wrap('shaderSource', function (g, a) { text.set(a[0], (/SHADER_NAME (\S+)/.exec(a[1]) ?? [])[1] ?? (/LAB_\w+|PMREM\w*/.exec(a[1]) ?? [])[0] ?? ''); return g.apply(this, a); });
   wrap('attachShader', function (g, a) { names.set(a[0], text.get(a[1]) || names.get(a[0]) || ''); return g.apply(this, a); });
-  wrap('linkProgram', function (g, a) { X.linked++; at.set(a[0], performance.now()); return g.apply(this, a); });
+  wrap('linkProgram', function (g, a) { X.linked++; X.names.push(names.get(a[0])); at.set(a[0], performance.now()); return g.apply(this, a); });
   wrap('getProgramParameter', function (g, a) { return a[1] === DONE && performance.now() - at.get(a[0]) < (window.__slow ?? ${slow}) ? false : g.apply(this, a); });
   wrap('useProgram', function (g, a) { cur = a[0]; return g.apply(this, a); });
   for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) wrap(n, function (g, a) {
@@ -174,7 +174,7 @@ const CASES: Record<string, () => Promise<void>> = {
     await command("design.set", { object: "desk-a", properties: ["position"], to: "confirmed" }); await command("design.set", { object: "room", properties: ["shape"], to: "delegated", owner: "Architect" });
     await page.evaluate("document.querySelector('[data-focus=dm-row-partly]').click(); document.querySelector('[data-focus=dm-row-delegated-partly]').click()");
     await page.waitFor("document.querySelectorAll('.dm-object').length >= 1", "the list of the pressed rows", 10_000); await still(page);
-    assert.equal((await programs(page)).linked - on, 0, "programs linked by design edits and outlines");
+    { const p = await programs(page) as any; assert.equal(p.linked - on, 0, "programs linked by design edits and outlines: " + p.names.slice(on).join(", ")); }
     const lined = await page.evaluate(blue) as number;
     assert(lined > unlined + 1000, `the outlines drew ${lined - unlined} pixels of their colour`);
     await page.evaluate(button + ".click()"); await page.waitFor(worn + " === 0", "every mesh with its own material again", 10_000); await still(page);

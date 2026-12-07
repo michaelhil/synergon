@@ -59,7 +59,8 @@ export class Silhouettes {
   /** The objects' and the room's material in the mask (one program; added, so that the two channels add up). */
   readonly maskMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false });
   readonly roomMaterial = new THREE.MeshBasicMaterial({ color: 0x00ff00, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false });
-  readonly line: THREE.ShaderMaterial;
+  /** Raw: its program does not depend on the lights or the target it is drawn with (it is built with the room's, drawn without). */
+  readonly line: THREE.RawShaderMaterial;
   /** A triangle over the whole view, drawn with `line`. */
   readonly quad: THREE.Mesh;
   private readonly maskScene = new THREE.Scene();
@@ -72,13 +73,13 @@ export class Silhouettes {
   private readonly clear = new THREE.Color();
   constructor() {
     this.maskScene.matrixWorldAutoUpdate = false;
-    this.line = new THREE.ShaderMaterial({
+    this.line = new THREE.RawShaderMaterial({
       name: "design-outline", transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
       uniforms: { mask: { value: this.mask.texture }, texel: { value: new THREE.Vector2(1, 1) }, width: { value: 1 }, colour: { value: new THREE.Color() } },
-      vertexShader: "varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      vertexShader: "precision highp float; attribute vec3 position; varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }",
       // sixteen samples round the pixel at the line's width and at half of it: the nearest covered one makes the line, the mask's
       // own soft edge (linear filtering) smooths it; inside the mask nothing
-      fragmentShader: `varying vec2 vUv; uniform sampler2D mask; uniform vec2 texel; uniform float width; uniform vec3 colour;
+      fragmentShader: `precision highp float; varying vec2 vUv; uniform sampler2D mask; uniform vec2 texel; uniform float width; uniform vec3 colour;
         void main() {
           vec2 inside = texture2D(mask, vUv).rg, near = vec2(0.0);
           for (int k = 0; k < 8; k++) {
