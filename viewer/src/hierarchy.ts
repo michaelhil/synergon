@@ -6,7 +6,7 @@
 import { h, link } from './dom.ts';
 import { ask } from './dialog.ts';
 import { icon } from './room-controls.ts';
-import { API, publicSite, sceneURL } from './room-paths.ts';
+import { API, PUBLIC_ROOM, publicSite, sceneURL } from './room-paths.ts';
 
 export interface Named { id: string; name: string }
 export interface Tree extends Named { projects: (Named & { scenes: Named[] })[] }
@@ -17,6 +17,8 @@ type Level = 'workspace' | 'project' | 'scene';
 const RECENTS = 'synergon.roomRecents', KNOWN = 'synergon.workspaces', DEMO = 'synergon.demoScene';
 /** The workspace that holds every browser's demo scene; GET /api/workspaces never lists it. */
 export const DEMO_WORKSPACE = '00000000-0000-4000-8000-000000000002';
+/** The workspace every visitor of the public site shares ("Shared": its examples); on a local installation, My workspace. */
+const SHARED_WORKSPACE = '00000000-0000-4000-8000-000000000001';
 function ids(key: string): string[] {
   try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : []; }
   catch { return []; }
@@ -99,7 +101,7 @@ export function hierarchy(o: { place: 'home' | 'editor'; here?: Place; renamed?:
   let ws: Named | null = here ? { ...here.workspace } : null, project: Named | null = here ? { ...here.project } : null;
   let workspaces: Named[] | null = null, local = false;
   const trees = new Map<string, Tree>();
-  void publicSite().then(p => { local = !p; });
+  void publicSite().then(p => { local = !p; update(); });
 
   const menus = (['workspace', 'project', 'scene'] as Level[]).map(level => {
     const label = h('span', 'hy-label'), summary = h('summary', 'hy-trigger', label, icon('chevron'));
@@ -122,6 +124,8 @@ export function hierarchy(o: { place: 'home' | 'editor'; here?: Place; renamed?:
   if (editor) nav.append(wsMenu.details, projectMenu.details, sceneMenu.details);
   else nav.append(wsMenu.details, toProject, projectMenu.details, toScene, sceneMenu.details, play);
   const demo = () => ws?.id === DEMO_WORKSPACE;
+  /** On the public site, the shared workspace: its projects are everybody's examples, not the visitor's own. */
+  const shared = () => ws?.id === SHARED_WORKSPACE && PUBLIC_ROOM;
 
   const chosen = (level: Level): Named | null => level === 'workspace' ? ws : level === 'project' ? project : here && project?.id === here.project.id ? here.scene : null;
   function update() {
@@ -131,8 +135,9 @@ export function hierarchy(o: { place: 'home' | 'editor'; here?: Place; renamed?:
       m.summary.setAttribute('aria-label', item ? w.one + ': ' + item.name : 'Choose a ' + w.one.toLowerCase());
       m.summary.title = item ? w.one + ': ' + item.name : '';
     }
-    // A demo scene shows only "Demo ▾": its project is not the visitor's to choose.
-    projectMenu.details.hidden = toProject.hidden = !ws || (editor && demo());
+    // A demo scene shows only "Demo ▾", and a scene of the public site's shared workspace "Shared ▾": their projects are
+    // not the visitor's to choose (the owner, 2026-12-08: the top line kept to three menus).
+    projectMenu.details.hidden = toProject.hidden = !ws || (editor && (demo() || shared()));
     sceneMenu.details.hidden = toScene.hidden = !editor && !project;
     const scene = chosen('scene');
     play.hidden = !scene;

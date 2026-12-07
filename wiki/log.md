@@ -2214,3 +2214,14 @@ words; the unchecked filter opens all seven with their 35 decisions and hides th
 shows its 8 decisions and *Edit Station A*, its card only after Edit; no page error. Seen there: the shared example has
 four menus on the top line (*Shared · Examples · Control room · Whole scene*), and at the panel's default width all but
 *Shared* are cut short.
+
+## 2026-12-08 · The shared example's top line kept to three menus
+
+The owner's choice after the release above: on the public site the Control room example's top line had four menus
+(*Shared · Examples · Control room · Whole scene*) and three were cut short. Now, as in a demo scene, the project menu is
+hidden in a scene of the public site's shared workspace: its projects are everybody's examples, not the visitor's to
+choose (`viewer/src/hierarchy.ts`: the shared workspace's id, and whether the health answer says public; on a local
+installation the same workspace is *My workspace* and keeps its project menu). The public shared workspace holds one
+project, *Examples*, so nothing becomes unreachable; a visitor's own projects are in a workspace of their own.
+Tested: a local scene of the shared workspace with the health answer made public shows three menus and locally four;
+*Shared · Control room · Whole scene* fits the panel's default width with 9 px to spare (headless, muted); no page error. The full check passed (792.7 s).

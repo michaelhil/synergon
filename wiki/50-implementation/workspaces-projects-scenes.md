@@ -2,7 +2,7 @@
 title: Workspaces, projects and scenes
 tldr: Synergon is organised as Workspace → Project → Scene on both installations. A scene is the live layout (room, placed assets, people seated or standing, undo history) and opens at /workspaces/{scene}. One folder-based store holds everything; the older single-station product and the separate room store are retired.
 status: living
-updated: 2026-12-02
+updated: 2026-12-08
 tags: [implementation, server, viewer, workspaces, projects, scenes]
 ---
 
@@ -29,7 +29,7 @@ Scenes made from the menus start as an empty room. Only the demo scene is the fu
 ## In the viewer
 
 - **Homepage**: **Open demo** opens the demo scene, reset to the furnished default every time. The bar at the top is a breadcrumb of three menus, **Workspaces ▾ › Projects ▾ › Scenes ▾**, filled in with your last scene when you have one, followed by an **Open** button (a play symbol) that appears once a scene is selected and opens it. Choosing a scene in its menu opens it directly; a single project is chosen for you. **Wiki** is at the right.
-- **Editor**: the head of the left panel shows `Workspace ▾ › Project ▾` on a small first line and `Scene ▾` as the heading. Each menu lists its items, marks the current one, and ends with **New …** and **Rename …**; the project menu adds **Project details…** on a local installation.
+- **Editor**: the panel's top line shows `Workspace ▾ Project ▾ Scene ▾` and then the view's scope ([room layout](room-layout.md)). Each menu lists its items, marks the current one, and ends with **New …** and **Rename …**; the project menu adds **Project details…** on a local installation. In a demo scene, and on the public site in a scene of the shared workspace (*Shared*, its examples), the project menu is hidden: those projects are not the visitor's to choose, and the line keeps to three menus (the owner, 2026-12-08). A visitor's own projects are in a workspace of their own.
 - **New …** asks only for a name, filled in with the next default; Enter accepts.
 - `/workspaces/` reopens the last scene this browser opened; without one it offers **Open demo**. Nothing is ever created by merely loading a page, so crawlers create nothing.
 - On the public site a one-time note in a visitor's own scene says: "This is your scene. Changes save automatically. Anyone with the link can open it." A demo scene says each time: "This demo resets each time you open it from the homepage. Your changes here are not kept."
