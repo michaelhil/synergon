@@ -2017,7 +2017,7 @@ only: no decision was stored on the shared scene): the Control room example list
 switching design mode on built 1 program (44 to 45), the *Nothing confirmed* row outlined all 7 and listed them, an
 object's checklist opened from the list, no program on these clicks, no page error.
 
-## 2026-12-07 · Outlines round shapes, Shift + scroll forward and back (not released)
+## 2026-12-07 · Outlines round shapes, Shift + scroll forward and back
 
 The owner, after the release: the design view's outlines should be as in the draft, "right around the object, not a cube
 around the object"; and Shift with two fingers up and down should move forward and backward. Built: the 3D view outlines
@@ -2029,3 +2029,14 @@ mode is switched on (45, none on clicks), about 1.5 ms more for a moving frame w
 `room-programs-check design` (now also that the outline's colour is in the picture) and `room-edit-path-check`. The owner also
 said the homepage shows no pictures any more: on the public site all seven slides showed their pictures in headless Chrome at
 three widths, and the release changed nothing of the homepage; not reproduced, asked.
+
+## 2026-12-07 · Released: outlines round shapes, Shift + scroll
+
+Release **20261207T175439Z-f63634a** (the entry above), on the owner's word. The first dry run (10e2abf) was refused by the
+check: in the whole `room-programs-check` (not in its design case alone) the outline's line pass linked its program a second
+time on the first pressed row, because three counted the room's lights into the program it was built with and none into the
+drawing (a ShaderMaterial's program key holds the lights). Made a raw shader, whose key does not (f63634a); the check now names
+the programs an edit links. Then the full check passed (785.6 s, 62 results, receipt of 17:52 UTC); pushed to `main` by
+fast-forward; `bun run deploy --prepared` (14.8 s, all live checks passed). On the public site in headless, muted Chrome
+(*tested*, once, read only): the Control room example's *Nothing confirmed* row outlined its 7 objects and the room round
+their shapes, no program linked by the click, Shift + scroll moved the view forward, no page error.
