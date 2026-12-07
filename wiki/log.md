@@ -2007,3 +2007,12 @@ the finished code were fixed: two small bugs (the first and last design edit of 
 whose build is missing gave a TypeError instead of a refusal), work done on every drag step (looks, outlines, the room
 walked), and the derivation of properties no longer in the main bundle. The programs check and the edit-path check
 cover design mode now. [Design mode](50-implementation/design-mode.md)
+
+## 2026-12-07 · Released: design mode
+
+Release **20261207T161812Z-4628f5e** (the entry above), on the owner's word. How: the full check passed on the clean
+commit (receipt `20261207T161534Z-full-passed`, dry run 798.7 s); pushed to `main` by fast-forward; `bun run deploy
+--prepared` (16.9 s, all live checks passed). Then on the public site in headless, muted Chrome (*tested*, once, read
+only: no decision was stored on the shared scene): the Control room example lists 7 objects, all *Nothing confirmed*;
+switching design mode on built 1 program (44 to 45), the *Nothing confirmed* row outlined all 7 and listed them, an
+object's checklist opened from the list, no program on these clicks, no page error.
