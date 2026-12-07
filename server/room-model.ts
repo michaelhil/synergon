@@ -17,6 +17,7 @@ import { stripRuntime } from "../shared/runtime-params.ts";
 import { appRunId, contentShapeOk, LIVE_PATTERNS, distribute, embeddable, frameAddress, LIVE, orderScreens, screenWhy, validateContent,
   type ContentContext, type ContentSource, type LiveApp, type LiveItem, type RunRef, type SceneContent, type SeenReport, type Show, type SurfaceInfo } from "../shared/room-content.ts";
 import { base32, newKey, sha256, sourceRunName } from "../shared/run-name.ts";
+import { DESIGN, ROOM_OBJECT, designCounts, designLook, designObjects, designOf, propertyKey, propertyState, type DesignState } from "../shared/room-design.ts";
 import { CABLE_TYPES, CABLING, CABLING_DEMOS, CABLING_RULES, cablingErrors, cablingOf, cableNumbers, compatible, freeFor, nextCableId, oneLine, planConnections, portOf, resolveCabling,
   socketsOf, systemOf, defaultCable, type CablingEnd, type CablingLayer, type CablingLink, type CablingWorld, type DemoCabling } from "../shared/room-cabling.ts";
 import { loadLiveApps } from "./live-apps.ts";
@@ -237,8 +238,10 @@ function validHistoryEntry(entry: Change, version: number): boolean {
   return entry.keys === undefined || (Array.isArray(entry.keys) && entry.keys.every(k => typeof k === "string"));
 }
 /** The history keys this release can undo. Entries under any other key are kept but never offered. */
-const knownKey = (key: string) => ["room", "lighting", "content", "poses", layerKey(CABLING)].includes(key) || key.startsWith("instance/") || key.startsWith("person/");
+const knownKey = (key: string) => ["room", "lighting", "content", "poses", layerKey(CABLING)].includes(key) || key.startsWith("instance/") || key.startsWith("person/") || key.startsWith(DESIGN_PREFIX);
 const layerKey = (layer: string) => "layer/" + layer;
+/** Design mode keeps one history key per object, so that its undo entries stay small and edits of different objects never meet. */
+const DESIGN_PREFIX = layerKey(DESIGN) + "/", designKey = (object: string) => DESIGN_PREFIX + object;
 
 export function parseRoom(text: string): RoomRecord {
   const r: RoomRecord = JSON.parse(text);
@@ -705,12 +708,61 @@ export function cablingWorld(scene: RoomScene, catalog: RoomCatalog): CablingWor
   };
 }
 /** Stores a layer's block in the scene (none: the layer and an empty `layers` are removed). */
-function storeLayer(draft: RoomScene, layer: string, block: CablingLayer | null) {
-  const layers = { ...draft.layers };
-  if (block && (block.floor || Object.keys(block.paths ?? {}).length || Object.keys(block.links ?? {}).length)) layers[layer] = block; else delete layers[layer];
+/** Store a layer's block; an empty one (no value of its own that is set) is removed, and so are the layers when none is left. */
+function storeLayer(draft: RoomScene, layer: string, block: object | null) {
+  const layers = { ...draft.layers }, empty = !block || Object.values(block).every(v => !v || typeof v === "object" && !Object.keys(v).length);
+  if (empty) delete layers[layer]; else layers[layer] = block;
   if (Object.keys(layers).length) draft.layers = layers; else delete draft.layers;
 }
 const layerHint = "Read layer.list for the ports, paths, cables and cable types.";
+
+// ---- design mode (design.*; shared/room-design.ts) ------------------------------------------------------------------------
+type DesignArgs = { object: string; properties?: string[]; to: "confirmed" | "delegated" | "open"; owner?: string; note?: string };
+/** The object a design command names: "room", or a placed asset by id or name. */
+function designObject(scene: RoomScene, catalog: RoomCatalog, name: string) {
+  return name === ROOM_OBJECT ? ROOM_OBJECT : getInstance(scene, catalog, name).id;
+}
+/** An object's stored block as it is in the scene (an undo entry's before): null when it has none. */
+function designStored(scene: RoomScene, object: string): Prior {
+  const block = scene.layers?.[DESIGN] as Record<string, unknown> | undefined;
+  return (block && typeof block === "object" && object in block ? structuredClone(block[object]) : null) as Prior;
+}
+function storeDesign(draft: RoomScene, object: string, states: Record<string, DesignState> | null) {
+  const block: Record<string, unknown> = { ...(draft.layers?.[DESIGN] as Record<string, unknown> | undefined) };
+  if (states) block[object] = states; else delete block[object];
+  storeLayer(draft, DESIGN, block);
+}
+function designList(scene: RoomScene, catalog: RoomCatalog, instance?: string) {
+  const only = instance === undefined ? undefined : designObject(scene, catalog, instance), stored = designOf(scene);
+  const looks: Record<string, number> = {};
+  const objects = designObjects(scene, catalog.releases).filter(o => only === undefined || o.id === only).map(o => {
+    const counts = designCounts(stored[o.id], o.groups), look = designLook(counts);
+    looks[look] = (looks[look] ?? 0) + 1;
+    return { id: o.id, label: o.label, kind: o.kind, look, counts, groups: o.groups.map(g => ({ id: g.id, label: g.label,
+      properties: g.properties.map(p => ({ ...p, ...propertyState(stored[o.id], g.id, p) })) })) };
+  });
+  return { version: scene.version, looks, objects };
+}
+const today = () => new Date().toISOString().slice(0, 10);
+function designSet(scene: RoomScene, catalog: RoomCatalog, object: string, args: DesignArgs): Record<string, DesignState> | null {
+  const o = designObjects(scene, catalog.releases).find(x => x.id === object);
+  if (!o) throw new RoomError("release_missing", "The build of " + object + " is not installed here, so its properties are not known.", "Swap it for an installed build, or remove it.");
+  const all = o.groups.flatMap(g => g.properties.map(p => ({ key: propertyKey(g.id, p.id), group: g.id, p })));
+  const chosen = args.properties === undefined ? all : args.properties.flatMap(k => {
+    const hits = all.filter(x => x.key === k || x.group === k);
+    if (!hits.length) throw new RoomError("unknown_property", o.label + " has no property " + k + ".", "Read design.list for its groups and properties.");
+    return hits;
+  });
+  if (args.to === "delegated" && !args.owner?.trim()) throw invalid("Delegating needs owner: the person or role who decides.");
+  const stored = { ...designOf(scene)[object] }, at = today();
+  for (const { key, group, p } of chosen) {
+    const now = propertyState(stored, group, p);
+    if (args.to === "open") delete stored[key];
+    else if (args.to === "confirmed") { if (now.s !== "confirmed") stored[key] = { s: "confirmed", value: p.value, at }; }
+    else if (now.s !== "confirmed") stored[key] = { s: "delegated", owner: args.owner!.trim(), ...(args.note?.trim() ? { note: args.note.trim() } : {}), at };
+  }
+  return Object.keys(stored).length ? stored : null;
+}
 function layerList(scene: RoomScene, catalog: RoomCatalog, args: LayerArgs = {}) {
   layerName(args);
   const view = resolveCabling(scene, cablingWorld(scene, catalog));
@@ -1172,6 +1224,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     case "discover": return reply({ ...discover(scene, catalog, a), liveConnections });
     case "content.list": return reply(contentList(scene, catalog, ctx, a.instance));
     case "layer.list": return reply(layerList(scene, catalog, wire.args as LayerArgs));
+    case "design.list": return reply(designList(scene, catalog, a.instance));
     case "measure.distance": return reply(distance(located(scene, catalog, a.from), located(scene, catalog, a.to)));
     case "measure.clearance": return reply(doorClearance(scene, getInstance(scene, catalog, a.instance), catalog.releases));
     case "person.options": {
@@ -1226,6 +1279,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     else if (key === "lighting") { before = draft.lighting ?? null; if (after) draft.lighting = after as unknown as RoomLighting; else delete draft.lighting; }
     else if (key === "content") { before = draft.content ?? null; if (after) draft.content = after as SceneContent; else delete draft.content; }
     else if (key === layerKey(CABLING)) { before = (draft.layers?.[CABLING] ?? null) as Prior; storeLayer(draft, CABLING, after as CablingLayer | null); }
+    else if (key.startsWith(DESIGN_PREFIX)) { const object = key.slice(DESIGN_PREFIX.length); before = designStored(draft, object); storeDesign(draft, object, after as Record<string, DesignState> | null); }
     else if (key.startsWith("person/")) {
       const id = key.slice("person/".length);
       index = draft.people.findIndex(p => p.id === id); before = draft.people[index] ?? null;
@@ -1255,6 +1309,14 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     key = layerKey(layer); guard(record, wire.expectedVersion, [key]);
     result = layerEdit(draft, catalog, wire);
     before = (scene.layers?.[layer] ?? null) as Prior; after = (draft.layers?.[layer] ?? null) as Prior;
+  } else if (wire.id === "design.set") {
+    const object = designObject(scene, catalog, (wire.args as DesignArgs).object);
+    key = designKey(object);
+    guard(record, wire.expectedVersion, object === ROOM_OBJECT ? ["room", layerKey(CABLING)] : [instanceKey(object)]);
+    before = designStored(scene, object);
+    after = designSet(scene, catalog, object, wire.args as DesignArgs);
+    storeDesign(draft, object, after as Record<string, DesignState> | null);
+    result = designList(draft, catalog, object).objects[0];
   } else if (wire.id === "scene.reset") {
     const items=a.instance ? [getInstance(draft,catalog,a.instance)] : draft.instances;
     guard(record,wire.expectedVersion,items.map(i=>instanceKey(i.id)));

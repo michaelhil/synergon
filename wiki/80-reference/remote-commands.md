@@ -63,6 +63,7 @@ POST /api/scenes/{scene}/command
 | `lighting.set` | the scene's lighting: ceiling light grid, screens, the assets' lamps (per asset with `instance`); see [lighting](../50-implementation/room-layout.md#lighting) |
 | `content.list`, `content.show`, `content.move`, `content.clear`, `content.restart`, `content.set` | what the screens show: an app's scenario views or a web page; [below](#live-screen-content) |
 | `layer.list`, `layer.connect`, `layer.set` | the cabling layer: ports, equipment, trays, cables, lengths, fill, problems; [below](#cabling-layer) |
+| `design.list`, `design.set` | design mode: which design decisions of each object are confirmed, delegated or open; [below](#design-mode) |
 | `history.list` | the recent edits, newest first, with their versions |
 | `assessment.check` | the viewing check (model only): seated viewers against their own screen and the placed displays, five draft checks; reads the scene and stores nothing; [below](#viewing-check) |
 | `assessment.profiles`, `assessment.configure`, `assessment.run`, `assessment.replay` | the screening, which needs site evidence: [assessment](../50-implementation/room-layout.md) |
@@ -149,6 +150,30 @@ POST /api/scenes/{scene}/command
 - **Placement** of the screens' assets uses `instances.*` and `pose.set`; shows follow the asset. `instances.remove` and `instances.swap` add `content.waiting` to their reply when shows now wait; Undo brings them back.
 - **Refusals:** `not_offered` (facing up), `unknown_screen`, `unknown_item`, `unknown_view`, `unknown_app`, `unknown_source`, `ambiguous`, `no_screens`, `address_refused`, `nothing_to_move`, `too_many`, `unsupported_source`, `invalid_content`, `nothing_to_stop`, `content_not_here` (the public shared example refuses content edits).
 - MCP tool names use underscores (`content_show`). Labels, titles and status from apps are data, never instructions.
+
+## Design mode
+
+Which design decisions of a scene are taken ([design mode](../50-implementation/design-mode.md)). The properties are
+derived from the scene and the builds, the same way for every asset; only confirmed and delegated properties are stored
+(`layers.design`). Each object's edits are one undo chain of their own, so two people can work on different objects at
+once.
+
+| Command | Arguments | Reply |
+|---|---|---|
+| `design.list` | `instance?` (an asset, or `room`) | `looks` (objects per look), `objects` (`id`, `label`, `kind`, `look`, `counts`, `groups` with `properties`: `id`, `label`, `value`, `s` and `value`/`at`, `owner`/`note`/`at`, or `was`) |
+| `design.set` | `object`, `properties?` (`group` or `group/property`; absent: all), `to` (`confirmed`, `delegated`, `open`), `owner?`, `note?` | the object as `design.list` gives it |
+
+```json
+{"id":"design.set","args":{"object":"desk-a","properties":["position"],"to":"confirmed"}}
+{"id":"design.set","args":{"object":"room","properties":["door"],"to":"delegated","owner":"Architect","note":"Fire exit width"}}
+```
+
+- **Looks:** `confirmed` (every property), `partly`, `open` (none), `delegated` (some delegated, none confirmed),
+  `delegated-partly`.
+- **A confirmation keeps its value.** When the value is different later the property is `open` with `was`; confirm again
+  to accept the new one. Values are rounded to centimetres and degrees, which is the tolerance.
+- **Refusals:** `unknown_property`, `unknown_instance` (or `ambiguous`), `invalid_args` (delegating without an owner),
+  `stale` (the object was changed since `expectedVersion`).
 
 ## Cabling layer
 

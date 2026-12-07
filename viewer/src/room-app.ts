@@ -20,6 +20,7 @@ import { embeddable, frameAddress, type AppSource, type SceneContent } from '../
 import { liveStorage, screenKey, siteLabel } from './room-content.ts';
 import { sourceRunName } from '../../shared/run-name.ts';
 import { CABLING, shownRelease } from './room-cabling.ts';
+import { DESIGN } from '../../shared/room-design-names.ts';
 
 type PanelTab = 'layout' | 'measure' | 'assessment';
 type Args = Record<string, unknown>;
@@ -227,6 +228,19 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       if (tab === 'assessment') scroll.replaceChildren(h('p', 'rm-error', 'Assessment could not open. ' + errorText(error)),
         action('Retry', () => void loadAssessment()));
     } finally { assessmentLoading = false; }
+  }
+  // Design mode's panel (room-design-panel.ts), loaded when design mode is first switched on.
+  let designPanel: ReturnType<typeof import('./room-design-panel.ts').createDesignPanel> | undefined, designLoading = false;
+  async function loadDesign() {
+    if (designLoading) return;
+    designLoading = true;
+    try {
+      const { createDesignPanel } = await import('./room-design-panel.ts');
+      designPanel = createDesignPanel({ scene: listed, releases: () => releases, selected: () => current()?.id ?? null, choose: id => choose(id),
+        write: (id, args) => write(id, args), outline: rows => view.setDesignRows(rows), render: renderPanel });
+      renderPanel();
+    } catch (error) { scroll.replaceChildren(h('p', 'rm-error', 'Design mode could not open. ' + errorText(error)), action('Retry', () => void loadDesign())); }
+    finally { designLoading = false; }
   }
   function changeTab(next: typeof tab) { if (tab === 'assessment' && next !== tab) assessment?.deactivate(); tab = next; library = false; renderPanel(); }
   let docked: { instance:string; part:string } | null = null;
@@ -598,7 +612,10 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       if (assessment) scroll.replaceChildren(assessment.render());
       else { scroll.replaceChildren(h('p','rm-help','Opening assessment…')); void loadAssessment(); }
     } else if (tab === 'measure') scroll.replaceChildren(measurePanel());
-    else if (docked) {
+    else if (view.layers().has(DESIGN)) {
+      if (designPanel) { const panel = designPanel; fill(keep('design', panel.shows(), panel.render)); }
+      else { scroll.replaceChildren(h('p', 'rm-help', 'Opening design mode…')); void loadDesign(); }
+    } else if (docked) {
       const card=cardFor(docked.instance,docked.part);
       if (card) replaceComponentCard(scroll,card);
       else {docked=null;renderPanel();return;}

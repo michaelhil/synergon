@@ -142,6 +142,10 @@ export interface RoomRelease {
   ports?: RoomPort[];
   /** The information layer it belongs to (equipment of the cabling layer): viewers show it only while that layer is on. */
   layer?: string;
+  /** Its height above the floor anchor, metres (the top of its bounds). */
+  height?: number;
+  /** Its S_ screens: id, label and the sheet's width × height in metres (design mode lists them). */
+  screens?: { id: string; label: string; size: [number, number] }[];
 }
 /** The edition of an exact release pin: "rig-b@1" of "rig-b@1#<digest>" ("" when the text is no pin). */
 export const editionOf = (pin: string) => pin.slice(0, Math.max(0, pin.lastIndexOf("#")));

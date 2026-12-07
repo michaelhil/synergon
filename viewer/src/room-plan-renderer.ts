@@ -8,6 +8,8 @@ import type { PlacedAsset } from "./room-assets-renderer.ts";
 import type { JointValue } from "../../shared/pose.ts";
 import { CABLING, planCabling, shownRelease, type CablingList } from "./room-cabling.ts";
 import type { PadInput } from "./gamepad.ts";
+import { ROOM_OBJECT } from "../../shared/room-design-names.ts";
+import type { DesignLook } from "../../shared/room-design.ts";
 
 type Point = [number, number];
 const NS = "http://www.w3.org/2000/svg";
@@ -42,6 +44,9 @@ export interface RoomViewCallbacks {
   onBusy?(key: string, message: string | null): void;
 }
 export type Lighting = "day" | "lamps";
+/** Design mode (room-design-look.ts): each object's look (instance ids and ROOM_OBJECT), the objects outlined and the outline's
+ *  colour. */
+export interface DesignShown { looks: ReadonlyMap<string, DesignLook>; outlined: ReadonlySet<string>; outline: number }
 export interface Drawing {
   focused?:string|null;
   scene: RoomScene; releases: RoomRelease[]; models: Map<string, PlacedAsset>;
@@ -55,6 +60,8 @@ export interface Drawing {
   /** A drawing laid over the plan by a module of its own (the viewing check, assess-plan.ts): given the pixel of a room
    *  point and the plan's size in pixels, it returns its elements, which take no pointer. */
   overlay?: ((at: (x: number, y: number) => Point, size: Point) => SVGElement | null) | null;
+  /** Design mode, while it is on. */
+  design?: DesignShown | null;
 }
 type Gesture = { pointer: number; start: Point; local: Point; pan: Point; moved: boolean; rotate: boolean; object?: RoomInstance; member?: string; person?: RoomPerson };
 
@@ -239,8 +246,20 @@ export class RoomPlan {
     const minor = step * s, major = 2 * minor;
     grid.append(path(`M${minor} 0V${major}M0 ${minor}H${major}`, "rv-minor"), path(`M0 ${major}V0H${major}`, "rv-major"));
     defs.append(grid); content.append(defs);
+    // design mode: a fill for each look but confirmed (the object's own), its base and its stripe coloured by room-view.css
+    // (two of each: in pixels for the floor, in metres for the objects, which are drawn in their own metres)
+    const design = this.drawing.design, fill = (look: DesignLook, metres = false) => `url(#${this.uid}-dm${metres ? "m" : ""}-${look})`;
+    if (design) for (const look of ["open", "partly", "delegated", "delegated-partly"] as const) for (const [unit, size] of [["", 8], ["m", 8 / s]] as const) {
+      const p = element("pattern", { id: `${this.uid}-dm${unit}-${look}`, width: size, height: size, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
+      p.append(element("rect", { width: size, height: size, class: "rv-dm-base rv-dm-" + look }), element("rect", { width: size / 2, height: size, class: "rv-dm-stripe rv-dm-" + look }));
+      defs.append(p);
+    }
     const floor = "M" + outline.map(p => P(p[0], p[1]).join(" ")).join("L") + "Z";
-    content.append(element("path", { d: floor, class: "rv-floor" }), element("path", { d: floor, fill: `url(#${this.uid}-grid)` }));
+    content.append(element("path", { d: floor, class: "rv-floor" }));
+    const roomLook = design?.looks.get(ROOM_OBJECT);
+    if (roomLook && roomLook !== "confirmed") content.append(element("path", { d: floor, fill: fill(roomLook), class: "rv-dm-floor" }));
+    content.append(element("path", { d: floor, fill: `url(#${this.uid}-grid)` }));
+    if (design?.outlined.has(ROOM_OBJECT)) content.append(element("path", { d: floor, class: "rv-dm-outline" }));
 
     for (const wall of walls) for (const [from, to] of wallRuns(room, wall))
       content.append(line(P(wall.a[0] + wall.along[0] * from, wall.a[1] + wall.along[1] * from), P(wall.a[0] + wall.along[0] * to, wall.a[1] + wall.along[1] * to), "rv-wall"));
@@ -290,10 +309,10 @@ export class RoomPlan {
         transform: `translate(${cx},${cy}) scale(${s},${-s}) rotate(${i.yaw})` });
       group.append(element("title", {}, i.label + " · " + rel.label));
       group.append(element("rect", { x: min[0], y: min[1], width: max[0]-min[0], height: max[1]-min[1], class: "rv-footprint" }));
-      const model = models.get(i.id);
+      const model = models.get(i.id), look = design?.looks.get(i.id), dmFill = look && look !== "confirmed" ? fill(look, true) : undefined;
       if (model && model.release.id === i.release) {
         for (const p of model.planParts) {
-          if (p.path && (!this.drawing.hiddenParts || model.partVisible(p.id,this.drawing.hiddenParts))) group.append(element("path", { d: p.path, fill: model.displayColour(p.id,this.drawing.colours??"natural")??p.fill, class: sel && member === p.id ? "rv-part rv-chosen" : "rv-part", "data-member": p.id }));
+          if (p.path && (!this.drawing.hiddenParts || model.partVisible(p.id,this.drawing.hiddenParts))) group.append(element("path", { d: p.path, fill: dmFill ?? model.displayColour(p.id,this.drawing.colours??"natural")??p.fill, class: sel && member === p.id ? "rv-part rv-chosen" : "rv-part", "data-member": p.id }));
         }
       } else group.append(element("rect", { x:min[0], y:min[1], width:max[0]-min[0], height:max[1]-min[1], class: "rv-loading-shape" }));
       const corners = [roomPoint(i, [min[0],min[1],0]), roomPoint(i, [min[0],max[1],0]), roomPoint(i, [max[0],min[1],0]), roomPoint(i, [max[0],max[1],0])];
@@ -317,6 +336,7 @@ export class RoomPlan {
         marker.append(person);handles.append(marker);
       }
       labels.append(name);
+      if (design?.outlined.has(i.id)) { const gap = 2/s; group.append(element("rect", { x:min[0]-gap,y:min[1]-gap,width:max[0]-min[0]+2*gap,height:max[1]-min[1]+2*gap,class:"rv-dm-outline" })); }
       if (sel) {
         const gap = 4/s, handle = 21/s, mid = (min[0]+max[0])/2;
         group.append(element("rect", { x:min[0]-gap,y:min[1]-gap,width:max[0]-min[0]+2*gap,height:max[1]-min[1]+2*gap,class:"rv-selected-bounds" }),

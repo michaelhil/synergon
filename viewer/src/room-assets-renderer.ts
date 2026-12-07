@@ -18,9 +18,22 @@ export type ScreenLook = "builtin" | "hole" | { plate: THREE.Texture };
 /** One hole material for every live screen: colour 0, alpha 0, written without blending, with depth (Appendix D). */
 const HOLE = new THREE.MeshBasicMaterial({ color: 0, opacity: 0, transparent: false, blending: THREE.NoBlending, depthTest: true, depthWrite: true });
 HOLE.name = "live-hole";
-/** The material a mesh had before live content changed it (selection, plan colours and display modes read this). */
+/** The material a mesh had before live content or design mode changed it (selection, plan colours and display modes read this). */
 const own = (mesh: THREE.Mesh) => (mesh.userData.liveOriginal ?? mesh.material) as THREE.Material | THREE.Material[];
 const ownList = (mesh: THREE.Mesh) => { const m = own(mesh); return Array.isArray(m) ? m : [m]; };
+/** Design mode: draw a mesh with a look shared by every mesh (room-design-look.ts), or with its own material again (null).
+ *  A mesh of several materials, a see-through one or one not drawn from the front only keeps its own; a live screen's hole or
+ *  plate stays, and the look comes back with its picture (setScreenLook). The original stays where live content keeps it. */
+export function wear(mesh: THREE.Mesh, look: THREE.Material | null) {
+  const original = own(mesh), worn = mesh.userData.designLook as THREE.Material | undefined;
+  // (and one that the looks' one program, built on the room's floor, does not fit: not shadowed, skinned, instanced or morphed)
+  const other = !mesh.receiveShadow || (mesh as THREE.SkinnedMesh).isSkinnedMesh || (mesh as THREE.InstancedMesh).isInstancedMesh || !!mesh.morphTargetInfluences;
+  if ((worn ?? null) === look || Array.isArray(original) || look && (original.transparent || original.side !== THREE.FrontSide || other)) return;
+  const live = mesh.material !== original && mesh.material !== worn;
+  mesh.userData.liveOriginal = original;
+  if (look) mesh.userData.designLook = look; else delete mesh.userData.designLook;
+  if (!live) mesh.material = look ?? original;
+}
 export interface PlanPart { id: string; path: string; fill: string; top: number }
 
 /** A release's model file, parsed. */
@@ -276,6 +289,13 @@ export class PlacedAsset {
     }
   }
 
+  private look: THREE.Material | null = null;
+  /** Design mode: every mesh drawn with this look, or with its own materials again (null). */
+  setLook(look: THREE.Material | null) {
+    if (look === this.look) return;
+    this.look = look;
+    for (const mesh of this.parts) wear(mesh, look);
+  }
   /** Switch the lamps' light on or off (their lit surfaces stay lit either way). */
   lightLamps(on: boolean) { for (const l of this.lamps) l.visible = on; }
   /** Apply the scene's lighting to this placement. `shown`: the viewer's lighting view is on (lights cast light). */
@@ -309,7 +329,7 @@ export class PlacedAsset {
     const mesh = this.screenMesh(member), original = mesh && own(mesh);
     if (!mesh || !original || Array.isArray(original)) return;
     mesh.userData.liveOriginal = original;
-    if (look === "builtin") { mesh.material = original; return; }
+    if (look === "builtin") { mesh.material = mesh.userData.designLook ?? original; return; }
     if (look === "hole") { mesh.material = HOLE; return; }
     let plate = mesh.userData.livePlate as THREE.MeshStandardMaterial | undefined;
     if (!plate) {

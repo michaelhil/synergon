@@ -10,6 +10,7 @@ const VALUES = stripRuntime(raw) as {
   table: { spots: number; rects: number };
   ceiling_shadow: { bias: number; normal_bias: number; radius: number; contact: number; far_share: number; up: [number, number] };
   cabling: { floor_opacity: number };
+  design: { stripe_period: number };
   daylight: { key: number; sky: number; environment: number; exposure: number };
   lighting_view: { key: number; sky: number; environment: number };
   ceiling: { candela: number };

@@ -14,7 +14,7 @@ const CEILING_CANDELA = LIGHTING.ceiling.candela;
 const DAY = LIGHTING.daylight, LIT = LIGHTING.lighting_view;
 /** The most real light sources a ceiling grid uses; a denser grid is approximated (see buildCeiling). */
 const MAX_CEILING_LIGHTS = 12;
-import { insideRoom, openingSpan, outlineOutside, roomChords, roomWalls, wallRuns, type RoomWall } from "../../shared/room-shape.ts";
+import { insideRoom, openingSpan, outlineOutside, roomChords, roomOutline as roomOutlineOf, roomWalls, wallRuns, type RoomWall } from "../../shared/room-shape.ts";
 import { DOUBLE_DOOR } from "./room-plan-renderer.ts";
 import { roomPoint, type RoomDimensions, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
 import type { CameraPreset, OrbitCamera, RoomViewLink } from "./room-camera-state.ts";
@@ -24,6 +24,10 @@ import { CablingMeshes } from "./room-cabling-3d.ts";
 import { CABLING, shownRelease } from "./room-cabling.ts";
 import type { PadInput } from "./gamepad.ts";
 import { LOCAL } from "./local.ts";
+import { wear } from "./room-assets-renderer.ts";
+import { ROOM_OBJECT } from "../../shared/room-design-names.ts";
+import type { DesignLook } from "../../shared/room-design.ts";
+import type { DesignMaterials } from "./room-design-look.ts";
 
 const world = ([x,y,z]: RoomPoint) => new THREE.Vector3(x,z,-y);
 
@@ -42,7 +46,9 @@ function clearObjects(parent: THREE.Group) {
   parent.traverse(o => {
     if (o instanceof THREE.Mesh || o instanceof THREE.Line) {
       o.geometry.dispose();
-      for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!m.userData.kept) m.dispose();
+      // (a room mesh drawn in a look of design mode keeps its own material where live screens keep theirs)
+      const own = (o.userData.liveOriginal ?? o.material) as THREE.Material | THREE.Material[];
+      for (const m of Array.isArray(own) ? own : [own]) if (!m.userData.kept) m.dispose();
     }
   });
   parent.clear();
@@ -600,7 +606,9 @@ export class RoomOrbit {
       if (model.holder.visible!==visible) { model.holder.visible=visible; cast=true; }
       model.select(model.id === d.selected ? d.member : null);
       model.applyLighting(effectiveLighting(d.scene), this.litShown);
+      model.setLook(this.designLook(d, d.design?.looks.get(model.id)));
     }
+    { const look = this.designLook(d, d.design?.looks.get(ROOM_OBJECT)); if (look !== this.roomLook || this.roomBuilt) { this.roomLook = look; this.roomBuilt = false; this.room.traverse(o => { if (o instanceof THREE.Mesh) wear(o, look); }); } }
     this.lampShadows(d);
     this.setTable(d);
     this.looks.dirty = true;
@@ -611,6 +619,7 @@ export class RoomOrbit {
       const footprint = [[min[0],min[1]],[max[0],min[1]],[max[0],max[1]],[min[0],max[1]],[min[0],min[1]]];
       this.overlay.add(line(footprint.map(([x,y]) => world(roomPoint(row,[x,y,.016]))),0x13705f));
     }
+    this.designOutlines(d);
     // only a measurement asked for draws a line; selecting an object draws none (its doorway clearance is in the panel)
     if (d.measurement && !d.measurement.planOnly) this.overlay.add(line(d.measurement.points.map(world),0x13705f));
     const modelReady=!!(d.focused && d.models.has(d.focused));
@@ -862,6 +871,52 @@ export class RoomOrbit {
       });
     })();
   }
+  // ---- design mode (room-design-look.ts): the four looks are drawn only once their one program is built ----------------------
+  private designMaterials: DesignMaterials | undefined;
+  /** The room's look as its meshes wear it; the room was built anew since (its meshes wear none yet). */
+  private roomLook: THREE.Material | null = null;
+  private roomBuilt = false;
+  /** The outlines, each object's kept until it moves or stops being outlined: a group of their own, not the overlay, which is
+   *  made anew with every drawing (a drag's steps made and dropped about 120 lines each). Drawn with the room's line program. */
+  private readonly outlines = new THREE.Group();
+  private readonly outlined = new Map<string, { key: string; line: THREE.Line }>();
+  /** The material of a look: null for confirmed (the object's own), for no look, and while the program is being built. */
+  private designLook(d: Drawing, look: DesignLook | undefined) { return d.design && look && look !== "confirmed" && this.designMaterials?.[look] || null; }
+  /** Build the looks' program (one for the four) on the floor slab, then draw with them. */
+  async warmDesign(materials: DesignMaterials) {
+    if (this.designMaterials) return;
+    const probe = this.floorSlab;
+    if (!probe) throw new Error("The room is not built yet.");
+    const list = Object.values(materials).map(material => ({ object: probe, material }));
+    await this.looks.want(list, Turn.Room); this.looks.show(list);
+    this.designMaterials = materials;
+    if (this.drawing) this.update(this.drawing, "look");
+  }
+  /** Each outlined object as the edges of its box (its footprint up to its height), the room as its outline at the floor and
+   *  at the ceiling: lines of the overlay, which are made anew with every drawing. */
+  private designOutlines(d: Drawing) {
+    if (!this.outlines.parent) this.scene.add(this.outlines);
+    const wanted = new Map<string, { key: string; make: () => THREE.Line }>(), design = d.focused ? null : d.design;
+    // one line along every edge of a prism: the ring at the floor, up and round the top, each corner's edge drawn up and back down
+    const prism = (corner: (x: number, y: number, z: number) => THREE.Vector3, ring: [number, number][], top: number, colour: number) => {
+      const points = [...ring, ring[0]!].map(([x, y]) => corner(x, y, .02));
+      ring.forEach(([x, y], k) => { const [nx, ny] = ring[(k + 1) % ring.length]!; points.push(corner(x, y, top), corner(nx, ny, top), corner(nx, ny, .02), corner(nx, ny, top)); });
+      return line(points, colour);
+    };
+    if (design) {
+      const { outlined, outline } = design;
+      for (const i of d.scene.instances) {
+        const r = outlined.has(i.id) ? d.releases.find(x => x.id === i.release) : undefined;
+        if (!r || !this.layerShown(r)) continue;
+        const { min, max } = r.footprint;
+        wanted.set(i.id, { key: [i.x, i.y, i.yaw, r.id, outline].join(), make: () => prism((x, y, z) => world(roomPoint(i, [x, y, z])), [[min[0], min[1]], [max[0], min[1]], [max[0], max[1]], [min[0], max[1]]], r.height ?? 1, outline) });
+      }
+      const room = d.scene.room;
+      if (outlined.has(ROOM_OBJECT)) wanted.set(ROOM_OBJECT, { key: JSON.stringify(room) + outline, make: () => prism((x, y, z) => world([x, y, z]), roomOutlineOf(room), room.height, outline) });
+    }
+    for (const [id, had] of this.outlined) if (wanted.get(id)?.key !== had.key) { had.line.removeFromParent(); had.line.geometry.dispose(); this.outlined.delete(id); }
+    for (const [id, { key, make }] of wanted) if (!this.outlined.has(id)) { const l = make(); this.outlines.add(l); this.outlined.set(id, { key, line: l }); }
+  }
   /** Build the programs of these (a person), before they are first drawn. */
   async build(list: Pass[]) { await this.looks.want(list, Turn.Person); this.looks.show(list); }
   /** Everything in the view is drawn with its own look; `missing`: something is not (the two differ for a frame after a change). */
@@ -869,7 +924,7 @@ export class RoomOrbit {
   /** The full look is there: what may be needed next is built. */
   settled() { this.warmCabling(); }
   private buildRoom(r: RoomDimensions) {
-    clearObjects(this.room); this.wallGroups.length = 0;
+    clearObjects(this.room); this.wallGroups.length = 0; this.roomBuilt = true;
     const {width:w, depth:d, height:h} = r;
     const longest = Math.max(w,d,h);
     // Openings have plan dimensions only. Heights below are cutaway drawing conventions.
@@ -1121,7 +1176,7 @@ export class RoomOrbit {
     this.finishGrab(false);
     this.visible=false; this.unwatchRatio();
     cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide); clearTimeout(this.settle); this.ended = true; this.looks.dispose(); this.picturesBack();
-    this.controls.dispose(); clearObjects(this.room); clearObjects(this.overlay); this.cabling.dispose();
+    this.controls.dispose(); clearObjects(this.room); clearObjects(this.overlay); clearObjects(this.outlines); this.outlined.clear(); this.cabling.dispose();
     this.shadow.shadow.dispose(); this.ceilingShadow.shadow.dispose(); this.environment?.dispose(); this.table.dispose(); this.renderer.dispose();
     this.renderer.domElement.remove(); this.tags.remove();
   }

@@ -170,6 +170,32 @@ try {
   await page.call("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   await until(page, "the picture at the first screen's ratio", "(() => { const c = document.querySelector('.rv-orbit canvas'); return c.width / c.clientWidth === 2; })()", 5000);
 
+  // ---- design mode: the shadow maps kept, the kept panel the same as one built anew, no shader for its edits and outlines
+  const designButton = "document.querySelector('.rw-tool[aria-label^=\"Design mode\"]')";
+  await page.evaluate("document.querySelector('[aria-label=\"Close component controls\"]')?.click()");
+  await row(page, label("station-a")); await still(page); a = await counts(page);
+  await page.evaluate(designButton + ".click()"); await until(page, "design mode's checklist", "!!document.querySelector('.dm-checklist')", 10_000); await still(page);
+  b = await counts(page); assert.equal(b.shadows, a.shadows, "switching design mode on redrew the shadow maps");
+  const designEdits: [string, object][] = [
+    ["the station's position confirmed", { object: "station-a", properties: ["position"], to: "confirmed" }],
+    ["its size delegated", { object: "station-a", properties: ["size"], to: "delegated", owner: "Vendor", note: "Check the base" }],
+    ["the room's door delegated", { object: "room", properties: ["door"], to: "delegated", owner: "Architect" }],
+    ["the station reopened", { object: "station-a", to: "open" }],
+    ["undone", {}],
+  ];
+  for (const [what, args] of designEdits) { v = await edit(what === "undone" ? "undo" : "design.set", args); await revision(page, v); await open(); await same(what, "design mode, " + label("station-a")); }
+  // the delegate form open, an owner typed, and an edit of somebody else
+  await page.evaluate("document.querySelectorAll('.dm-head .dm-toggle')[1].click()"); await until(page, "the delegate form", "!!document.querySelector('.dm-form')", 5000);
+  await page.evaluate("(() => { const i = document.querySelector('[data-focus=dm-owner]'); i.value = 'Facilities'; i.dispatchEvent(new Event('input')); })()");
+  v = await edit("design.set", { object: "room", properties: ["shape"], to: "confirmed" }); await revision(page, v); await same("another object confirmed while the form is open", "design mode");
+  assert.equal(await page.evaluate("document.querySelector('[data-focus=dm-owner]').value"), "Facilities", "the owner typed into the delegate form was lost");
+  await page.evaluate("[...document.querySelectorAll('.dm-form .rm-button')].find(b => b.textContent === 'Cancel').click()");
+  // a legend row pressed, nothing selected: the list of those objects
+  await page.evaluate("document.querySelector('[data-focus=dm-row-open]').click()"); await until(page, "the list", "!!document.querySelector('.dm-list')", 5000); await open(); await same("a legend row pressed", "design mode");
+  await still(page); const designed = await counts(page);
+  assert.equal(designed.shadows, b.shadows, "design edits, undo or outlines redrew the shadow maps"); assert.equal(designed.programs, b.programs, "design edits or outlines built shader programs");
+  await page.evaluate("document.querySelector('[data-focus=dm-row-open]').click()"); await page.evaluate(designButton + ".click()"); await still(page);
+
   // ---- Add object: no x and y go out; the place is the server's. The demo has a free place for one more video wall, not for two
   await page.evaluate("document.querySelector('[aria-label=\"Close component controls\"]')?.click()"); await row(page, "Room envelope");
   const add = async () => { await page.evaluate("[...document.querySelectorAll('.rm-primary')].find(b => b.textContent === 'Add object').click()"); await until(page, "the library", "!!document.querySelector('.rm-library-form')", 5000);
@@ -182,7 +208,7 @@ try {
   assert.equal((await read()).version, had.version + 1, "a refused object was added");
 
   assert.deepEqual(page.errors.filter(e => !/favicon|ERR_|net::/i.test(e)).slice(0, 3), [], "the page logged errors or warnings");
-  console.log(`edit and drag path: ${compared} kept panels the same as built anew; a drag of ${firstDrag.renders} drawings with ${firstDrag.waits} waits for the graphics chip and no new shader, sharp and with its sink map when it rests; shadow maps kept for selection, labels, grid and colours; no name tags while hidden; the pixel ratio follows the screen; an added object takes the server's free place, and a room without one says so`);
+  console.log(`edit and drag path: ${compared} kept panels the same as built anew; a drag of ${firstDrag.renders} drawings with ${firstDrag.waits} waits for the graphics chip and no new shader, sharp and with its sink map when it rests; shadow maps kept for selection, labels, grid, colours and design mode, whose edits and outlines build no shader; no name tags while hidden; the pixel ratio follows the screen; an added object takes the server's free place, and a room without one says so`);
 } finally {
   await browser.close(); service.close(); rmSync(temp, { recursive: true, force: true });
 }

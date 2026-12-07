@@ -3,6 +3,7 @@ import { ask } from "./dialog.ts";
 import { field, select } from "./room-controls.ts";
 import { readLayersLink, readRoomViewLink, type CameraPreset } from "./room-camera-state.ts";
 import { CABLING, type CablingList } from "./room-cabling.ts";
+import { DESIGN } from "../../shared/room-design-names.ts";
 import type { mountRoomView, RoomViewMode } from "./room-view.ts";
 import { seatedAt, type RoomPoint, type RoomScene } from "../../shared/room.ts";
 import { watchGamepads, type PadButton } from "./gamepad.ts";
@@ -36,6 +37,7 @@ const symbols = {
   reset: "M4 10a8 8 0 1 1 0 5 M4 4v6h6",
   lamp: "M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.6 10.8c.8.6 1.1 1.3 1.1 2.2h5c0-.9.3-1.6 1.1-2.2A6 6 0 0 0 12 3z",
   cable: "M14 3v3m4-3v3 M12 6h8v2.5a4 4 0 0 1-8 0z M16 12.5v1.5c0 4.5-3 5-6 5s-6 .5-6 3",
+  design: "M3.5 6.5l2 2 3.5-3.5 M12 7h8.5 M3.5 13.5l2 2 3.5-3.5 M12 14h8.5 M4 20h4 M12 20h8.5",
   close: "M5 5l14 14M19 5 5 19",
 };
 function toolButton(label: string, glyph: keyof typeof symbols, run: () => void) {
@@ -288,7 +290,19 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
   }
   cablingButton.setAttribute("aria-pressed", "false");
   if (readLayersLink(location.hash).includes(CABLING)) showCabling(true);
-  camera.append(...(o.leading ?? []), viewMenu, lamp, cablingButton, eye, reset);
+  // Design mode (per browser, not a scene edit): the objects coloured by how many of their design decisions are taken, and the
+  // panel's checklist (room-design-panel.ts).
+  const DESIGN_LABEL = "Design mode: which design decisions are taken";
+  const designButton = toolButton(DESIGN_LABEL, "design", () => showDesign(!view.layers().has(DESIGN)));
+  function showDesign(on: boolean) {
+    const next = new Set(view.layers());
+    if (on) next.add(DESIGN); else next.delete(DESIGN);
+    view.setLayers(next);
+    designButton.setAttribute("aria-pressed", String(on));
+  }
+  designButton.setAttribute("aria-pressed", "false");
+  if (readLayersLink(location.hash).includes(DESIGN)) showDesign(true);
+  camera.append(...(o.leading ?? []), viewMenu, lamp, cablingButton, designButton, eye, reset);
   for (const b of [viewMenu, trace, cog]) b.setAttribute("aria-expanded", "false");
   /** The person whose eyes the operator's view takes: the one seated at the focused or selected station, else the first seated. */
   function eyePerson(scene: RoomScene) {

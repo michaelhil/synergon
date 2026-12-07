@@ -22,11 +22,11 @@ export interface RoomViewLink {
   orbit?: OrbitCamera;
   eye?: boolean;
   look?: { yaw: number; pitch: number; fov: number };
-  /** Information layers shown (per browser, not a scene edit): "cabling". */
+  /** Information layers shown (per browser, not a scene edit): "cabling", "design". */
   layers?: string[];
 }
 /** The layers this viewer knows how to show. */
-export const VIEW_LAYERS = ["cabling"] as const;
+export const VIEW_LAYERS = ["cabling", "design"] as const;
 const layerList = (v: unknown) => Array.isArray(v) && v.length <= 8 && v.every((x) => typeof x === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(x));
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const bounded = (v: unknown, min: number, max: number) =>

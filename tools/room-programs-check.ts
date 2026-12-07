@@ -13,6 +13,9 @@
 //                 built: the full look comes, and nothing is drawn after it
 //   edits         somebody stands up, and another edit comes before the programs for that are there: the full look comes back
 //   a camera that never rests: the people come all the same, and the frames that held the view for over 100 ms are few
+//   design mode   switching it on links one program (its four looks share it), confirming, delegating, outlining and a desk added
+//                 none; every asset and the room wear a look; switching it off gives the same picture as before; ten times on and off
+//                 leave the graphics chip's geometries and textures as they were
 // `bun tools/room-programs-check.ts <case> ...` runs some of them (the names of CASES).
 //   a returning one, its browser's caches full: never a drawing in the first look (not on a CI runner, which compiles in software)
 // Says its counts in the last line; a release that needs more programs changes LINKED and DRAWN with its reason.
@@ -153,6 +156,34 @@ const CASES: Record<string, () => Promise<void>> = {
     const is = await page.evaluate(picture) as number[], off = is.filter((v, i) => Math.abs(v - was[i]!) > 2).length;
     assert(off < is.length * .001, `${off} of ${is.length} values differ after a lost context`);
     numbers = `${linked} linked, ${drawn} drawn before all seven people are there (${LINKED}, ${DRAWN} allowed); none for daylight, the ceiling, a third and a fourth desk${numbers}; a returning visitor never saw it`;
+  },
+  /** design mode: one program for its four looks, none for its edits and outlines, the same picture after it is off */
+  design: async () => {
+    const { scene: own } = await post("/api/projects/command", { id: "demo.open", args: {} }), command = (id: string, args: object) => post(`/api/scenes/${own}/command`, { id, args });
+    const page = await open(own); await page.waitFor(FULL, "the demo", 120_000); await still(page);
+    const picture = "(() => { const f = window.__synergonView.frame(), o = []; for (let i = 0; i < f.px.length; i += 4 * 997) o.push(f.px[i], f.px[i + 1], f.px[i + 2]); return o; })()";
+    const worn = "(() => { let n = 0; window.__synergonView.scene().traverse(o => { if (o.isMesh && /^design-/.test(o.material.name)) n++; }); return n; })()";
+    const was = await page.evaluate(picture) as number[], before = (await programs(page)).linked, button = "document.querySelector('.rw-tool[aria-label^=\"Design mode\"]')";
+    await page.evaluate(button + ".click()"); await page.waitFor(worn + " > 100", "the room in design mode's looks", 30_000); await still(page);
+    const on = (await programs(page)).linked;
+    assert(on - before <= 1, `switching design mode on linked ${on - before} programs (one allowed)`);
+    await command("design.set", { object: "desk-a", properties: ["position"], to: "confirmed" }); await command("design.set", { object: "room", properties: ["shape"], to: "delegated", owner: "Architect" });
+    await page.evaluate("document.querySelector('[data-focus=dm-row-partly]').click(); document.querySelector('[data-focus=dm-row-delegated-partly]').click()");
+    await page.waitFor("document.querySelectorAll('.dm-object').length >= 1", "the list of the pressed rows", 10_000); await still(page);
+    assert.equal((await programs(page)).linked - on, 0, "programs linked by design edits and outlines");
+    await page.evaluate(button + ".click()"); await page.waitFor(worn + " === 0", "every mesh with its own material again", 10_000); await still(page);
+    const is = await page.evaluate(picture) as number[], off = is.filter((v, i) => Math.abs(v - was[i]!) > 2).length;
+    assert(off < is.length * .002, `${off} of ${is.length} values differ after design mode was switched off`);
+    const memory = "JSON.stringify((({ geometries, textures }) => ({ geometries, textures }))(window.__synergonView.families().memory))", held = await page.evaluate(memory);
+    for (let k = 0; k < 10; k++) { await page.evaluate(button + ".click()"); await page.waitFor(worn + " > 100", "design mode on again", 10_000); await page.evaluate(button + ".click()"); await page.waitFor(worn + " === 0", "design mode off again", 10_000); }
+    await still(page); assert.equal(await page.evaluate(memory), held, "geometries and textures after design mode was switched on and off ten times");
+    const desk = ((await (await fetch(`${site}/api/scenes/${own}/state`)).json()) as any).instances.find((i: any) => i.id === "desk-a").release;
+    await page.evaluate(button + ".click()"); await page.waitFor(worn + " > 100", "design mode on", 10_000);
+    await command("instances.add", { release: desk, instance: "desk-e", x: 6.6, y: 8.5 }); await page.waitFor("document.querySelector('.rv-orbit').dataset.objects.split(' ').includes('desk-e')", "a desk added", 30_000); await still(page);
+    assert.equal((await programs(page)).linked - on, 0, "programs linked by a desk added while design mode is on");
+    assert.deepEqual([...new Set(page.errors)], []);
+    numbers += `; design mode ${on - before} program on, none for its edits`;
+    await page.close();
   },
   /** a program that cannot be built keeps nobody waiting */
   broken: async () => {

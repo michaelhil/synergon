@@ -124,12 +124,15 @@ function prepareSource(pin:string, payload:Payload, at:string) {
     joints:manifest.joints.map(({id,type,axis,lower,upper,neutral,locked,evidence})=>({id,label:labelOf(info,id),type,axis,lower,upper,neutral,locked,assumed:evidence==="assumed"})),
     footprint:{min:[min[0]-anchor[0],min[1]-anchor[1]],max:[max[0]-anchor[0],max[1]-anchor[1]]},
     ...(manifest.layer ? {layer:manifest.layer} : {}),...(ports.length ? {ports} : {}),
+    height:max[2]-anchor[2],
   };
+  const screens=screenExtents(glb),surfaceLabels=new Map(manifest.surfaces.map(s=>[s.id,s.label]));
+  if (screens.length) release.screens=screens.map(({id,min:lo,max:hi})=>({id,label:(surfaceLabels.get(id) ?? id).replace(/\s*:\s*lit area.*$/i,""),size:[hi[1]-lo[1],hi[2]-lo[2]] as [number,number]}));
   payload.set("inventory.json",inventory.bytes);
   // the person packages have an address of their own: the digest of their files, not the station's
   const peopleFiles=JSON.parse(inventory.bytes.toString()).filter((f:{path:string})=>isPeople(f.path)).map((f:{path:string})=>({...f,path:f.path.slice(PEOPLE.length)}));
   if (people) release.peopleUrl=at+hash(JSON.stringify(peopleFiles))+"/";
-  return { release,info,payload,screens:screenExtents(glb),redistributable:manifest.redistributable !== false && manifest.rights?.redistributable !== false };
+  return { release,info,payload,screens,redistributable:manifest.redistributable !== false && manifest.rights?.redistributable !== false };
 }
 type Source = ReturnType<typeof prepareSource>;
 

@@ -149,3 +149,11 @@
 .rv-cabling-note { display: block; color: #5b6b61; }
 .rv-cabling-problems { display: block; margin-top: 4px; color: #a3400a; cursor: help; }
 @media (max-width: 600px) { .rv-cabling-legend { top: 8px; right: 8px; } }
+/* Design mode (room-design-look.ts, the floor plan, the panel): the looks of objects by how many of their design decisions are
+   taken. Confirmed: the object's own colours. The 3D view reads these once, when design mode is first switched on. */
+:root { --dm-open: #f7f7f4; --dm-stripe: #bfc5cc; --dm-delegated: #f3bd4f; --dm-outline: #2563eb; --dm-check: #1f9d55; --dm-amber: #e39b17; }
+.rv-dm-base.rv-dm-open, .rv-dm-stripe.rv-dm-open, .rv-dm-base.rv-dm-partly, .rv-dm-stripe.rv-dm-delegated-partly { fill: var(--dm-open); }
+.rv-dm-stripe.rv-dm-partly { fill: var(--dm-stripe); }
+.rv-dm-base.rv-dm-delegated, .rv-dm-stripe.rv-dm-delegated, .rv-dm-base.rv-dm-delegated-partly { fill: var(--dm-delegated); }
+.rv-dm-floor { pointer-events: none; }
+.rv-dm-outline { fill: none; stroke: var(--dm-outline); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }

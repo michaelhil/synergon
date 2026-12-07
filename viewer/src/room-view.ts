@@ -18,6 +18,8 @@ import { CABLING, cablingLegend, type CablingList } from "./room-cabling.ts";
 import type { AssessShown } from "./assess-room.ts";
 import type { AssessLayer } from "./room-assess-3d.ts";
 import type { PadInput } from "./gamepad.ts";
+import { DESIGN } from "../../shared/room-design-names.ts";
+import type { DesignLook } from "../../shared/room-design.ts";
 
 export type { RoomMeasurement, RoomPlacement, RoomViewCallbacks } from "./room-plan-renderer.ts";
 export type RoomViewMode = "plan" | "3d";
@@ -205,6 +207,27 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   /** The information layers shown in this browser (not a scene edit), and the cabling layer's layer.list reply. */
   let layers=new Set<string>(), cabling:CablingList|null=null;
   const showLegend=()=>{ legend.hidden=!layers.has(CABLING) || !!focused; };
+  // Design mode (room-design-look.ts, loaded when it is first switched on): the looks of the objects, and which looks the
+  // panel's legend outlines. The 3D view draws the looks once their program is built (RoomOrbit.warmDesign).
+  let designRows=new Set<DesignLook>(), designCode:typeof import("./room-design-look.ts")|undefined, designLoading:Promise<void>|undefined, designWarm:RoomOrbit|undefined;
+  function syncDesign() {
+    if (!layers.has(DESIGN) || disposed) return;
+    if (!designCode) {
+      designLoading ??= import("./room-design-look.ts").then(m=>{ designCode=m; paint("look"); }).catch(e=>{ designLoading=undefined; report(e); });
+      return;
+    }
+    if (orbit && mode==="3d" && designWarm!==orbit) {
+      const o=designWarm=orbit;
+      void o.warmDesign(designCode.designMaterials()).catch(e=>{ if (designWarm===o) designWarm=undefined; report(e); });
+    }
+  }
+  /** Two scenes that differ in their design decisions only (and the version): nothing is drawn anew but the looks. */
+  const designOnly=(a:RoomScene,b:RoomScene)=>{
+    if (JSON.stringify(a.layers?.[DESIGN])===JSON.stringify(b.layers?.[DESIGN])) return false;
+    const field=(s:RoomScene,k:string)=>JSON.stringify(k==="layers" ? {...s.layers,[DESIGN]:undefined} : (s as unknown as Record<string,unknown>)[k]);
+    for (const k of new Set([...Object.keys(a),...Object.keys(b)])) if (k!=="version" && field(a,k)!==field(b,k)) return false;
+    return true;
+  };
   // The viewing check in the room (assess-room.ts): what the Assessment tab asks to be drawn, and the 3D layer that
   // draws it (room-assess-3d.ts, loaded when first wanted; asked for again if that failed).
   let assess:AssessShown|null=null, assessLayer:AssessLayer|undefined, assessLoading:Promise<void>|undefined, assessFailed=false;
@@ -326,11 +349,12 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     if (!scene || disposed) return;
     const showMeasurement=!focused || measurement?.instances?.every(id=>id===focused);
     const data:Drawing={scene,releases,models,focused,selected,member,measurement:showMeasurement?measurement:null,hiddenParts,colours,lighting,layers,cabling,
-      overlay:assess && !focused ? assess.plan : null};
+      overlay:assess && !focused ? assess.plan : null, design:layers.has(DESIGN) && designCode ? designCode.designShown(scene,releases,designRows) : null};
     showLegend();
     for(const model of models.values())if(!focused || model.id===focused)model.applyDisplay(hiddenParts,colours);
     if (mode === "plan") plan.update(data);
     if (orbit && (mode==="3d" || focused!==paintedScope)) {orbit.update(data,change);paintedScope=focused;}
+    syncDesign();
     if (orbit) { const k=orbit.personKey(); for (const f of figures.values()) f.avatar?.setKey(k.colour,k.intensity,k.dimmed,k.shadow); }
     live.paint();
   }
@@ -650,8 +674,10 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     /** `dragged`: a step of a drag that is not saved yet (a body size, the room, the lighting). */
     setScene(next:RoomScene,catalog:RoomRelease[],dragged=false) {
       if (disposed) return;
+      const looksOnly=!dragged && !!scene && releases===catalog && designOnly(scene,next);
       scene=next; releases=catalog;
       live.setScene(next);
+      if (looksOnly) { paint("look"); return; }
       if(focused && !scene.instances.some(i=>i.id===focused))void focusAsset(null);
       if (selected && !scene.instances.some(i=>i.id===selected) && !scene.people.some(p=>PERSON_SELECTION+p.id===selected)) { selected=null; member=null; measurement=null; }
       assetsChanged(dragged ? "drag" : "scene");
@@ -684,10 +710,14 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     /** The information layers shown in this browser ("cabling"); their assets are drawn, picked and listed only then. */
     layers():ReadonlySet<string>{return layers;},
     setLayers(next:Iterable<string>){
+      const cablingWas=layers.has(CABLING);
       layers=new Set(next); if(!layers.has(CABLING)) cabling=null;
-      cablingLegend(legend,cabling); paint();
+      // design mode on or off changes only how things look: the shadow maps stay
+      cablingLegend(legend,cabling); paint(layers.has(CABLING)===cablingWas ? "look" : "scene");
       stage.dispatchEvent(new Event("rv-layers",{bubbles:true}));
     },
+    /** Design mode: the looks whose objects are outlined (the panel's legend rows that are pressed). */
+    setDesignRows(rows:Iterable<DesignLook>){ designRows=new Set(rows); paint("look"); },
     /** The cabling layer's layer.list reply (drawn while the layer is shown). */
     setCabling(next:CablingList|null){ if(!layers.has(CABLING)) return; cabling=next; cablingLegend(legend,cabling); paint("look"); },
     /** True when a shown asset has lamps (the Settings switch is offered only then). */

@@ -1993,3 +1993,17 @@ Leitbild process 0.74 -> 2.54 GB; in plain Chrome a single view went up and back
 end) and the room's process 1.42 -> 1.59 GB, flat from minute 9. [Live screen cost](50-implementation/live-screen-cost.md)
 marks its memory rows and says so; lesson [L-59](60-lessons/lessons-learned.md#l-59). Evidence (not committed):
 `work/memory-growth-2026-12-06/FINDINGS.md`.
+
+## 2026-12-07 · Design mode built (not released)
+
+The owner asked for design mode in Synergon after accepting a standalone draft: every object's properties open,
+confirmed or delegated, the room coloured by it, a legend that outlines and lists, a checklist with fold-out groups and
+a delegate form. Built in the branch `design-mode` with a "could this be simpler" reviewer and a performance reviewer
+before and after the build. The server derives the properties (`shared/room-design.ts`), stores only confirmed and
+delegated ones in `layers.design` and offers `design.list` and `design.set` (one undo entry per object). The viewer
+loads its two modules when the *Design* button is first pressed; measured headless on the control-room demo, switching
+it on links one shader program (42 to 43) and confirming, delegating and outlining link none. The reviewers' findings on
+the finished code were fixed: two small bugs (the first and last design edit of a scene repainted everything; an asset
+whose build is missing gave a TypeError instead of a refusal), work done on every drag step (looks, outlines, the room
+walked), and the derivation of properties no longer in the main bundle. The programs check and the edit-path check
+cover design mode now. [Design mode](50-implementation/design-mode.md)

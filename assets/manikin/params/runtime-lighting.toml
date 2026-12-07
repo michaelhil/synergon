@@ -38,6 +38,10 @@ up = { value = [0.2, 0.6], unit = "1", range = 0.2, class = "assumed", basis = "
 [cabling]
 floor_opacity = { value = 0.55, unit = "ratio", range = 0.1, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "While the cabling layer is on, the room's floor is drawn translucent at this opacity, so the cables, trays and floor boxes under the raised floor show dimmed through it and read as lying under it (owner's review of 2026-11-30: cables drawn on top of the rigs and people read as lying on them)." }
 
+# Design mode (room-design-look.ts): partly confirmed objects are drawn with diagonal stripes in world space.
+[design]
+stripe_period = { value = 0.2, unit = "m", range = 0.08, class = "assumed", basis = "look_dev", tier = "cosmetic", evidence = "One light and one dark stripe together, in metres along the room's diagonal (x + y + z): two stripe pairs across a monitor, about ten across a desk. 0.12 m (the accepted draft of 2026-12-07) shimmered on the walls seen from the overview in Synergon's pictures of 2026-12-07; 0.2 m with edges smoothed over a pixel does not." }
+
 # The room's own light (room-orbit-renderer.ts): a key (directional, casting the room's shadow), a sky (hemisphere) and the
 # studio environment's reflections, in daylight and in the lighting view, where they are dimmed so that the scene's own
 # lights (ceiling, screens, lamps) show. A demo opens in the lighting view. Before 2026-12-02 these were numbers in the code.
