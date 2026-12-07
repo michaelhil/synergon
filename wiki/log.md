@@ -2201,3 +2201,16 @@ Tested: the edit path (75 kept panels the same as built anew), the shader progra
 workspace tools and live content checks pass; the full check passed (783.7 s, one warning already there: four operator-desk
 parameter records read by nothing). Pictures of a local demo (headless, muted): the filter's tip, three filters, a picked
 object, its card under *Edit*, Review settings, one asset in view with a shortened header; no page error.
+
+## 2026-12-08 · Released: the design review panel tidied
+
+Release **20261207T232027Z-734c2e2** (the entry above, committed as 734c2e2 on top of the honest screens release), on the
+owner's word. The full check passed on the working files (783.7 s), the dry run on the clean commit (791.9 s); pushed to
+`main` by fast-forward; `bun run deploy --prepared` (15.2 s, all live checks passed). On the public site in headless, muted
+Chrome (*tested*, once, read only: filters, folds, a pick and Edit, the settings opened and closed; no status given, no
+name typed): the Control room example with `#layers=design` shows the top line on one line and the tabs hidden, the edge
+tab, *Review · 0 of 35 settled*, the filter (*Unchecked · 35*, the other five faint), seven objects folded and no to-do
+words; the unchecked filter opens all seven with their 35 decisions and hides the people; Station A picked from the list
+shows its 8 decisions and *Edit Station A*, its card only after Edit; no page error. Seen there: the shared example has
+four menus on the top line (*Shared · Examples · Control room · Whole scene*), and at the panel's default width all but
+*Shared* are cut short.
