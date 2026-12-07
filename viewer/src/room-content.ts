@@ -110,8 +110,8 @@ export function resolveShows(content: SceneContent | undefined, sceneId: string,
 
 // ---- the state of one screen (§5.7) -----------------------------------------------------------------------------
 
-export interface Timeouts { ready: number; load: number }
-export const TIMEOUTS: Timeouts = { ready: LIVE.readyTimeoutMs, load: LIVE.loadTimeoutMs };
+export interface Timeouts { ready: number; load: number; quiet?: number }
+export const TIMEOUTS: Timeouts = { ready: LIVE.readyTimeoutMs, load: LIVE.loadTimeoutMs, quiet: LIVE.quietMs };
 /** `?liveTimeouts=fast`, for the browser check on a local installation only. */
 export const FAST_TIMEOUTS: Timeouts = { ready: 1_500, load: 1_500 };
 
@@ -119,6 +119,10 @@ export const FAST_TIMEOUTS: Timeouts = { ready: 1_500, load: 1_500 };
  * A framed screen's state: `starting` until the page shows, then `showing`; `waiting`, `ended`, `refused` from a page
  * that reports its state; `not_answering` when an app page has not said `ready` (or a plain page has not loaded) in
  * time. A late `ready` or `load` always recovers. Each method says whether anything changed.
+ *
+ * A page that showed and then says `waiting` keeps showing for `quiet` (2 s), so a short hiccup changes nothing; after
+ * that the screen is `waiting`: a plate says Reconnecting… and the screen is not counted as live. Its last picture is
+ * not passed off as a live one.
  *
  * A page is judged by its greeting, not by the kind its address was stored as. The stored kind (`app`: an item of an
  * app's list; `page`: a web address) only says what to expect before the page has said anything: an app page must
@@ -143,6 +147,8 @@ export class ScreenStatus {
   private shown = false;
   /** The page has sent `status`: its state is what it reports from then on, not what its `load` suggests. */
   private spoke = false;
+  /** When a shown page said `waiting`, while the screen still shows it (the grace of `quiet`). */
+  private quietSince: number | null = null;
   constructor(readonly kind: "app" | "page", private started: number, private t: Timeouts = TIMEOUTS) {
     this.operable = kind === "page";
   }
@@ -169,7 +175,7 @@ export class ScreenStatus {
   }
   /** `status` from a page that greets: an app page, or a web page that has said `ready`. From a page that never
    *  greeted, only the run id is kept. */
-  onStatus(state: "starting" | "live" | "waiting" | "ended" | "refused", run?: string, text?: string): boolean {
+  onStatus(state: "starting" | "live" | "waiting" | "ended" | "refused", run?: string, text?: string, now = performance.now()): boolean {
     const runChanged = run !== undefined && run !== this.run;
     if (run !== undefined) this.run = run;
     if (this.kind === "page" && !this.ready) return runChanged;
@@ -180,7 +186,9 @@ export class ScreenStatus {
     this.spoke = true;
     if (state === "live" || state === "ended" || state === "refused") this.settled = true;
     let changed: boolean;
+    if (state !== "waiting") this.quietSince = null;
     if (state === "live") { this.shown = true; changed = this.set("showing"); }
+    else if (state === "waiting" && this.shown && this.state === "showing") { this.quietSince ??= now; changed = this.tick(now); }
     else if (state === "waiting") changed = this.set(this.shown ? "waiting" : "starting");
     else if (state === "starting") changed = this.set("starting");
     else changed = this.set(state, text);
@@ -189,6 +197,8 @@ export class ScreenStatus {
   }
   /** Timeouts; call now and then. */
   tick(now: number): boolean {
+    if (this.quietSince !== null && this.state === "showing")
+      return now - this.quietSince >= (this.t.quiet ?? LIVE.quietMs) ? this.set("waiting") : false;
     if (this.state !== "starting") return false;
     if (this.kind === "app" && !this.ready && now - this.started >= this.t.ready) return this.set("not_answering");
     // (a web page that has greeted is answering, though it may still be loading)
@@ -196,7 +206,7 @@ export class ScreenStatus {
     return false;
   }
   /** The page shows: cut the hole. */
-  get hole() { return this.state === "showing" || (this.state === "waiting" && this.shown); }
+  get hole() { return this.state === "showing"; }
 }
 
 // ---- the greeting (§3.10) ---------------------------------------------------------------------------------------

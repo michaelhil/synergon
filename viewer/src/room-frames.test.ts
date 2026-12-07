@@ -147,8 +147,14 @@ describe("the state of a screen", () => {
     s.onStatus("starting", "run-ext-x");
     expect(s.tick(60_000)).toBe(false); expect(s.state).toBe("starting");
     s.onStatus("live", "run-ext-x"); expect(s.state).toBe("showing"); expect(s.hole).toBe(true); expect(s.run).toBe("run-ext-x");
-    s.onStatus("waiting"); expect(s.state).toBe("waiting"); expect(s.hole).toBe(true);
-    s.onStatus("live"); expect(s.state).toBe("showing");
+    // a short wait changes nothing; a longer one is shown as such, and counts as live no more
+    s.onStatus("waiting", undefined, undefined, 1_000); expect(s.state).toBe("showing"); expect(s.hole).toBe(true);
+    expect(s.tick(2_500)).toBe(false); expect(s.state).toBe("showing");
+    s.onStatus("live", undefined, undefined, 2_600); expect(s.state).toBe("showing");
+    s.onStatus("waiting", undefined, undefined, 3_000); expect(s.tick(4_999)).toBe(false);
+    expect(s.tick(5_000)).toBe(true); expect(s.state).toBe("waiting"); expect(s.hole).toBe(false);
+    s.onStatus("waiting", undefined, undefined, 5_100); expect(s.state).toBe("waiting");
+    s.onStatus("live"); expect(s.state).toBe("showing"); expect(s.hole).toBe(true);
     s.onStatus("ended", undefined, "Run over"); expect(s.state).toBe("ended"); expect(s.text).toBe("Run over"); expect(s.hole).toBe(false);
   });
   test("app: settled (rate 0 allowed out of sight) only after its first live, ended or refused", () => {

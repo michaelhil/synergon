@@ -283,6 +283,7 @@ function drawPlate(canvas: HTMLCanvasElement, t: PlateText) {
 export const SENTENCES = {
   starting: "Starting…", startingApp: "Starting… (up to 30 s)", notAnswering: "Not answering", notAllowed: "Not allowed here",
   refused: "This view could not start.", ended: "The scenario has ended.", awaiting: "Select it, then press Show",
+  reconnecting: "Reconnecting…",
 } as const;
 
 // ---- the layer -----------------------------------------------------------------------------------------------------
@@ -472,6 +473,7 @@ export function mountLiveContent(o: LiveContentOptions) {
     if (state === "not_answering") return { title: s.label, line: SENTENCES.notAnswering };
     if (state === "refused") return { title: s.label, line: SENTENCES.refused, detail: readableDetail(entry.status?.text) };
     if (state === "ended") return { title: s.label, line: SENTENCES.ended, detail: readableDetail(entry.status?.text) };
+    if (state === "waiting") return { title: s.label + (s.viewLabel ? " · " + s.viewLabel : ""), line: SENTENCES.reconnecting };
     if (entry.oversize) return { title: s.label, line: s.viewLabel ?? "" };
     return { title: s.label, line: s.kind === "app" ? SENTENCES.startingApp : SENTENCES.starting };
   }

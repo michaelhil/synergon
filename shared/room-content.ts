@@ -10,6 +10,7 @@ export const LIVE = {
   maxUrl: 2048, keyLength: 10, nameLength: 26,
   layoutWidth: 1280,              // CSS px of every frame's layout, at the screen's aspect
   readyTimeoutMs: 30_000, loadTimeoutMs: 20_000, hiddenTabMs: 120_000,
+  quietMs: 2_000,                 // a shown page that says waiting keeps its picture this long, then gets the Reconnecting… plate
   seenEveryMs: 1_000, seenTtlMs: 60_000, facingUpLimit: 0.7, areaClass: 0.8, flatDepth: 0.002,
   maxContentBytes: 64 * 1024,     // JSON of one scene's content block
   maxLabel: 200,                  // characters of a source label

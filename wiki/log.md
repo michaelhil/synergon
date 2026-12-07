@@ -2145,3 +2145,16 @@ edit): the command catalogue's `design.set` has no `skipped` and takes an empty 
 `#layers=design` shows the review (0 of 35 settled), a badge over each of its seven objects and *Room 4*, the white
 objects drawn with their edge lines; *Next to do* picked Station A, whose title has the control for all of its decisions,
 and no decision shows *Assign* (none is assigned); no page error.
+
+## 2026-12-07 · Honest screens: a reconnecting page is no longer counted as live
+
+A screen whose page said `waiting` after it had shown kept its hole cut and counted as *Live*, so a stopped picture passed
+for a live one. Now a short hiccup still changes nothing, but after 2 s (`LIVE.quietMs`) the screen is `waiting`: a
+plate with the item's name and view says *Reconnecting…*, the panel says *Reconnecting…* or *Reconnecting on N of M
+screens*, and the frame stays placed with its page running, so it recovers by itself when the page says `live` again
+(`viewer/src/room-content.ts`, `room-frames.ts`, `room-app.ts`). Same change in Fieldwork's views (its branch
+`honest-pictures`): they mark a frozen or late picture on the picture itself, name each view, draw only when the
+picture changes, give their graphics back at rest, and can be used from the room: a camera, or one clicked on the
+wall, can be taken over and driven; the map and queue pick a machine and offer the console's actions. Pages updated:
+[screen-protocol](50-implementation/screen-protocol.md), [live-screen-content](50-implementation/live-screen-content.md).
+Rule 5 of [screen-protocol](50-implementation/screen-protocol.md) now says that an app's own content (a camera the exercise froze, marked on the picture) is not a notice. Tested: `viewer/src/room-frames.test.ts` (the grace and the plate); the full check passed (784.9 s); end to end in a local room with a local Fieldwork (headless, muted): its views live and operable on the operator desk, a double-click on EX-04's camera screen enters Use, *Start exercise* and *Take control* clicked in the room arm EX-04, Space and W drive it, Esc hands it back held and a second Esc leaves Use; on the wall screen a click picks GC-02, *Take control* takes it and *Done* hands it back, held.

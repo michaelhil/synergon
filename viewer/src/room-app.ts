@@ -964,7 +964,10 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       const host = asking[0]![1].host, origin = host ? (() => { try { return new URL(sceneSourceUrl(asking[0]![0]) ?? '').origin; } catch { return ''; } })() : '';
       return { line: 'Content from ' + (host ?? 'another site'), act: origin && content.interactive() ? { label: 'Show', run: () => content.accept(origin) } : undefined };
     }
-    const showing = find('showing', 'waiting').length, total = states.length;
+    // A screen whose page has been reconnecting for a while shows a plate, and is not counted as live.
+    const quiet = find('waiting').length, total = states.length;
+    if (quiet) return { line: total === 1 ? 'Reconnecting…' : 'Reconnecting on ' + quiet + ' of ' + total + ' screens' };
+    const showing = find('showing').length;
     if (showing === total) return { line: total === 1 ? 'Live' : 'Live on ' + total + ' screens', live: true };
     const starting = total - showing;
     return { line: total === 1 ? 'Starting…' : 'Starting… on ' + starting + ' of ' + total + ' screens' };

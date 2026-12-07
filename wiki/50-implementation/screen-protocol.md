@@ -36,7 +36,7 @@ Every message is a plain object with `protocol: "live-surfaces/1"` and a `type`,
 |---|---|---|---|
 | page → Synergon | `ready {operable}` | once per start of the page's script, so again after a reload | Answers with `hello`. `operable: false`: *Use* is not offered. A missing field counts as `false`; `pixels` is ignored since 2026-12-05. A **second** `ready` means the page started again: the screen is unsettled until it says `live` again |
 | Synergon → page | `hello {width, height, fps, use}` | the answer to every `ready`; also on every load of the frame (possibly before `ready`) and when the size changes. The last one counts | Takes `fps` as its rate, exactly as a `rate` message, and `use` as its state, and sends its `status` again. `width` × `height` is the layout size in CSS px. |
-| page → Synergon | `status {state, run?, view?, text?}` | on every change, and again after every `hello` | `state`: `starting`, `live` (the view is drawn), `waiting` (reconnecting), `ended`, `refused`. Synergon draws every state but `live` as a plate; `text` (one line, at most 140 characters, written for an operator) is shown under *refused* and *ended* if it reads as a sentence. `run` (`[A-Za-z0-9_-]{1,64}`) appears in agents' reports; a `run` or `view` (`[A-Za-z0-9._:-]{1,64}`) outside its pattern drops the whole message |
+| page → Synergon | `status {state, run?, view?, text?}` | on every change, and again after every `hello` | `state`: `starting`, `live` (the view is drawn), `waiting` (reconnecting), `ended`, `refused`. Synergon draws every state but `live` as a plate; a `waiting` after `live` only once it has lasted 2 s (`LIVE.quietMs`), so a short hiccup changes nothing; from then on the plate says *Reconnecting…* and the screen no longer counts as live. `text` (one line, at most 140 characters, written for an operator) is shown under *refused* and *ended* if it reads as a sentence. `run` (`[A-Za-z0-9_-]{1,64}`) appears in agents' reports; a `run` or `view` (`[A-Za-z0-9._:-]{1,64}`) outside its pattern drops the whole message |
 | Synergon → page | `rate {fps}` | after `ready`, whenever the rate changes | `0`: [rest](#rest-rate-0). Any other value: run, at most that many updates a second (30) |
 | Synergon → page | `use {active}` | a person starts or stops operating the screen | Shows its own controls only while active. Outside *Use* the frame is inert: no pointer, no keyboard |
 | page → Synergon | `leave {}` | an Esc that nothing in the page used, while in *Use* | Ends *Use* |
@@ -101,7 +101,7 @@ None of these changed a message's shape; each was a screen that stayed awake, st
 2. **Tolerant readers.** Take each known field when it is there and ignore the rest; never drop a message for a field you did not expect. Synergon always sends all four fields of `hello`.
 3. **Esc.** Send `leave` only for an Esc nothing in the page used (decide after the key's listeners have run).
 4. **Drags end** on `pointerleave`, `pointercancel`, `lostpointercapture` and `blur`: the frame can become inert under the pointer.
-5. **No notices of your own outside *Use*.** Report a state and one sentence; Synergon draws the plate.
+5. **No notices of your own outside *Use*.** Report a state and one sentence; Synergon draws the plate. What belongs to the app's own content stays: Fieldwork greys a camera picture its exercise has frozen or delayed and says so on the picture, as its console does, while the page itself is `live`.
 
 Not decided (the owner's, 2026-12-05): whether a screen may be audible never, only in *Use*, or after one press. Until then: Synergon delegates no autoplay, and an app should stay silent outside `use {active: true}`.
 
@@ -143,9 +143,9 @@ It prints one line per check and exits 1 if one fails. Run it by hand before a d
 |---|---|
 | Synergon | `viewer/src/room-content.ts` (reading messages, a screen's state), `viewer/src/room-frames.ts` (the frame, `hello`, the rate rule `frameRate`), `shared/room-content.ts` (addresses, limits), `shared/run-name.ts`, `server/live-apps.json`, `tools/live-apps.ts`, `tools/live-host.html`, `tools/live-provider.ts` |
 | Leitbild | `apps/world/src/ui/external-screen/greeting.ts`, `core/external-screens.ts` (origins, the run-name pattern, the framing header), `scenarios/live-surfaces.ts` and `core/api/external-screens-api.ts` (the list, making a run) |
-| Fieldwork | `public/surface.mjs` (the greeting), `server.mjs` (the framing header), `docs/surface-views.md` |
+| Fieldwork | `public/surface.mjs` (the greeting), `public/surface-use.mjs` (its controls in *Use*), `server.mjs` (the framing header), `docs/surface-views.md` |
 
-Known differences from this page on 2026-12-05, none of which breaks a screen today: Leitbild's reader drops a `hello` that lacks any of its four fields (against "tolerant readers"); the Fieldwork now live still offers pictures and reports `status` only on a change (against rule 3): Synergon ignores the pictures and frames its page, and Fieldwork's next release (its `screen-protocol` branch: `ready {pixels: false}`, a status after every `hello`, Fieldwork as an app with a list) closes both; each app still has its own table of the messages, to be replaced by a link to this page and a copy of the host page.
+Known differences from this page on 2026-12-07, none of which breaks a screen today: Leitbild's reader drops a `hello` that lacks any of its four fields (against "tolerant readers"), and Leitbild still has its own table of the messages, to be replaced by a link to this page and a copy of the host page. Fieldwork keeps the whole contract since its releases of 2026-12-05 to 2026-12-07 and links here instead of keeping a table.
 
 ## Related
 
