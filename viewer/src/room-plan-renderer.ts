@@ -254,7 +254,7 @@ export class RoomPlan {
     // design mode: a fill for each look but confirmed (the object's own), its base and its stripe coloured by room-view.css
     // (two of each: in pixels for the floor, in metres for the objects, which are drawn in their own metres)
     const design = this.drawing.design, fill = (look: DesignLook, metres = false) => `url(#${this.uid}-dm${metres ? "m" : ""}-${look})`;
-    if (design) for (const look of ["open", "partly", "delegated", "delegated-partly"] as const) for (const [unit, size] of [["", 8], ["m", 8 / s]] as const) {
+    if (design) for (const look of ["deficient", "open", "partly", "delegated", "delegated-partly"] as const) for (const [unit, size] of [["", 8], ["m", 8 / s]] as const) {
       const p = element("pattern", { id: `${this.uid}-dm${unit}-${look}`, width: size, height: size, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
       p.append(element("rect", { width: size, height: size, class: "rv-dm-base rv-dm-" + look }), element("rect", { width: size / 2, height: size, class: "rv-dm-stripe rv-dm-" + look }));
       defs.append(p);

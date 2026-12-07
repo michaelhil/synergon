@@ -1,12 +1,13 @@
 // Design mode: which design decisions of a scene are taken. Every object of the scene (each placed asset, and the room) has
 // properties in groups (Position, Size, Settings, Screens, Resolution; the room's shape, walls and openings), derived the same
-// way for every asset from the scene and the release records, never from a list of assets. Each property is unconfirmed,
-// confirmed or delegated (to an owner, with a note).
+// way for every asset from the scene and the release records, never from a list of assets. Each property is unchecked,
+// confirmed (green), deficient (red: something is wrong with it), not applicable (grey: needs no decision, and counts as
+// settled like a confirmation) or delegated (to an owner, with a note).
 //
 // Stored (scene.layers.design, read leniently): { "<object id>": { "<group>/<property>": DesignState } }, the object id an
-// instance id or "room". Only confirmed and delegated properties are stored. A confirmation keeps the value the property had
-// when it was confirmed: when the value is different now (the desk was moved, the wall changed), the property counts as
-// unconfirmed again and says what it was. Values are formatted here, once, with fixed decimals, so that the rounding is
+// instance id or "room". Unchecked properties are not stored. A confirmation and a deficiency keep the value the property had
+// when they were given: when the value is different now (the desk was moved, the wall changed), the property counts as
+// unchecked again and says what it was. Values are formatted here, once, with fixed decimals, so that the rounding is
 // the tolerance and the server and the viewer agree.
 import { editionOf, type RoomJoint, type RoomRelease, type RoomScene } from "./room.ts";
 import { openingSpan, roomOutline, roomWalls } from "./room-shape.ts";
@@ -16,16 +17,25 @@ export { DESIGN, ROOM_OBJECT } from "./room-design-names.ts";
 
 export type DesignState =
   | { s: "confirmed"; value: string; at: string }
+  | { s: "deficient"; value: string; note?: string; at: string }
+  | { s: "na"; note?: string; at: string }
   | { s: "delegated"; owner: string; note?: string; at: string };
+/** The states a property's status is clicked through, in order (Shift-click: back to "open"). */
+export const DESIGN_CYCLE = ["open", "confirmed", "deficient", "na"] as const;
+export type DesignMark = typeof DESIGN_CYCLE[number];
 export type DesignBlock = Record<string, Record<string, DesignState>>;
 export interface DesignProperty { id: string; label: string; value: string }
 export interface DesignGroup { id: string; label: string; properties: DesignProperty[] }
 export interface DesignObject { id: string; label: string; kind: string; groups: DesignGroup[] }
-/** The state of one property now: a confirmation whose value is different now is "open", with `was`. */
-export type PropertyState = { s: "open"; was?: string } | DesignState;
-/** How an object looks in design mode: every property confirmed, some, none; delegated with none or some confirmed. */
-export type DesignLook = "confirmed" | "partly" | "open" | "delegated" | "delegated-partly";
-export const DESIGN_LOOKS: readonly DesignLook[] = ["confirmed", "partly", "open", "delegated", "delegated-partly"];
+/** The state of one property now: a confirmation or deficiency whose value is different now is "open", with `was` (and
+ *  `had`, which of the two it was). */
+export type PropertyState = { s: "open"; was?: string; had?: "confirmed" | "deficient" } | DesignState;
+/** Settled: confirmed, or not applicable (it needs no decision). */
+export const settled = (s: PropertyState) => s.s === "confirmed" || s.s === "na";
+/** How an object looks in design mode: every property settled; something deficient; some settled, none; delegated with
+ *  none or some settled. */
+export type DesignLook = "confirmed" | "deficient" | "partly" | "open" | "delegated" | "delegated-partly";
+export const DESIGN_LOOKS: readonly DesignLook[] = ["confirmed", "deficient", "partly", "open", "delegated", "delegated-partly"];
 export const DESIGN_LIMITS = { owner: 80, note: 600 } as const;
 
 const m = (v: number) => v.toFixed(2) + " m";
@@ -90,6 +100,8 @@ const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 
 function validState(x: unknown): x is DesignState {
   if (!plain(x) || typeof x.at !== "string") return false;
   if (x.s === "confirmed") return typeof x.value === "string";
+  if (x.s === "deficient") return typeof x.value === "string" && (x.note === undefined || typeof x.note === "string");
+  if (x.s === "na") return x.note === undefined || typeof x.note === "string";
   return x.s === "delegated" && typeof x.owner === "string" && (x.note === undefined || typeof x.note === "string");
 }
 /** Lenient: the stored states, with anything malformed left out (a damaged block never stops a scene). */
@@ -109,23 +121,28 @@ export const propertyKey = (group: string, property: string) => group + "/" + pr
 export function propertyState(stored: Record<string, DesignState> | undefined, group: string, p: DesignProperty): PropertyState {
   const s = stored?.[propertyKey(group, p.id)];
   if (!s) return { s: "open" };
-  if (s.s === "confirmed" && s.value !== p.value) return { s: "open", was: s.value };
+  if ((s.s === "confirmed" || s.s === "deficient") && s.value !== p.value) return { s: "open", was: s.value, had: s.s };
   return s;
 }
 /** Counts of an object's (or a group's) properties by state. */
 export function designCounts(stored: Record<string, DesignState> | undefined, groups: readonly DesignGroup[]) {
-  let total = 0, confirmed = 0, delegated = 0, changed = 0;
+  let total = 0, confirmed = 0, na = 0, deficient = 0, delegated = 0, changed = 0;
   for (const g of groups) for (const p of g.properties) {
     const s = propertyState(stored, g.id, p);
     total++;
     if (s.s === "confirmed") confirmed++;
+    else if (s.s === "na") na++;
+    else if (s.s === "deficient") deficient++;
     else if (s.s === "delegated") delegated++;
     else if (s.was !== undefined) changed++;
   }
-  return { total, confirmed, delegated, changed };
+  return { total, confirmed, na, deficient, delegated, changed };
 }
-export function designLook(c: { total: number; confirmed: number; delegated: number }): DesignLook {
-  if (c.confirmed === c.total) return "confirmed";
-  if (c.delegated) return c.confirmed ? "delegated-partly" : "delegated";
-  return c.confirmed ? "partly" : "open";
+/** Something deficient first; then settled (confirmed or not applicable) as before. */
+export function designLook(c: { total: number; confirmed: number; na: number; deficient: number; delegated: number }): DesignLook {
+  const ok = c.confirmed + c.na;
+  if (c.deficient) return "deficient";
+  if (ok === c.total) return "confirmed";
+  if (c.delegated) return ok ? "delegated-partly" : "delegated";
+  return ok ? "partly" : "open";
 }

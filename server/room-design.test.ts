@@ -121,6 +121,34 @@ describe("design.set", () => {
     r = run(r, "design.set", { object: item.id, properties: ["position/east"], to: "confirmed" }).record;
     expect((r.scene.layers as any).design[item.id]["position/east"].value).toBe((item.x + 0.25).toFixed(2) + " m");
   });
+  test("deficient and not applicable: stored with a note, the looks follow, not applicable counts as settled", () => {
+    let r = demo();
+    const item = r.scene.instances[0]!, look = (rec: RoomRecord) => run(rec, "design.list", { instance: item.id }).result.objects[0];
+    r = run(r, "design.set", { object: item.id, properties: ["position"], to: "deficient", note: "Blocks the escape route" }).record;
+    const stored = (r.scene.layers as any).design[item.id];
+    expect(stored["position/east"]).toMatchObject({ s: "deficient", value: item.x.toFixed(2) + " m", note: "Blocks the escape route" });
+    expect(look(r).look).toBe("deficient");
+    expect(look(r).counts).toMatchObject({ deficient: 3, confirmed: 0, na: 0 });
+    // everything else not applicable, then the position confirmed: all settled, its own colours
+    r = run(r, "design.set", { object: item.id, to: "na" }).record;
+    expect(look(r).counts.na).toBe(look(r).counts.total);
+    r = run(r, "design.set", { object: item.id, properties: ["position"], to: "confirmed" }).record;
+    expect(look(r).look).toBe("confirmed");
+    expect(look(r).counts.confirmed).toBe(3);
+    // delegating leaves settled ones (confirmed, not applicable) alone and takes a deficient one
+    r = run(r, "design.set", { object: item.id, properties: ["size"], to: "deficient" }).record;
+    r = run(r, "design.set", { object: item.id, to: "delegated", owner: "Vendor" }).record;
+    const after = (r.scene.layers as any).design[item.id];
+    expect(after["position/east"].s).toBe("confirmed"); expect(after["model/build"].s).toBe("na"); expect(after["size/width"]).toMatchObject({ s: "delegated", owner: "Vendor" });
+    // a deficiency whose value changed reopens, saying what it was
+    r = run(r, "design.set", { object: item.id, properties: ["position/north"], to: "deficient" }).record;
+    r = run(r, "instances.move", { instance: item.id, y: item.y + 0.5 }).record;
+    expect(look(r).groups[0].properties[1]).toMatchObject({ s: "open", had: "deficient", was: item.y.toFixed(2) + " m" });
+    // open clears every state
+    r = run(r, "design.set", { object: item.id, to: "open" }).record;
+    expect((r.scene.layers as any)?.design?.[item.id]).toBeUndefined();
+    expect(refused(r, "design.set", { object: item.id, to: "wrong" })).toBe("invalid_args");
+  });
   test("a room change reopens the room's confirmed shape", () => {
     let r = demo();
     r = run(r, "design.set", { object: "room", properties: ["shape/height"], to: "confirmed" }).record;

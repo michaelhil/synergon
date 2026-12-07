@@ -1,6 +1,6 @@
 ---
 title: Design mode
-tldr: Which design decisions of a scene are taken. Every object's properties are derived from the scene and the builds; each is open, confirmed or delegated (owner, note). A Design button colours the room by it, a legend outlines and lists objects by their state, a checklist confirms and delegates; agents use design.list and design.set.
+tldr: Which design decisions of a scene are taken. Every object's properties are derived from the scene and the builds; each is unchecked, confirmed, deficient, not applicable or delegated (owner, note). A Design button colours the room by it, a legend outlines and lists objects by their state, a checklist confirms and delegates; agents use design.list and design.set.
 status: living
 updated: 2026-12-07
 tags: [implementation, layers, design, agents, viewer]
@@ -17,13 +17,15 @@ tags: [implementation, layers, design, agents, viewer]
   screens *Screen sizes* and *Resolution* (no build states a resolution yet: "not stated"). The room has *Shape*
   (corners, width × depth, ceiling height), one group per wall (ends, length), *Door*, *Window* and *Raised floor*.
   One function, `designObjects` in `shared/room-design.ts`, for the server, agents and the viewer.
-- **Each property is open, confirmed or delegated.** Only confirmed and delegated ones are stored:
+- **Each property is unchecked, confirmed (green check), deficient (red X: something is wrong), not applicable (grey
+  filled circle: needs no decision, and counts as settled like a confirmation) or delegated.** Unchecked ones are not stored:
   `scene.layers.design = {"<object>": {"<group>/<property>": state}}`, the object an instance id or `room`.
-- **A confirmation keeps the value it confirmed.** When the value is different later (the desk was moved, the wall
+- **A confirmation (and a deficiency) keeps the value it was given for.** When the value is different later (the desk was moved, the wall
   changed), the property counts as open again and says what it was. No hook in other edits is needed. Values are
   rounded once, to centimetres and degrees, which is the tolerance.
 - **The 3D view and the plan** (per browser, the *Design* button beside the cabling plug; a link with
-  `#layers=design`): all confirmed, the object's own colours; partly, white with grey stripes; nothing, white;
+  `#layers=design`): all confirmed or not applicable, the object's own colours; anything deficient, red; partly, white with
+  grey stripes; nothing, white;
   delegated with nothing confirmed, amber; delegated and partly confirmed, amber with white stripes. People and the
   cabling drawing stay as they are.
 - **Outlines** follow each object's shape, as in the accepted draft: a 3-pixel line round its silhouette in the 3D view, round
@@ -32,8 +34,11 @@ tags: [implementation, layers, design, agents, viewer]
 - **The panel** (Layout tab, while design mode is on): a legend of the five looks with counts; a pressed row outlines
   those objects in the views and lists them, each folding out. Picking an object opens its checklist; picking the
   floor or a wall opens the room's (or the list, while rows are pressed). Every property, group and object has a
-  confirm toggle (grey circle, half, green check) and a delegate button; delegating asks for an owner and a note and is
-  stored only with **Delegate**.
+  status toggle and a delegate button. A click moves the status on: unchecked (empty circle), confirmed (green check),
+  deficient (red X), not applicable (grey filled circle; the property's name and value turn grey), unchecked again;
+  Shift-click goes straight back to unchecked (the owner, 2026-12-07). A group or object of mixed states shows a half
+  circle (red when something is deficient); its click confirms the ones not settled. Delegating asks for an owner and a
+  note and is stored only with **Delegate**; it leaves confirmed and not applicable properties as they are.
 - **Agents:** `design.list` and `design.set` ([remote commands](../80-reference/remote-commands.md#design-mode)).
 
 ## Stored, and undone
@@ -42,6 +47,8 @@ tags: [implementation, layers, design, agents, viewer]
 |---|---|
 | Where | `scene.layers.design`, read leniently (a malformed entry is left out, never stops a scene); transfers and project packages keep it as they keep every layer |
 | A confirmed property | `{s: "confirmed", value: "2.70 m", at: "2026-12-07"}` |
+| A deficient property | `{s: "deficient", value: "2.70 m", note?: "…", at: "2026-12-07"}` |
+| Not applicable | `{s: "na", note?: "…", at: "2026-12-07"}` |
 | A delegated property | `{s: "delegated", owner: "Facilities", note?: "…", at: "2026-12-07"}` (owner at most 80 characters, note 600) |
 | One edit | `design.set {object, properties?, to, owner?, note?}`: `properties` names groups (`position`) or properties (`size/width`), none means all of the object |
 | Undo | one history entry per edit, keyed `layer/design/<object>`; its *before* is that object's block only, so an entry is small (one property's edit under 300 bytes) |

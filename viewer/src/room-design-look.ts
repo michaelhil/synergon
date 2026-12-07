@@ -1,8 +1,9 @@
 // Design mode in the room view (loaded when the Design switch is first pressed): how each object looks by how many of its
 // design decisions are taken (shared/room-design.ts), and the four materials it is drawn with.
 //
-// All confirmed: the object's own materials. Otherwise one of four materials shared by every mesh in the view: open (white),
-// partly (white with grey stripes), delegated (amber) and delegated-partly (amber with white stripes). The four are one
+// All confirmed (or not applicable): the object's own materials. Otherwise one of five materials shared by every mesh in the
+// view: deficient (red), open (white), partly (white with grey stripes), delegated (amber) and delegated-partly (amber with white
+// stripes). The five are one
 // program: a MeshStandardMaterial whose base colour is mixed with a stripe colour by world position, with a fixed program key;
 // a solid look has a stripe colour equal to its base. Colours: the --dm-* custom properties (room-view.css); the stripes'
 // period: runtime-lighting.toml [design].
@@ -44,8 +45,8 @@ export function designMaterials(): DesignMaterials {
     m.customProgramCacheKey = () => "design-look";
     return m;
   };
-  const open = css("--dm-open", "#f7f7f4"), grey = css("--dm-stripe", "#bfc5cc"), amber = css("--dm-delegated", "#f3bd4f");
-  return made = { open: one("open", open, open), partly: one("partly", open, grey), delegated: one("delegated", amber, amber), "delegated-partly": one("delegated-partly", amber, open) };
+  const open = css("--dm-open", "#f7f7f4"), grey = css("--dm-stripe", "#bfc5cc"), amber = css("--dm-delegated", "#f3bd4f"), red = css("--dm-deficient", "#e8675f");
+  return made = { deficient: one("deficient", red, red), open: one("open", open, open), partly: one("partly", open, grey), delegated: one("delegated", amber, amber), "delegated-partly": one("delegated-partly", amber, open) };
 }
 
 let outline: number | undefined;

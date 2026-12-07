@@ -17,7 +17,7 @@ import { stripRuntime } from "../shared/runtime-params.ts";
 import { appRunId, contentShapeOk, LIVE_PATTERNS, distribute, embeddable, frameAddress, LIVE, orderScreens, screenWhy, validateContent,
   type ContentContext, type ContentSource, type LiveApp, type LiveItem, type RunRef, type SceneContent, type SeenReport, type Show, type SurfaceInfo } from "../shared/room-content.ts";
 import { base32, newKey, sha256, sourceRunName } from "../shared/run-name.ts";
-import { DESIGN, ROOM_OBJECT, designCounts, designLook, designObjects, designOf, propertyKey, propertyState, type DesignState } from "../shared/room-design.ts";
+import { DESIGN, ROOM_OBJECT, designCounts, designLook, designObjects, designOf, propertyKey, propertyState, settled, type DesignState } from "../shared/room-design.ts";
 import { CABLE_TYPES, CABLING, CABLING_DEMOS, CABLING_RULES, cablingErrors, cablingOf, cableNumbers, compatible, freeFor, nextCableId, oneLine, planConnections, portOf, resolveCabling,
   socketsOf, systemOf, defaultCable, type CablingEnd, type CablingLayer, type CablingLink, type CablingWorld, type DemoCabling } from "../shared/room-cabling.ts";
 import { loadLiveApps } from "./live-apps.ts";
@@ -717,7 +717,7 @@ function storeLayer(draft: RoomScene, layer: string, block: object | null) {
 const layerHint = "Read layer.list for the ports, paths, cables and cable types.";
 
 // ---- design mode (design.*; shared/room-design.ts) ------------------------------------------------------------------------
-type DesignArgs = { object: string; properties?: string[]; to: "confirmed" | "delegated" | "open"; owner?: string; note?: string };
+type DesignArgs = { object: string; properties?: string[]; to: "confirmed" | "deficient" | "na" | "delegated" | "open"; owner?: string; note?: string };
 /** The object a design command names: "room", or a placed asset by id or name. */
 function designObject(scene: RoomScene, catalog: RoomCatalog, name: string) {
   return name === ROOM_OBJECT ? ROOM_OBJECT : getInstance(scene, catalog, name).id;
@@ -754,12 +754,15 @@ function designSet(scene: RoomScene, catalog: RoomCatalog, object: string, args:
     return hits;
   });
   if (args.to === "delegated" && !args.owner?.trim()) throw invalid("Delegating needs owner: the person or role who decides.");
-  const stored = { ...designOf(scene)[object] }, at = today();
+  const stored = { ...designOf(scene)[object] }, at = today(), note = args.note?.trim() ? { note: args.note.trim() } : {};
   for (const { key, group, p } of chosen) {
     const now = propertyState(stored, group, p);
+    // a state given again keeps its date (and its note, unless a note is given)
     if (args.to === "open") delete stored[key];
     else if (args.to === "confirmed") { if (now.s !== "confirmed") stored[key] = { s: "confirmed", value: p.value, at }; }
-    else if (now.s !== "confirmed") stored[key] = { s: "delegated", owner: args.owner!.trim(), ...(args.note?.trim() ? { note: args.note.trim() } : {}), at };
+    else if (args.to === "deficient") { if (now.s !== "deficient" || args.note?.trim()) stored[key] = { s: "deficient", value: p.value, ...note, at }; }
+    else if (args.to === "na") { if (now.s !== "na" || args.note?.trim()) stored[key] = { s: "na", ...note, at }; }
+    else if (!settled(now)) stored[key] = { s: "delegated", owner: args.owner!.trim(), ...note, at };
   }
   return Object.keys(stored).length ? stored : null;
 }

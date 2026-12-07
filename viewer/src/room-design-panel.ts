@@ -1,12 +1,14 @@
 // Design mode's panel (loaded when design mode is first switched on): a legend of the five looks with how many objects have
 // each (a row pressed outlines those objects in the views and lists them here), and the checklist of the object picked (the
 // room when the floor or a wall is picked): its property groups folding out, each property, each group and the whole object
-// with a confirm toggle and a delegate button. Delegating asks for an owner and a note, and is written only with Delegate.
+// with a status toggle and a delegate button. The status is clicked through unchecked, confirmed (green), deficient (red),
+// not applicable (grey) and back; Shift-click goes straight back to unchecked. Delegating asks for an owner and a note, and is
+// written only with Delegate.
 // Every change is one design.set command (shared/room-design.ts; one undoable edit of that object).
 import { h } from './dom.ts';
 import { action, section } from './room-controls.ts';
-import { DESIGN_LIMITS, DESIGN_LOOKS, ROOM_OBJECT, designCounts, designLook, designObjects, designOf, propertyKey, propertyState,
-  type DesignLook, type DesignObject, type DesignState, type PropertyState } from '../../shared/room-design.ts';
+import { DESIGN_CYCLE, DESIGN_LIMITS, DESIGN_LOOKS, ROOM_OBJECT, designCounts, designLook, designObjects, designOf, propertyKey, propertyState,
+  settled, type DesignLook, type DesignMark, type DesignObject, type DesignState, type PropertyState } from '../../shared/room-design.ts';
 import type { RoomRelease, RoomScene } from '../../shared/room.ts';
 
 type Args = Record<string, unknown>;
@@ -24,18 +26,21 @@ export interface DesignPanelHost {
   render(): void;
 }
 const LOOK_NAMES: Record<DesignLook, string> = {
-  confirmed: 'All confirmed', partly: 'Partly confirmed', open: 'Nothing confirmed',
+  confirmed: 'All confirmed', deficient: 'Something deficient', partly: 'Partly confirmed', open: 'Nothing confirmed',
   delegated: 'Delegated, nothing confirmed', 'delegated-partly': 'Delegated, partly confirmed',
 };
 const SVG = 'http://www.w3.org/2000/svg';
-function glyph(kind: 'open' | 'ok' | 'half' | 'dOff' | 'dOn' | 'dHalf') {
+type Glyph = 'open' | 'ok' | 'no' | 'na' | 'half' | 'halfNo' | 'dOff' | 'dOn' | 'dHalf';
+function glyph(kind: Glyph) {
   const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('class', 'dm-glyph dm-' + kind);
   const add = (tag: string, a: Record<string, string>) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); svg.append(e); };
   const person = () => { add('circle', { cx: '14.6', cy: '8.6', r: '2.6', class: 'dm-line' }); add('path', { d: 'M10 17.6c.5-2.7 2.3-4.2 4.6-4.2s4.1 1.5 4.6 4.2M4.6 12.4h4.8m-1.9-1.9 1.9 1.9-1.9 1.9', class: 'dm-line' }); };
   if (kind === 'open') add('circle', { cx: '12', cy: '12', r: '8.5', class: 'dm-ring' });
   if (kind === 'ok') { add('circle', { cx: '12', cy: '12', r: '9.5', class: 'dm-fill' }); add('path', { d: 'M7.6 12.3l3 3 5.8-6.3', class: 'dm-tick' }); }
-  if (kind === 'half') { add('circle', { cx: '12', cy: '12', r: '8.5', class: 'dm-ring' }); add('path', { d: 'M12 3.5a8.5 8.5 0 0 1 0 17z', class: 'dm-fill' }); }
+  if (kind === 'no') { add('circle', { cx: '12', cy: '12', r: '9.5', class: 'dm-fill' }); add('path', { d: 'M8.6 8.6l6.8 6.8M15.4 8.6l-6.8 6.8', class: 'dm-tick' }); }
+  if (kind === 'na') add('circle', { cx: '12', cy: '12', r: '9.5', class: 'dm-fill' });
+  if (kind === 'half' || kind === 'halfNo') { add('circle', { cx: '12', cy: '12', r: '8.5', class: 'dm-ring' }); add('path', { d: 'M12 3.5a8.5 8.5 0 0 1 0 17z', class: 'dm-fill' }); }
   if (kind === 'dOn') { add('circle', { cx: '12', cy: '12', r: '11', class: 'dm-fill' }); person(); }
   if (kind === 'dHalf') { add('circle', { cx: '12', cy: '12', r: '10', class: 'dm-ring' }); person(); }
   if (kind === 'dOff') person();
@@ -43,6 +48,12 @@ function glyph(kind: 'open' | 'ok' | 'half' | 'dOff' | 'dOn' | 'dHalf') {
 }
 const day = (iso: string) => { const d = new Date(iso + 'T12:00:00Z'); return isNaN(+d) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
 const plural = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many);
+const MARK: Record<DesignMark, { glyph: Glyph; name: string }> = {
+  open: { glyph: 'open', name: 'unchecked' }, confirmed: { glyph: 'ok', name: 'confirmed' }, deficient: { glyph: 'no', name: 'deficient' }, na: { glyph: 'na', name: 'not applicable' },
+};
+/** A property's mark on the status toggle (a delegated one is unchecked there: delegating is the other button). */
+const markOf = (s: PropertyState): DesignMark => s.s === 'confirmed' || s.s === 'deficient' || s.s === 'na' ? s.s : 'open';
+const next = (m: DesignMark) => DESIGN_CYCLE[(DESIGN_CYCLE.indexOf(m) + 1) % DESIGN_CYCLE.length]!;
 
 export function createDesignPanel(host: DesignPanelHost) {
   const rows = new Set<DesignLook>();
@@ -93,11 +104,12 @@ export function createDesignPanel(host: DesignPanelHost) {
   interface Leaf { key: string; label: string; value: string; state: PropertyState }
   const leaves = (o: DesignObject, stored: Record<string, DesignState> | undefined, only?: string): Leaf[] =>
     o.groups.filter(g => only === undefined || g.id === only).flatMap(g => g.properties.map(p => ({ key: propertyKey(g.id, p.id), label: p.label, value: p.value, state: propertyState(stored, g.id, p) })));
+  /** `unconfirmed`: those not settled (neither confirmed nor not applicable). */
   const tally = (list: Leaf[]) => {
-    const unconfirmed = list.filter(l => l.state.s !== 'confirmed');
-    return { confirmed: list.length - unconfirmed.length, unconfirmed, delegated: unconfirmed.filter(l => l.state.s === 'delegated') };
+    const unconfirmed = list.filter(l => !settled(l.state));
+    return { confirmed: list.length - unconfirmed.length, unconfirmed, delegated: unconfirmed.filter(l => l.state.s === 'delegated'), deficient: list.filter(l => l.state.s === 'deficient') };
   };
-  /** The delegated ones, when every property not confirmed is delegated to the same owner with the same note. */
+  /** The delegated ones, when every property not settled is delegated to the same owner with the same note. */
   function sameDelegation(list: Leaf[]) {
     const { unconfirmed, delegated } = tally(list);
     if (!delegated.length || delegated.length !== unconfirmed.length) return null;
@@ -110,17 +122,25 @@ export function createDesignPanel(host: DesignPanelHost) {
     void host.write('design.set', { object: o.id, ...(all ? {} : { properties: keys }), ...args });
   }
   function controls(o: DesignObject, list: Leaf[], what: string, at: string) {
-    const { confirmed, unconfirmed, delegated } = tally(list), all = !unconfirmed.length, allDelegated = !all && delegated.length === unconfirmed.length;
-    const tick = h('button', 'dm-toggle', glyph(all ? 'ok' : confirmed ? 'half' : 'open'));
-    tick.type = 'button'; tick.setAttribute('aria-pressed', String(all));
-    tick.setAttribute('aria-label', (all ? 'Unconfirm ' : 'Confirm ') + what); tick.title = all ? 'Confirmed: click to unconfirm' : 'Click to confirm';
+    const { confirmed, unconfirmed, delegated, deficient } = tally(list), all = !unconfirmed.length, allDelegated = !all && delegated.length === unconfirmed.length;
+    // the set's mark: the one all of it has; settled throughout counts as confirmed (not applicable acts like it); else mixed
+    const marks = new Set(list.map(l => markOf(l.state))), mark: DesignMark | null = marks.size === 1 ? [...marks][0]! : all ? 'confirmed' : null;
+    const to = mark ? next(mark) : 'confirmed';
+    const tick = h('button', 'dm-toggle', glyph(mark ? MARK[mark].glyph : deficient.length ? 'halfNo' : confirmed ? 'half' : 'open'));
+    tick.type = 'button'; tick.setAttribute('aria-pressed', String(all)); tick.dataset.mark = mark ?? 'mixed';
+    tick.setAttribute('aria-label', 'Status of ' + what + ': ' + (mark ? MARK[mark].name : 'mixed') + '. Click: ' + MARK[to].name + (mark === 'open' ? '' : '. Shift-click: unchecked'));
+    tick.title = (mark ? MARK[mark].name[0]!.toUpperCase() + MARK[mark].name.slice(1) : 'Mixed') + ': click for ' + MARK[to].name + (mark === 'open' ? '' : ', Shift-click for unchecked');
     tick.dataset.focus = 'dm-ok-' + at;
-    // (confirming leaves what is confirmed as it is: the server keeps a confirmation's value and date)
-    tick.onclick = () => send(o, list.map(l => l.key), { to: all ? 'open' : 'confirmed' });
+    // mixed: the ones not settled are confirmed (not applicable stays); Shift: all back to unchecked. A state given again
+    // keeps its date (the server).
+    tick.onclick = e => {
+      if (e.shiftKey) { send(o, list.map(l => l.key), { to: 'open' }); return; }
+      send(o, (mark ? list : unconfirmed).map(l => l.key), { to });
+    };
     const hand = h('button', 'dm-toggle', glyph(allDelegated ? 'dOn' : delegated.length ? 'dHalf' : 'dOff'));
     hand.type = 'button'; hand.disabled = all; hand.setAttribute('aria-pressed', String(allDelegated)); hand.dataset.focus = 'dm-del-' + at;
     hand.setAttribute('aria-label', (allDelegated ? 'Take back the delegation of ' : 'Delegate ') + what);
-    hand.title = all ? 'Everything here is confirmed' : allDelegated ? 'Delegated: click to take it back' : 'Delegate to someone, with a note';
+    hand.title = all ? 'Everything here is confirmed or not applicable' : allDelegated ? 'Delegated: click to take it back' : 'Delegate to someone, with a note';
     hand.onclick = () => {
       if (allDelegated) { send(o, delegated.map(l => l.key), { to: 'open' }); return; }
       draft = { at, object: o.id, keys: unconfirmed.map(l => l.key), owner: '', note: '', edit: false }; host.render();
@@ -156,10 +176,12 @@ export function createDesignPanel(host: DesignPanelHost) {
 
   // ---- the checklist of one object
   function checklist(o: DesignObject, stored: Record<string, DesignState> | undefined, back: boolean) {
-    const all = leaves(o, stored), { confirmed, delegated } = tally(all), whole = sameDelegation(all);
+    const all = leaves(o, stored), { delegated, deficient } = tally(all), whole = sameDelegation(all);
+    const yes = all.filter(l => l.state.s === 'confirmed').length, na = all.filter(l => l.state.s === 'na').length;
     const head = h('div', 'dm-head',
       h('div', 'dm-title', h('span', 'rm-kicker', o.kind === 'room' ? 'Room' : o.kind), h('h3', null, o.label),
-        h('small', null, confirmed + ' of ' + plural(all.length, 'property', 'properties') + ' confirmed' + (delegated.length ? ' · ' + delegated.length + ' delegated' : ''))),
+        h('small', null, yes + ' of ' + plural(all.length, 'property', 'properties') + ' confirmed' + (na ? ' · ' + na + ' not applicable' : '')
+          + (deficient.length ? ' · ' + deficient.length + ' deficient' : '') + (delegated.length ? ' · ' + delegated.length + ' delegated' : ''))),
       controls(o, all, 'everything of ' + o.label, o.id));
     const box = h('section', 'rm-section dm-checklist', ...(back ? [action('Back to the list', () => { if (roomShown) { roomShown = false; host.render(); } else host.choose(null); }, undefined, 'rm-text-action dm-back')] : []), head,
       delegation(o, whole, o.id), ...groups(o, stored, !!whole));
@@ -168,7 +190,7 @@ export function createDesignPanel(host: DesignPanelHost) {
   function groups(o: DesignObject, stored: Record<string, DesignState> | undefined, wholeShown: boolean) {
     return o.groups.map(g => {
       const list = leaves(o, stored, g.id), at = o.id + '/' + g.id, n = tally(list).confirmed, buttons = controls(o, list, g.label + ' of ' + o.label, at);
-      const here = wholeShown ? null : sameDelegation(list), changed = list.some(l => l.state.s === 'open' && l.state.was !== undefined);
+      const here = wholeShown ? null : sameDelegation(list), changed = list.some(l => l.state.s === 'open' && l.state.was !== undefined) || list.some(l => l.state.s === 'deficient');
       const body = h('div', 'dm-group-body', delegation(o, here, at), ...list.map(l => property(o, l, wholeShown || !!here)));
       const summary = h('summary', null, h('span', 'dm-group-label', g.label), h('small', changed ? 'dm-changed' : null, n + '/' + list.length), buttons);
       const box = h('details', 'dm-group', summary, body);
@@ -183,8 +205,10 @@ export function createDesignPanel(host: DesignPanelHost) {
     const at = o.id + '/' + l.key, s = l.state;
     const note = delegation(o, s.s === 'delegated' && !delegationShownAbove ? [l] : null, at)
       ?? (s.s === 'confirmed' ? h('small', 'dm-by', 'Confirmed ' + day(s.at))
-        : s.s === 'open' && s.was !== undefined ? h('small', 'dm-changed', 'Changed since it was confirmed (was ' + s.was + ')') : null);
-    return h('div', 'dm-property',
+        : s.s === 'na' ? h('small', 'dm-by', 'Not applicable ' + day(s.at) + (s.note ? ': ' + s.note : ''))
+        : s.s === 'deficient' ? h('small', 'dm-changed', 'Deficient ' + day(s.at) + (s.note ? ': ' + s.note : ''))
+        : s.s === 'open' && s.was !== undefined ? h('small', 'dm-changed', 'Changed since it was ' + (s.had === 'deficient' ? 'marked deficient' : 'confirmed') + ' (was ' + s.was + ')') : null);
+    return h('div', 'dm-property' + (s.s === 'na' ? ' dm-na-row' : ''),
       h('div', 'dm-property-row', h('span', 'dm-property-label', l.label), h('span', 'dm-value', l.value), controls(o, [l], l.label, at)), note);
   }
 

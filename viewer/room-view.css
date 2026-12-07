@@ -151,7 +151,8 @@
 @media (max-width: 600px) { .rv-cabling-legend { top: 8px; right: 8px; } }
 /* Design mode (room-design-look.ts, the floor plan, the panel): the looks of objects by how many of their design decisions are
    taken. Confirmed: the object's own colours. The 3D view reads these once, when design mode is first switched on. */
-:root { --dm-open: #f7f7f4; --dm-stripe: #bfc5cc; --dm-delegated: #f3bd4f; --dm-outline: #2563eb; --dm-check: #1f9d55; --dm-amber: #e39b17; }
+:root { --dm-open: #f7f7f4; --dm-stripe: #bfc5cc; --dm-delegated: #f3bd4f; --dm-deficient: #e8675f; --dm-outline: #2563eb; --dm-check: #1f9d55; --dm-amber: #e39b17; --dm-cross: #d92d20; --dm-na: #9aa0a6; }
+.rv-dm-base.rv-dm-deficient, .rv-dm-stripe.rv-dm-deficient { fill: var(--dm-deficient); }
 .rv-dm-base.rv-dm-open, .rv-dm-stripe.rv-dm-open, .rv-dm-base.rv-dm-partly, .rv-dm-stripe.rv-dm-delegated-partly { fill: var(--dm-open); }
 .rv-dm-stripe.rv-dm-partly { fill: var(--dm-stripe); }
 .rv-dm-base.rv-dm-delegated, .rv-dm-stripe.rv-dm-delegated, .rv-dm-base.rv-dm-delegated-partly { fill: var(--dm-delegated); }

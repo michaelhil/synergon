@@ -2040,3 +2040,15 @@ the programs an edit links. Then the full check passed (785.6 s, 62 results, rec
 fast-forward; `bun run deploy --prepared` (14.8 s, all live checks passed). On the public site in headless, muted Chrome
 (*tested*, once, read only): the Control room example's *Nothing confirmed* row outlined its 7 objects and the room round
 their shapes, no program linked by the click, Shift + scroll moved the view forward, no page error.
+
+## 2026-12-07 · Design mode: deficient and not applicable (not released)
+
+The owner asked for two more states beside the green check: a red X for something deficient and a grey filled circle for
+not applicable, which counts like a confirmation (an object all confirmed or not applicable keeps its own colours), clicked
+through unchecked, green, red, grey and back, Shift-click straight to unchecked. Built ([design mode](50-implementation/design-mode.md)):
+the states in `shared/room-design.ts`, `design.set` `to: "deficient" | "na"` (with an optional note), a sixth look
+*Something deficient* (red in the 3D view and the plan, a fifth material of the looks' one program), the status toggle's
+cycle and Shift-click, grey names and values for not applicable rows. A deficiency keeps its value like a confirmation and
+reopens when the value changes (`had` says which it was). Tested: `server/room-design.test.ts` (15), headless clicks
+through the cycle and Shift-click on a local demo. At the same time four reviewers (UI, UX, graphic design, project
+management) critiqued design mode as released; their findings went to the owner.

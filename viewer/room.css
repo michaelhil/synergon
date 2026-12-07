@@ -453,6 +453,7 @@
 .dm-sw-confirmed { background: linear-gradient(135deg, #2f6f8f, #9aa5ad 60%, #3b3b38); }
 .dm-sw-partly { background: repeating-linear-gradient(135deg, var(--dm-open) 0 4px, var(--dm-stripe) 4px 8px); }
 .dm-sw-open { background: var(--dm-open); }
+.dm-sw-deficient { background: var(--dm-deficient); }
 .dm-sw-delegated { background: var(--dm-delegated); }
 .dm-sw-delegated-partly { background: repeating-linear-gradient(135deg, var(--dm-delegated) 0 4px, var(--dm-open) 4px 8px); }
 .dm-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; }
@@ -469,6 +470,11 @@
 .dm-glyph .dm-tick { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .dm-ok .dm-fill, .dm-half .dm-fill { fill: var(--dm-check); }
 .dm-half .dm-ring { stroke: var(--dm-check); }
+.dm-no .dm-fill, .dm-halfNo .dm-fill { fill: var(--dm-cross); }
+.dm-halfNo .dm-ring { stroke: var(--dm-cross); }
+.dm-na .dm-fill { fill: var(--dm-na); }
+/* not applicable: the property's name and value grey */
+.dm-na-row .dm-property-label, .dm-na-row .dm-value { color: var(--dm-na); }
 .dm-dOn .dm-fill { fill: var(--dm-amber); }
 .dm-dOn .dm-line { stroke: #fff; }
 .dm-dHalf .dm-ring, .dm-dHalf .dm-line { stroke: var(--dm-amber); }
