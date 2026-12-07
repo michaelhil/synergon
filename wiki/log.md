@@ -2097,3 +2097,13 @@ Left (on the page's *Not done yet*): one Tab stop per row, values that open thei
 decisions, a door decision colouring only its wall, the cabling colours near the changed orange and the outline blue.
 Tested: `server/room-design.test.ts` (17) and `server/project.test.ts` (8) pass; `tools/room-programs-check.ts design` and
 `tools/room-edit-path-check.ts` pass; pictures of a local demo (headless, muted). Not committed, not released.
+
+## 2026-12-07 · Released: design mode version 2
+
+Release **20261207T202333Z-62ad252** (the entry above, committed as 62ad252), on the owner's word. The dry run passed on the
+clean commit (791.9 s, the whole check and the build); pushed to `main` by fast-forward; `bun run deploy --prepared` (17.0 s,
+all live checks passed). On the public site in headless, muted Chrome (*tested*, once, read only, no edit): the command
+catalogue describes `skipped` and `prev`; the Control room example with `#layers=design` shows the review (key, 0 of 35
+settled, *Next to do*, *Unchecked* 35, the CSV link), a badge over each of its seven objects and one marked *Room 4*, the
+objects shaded white; *Next to do* picked Station A with its *Model* decision highlighted and the review one line; no page
+error.

@@ -17,7 +17,7 @@ tags: [implementation, layers, design, agents, viewer]
   (247 raw properties in the demo, mostly coordinates and joint angles), beside the data instead of in it, and silent about
   changes after confirmation; the same four reviewed version 2 and their findings were fixed before it was released
   (the tracker forgetting notes and the red X, rows sliding under the pointer, the room flooding the view, colours lost in the
-  lighting view).
+  lighting view). Version 2 was released the same evening (62ad252).
 - **Decisions are derived, never listed per asset** (`designObjects` in `shared/room-design.ts`, for the server, agents and
   the viewer). Every placed asset has *Model* (its name; a confirmation also compares which build); *Placement* (the gaps
   from its footprint to the two nearest walls more than 60° apart, and its turn: "1.64 m to the north wall · 1.88 m to the
