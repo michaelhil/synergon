@@ -157,7 +157,7 @@
    greyscale and for red-green colour blindness. The room shows only what needs attention, on its walls. The 3D view reads the
    outline colour once. */
 :root { --dm-outline: #2563eb; --dm-check: #1f9d55; --dm-amber: #f3bd4f; --dm-amber-ink: #3d2b00; --dm-cross: #c0352b; --dm-changed: #e8590c; --dm-na: #8a9199;
-  --dm-open-ring: #6d766f; --dm-open: #f7f7f4; --dm-stripe: #bfc5cc; --dm-delegated: #f3bd4f; --dm-deficient: #d9473d; --dm-changed-fill: #f2945a;
+  --dm-edge: #4b4f56; --dm-open-ring: #6d766f; --dm-open: #f7f7f4; --dm-stripe: #bfc5cc; --dm-delegated: #f3bd4f; --dm-deficient: #d9473d; --dm-changed-fill: #f2945a;
   --dm-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 5.5V12l4 2.7' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 .rv-dm-base.rv-dm-deficient, .rv-dm-stripe.rv-dm-deficient { fill: var(--dm-deficient); }
 .rv-dm-base.rv-dm-changed, .rv-dm-stripe.rv-dm-changed { fill: var(--dm-changed-fill); }

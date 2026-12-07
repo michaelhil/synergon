@@ -162,8 +162,8 @@ an object added with that id is refused until then).
 
 | Command | Arguments | Reply |
 |---|---|---|
-| `design.list` | `instance?` (an asset, or `room`) | `statuses` (objects per status), `objects` (`id`, `label`, `kind`, `status`, `counts`, `decisions`: `id`, `label`, `value`, `s` and `value`/`by`/`at` (confirmed), `value`/`note`/`owner?`/`due?`/`by`/`at` (deficient; assigned, it stays deficient), `note`/`by`/`at` (na), `owner`/`due`/`note`/`by`/`at` (delegated), or `was`/`had` with what it had (open, changed since checked); each with `prev?`), `removed?` (`id`, `kept`, `unsettled`) |
-| `design.set` | `object`, `decisions?` (ids; absent: all), `to` (`confirmed`, `deficient`, `na`, `delegated`, `open`), `owner?`, `due?` (YYYY-MM-DD), `note?`, `by?` | the object as `design.list` gives it, and `skipped` (`decision`, `reason`) for confirmed or not applicable decisions an assignment left as they are |
+| `design.list` | `instance?` (an asset, or `room`) | `statuses` (objects per status), `objects` (`id`, `label`, `kind`, `status`, `counts`, `decisions`: `id`, `label`, `value`, `s` and `value`/`by`/`at` (confirmed), `value`/`by`/`at` (deficient), `by`/`at` (na), `owner?`/`due?`/`by`/`at` (delegated), or `was`/`had` with what it had (open, changed since checked); each with the `note?`, `owner?` and `due?` it keeps through every state, and `prev?`), `removed?` (`id`, `kept`, `unsettled`) |
+| `design.set` | `object`, `decisions?` (ids; absent: all), `to` (`confirmed`, `deficient`, `na`, `delegated`, `open`), `owner?`, `due?` (YYYY-MM-DD), `note?`, `by?` | the object as `design.list` gives it |
 
 ```json
 {"id":"design.set","args":{"object":"desk-a","decisions":["placement"],"to":"confirmed","by":"Hanna"}}
@@ -172,16 +172,18 @@ an object added with that id is refused until then).
 
 - **Decisions:** `model`, `placement` (gaps to the two nearest walls of different direction, and the turn), one
   `set-<section>` per section of adjustments set up before use (`set-monitor`, `set-desk`; never controls such as
-  joysticks and pedals, nor locked joints), `screens`; the room's `floor`, `ceiling`, `door`, `window`, `raised-floor`.
+  joysticks and pedals, nor locked joints); the room's `floor`, `ceiling`, `door`, `window`, `raised-floor`.
 - **States:** `confirmed`, `deficient` (something is wrong; `note` says what), `na` (not applicable: needs no decision,
-  counts as settled like `confirmed`), `delegated` (waiting on `owner`; leaves confirmed and not applicable ones as they
-  are), `open` (removes every state). `by` is stored with the state.
-- **Statuses** (the worst of an object's decisions): `deficient`, `changed`, `open`, `waiting`, `done`.
+  counts as settled like `confirmed`), `delegated` (assigned: waiting on `owner` by `due`, or on nobody named yet),
+  `open` (unchecked). Every decision named takes the state, settled ones too. `by` is stored with the state.
+- **Kept through every state:** a decision's `note`, `owner` and `due` (`owner` and `due` count while it is
+  `delegated`): give one to replace it, `""` to clear it; one written over is kept in `prev`, the state replaced.
+- **Statuses** (the most pressing of an object's decisions): `deficient`, `changed`, `waiting`, `open`, `done`.
 - **A confirmation and a deficiency keep their value.** When the value is different later the decision is `open` with
   `was` and `had` (the status `changed`); confirm again to accept the new one. Values are rounded to centimetres and
   degrees, which is the tolerance.
-- **Refusals:** `unknown_decision`, `unknown_instance` (or `ambiguous`), `invalid_args` (assigning without an owner, a
-  due date that is not a day), `stale` (the object was changed since `expectedVersion`).
+- **Refusals:** `unknown_decision`, `unknown_instance` (or `ambiguous`), `invalid_args` (a due date that is not a
+  day), `stale` (the object was changed since `expectedVersion`).
 
 ## Cabling layer
 

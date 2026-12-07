@@ -7,9 +7,10 @@
 // - the room: its Floor, Ceiling height, Door, Window and Raised floor.
 //
 // Each decision is unchecked, confirmed (green), deficient (red: something is wrong with it), not applicable (grey: needs no
-// decision, and counts as settled like a confirmation) or waiting (assigned to an owner, with a due date and a note). A
-// deficient decision can be assigned too and stays deficient. Each state keeps the one it replaced (`prev`, one level), so
-// that reopening or flagging again never loses a note; a decision reopened is stored as "open" for that alone.
+// decision, and counts as settled like a confirmation) or assigned (waiting on an owner, with a due date; the owner may still
+// be to name). A decision keeps its note and whom it was assigned to through every state, so that clicking through the states
+// never loses them; and each state keeps the one it replaced (`prev`, one level), so that a note or an owner written over is
+// not lost either. A decision reopened is stored as "open" for what it keeps.
 //
 // Stored (scene.layers.design, read leniently): { "<object id>": { "<decision id>": DesignState } }, the object id an instance
 // id or "room". Unchecked decisions are not stored. A confirmation and a deficiency keep the value the decision had when
@@ -24,16 +25,19 @@ import { DESIGN, ROOM_OBJECT } from "./room-design-names.ts";
 export { DESIGN, ROOM_OBJECT } from "./room-design-names.ts";
 
 /** What a decision was before its last state (one level, without its own `prev`). */
-export interface DesignPrev { s: "confirmed" | "deficient" | "na" | "delegated"; value?: string; note?: string; owner?: string; due?: string; by?: string; at: string }
+export interface DesignPrev { s: "open" | "confirmed" | "deficient" | "na" | "delegated"; value?: string; note?: string; owner?: string; due?: string; by?: string; at: string }
+/** What a decision keeps through every state: its note, and whom it is assigned to and by when (shown while it is assigned). */
+export interface DesignKept { note?: string; owner?: string; due?: string; by?: string; at: string; prev?: DesignPrev }
 export type DesignState =
-  | { s: "confirmed"; value: string; basis?: string; by?: string; at: string; prev?: DesignPrev }
-  | { s: "deficient"; value: string; basis?: string; note?: string; owner?: string; due?: string; by?: string; at: string; prev?: DesignPrev }
-  | { s: "na"; note?: string; by?: string; at: string; prev?: DesignPrev }
-  | { s: "delegated"; owner: string; due?: string; note?: string; by?: string; at: string; prev?: DesignPrev }
-  /** Reopened: unchecked, kept for what it was. */
-  | { s: "open"; prev: DesignPrev; by?: string; at: string };
+  | { s: "confirmed"; value: string; basis?: string } & DesignKept
+  | { s: "deficient"; value: string; basis?: string } & DesignKept
+  | ({ s: "na" } & DesignKept)
+  /** Assigned: waiting on its owner (none yet: still to name). */
+  | ({ s: "delegated" } & DesignKept)
+  /** Reopened: unchecked, kept for what it keeps. */
+  | ({ s: "open" } & DesignKept);
 /** The states a decision's status is clicked through, in order (Shift-click: back to "open"). */
-export const DESIGN_CYCLE = ["open", "confirmed", "deficient", "na"] as const;
+export const DESIGN_CYCLE = ["open", "confirmed", "deficient", "na", "delegated"] as const;
 export type DesignMark = typeof DESIGN_CYCLE[number];
 export type DesignBlock = Record<string, Record<string, DesignState>>;
 /** A gap from a corner of an object's footprint to a wall, square to the wall (metres; plan coordinates). */
@@ -50,12 +54,14 @@ export interface DesignObject { id: string; label: string; kind: string; decisio
  *  `had`, which of the two it was, and what else it had: its note, owner, who and when). */
 export type DecisionState = { s: "open"; was?: string; had?: "confirmed" | "deficient"; note?: string; owner?: string; due?: string; by?: string; at?: string; prev?: DesignPrev }
   | Exclude<DesignState, { s: "open" }>;
+/** Overdue: assigned, and its due day is before `today` (YYYY-MM-DD). */
+export const overdue = (s: DecisionState, today: string) => s.s === "delegated" && !!s.due && s.due < today;
 /** Settled: confirmed, or not applicable (it needs no decision). */
 export const settled = (s: DecisionState) => s.s === "confirmed" || s.s === "na";
-/** An object's status, the worst of its decisions': something deficient; something changed since it was confirmed; something
- *  unchecked; something waiting on an owner; everything settled. */
-export type DesignStatus = "deficient" | "changed" | "open" | "waiting" | "done";
-export const DESIGN_STATUSES: readonly DesignStatus[] = ["deficient", "changed", "open", "waiting", "done"];
+/** An object's status, the most pressing of its decisions': something deficient; something changed since it was confirmed;
+ *  something assigned (waiting on an owner); something unchecked; everything settled. */
+export type DesignStatus = "deficient" | "changed" | "waiting" | "open" | "done";
+export const DESIGN_STATUSES: readonly DesignStatus[] = ["deficient", "changed", "waiting", "open", "done"];
 export const DESIGN_LIMITS = { owner: 80, note: 600, by: 80 } as const;
 
 const m = (v: number) => v.toFixed(2) + " m";
@@ -146,22 +152,17 @@ export function designObjects(scene: Pick<RoomScene, "room" | "instances" | "lay
 
 const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const optional = (x: Record<string, unknown>, ...keys: string[]) => keys.every(k => x[k] === undefined || typeof x[k] === "string");
-const KEPT = ["confirmed", "deficient", "na", "delegated"];
-const validPrev = (x: unknown): x is DesignPrev => plain(x) && KEPT.includes(x.s as string) && typeof x.at === "string" && optional(x, "value", "note", "owner", "due", "by");
+const STATES = ["open", "confirmed", "deficient", "na", "delegated"];
+const validPrev = (x: unknown): x is DesignPrev => plain(x) && STATES.includes(x.s as string) && typeof x.at === "string" && optional(x, "value", "note", "owner", "due", "by");
 /** A stored state as it is kept: anything malformed is none, and a malformed `prev` is left out of it. */
 function validState(x: unknown): DesignState | undefined {
-  if (!plain(x) || typeof x.at !== "string" || !optional(x, "by", "note")) return undefined;
-  const { prev, ...own } = x, ok = x.s === "confirmed" ? typeof x.value === "string" && optional(x, "basis")
-    : x.s === "deficient" ? typeof x.value === "string" && optional(x, "basis", "owner", "due")
-    : x.s === "na" ? true
-    : x.s === "delegated" ? typeof x.owner === "string" && optional(x, "due")
-    : x.s === "open" && validPrev(prev);
-  if (!ok) return undefined;
-  return (validPrev(prev) ? { ...own, prev } : own) as DesignState;
+  if (!plain(x) || typeof x.at !== "string" || !STATES.includes(x.s as string) || !optional(x, "by", "note", "owner", "due")) return undefined;
+  if ((x.s === "confirmed" || x.s === "deficient") && (typeof x.value !== "string" || !optional(x, "basis"))) return undefined;
+  const { prev, ...own } = x;
+  return (validPrev(prev) ? { ...own, prev } : own) as unknown as DesignState;
 }
 /** What a state keeps of the one it replaces. */
 export function prevOf(s: DesignState): DesignPrev {
-  if (s.s === "open") return s.prev;
   const { prev: _, basis: __, ...rest } = s as DesignState & { basis?: string };
   return rest as DesignPrev;
 }
@@ -206,11 +207,11 @@ export function designCounts(stored: Record<string, DesignState> | undefined, de
   return c;
 }
 export function designStatus(c: DesignCounts): DesignStatus {
-  return c.deficient ? "deficient" : c.changed ? "changed" : c.open ? "open" : c.waiting ? "waiting" : "done";
+  return c.deficient ? "deficient" : c.changed ? "changed" : c.waiting ? "waiting" : c.open ? "open" : "done";
 }
 /** How an object is shaded in the views (null: its own colours, everything settled): something deficient (red); something
- *  changed since it was confirmed (orange); nothing settled yet (white); some settled (white with grey stripes); waiting on
- *  someone with nothing settled (amber) or with some settled (amber with white stripes). */
+ *  changed since it was confirmed (orange); something assigned with nothing settled (amber) or with some settled (amber with
+ *  white stripes); nothing settled yet (white); some settled (white with grey stripes). */
 export type DesignLook = "deficient" | "changed" | "open" | "partly" | "waiting" | "waiting-partly";
 export const DESIGN_LOOKS: readonly DesignLook[] = ["deficient", "changed", "open", "partly", "waiting", "waiting-partly"];
 export function designLook(c: DesignCounts): DesignLook | null {

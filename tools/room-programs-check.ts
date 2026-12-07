@@ -13,7 +13,7 @@
 //                 built: the full look comes, and nothing is drawn after it
 //   edits         somebody stands up, and another edit comes before the programs for that are there: the full look comes back
 //   a camera that never rests: the people come all the same, and the frames that held the view for over 100 ms are few
-//   design mode   switching it on links one program (its six looks share it), confirming, assigning, outlining, the badges-only look and a desk added
+//   design mode   switching it on links one program for its six looks and one for their edge lines (the outlines' two), confirming, assigning, outlining, the badges-only look and a desk added
 //                 none; every asset and the room wear a look; switching it off gives the same picture as before; ten times on and off
 //                 leave the graphics chip's geometries and textures as they were
 // `bun tools/room-programs-check.ts <case> ...` runs some of them (the names of CASES).
@@ -157,7 +157,7 @@ const CASES: Record<string, () => Promise<void>> = {
     assert(off < is.length * .001, `${off} of ${is.length} values differ after a lost context`);
     numbers = `${linked} linked, ${drawn} drawn before all seven people are there (${LINKED}, ${DRAWN} allowed); none for daylight, the ceiling, a third and a fourth desk${numbers}; a returning visitor never saw it`;
   },
-  /** design mode: one program for its six looks and two for its outlines, none for its edits, outlines or the badges-only look,
+  /** design mode: one program for its six looks, one for their edge lines and two for its outlines, none for its edits, outlines or the badges-only look,
    *  a badge over each object, outlines drawn, the same picture after it is off */
   design: async () => {
     const { scene: own } = await post("/api/projects/command", { id: "demo.open", args: {} }), command = (id: string, args: object) => post(`/api/scenes/${own}/command`, { id, args });
@@ -166,8 +166,8 @@ const CASES: Record<string, () => Promise<void>> = {
     const worn = "(() => { let n = 0; window.__synergonView.scene().traverse(o => { if (o.isMesh && /^design-/.test(o.material.name)) n++; }); return n; })()";
     const was = await page.evaluate(picture) as number[], before = (await programs(page)).linked, button = "document.querySelector('.rw-tool[aria-label^=\"Design mode\"]')";
     await page.evaluate(button + ".click()"); await page.waitFor(worn + " > 100", "the room in design mode's looks", 30_000); await still(page);
-    const on = (await programs(page)).linked;
-    assert(on - before <= 3, `switching design mode on linked ${on - before} programs (three allowed: the looks' one, the outlines' two)`);
+    const switched = await programs(page) as any, on = switched.linked;
+    assert(on - before <= 4, `switching design mode on linked ${on - before} programs (four allowed: the looks' one, the edge lines' one, the outlines' two): ${switched.names.slice(before).join(", ")}`);
     // the outline's colour (--dm-outline, #2563eb) in the picture: none before a row is pressed, a line round the objects after
     const blue = "(() => { const f = window.__synergonView.frame(); let n = 0; for (let i = 0; i < f.px.length; i += 4) if (f.px[i] < 70 && Math.abs(f.px[i + 1] - 99) < 30 && f.px[i + 2] > 200) n++; return n; })()";
     const unlined = await page.evaluate(blue) as number;

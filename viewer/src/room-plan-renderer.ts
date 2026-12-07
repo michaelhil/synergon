@@ -435,8 +435,8 @@ export class RoomPlan {
    *  while some are unchecked; a red ring when something of it is overdue. A click picks its object. */
   private badge(at: Point, status: DesignStatus, left: number, active: boolean, late: boolean, name: string) {
     const g = element("g", { class: "rv-dm-badge", "data-status": status, transform: `translate(${at[0]},${at[1]})`, ...(active ? { "data-active": "" } : {}), ...(late ? { "data-late": "" } : {}) });
-    const words: Record<DesignStatus, string> = { deficient: "something deficient", changed: "changed since checked", open: left + " unchecked", waiting: "waiting on someone", done: "all settled" };
-    g.append(element("title", {}, name + ": " + words[status] + (late ? ", overdue" : "")));
+    const words: Record<DesignStatus, string> = { deficient: "something deficient", changed: "changed since checked", open: left + " unchecked", waiting: "something assigned", done: "all settled" };
+    g.append(element("title", {}, name + ": " + words[status] + (late ? ", overdue" : "") + (status !== "open" && status !== "done" ? ", " + left + " not settled" : "")));
     if (late) g.append(element("circle", { r: (status === "done" ? 6 : 9) + 3, class: "rv-dm-late" }));
     g.append(element("circle", { r: status === "done" ? 6 : 9 }));
     const mark = status === "done" ? "M-2.6 .2l1.8 1.8 3.4-3.8" : status === "deficient" ? "M-3 -3l6 6M3 -3l-6 6" : status === "changed" ? "M0 -4.2v4.6M0 3.4v.4" : status === "waiting" ? "M0 -4.4V0l2.8 1.9" : "";

@@ -33,6 +33,23 @@ export function wear(mesh: THREE.Mesh, look: THREE.Material | null) {
   mesh.userData.liveOriginal = original;
   if (look) mesh.userData.designLook = look; else delete mesh.userData.designLook;
   if (!live) mesh.material = look ?? original;
+  edges(mesh, look?.userData.edges as DesignEdges | undefined);
+}
+/** Design mode's edge lines (room-design-look.ts): their material and the angle between two faces that makes an edge. */
+interface DesignEdges { material: THREE.LineBasicMaterial; angle: number }
+/** The lines of each model geometry that has worn a look, made once (shared by every placement of the model), disposed with it. */
+const EDGES = new WeakMap<THREE.BufferGeometry, THREE.EdgesGeometry>();
+/** A mesh in a look of design mode is drawn with thin lines along its edges (a child of it, hidden while it wears its own). */
+function edges(mesh: THREE.Mesh, edge: DesignEdges | undefined) {
+  let lines = mesh.userData.designEdges as THREE.LineSegments | undefined;
+  if (edge && !lines) {
+    let g = EDGES.get(mesh.geometry);
+    if (!g) EDGES.set(mesh.geometry, g = new THREE.EdgesGeometry(mesh.geometry, edge.angle));
+    lines = new THREE.LineSegments(g, edge.material);
+    lines.name = "design-edges"; lines.raycast = () => {}; lines.matrixAutoUpdate = false;
+    mesh.add(lines); mesh.userData.designEdges = lines;
+  }
+  if (lines) lines.visible = !!edge;
 }
 export interface PlanPart { id: string; path: string; fill: string; top: number }
 
@@ -92,7 +109,7 @@ export function disposeRoomAsset(asset: RoomAsset) {
     for (const value of Object.values(mat)) if (value instanceof THREE.Texture) textures.add(value);
     mat.dispose();
   }
-  for (const g of geometry) g.dispose();
+  for (const g of geometry) { EDGES.get(g)?.dispose(); g.dispose(); }
   for (const t of textures) t.dispose();
 }
 

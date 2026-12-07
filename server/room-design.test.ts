@@ -1,6 +1,6 @@
 // Design mode's commands on the real library: every object's decisions derived from the scene and the builds (model,
-// placement, the adjustments set up before use, screens; the room's floor, ceiling, door, window), design.set confirming,
-// flagging, assigning and reopening, a confirmation that no longer matches, undo per object, edits of different objects at
+// placement, the adjustments set up before use; the room's floor, ceiling, door, window), design.set confirming, flagging,
+// assigning and reopening, the note and owner kept through every state, a confirmation that no longer matches, undo per object, edits of different objects at
 // the same version, history entry sizes, transfer and the MCP tools.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -99,18 +99,42 @@ describe("design.set", () => {
     for (const o of [a!, b!]) expect(one(r, o.id).counts.open).toBe(one(r, o.id).counts.total);
     expect((r.scene.layers as any).design[a!.id].placement).toMatchObject({ s: "open", prev: { s: "confirmed", by: "Ana" } });
   });
-  test("assign with owner, due date and note; settled decisions stay; owner is required, the due date a day", () => {
+  test("assigned: with owner, due date and note, or with no owner yet; every decision named takes it; the due date a day", () => {
     let r = demo();
     const item = r.scene.instances[0]!;
     r = run(r, "design.set", { object: item.id, decisions: ["model"], to: "confirmed" }).record;
-    const got = run(r, "design.set", { object: item.label, to: "delegated", owner: " Facilities ", due: "2027-01-15", note: "Check the floor box" });
+    const got = run(r, "design.set", { object: item.label, decisions: ["placement"], to: "delegated", owner: " Facilities ", due: "2027-01-15", note: "Check the floor box" });
     expect(got.result.status).toBe("waiting");
     expect(got.result.decisions[0].s).toBe("confirmed");
     expect(got.result.decisions[1]).toMatchObject({ s: "delegated", owner: "Facilities", due: "2027-01-15", note: "Check the floor box" });
-    expect(refused(r, "design.set", { object: item.id, to: "delegated" })).toBe("invalid_args");
-    expect(refused(r, "design.set", { object: item.id, to: "delegated", owner: "  " })).toBe("invalid_args");
+    // the whole object: every decision is assigned, the confirmed one too; no owner yet
+    const all = run(r, "design.set", { object: item.id, to: "delegated" }).result;
+    expect(all.decisions.every((d: any) => d.s === "delegated" && d.owner === undefined)).toBe(true);
+    expect(all.status).toBe("waiting");
     expect(refused(r, "design.set", { object: item.id, to: "delegated", owner: "A", due: "2027-02-30" })).toBe("invalid_args");
     expect(refused(r, "design.set", { object: item.id, to: "delegated", owner: "A", due: "soon" })).toBe("invalid_args");
+  });
+  test("a decision keeps its note and owner through every state, and has them again when assigned again", () => {
+    let r = demo();
+    const item = r.scene.instances[0]!, set = (args: object) => { r = run(r, "design.set", { object: item.id, decisions: ["placement"], ...args }).record; };
+    set({ to: "delegated", owner: "Bill", due: "2027-01-20", note: "Check the height against the canopy" });
+    // round the cycle: unchecked, confirmed, deficient, not applicable, assigned
+    for (const to of ["open", "confirmed", "deficient", "na"]) { set({ to }); expect(decision(r, item.id, "placement")).toMatchObject({ s: to, owner: "Bill", note: "Check the height against the canopy" }); }
+    set({ to: "delegated" });
+    expect(decision(r, item.id, "placement")).toMatchObject({ s: "delegated", owner: "Bill", due: "2027-01-20", note: "Check the height against the canopy" });
+    // assigned is more pressing than unchecked: the object shows it
+    expect(one(r, item.id).status).toBe("waiting");
+    // another owner: the one written over is kept as what it was before; "" clears one
+    set({ to: "delegated", owner: "Anna" });
+    expect(decision(r, item.id, "placement")).toMatchObject({ owner: "Anna", prev: { s: "delegated", owner: "Bill" } });
+    expect(decision(r, item.id, "placement").prev.note).toBeUndefined();
+    set({ to: "delegated", owner: "", due: "" });
+    expect(decision(r, item.id, "placement")).toMatchObject({ s: "delegated", note: "Check the height against the canopy" });
+    expect(decision(r, item.id, "placement").owner).toBeUndefined();
+    expect(decision(r, item.id, "placement").due).toBeUndefined();
+    // overdue only while assigned
+    set({ to: "delegated", owner: "Bill", due: "2020-01-01" });
+    expect(decision(r, item.id, "placement").due).toBe("2020-01-01");
   });
   test("unknown decisions, objects and malformed arguments are refused", () => {
     const r = demo(), item = r.scene.instances[0]!;
@@ -145,20 +169,17 @@ describe("design.set", () => {
     r = run(r, "design.set", { object: item.id, to: "na" }).record;
     expect(one(r, item.id).counts.settled).toBe(one(r, item.id).counts.total);
     expect(one(r, item.id).status).toBe("done");
-    // assigning leaves settled ones alone (and says so) and a deficient one stays deficient, with its owner and note
+    // a deficient decision assigned: assigned now, with its note; the deficiency is what it was before
     r = run(r, "design.set", { object: item.id, decisions: ["model"], to: "deficient", note: "Wrong edition" }).record;
-    const got = run(r, "design.set", { object: item.id, to: "delegated", owner: "Vendor", due: "2027-01-10" });
-    expect(got.result.skipped).toEqual(expect.arrayContaining([{ decision: "placement", reason: "not applicable" }]));
-    r = got.record;
-    const after = (r.scene.layers as any).design[item.id];
-    expect(after.placement.s).toBe("na"); expect(after.model).toMatchObject({ s: "deficient", owner: "Vendor", due: "2027-01-10", note: "Wrong edition" });
-    expect(one(r, item.id).status).toBe("deficient");
-    // reopened, it is unchecked and keeps what it was: the note is never lost
+    r = run(r, "design.set", { object: item.id, decisions: ["model"], to: "delegated", owner: "Vendor", due: "2027-01-10" }).record;
+    expect(decision(r, item.id, "model")).toMatchObject({ s: "delegated", owner: "Vendor", due: "2027-01-10", note: "Wrong edition", prev: { s: "deficient" } });
+    expect(one(r, item.id).status).toBe("waiting");
+    // reopened, it is unchecked and keeps its note and owner: they are never lost
     r = run(r, "design.set", { object: item.id, to: "open" }).record;
     expect(one(r, item.id).counts.open).toBe(one(r, item.id).counts.total);
-    expect(decision(r, item.id, "model")).toMatchObject({ s: "open", prev: { s: "deficient", note: "Wrong edition", owner: "Vendor" } });
+    expect(decision(r, item.id, "model")).toMatchObject({ s: "open", note: "Wrong edition", owner: "Vendor", prev: { s: "delegated" } });
     r = run(r, "design.set", { object: item.id, decisions: ["model"], to: "confirmed" }).record;
-    expect(decision(r, item.id, "model")).toMatchObject({ s: "confirmed", prev: { s: "deficient", note: "Wrong edition" } });
+    expect(decision(r, item.id, "model")).toMatchObject({ s: "confirmed", note: "Wrong edition", prev: { s: "open" } });
   });
   test("a removed object's decisions are kept for Undo, listed, can be discarded, and never go to a new object", () => {
     let r = demo();

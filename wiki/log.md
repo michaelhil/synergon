@@ -2107,3 +2107,31 @@ catalogue describes `skipped` and `prev`; the Control room example with `#layers
 settled, *Next to do*, *Unchecked* 35, the CSV link), a badge over each of its seven objects and one marked *Room 4*, the
 objects shaded white; *Next to do* picked Station A with its *Model* decision highlighted and the review one line; no page
 error.
+
+## 2026-12-07 · Design mode: the owner's regressions of version 2 fixed
+
+The owner compared version 2 with the accepted draft and found it worse in five ways; all fixed
+([design mode](50-implementation/design-mode.md)):
+- *White objects much harder to see.* The draft drew thin dark lines along every shaded object's edges; version 2 had none,
+  and the share of its own colour each look gives off (for the lighting view) flattened the white ones' shading. Every
+  shaded mesh has its edge lines again (one `LineBasicMaterial`, an `EdgesGeometry` per model geometry made once and
+  shared by every placement, `runtime-lighting.toml` `[design] edge_angle` 28° and `edge_opacity` 0.5), and the white
+  looks give off nothing. One more shader program when the switch is first pressed (four); about 1 ms of a 26 ms moving
+  frame (headless).
+- *No way to tick off a whole object.* The picked object's title has a status control for all of its decisions: mixed, a
+  click confirms those not settled; otherwise it moves them all on together; Shift-click makes all unchecked.
+- *The assigned status and its shading lost.* An object's status put unchecked before assigned, so an object with
+  something assigned and the rest unchecked was white. Assigned now comes first (deficient, changed, assigned, unchecked,
+  done), as in the draft: amber, striped when partly settled.
+- *Assign in the status cycle* (the owner's request): unchecked, confirmed, deficient, not applicable, assigned; *Assign*
+  shows only while a decision is assigned, and an assignment may have no owner yet. A deficient decision is no longer
+  "assigned and still deficient": assigning is the state.
+- *The assignment lost when cycling.* A decision keeps its note, owner and due date through every state, so they are there
+  again when it comes round to assigned; one written over stays in `prev` and shows as "Before: …". `design.set` applies
+  `to` to every decision named (no more `skipped`), and `""` clears a note, owner or due date.
+- Also: the reopened line says what it was in one line instead of two; the remote-commands page no longer lists the
+  dropped screens decision.
+
+Left from the draft (on the page's *Not done yet*): the floating legend with counts per look, and the hover label over an
+object. Tested: `server/room-design.test.ts` (18) passes; `tools/room-programs-check.ts design` and
+`tools/room-edit-path-check.ts` pass; pictures of a local demo in daylight and the lighting view (headless, muted).

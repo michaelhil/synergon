@@ -1,14 +1,17 @@
 // Design mode in the room view (loaded when the Design switch is first pressed): what the views show of each object's design
 // decisions (shared/room-design.ts). Each object is shaded by its look (shared designLook: its own colours when everything is
-// settled; red, orange, white, white with grey stripes, amber, amber with white stripes), and has a small status badge over it
+// settled; red, orange, amber, amber with white stripes, white, white with grey stripes) with thin dark lines along its edges, so
+// that a white object reads against the light room (as in the accepted draft), and has a small status badge over it
 // with the number of decisions unchecked (room-orbit-renderer.ts, room-plan-renderer.ts); the plan draws the picked object's
-// placement gaps as dimensions. The room is never a floor of colour: only something deficient, changed or waiting colours its
+// placement gaps as dimensions. The room is never a floor of colour: only something deficient, changed or assigned colours its
 // walls (its badge says the rest), so that the objects in it stay visible.
 //
 // The six looks are one program: a MeshStandardMaterial whose base colour is mixed with a stripe colour by world position,
-// with a fixed program key; a solid look has a stripe colour equal to its base. Each look also gives off a share of its own
-// colour, so that the lighting view's dim room does not turn the statuses into browns. Colours: the --dm-* custom properties
-// (room-view.css); the stripes' period and the share: runtime-lighting.toml [design].
+// with a fixed program key; a solid look has a stripe colour equal to its base. Each coloured look also gives off a share of its
+// own colour, so that the lighting view's dim room does not turn the statuses into browns; the white ones give off none, so that
+// their shading shows the shapes. The edge lines: one LineBasicMaterial (the look's userData.edges; wear() in
+// room-assets-renderer.ts adds them to the meshes, one geometry of lines a model's geometry). Colours: the --dm-* custom
+// properties (room-view.css); the stripes' period, the share and the edges' angle and opacity: runtime-lighting.toml [design].
 //
 // Outlines (Silhouettes): the objects of a to-do group whose Show is pressed get a line round their silhouette, as in the
 // accepted draft. Two passes while any object is outlined: the outlined meshes into a mask (copies sharing their geometry, no
@@ -17,25 +20,30 @@
 // red), so that the objects in it keep their own lines when it is outlined too. Two programs, built through the shader queue
 // (RoomOrbit.warmDesign).
 import * as THREE from "three";
-import { decisionState, designCounts, designLook, designObjects, designOf, designStatus, settled, type DesignLook, type DesignStatus, type WallGap } from "../../shared/room-design.ts";
+import { decisionState, designCounts, designLook, designObjects, designOf, designStatus, overdue, type DesignLook, type DesignStatus, type WallGap } from "../../shared/room-design.ts";
 import { ROOM_OBJECT } from "../../shared/room-design-names.ts";
 import type { RoomRelease, RoomScene } from "../../shared/room.ts";
 import type { DesignShown } from "./room-plan-renderer.ts";
 import { LIGHTING } from "./room-lighting-params.ts";
 
-/** The material of each look (an object with no look is drawn with its own). */
-export type DesignMaterials = Record<DesignLook, THREE.Material>;
+/** The material of each look (an object with no look is drawn with its own), and of the edge lines on them. */
+export type DesignMaterials = Record<DesignLook, THREE.Material> & { edges: THREE.LineBasicMaterial };
 const css = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
 let made: DesignMaterials | undefined;
-/** The six materials (made once a page; kept: the room's rebuilds and a placement's end never dispose them). */
+/** The six materials and the edge lines' (made once a page; kept: the room's rebuilds and a placement's end never dispose them). */
 export function designMaterials(): DesignMaterials {
   if (made) return made;
-  const period = { value: LIGHTING.design.stripe_period }, own = { value: LIGHTING.design.self_light };
-  const one = (look: DesignLook, base: string, stripe: string) => {
+  const period = { value: LIGHTING.design.stripe_period };
+  // the lines' parameters as the cabling's (toneMapped and fog off), so that they share its program when it is built
+  const edges = new THREE.LineBasicMaterial({ color: new THREE.Color().setStyle(css("--dm-edge", "#4b4f56")), transparent: true, opacity: LIGHTING.design.edge_opacity, toneMapped: false, fog: false });
+  edges.name = "design-edges"; edges.userData.kept = true;
+  const lines = { material: edges, angle: LIGHTING.design.edge_angle };
+  const one = (look: DesignLook, base: string, stripe: string, glow = true) => {
+    const own = { value: glow ? LIGHTING.design.self_light : 0 };
     const m = new THREE.MeshStandardMaterial({ color: new THREE.Color().setStyle(base), roughness: .9, metalness: 0 });
     const colour = { value: new THREE.Color().setStyle(stripe) };
-    m.name = "design-" + look; m.userData.kept = true;
+    m.name = "design-" + look; m.userData.kept = true; m.userData.edges = lines;
     m.onBeforeCompile = shader => {
       shader.uniforms.dmStripe = colour; shader.uniforms.dmPeriod = period; shader.uniforms.dmOwn = own;
       shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vDmWorld;")
@@ -51,8 +59,8 @@ export function designMaterials(): DesignMaterials {
     return m;
   };
   const open = css("--dm-open", "#f7f7f4"), grey = css("--dm-stripe", "#bfc5cc"), amber = css("--dm-delegated", "#f3bd4f"), red = css("--dm-deficient", "#d9473d"), orange = css("--dm-changed-fill", "#f2945a");
-  return made = { deficient: one("deficient", red, red), changed: one("changed", orange, orange), open: one("open", open, open), partly: one("partly", open, grey),
-    waiting: one("waiting", amber, amber), "waiting-partly": one("waiting-partly", amber, open) };
+  return made = { deficient: one("deficient", red, red), changed: one("changed", orange, orange), open: one("open", open, open, false), partly: one("partly", open, grey, false),
+    waiting: one("waiting", amber, amber), "waiting-partly": one("waiting-partly", amber, open), edges };
 }
 
 
@@ -147,7 +155,7 @@ type Shown = Map<string, { status: DesignStatus; left: number; look: DesignLook 
 /** A placement gap as the plan draws it: with what it was when the placement was confirmed, if that was another. */
 export type ShownGap = WallGap & { was?: number };
 let last: { from: unknown[]; statuses: Shown; gaps: Map<string, readonly ShownGap[]> } | undefined;
-/** The room's look on its walls: only what needs attention (deficient, changed, waiting); never on the floor. */
+/** The room's look on its walls: only what needs attention (deficient, changed, assigned); never on the floor. */
 const wallLook = (look: DesignLook | null): DesignLook | null => look === "deficient" || look === "changed" ? look : look === "waiting" || look === "waiting-partly" ? "waiting" : null;
 /** Each object's status (instances by id, and the room) and the placements' gaps, worked out again only when what they depend
  *  on is another (a simulation's lighting, a selection or a measurement keep them; a drag's step makes them anew, which is a
@@ -158,7 +166,7 @@ function designNow(scene: RoomScene, releases: readonly RoomRelease[]) {
   const stored = designOf(scene), statuses: Shown = new Map(), gaps = new Map<string, readonly ShownGap[]>(), today = new Date().toISOString().slice(0, 10);
   for (const o of designObjects(scene, releases)) {
     const c = designCounts(stored[o.id], o.decisions), look = designLook(c);
-    const late = o.decisions.some(d => { const s = decisionState(stored[o.id], d); return !settled(s) && "due" in s && !!s.due && s.due < today; });
+    const late = o.decisions.some(d => overdue(decisionState(stored[o.id], d), today));
     statuses.set(o.id, { status: designStatus(c), left: c.total - c.settled, look: o.id === ROOM_OBJECT ? wallLook(look) : look, late });
     const placement = o.decisions.find(d => d.id === "placement");
     if (!placement?.gaps) continue;

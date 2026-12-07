@@ -722,12 +722,12 @@ export class RoomOrbit {
     if (key === this.badgesKey) return;
     this.badgesKey = key;
     this.badges.toggleAttribute("data-labels", this.labels);
-    const words: Record<string, string> = { deficient: "something deficient", changed: "changed since checked", open: "unchecked", waiting: "waiting on someone", done: "all settled" };
+    const words: Record<string, string> = { deficient: "something deficient", changed: "changed since checked", open: "unchecked", waiting: "something assigned", done: "all settled" };
     this.badges.replaceChildren(...marks.map(m => {
       const b = document.createElement("span"); b.className = "rv-dm-badge" + (m.id === ROOM_OBJECT ? " rv-dm-room" : ""); b.dataset.status = m.status; b.dataset.instance = m.id;
       // the room's says so: it stands in the air, over no object
       b.textContent = (m.id === ROOM_OBJECT ? "Room " : "") + (m.status === "open" ? String(m.left) : "");
-      b.title = m.name + ": " + (m.status === "open" ? m.left + " " : "") + words[m.status] + (m.late ? ", overdue" : "");
+      b.title = m.name + ": " + (m.status === "open" ? m.left + " " : "") + words[m.status] + (m.late ? ", overdue" : "") + (m.status !== "open" && m.status !== "done" ? ", " + m.left + " not settled" : "");
       if (m.late) b.setAttribute("data-late", "");
       if (d.selected === m.id) b.setAttribute("data-active", "");
       b.style.left = m.x + "px"; b.style.top = m.y + "px"; return b;
