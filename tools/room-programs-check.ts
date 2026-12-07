@@ -157,7 +157,8 @@ const CASES: Record<string, () => Promise<void>> = {
     assert(off < is.length * .001, `${off} of ${is.length} values differ after a lost context`);
     numbers = `${linked} linked, ${drawn} drawn before all seven people are there (${LINKED}, ${DRAWN} allowed); none for daylight, the ceiling, a third and a fourth desk${numbers}; a returning visitor never saw it`;
   },
-  /** design mode: one program for its four looks, none for its edits and outlines, the same picture after it is off */
+  /** design mode: one program for its four looks and two for its outlines, none for its edits, outlines drawn, the same picture
+   *  after it is off */
   design: async () => {
     const { scene: own } = await post("/api/projects/command", { id: "demo.open", args: {} }), command = (id: string, args: object) => post(`/api/scenes/${own}/command`, { id, args });
     const page = await open(own); await page.waitFor(FULL, "the demo", 120_000); await still(page);
@@ -166,11 +167,16 @@ const CASES: Record<string, () => Promise<void>> = {
     const was = await page.evaluate(picture) as number[], before = (await programs(page)).linked, button = "document.querySelector('.rw-tool[aria-label^=\"Design mode\"]')";
     await page.evaluate(button + ".click()"); await page.waitFor(worn + " > 100", "the room in design mode's looks", 30_000); await still(page);
     const on = (await programs(page)).linked;
-    assert(on - before <= 1, `switching design mode on linked ${on - before} programs (one allowed)`);
+    assert(on - before <= 3, `switching design mode on linked ${on - before} programs (three allowed: the looks' one, the outlines' two)`);
+    // the outline's colour (--dm-outline, #2563eb) in the picture: none before a row is pressed, a line round the objects after
+    const blue = "(() => { const f = window.__synergonView.frame(); let n = 0; for (let i = 0; i < f.px.length; i += 4) if (f.px[i] < 70 && Math.abs(f.px[i + 1] - 99) < 30 && f.px[i + 2] > 200) n++; return n; })()";
+    const unlined = await page.evaluate(blue) as number;
     await command("design.set", { object: "desk-a", properties: ["position"], to: "confirmed" }); await command("design.set", { object: "room", properties: ["shape"], to: "delegated", owner: "Architect" });
     await page.evaluate("document.querySelector('[data-focus=dm-row-partly]').click(); document.querySelector('[data-focus=dm-row-delegated-partly]').click()");
     await page.waitFor("document.querySelectorAll('.dm-object').length >= 1", "the list of the pressed rows", 10_000); await still(page);
     assert.equal((await programs(page)).linked - on, 0, "programs linked by design edits and outlines");
+    const lined = await page.evaluate(blue) as number;
+    assert(lined > unlined + 1000, `the outlines drew ${lined - unlined} pixels of their colour`);
     await page.evaluate(button + ".click()"); await page.waitFor(worn + " === 0", "every mesh with its own material again", 10_000); await still(page);
     const is = await page.evaluate(picture) as number[], off = is.filter((v, i) => Math.abs(v - was[i]!) > 2).length;
     assert(off < is.length * .002, `${off} of ${is.length} values differ after design mode was switched off`);
@@ -182,7 +188,7 @@ const CASES: Record<string, () => Promise<void>> = {
     await command("instances.add", { release: desk, instance: "desk-e", x: 6.6, y: 8.5 }); await page.waitFor("document.querySelector('.rv-orbit').dataset.objects.split(' ').includes('desk-e')", "a desk added", 30_000); await still(page);
     assert.equal((await programs(page)).linked - on, 0, "programs linked by a desk added while design mode is on");
     assert.deepEqual([...new Set(page.errors)], []);
-    numbers += `; design mode ${on - before} program on, none for its edits`;
+    numbers += `; design mode ${on - before} programs on, none for its edits and outlines (${lined - unlined} outline pixels)`;
     await page.close();
   },
   /** a program that cannot be built keeps nobody waiting */

@@ -46,7 +46,7 @@ export interface RoomViewCallbacks {
 export type Lighting = "day" | "lamps";
 /** Design mode (room-design-look.ts): each object's look (instance ids and ROOM_OBJECT), the objects outlined and the outline's
  *  colour. */
-export interface DesignShown { looks: ReadonlyMap<string, DesignLook>; outlined: ReadonlySet<string>; outline: number }
+export interface DesignShown { looks: ReadonlyMap<string, DesignLook>; outlined: ReadonlySet<string> }
 export interface Drawing {
   focused?:string|null;
   scene: RoomScene; releases: RoomRelease[]; models: Map<string, PlacedAsset>;
@@ -203,6 +203,11 @@ export class RoomPlan {
   private wheel = (e: WheelEvent) => {
     e.preventDefault();
     if (this.gesture || !this.drawing) return;
+    // Shift: forward and back, up and down the plan (as in the 3D view); macOS turns a Shift-wheel sideways
+    if (e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      this.pan = [this.pan[0], this.pan[1] - d * (e.deltaMode === 1 ? 16 : 1)]; this.paint(); return;
+    }
     const p = this.pointer(e), local = this.local(p);
     this.zoom = RoomPlan.zoomWithin(this.zoom * Math.exp(-e.deltaY * (e.deltaMode === 1 ? .035 : .0015)));
     this.layout();
@@ -259,10 +264,11 @@ export class RoomPlan {
     const roomLook = design?.looks.get(ROOM_OBJECT);
     if (roomLook && roomLook !== "confirmed") content.append(element("path", { d: floor, fill: fill(roomLook), class: "rv-dm-floor" }));
     content.append(element("path", { d: floor, fill: `url(#${this.uid}-grid)` }));
-    if (design?.outlined.has(ROOM_OBJECT)) content.append(element("path", { d: floor, class: "rv-dm-outline" }));
 
     for (const wall of walls) for (const [from, to] of wallRuns(room, wall))
       content.append(line(P(wall.a[0] + wall.along[0] * from, wall.a[1] + wall.along[1] * from), P(wall.a[0] + wall.along[0] * to, wall.a[1] + wall.along[1] * to), "rv-wall"));
+    // the room outlined: along its walls, over them
+    if (design?.outlined.has(ROOM_OBJECT)) content.append(element("path", { d: floor, class: "rv-dm-outline" }));
     // An opening is drawn in its wall's own frame: x along the wall from the opening's first end, -y into the room.
     const onWall = (span: OpeningSpan) => {
       const [x, y] = P(span.a[0], span.a[1]);
@@ -310,11 +316,15 @@ export class RoomPlan {
       group.append(element("title", {}, i.label + " · " + rel.label));
       group.append(element("rect", { x: min[0], y: min[1], width: max[0]-min[0], height: max[1]-min[1], class: "rv-footprint" }));
       const model = models.get(i.id), look = design?.looks.get(i.id), dmFill = look && look !== "confirmed" ? fill(look, true) : undefined;
+      // outlined: a wide line in the outline's colour along every part's edge, under the parts, so that half of it shows round
+      // the object's shape (as in the 3D view)
+      const outlined = design?.outlined.has(i.id);
       if (model && model.release.id === i.release) {
+        if (outlined) group.append(element("path", { d: model.planParts.filter(p => p.path).map(p => p.path).join(" "), class: "rv-dm-outline" }));
         for (const p of model.planParts) {
           if (p.path && (!this.drawing.hiddenParts || model.partVisible(p.id,this.drawing.hiddenParts))) group.append(element("path", { d: p.path, fill: dmFill ?? model.displayColour(p.id,this.drawing.colours??"natural")??p.fill, class: sel && member === p.id ? "rv-part rv-chosen" : "rv-part", "data-member": p.id }));
         }
-      } else group.append(element("rect", { x:min[0], y:min[1], width:max[0]-min[0], height:max[1]-min[1], class: "rv-loading-shape" }));
+      } else group.append(...outlined ? [element("rect", { x:min[0], y:min[1], width:max[0]-min[0], height:max[1]-min[1], class: "rv-dm-outline" })] : [], element("rect", { x:min[0], y:min[1], width:max[0]-min[0], height:max[1]-min[1], class: "rv-loading-shape" }));
       const corners = [roomPoint(i, [min[0],min[1],0]), roomPoint(i, [min[0],max[1],0]), roomPoint(i, [max[0],min[1],0]), roomPoint(i, [max[0],max[1],0])];
       const labelX = (Math.min(...corners.map(p => p[0]))+Math.max(...corners.map(p => p[0])))/2;
       let labelY = P(labelX, Math.min(...corners.map(p => p[1])))[1] + 14;
@@ -336,7 +346,6 @@ export class RoomPlan {
         marker.append(person);handles.append(marker);
       }
       labels.append(name);
-      if (design?.outlined.has(i.id)) { const gap = 2/s; group.append(element("rect", { x:min[0]-gap,y:min[1]-gap,width:max[0]-min[0]+2*gap,height:max[1]-min[1]+2*gap,class:"rv-dm-outline" })); }
       if (sel) {
         const gap = 4/s, handle = 21/s, mid = (min[0]+max[0])/2;
         group.append(element("rect", { x:min[0]-gap,y:min[1]-gap,width:max[0]-min[0]+2*gap,height:max[1]-min[1]+2*gap,class:"rv-selected-bounds" }),

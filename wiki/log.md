@@ -2016,3 +2016,16 @@ commit (receipt `20261207T161534Z-full-passed`, dry run 798.7 s); pushed to `mai
 only: no decision was stored on the shared scene): the Control room example lists 7 objects, all *Nothing confirmed*;
 switching design mode on built 1 program (44 to 45), the *Nothing confirmed* row outlined all 7 and listed them, an
 object's checklist opened from the list, no program on these clicks, no page error.
+
+## 2026-12-07 · Outlines round shapes, Shift + scroll forward and back (not released)
+
+The owner, after the release: the design view's outlines should be as in the draft, "right around the object, not a cube
+around the object"; and Shift with two fingers up and down should move forward and backward. Built: the 3D view outlines
+each object's silhouette with a 3-pixel line (a mask of the outlined meshes and one pass over the view, the room in a channel
+of its own), the plan its parts' shapes and the room's walls ([design mode](50-implementation/design-mode.md)); Shift with the
+wheel or two fingers moves the 3D view along the floor where the camera looks, and the plan up and down
+([room layout](50-implementation/room-layout.md)). Measured headless on the control-room demo: two programs more when design
+mode is switched on (45, none on clicks), about 1.5 ms more for a moving frame with everything outlined. Checked with
+`room-programs-check design` (now also that the outline's colour is in the picture) and `room-edit-path-check`. The owner also
+said the homepage shows no pictures any more: on the public site all seven slides showed their pictures in headless Chrome at
+three widths, and the release changed nothing of the homepage; not reproduced, asked.

@@ -156,4 +156,5 @@
 .rv-dm-stripe.rv-dm-partly { fill: var(--dm-stripe); }
 .rv-dm-base.rv-dm-delegated, .rv-dm-stripe.rv-dm-delegated, .rv-dm-base.rv-dm-delegated-partly { fill: var(--dm-delegated); }
 .rv-dm-floor { pointer-events: none; }
-.rv-dm-outline { fill: none; stroke: var(--dm-outline); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+/* twice the outline's width (runtime-lighting.toml [design] outline_width): the parts drawn over it hide the inner half */
+.rv-dm-outline { fill: none; stroke: var(--dm-outline); stroke-width: 6; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }

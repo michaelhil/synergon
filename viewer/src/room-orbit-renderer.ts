@@ -14,7 +14,7 @@ const CEILING_CANDELA = LIGHTING.ceiling.candela;
 const DAY = LIGHTING.daylight, LIT = LIGHTING.lighting_view;
 /** The most real light sources a ceiling grid uses; a denser grid is approximated (see buildCeiling). */
 const MAX_CEILING_LIGHTS = 12;
-import { insideRoom, openingSpan, outlineOutside, roomChords, roomOutline as roomOutlineOf, roomWalls, wallRuns, type RoomWall } from "../../shared/room-shape.ts";
+import { insideRoom, openingSpan, outlineOutside, roomChords, roomWalls, wallRuns, type RoomWall } from "../../shared/room-shape.ts";
 import { DOUBLE_DOOR } from "./room-plan-renderer.ts";
 import { roomPoint, type RoomDimensions, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
 import type { CameraPreset, OrbitCamera, RoomViewLink } from "./room-camera-state.ts";
@@ -27,7 +27,7 @@ import { LOCAL } from "./local.ts";
 import { wear } from "./room-assets-renderer.ts";
 import { ROOM_OBJECT } from "../../shared/room-design-names.ts";
 import type { DesignLook } from "../../shared/room-design.ts";
-import type { DesignMaterials } from "./room-design-look.ts";
+import type { DesignMaterials, Silhouettes } from "./room-design-look.ts";
 
 const world = ([x,y,z]: RoomPoint) => new THREE.Vector3(x,z,-y);
 
@@ -174,6 +174,22 @@ export class RoomOrbit {
         if (this.pointerGuard?.(e)) { e.preventDefault(); e.stopImmediatePropagation(); }
       }, { capture: true, passive: false });
     }
+    // Shift with the wheel or two fingers moves the view forward and back along the floor, where the camera looks, by as much
+    // as the picture moved (the way the wheel zooms: away from you is forward); without Shift the wheel zooms (OrbitControls,
+    // whose own listener comes later and is not reached). Not in an eye view, whose wheel widens and narrows the view.
+    this.renderer.domElement.addEventListener("wheel", e => {
+      if (!e.shiftKey || e.ctrlKey || e.metaKey || !this.controls?.enabled) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      // macOS turns a Shift-wheel sideways, so a mouse's wheel arrives as deltaX
+      const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX, pixels = d * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.height : 1);
+      const perPixel = (this.camera.right - this.camera.left) / this.camera.zoom / Math.max(1, this.width);
+      const ahead = this.camera.getWorldDirection(new THREE.Vector3()).setY(0);
+      // looking straight down: forward is up the picture
+      if (ahead.lengthSq() < 1e-6) ahead.set(0, 1, 0).applyQuaternion(this.camera.quaternion).setY(0);
+      if (ahead.lengthSq() < 1e-12) return;
+      ahead.normalize().multiplyScalar(-pixels * perPixel);
+      this.camera.position.add(ahead); this.controls.target.add(ahead); this.controls.update();
+    }, { capture: true, passive: false });
     this.tags.className = "rv-orbit-tags";
     host.append(this.renderer.domElement,this.tags);
     this.scene.add(this.room,this.furniture,this.people,this.overlay,this.sky,this.shadow,this.shadow.target);
@@ -876,46 +892,41 @@ export class RoomOrbit {
   /** The room's look as its meshes wear it; the room was built anew since (its meshes wear none yet). */
   private roomLook: THREE.Material | null = null;
   private roomBuilt = false;
-  /** The outlines, each object's kept until it moves or stops being outlined: a group of their own, not the overlay, which is
-   *  made anew with every drawing (a drag's steps made and dropped about 120 lines each). Drawn with the room's line program. */
-  private readonly outlines = new THREE.Group();
-  private readonly outlined = new Map<string, { key: string; line: THREE.Line }>();
+  /** The outlines: a line round the silhouette of every mesh of the outlined objects (room-design-look.ts Silhouettes), drawn
+   *  after the view. The meshes are gathered again only when the objects outlined or their models are others, never for a move. */
+  private silhouettes: Silhouettes | undefined;
+  private get outlining() { return !!this.silhouettes?.any && !!this.drawing?.design; }
+  /** The meshes outlined, by object: an instance's while its model (holder) is the same, the room's until it is built again. */
+  private outlined = new Map<string, { of: object; meshes: THREE.Mesh[] }>();
+  /** Another object each time the room is built. */
+  private roomKey = {};
   /** The material of a look: null for confirmed (the object's own), for no look, and while the program is being built. */
   private designLook(d: Drawing, look: DesignLook | undefined) { return d.design && look && look !== "confirmed" && this.designMaterials?.[look] || null; }
-  /** Build the looks' program (one for the four) on the floor slab, then draw with them. */
-  async warmDesign(materials: DesignMaterials) {
+  /** Build the looks' program (one for the four) on the floor slab, and the outlines' two, then draw with them. */
+  async warmDesign(materials: DesignMaterials, silhouettes: Silhouettes) {
     if (this.designMaterials) return;
     const probe = this.floorSlab;
     if (!probe) throw new Error("The room is not built yet.");
-    const list = Object.values(materials).map(material => ({ object: probe, material }));
+    const list: Pass[] = [...Object.values(materials).map(material => ({ object: probe, material })),
+      { object: probe, material: silhouettes.maskMaterial, target: silhouettes.mask }, { object: probe, material: silhouettes.roomMaterial, target: silhouettes.mask }, { object: silhouettes.quad, material: silhouettes.line }];
     await this.looks.want(list, Turn.Room); this.looks.show(list);
-    this.designMaterials = materials;
+    this.designMaterials = materials; this.silhouettes = silhouettes;
     if (this.drawing) this.update(this.drawing, "look");
   }
-  /** Each outlined object as the edges of its box (its footprint up to its height), the room as its outline at the floor and
-   *  at the ceiling: lines of the overlay, which are made anew with every drawing. */
   private designOutlines(d: Drawing) {
-    if (!this.outlines.parent) this.scene.add(this.outlines);
-    const wanted = new Map<string, { key: string; make: () => THREE.Line }>(), design = d.focused ? null : d.design;
-    // one line along every edge of a prism: the ring at the floor, up and round the top, each corner's edge drawn up and back down
-    const prism = (corner: (x: number, y: number, z: number) => THREE.Vector3, ring: [number, number][], top: number, colour: number) => {
-      const points = [...ring, ring[0]!].map(([x, y]) => corner(x, y, .02));
-      ring.forEach(([x, y], k) => { const [nx, ny] = ring[(k + 1) % ring.length]!; points.push(corner(x, y, top), corner(nx, ny, top), corner(nx, ny, .02), corner(nx, ny, top)); });
-      return line(points, colour);
-    };
+    const sil = this.silhouettes; if (!sil) return;
+    const design = d.focused ? null : d.design, now = new Map<string, { of: object; meshes: THREE.Mesh[] }>();
+    const meshes = (root: THREE.Object3D) => { const all: THREE.Mesh[] = []; root.traverse(o => { if (o instanceof THREE.Mesh && !(o as THREE.InstancedMesh).isInstancedMesh && !(o as THREE.SkinnedMesh).isSkinnedMesh) all.push(o); }); return all; };
+    const take = (id: string, of: object, root: THREE.Object3D) => { const had = this.outlined.get(id); now.set(id, had?.of === of ? had : { of, meshes: meshes(root) }); };
     if (design) {
-      const { outlined, outline } = design;
-      for (const i of d.scene.instances) {
-        const r = outlined.has(i.id) ? d.releases.find(x => x.id === i.release) : undefined;
-        if (!r || !this.layerShown(r)) continue;
-        const { min, max } = r.footprint;
-        wanted.set(i.id, { key: [i.x, i.y, i.yaw, r.id, outline].join(), make: () => prism((x, y, z) => world(roomPoint(i, [x, y, z])), [[min[0], min[1]], [max[0], min[1]], [max[0], max[1]], [min[0], max[1]]], r.height ?? 1, outline) });
+      for (const id of design.outlined) {
+        if (id === ROOM_OBJECT) { take(id, this.roomKey, this.room); continue; }
+        const model = d.models.get(id); if (model && this.layerShown(model.release)) take(id, model.holder, model.holder);
       }
-      const room = d.scene.room;
-      if (outlined.has(ROOM_OBJECT)) wanted.set(ROOM_OBJECT, { key: JSON.stringify(room) + outline, make: () => prism((x, y, z) => world([x, y, z]), roomOutlineOf(room), room.height, outline) });
     }
-    for (const [id, had] of this.outlined) if (wanted.get(id)?.key !== had.key) { had.line.removeFromParent(); had.line.geometry.dispose(); this.outlined.delete(id); }
-    for (const [id, { key, make }] of wanted) if (!this.outlined.has(id)) { const l = make(); this.outlines.add(l); this.outlined.set(id, { key, line: l }); }
+    const same = now.size === this.outlined.size && [...now].every(([id, o]) => this.outlined.get(id) === o);
+    this.outlined = now;
+    if (!same) sil.set([...now].flatMap(([id, o]) => id === ROOM_OBJECT ? [] : o.meshes), now.get(ROOM_OBJECT)?.meshes);
   }
   /** Build the programs of these (a person), before they are first drawn. */
   async build(list: Pass[]) { await this.looks.want(list, Turn.Person); this.looks.show(list); }
@@ -924,7 +935,7 @@ export class RoomOrbit {
   /** The full look is there: what may be needed next is built. */
   settled() { this.warmCabling(); }
   private buildRoom(r: RoomDimensions) {
-    clearObjects(this.room); this.wallGroups.length = 0; this.roomBuilt = true;
+    clearObjects(this.room); this.wallGroups.length = 0; this.roomBuilt = true; this.roomKey = {};
     const {width:w, depth:d, height:h} = r;
     const longest = Math.max(w,d,h);
     // Openings have plan dimensions only. Heights below are cutaway drawing conventions.
@@ -1136,14 +1147,14 @@ export class RoomOrbit {
         const hidden = part && !shadows && this.outside ? this.outside([x0, y0, x1, y1]).filter(o => o.visible) : [];
         for (const o of hidden) o.visible = false;
         const undo = this.looks.swap();
-        try { this.renderer.render(this.scene,camera); } finally { undo(); for (const o of hidden) o.visible = true; if (part) this.renderer.setScissorTest(false); }
+        try { this.renderer.render(this.scene,camera); if (this.outlining) this.silhouettes!.draw(this.renderer, camera); } finally { undo(); for (const o of hidden) o.visible = true; if (part) this.renderer.setScissorTest(false); }
         if (this.timing === "asked") this.timeRender();
         this.afterRender?.(camera,this.width,this.height);
         this.renderMs += performance.now() - t0;
         return;
       }
       const undo = this.looks.swap();
-      try { this.renderer.render(this.scene,camera); } finally { undo(); }
+      try { this.renderer.render(this.scene,camera); if (this.outlining) this.silhouettes!.draw(this.renderer, camera); } finally { undo(); }
       if (this.timing === "asked") this.timeRender();
       this.bufferValid = true;
       this.afterRender?.(camera,this.width,this.height);
@@ -1176,7 +1187,7 @@ export class RoomOrbit {
     this.finishGrab(false);
     this.visible=false; this.unwatchRatio();
     cancelAnimationFrame(this.frame); cancelAnimationFrame(this.glide); clearTimeout(this.settle); this.ended = true; this.looks.dispose(); this.picturesBack();
-    this.controls.dispose(); clearObjects(this.room); clearObjects(this.overlay); clearObjects(this.outlines); this.outlined.clear(); this.cabling.dispose();
+    this.controls.dispose(); clearObjects(this.room); clearObjects(this.overlay); this.silhouettes?.set([]); this.outlined.clear(); this.cabling.dispose();
     this.shadow.shadow.dispose(); this.ceilingShadow.shadow.dispose(); this.environment?.dispose(); this.table.dispose(); this.renderer.dispose();
     this.renderer.domElement.remove(); this.tags.remove();
   }

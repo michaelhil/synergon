@@ -218,7 +218,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     }
     if (orbit && mode==="3d" && designWarm!==orbit) {
       const o=designWarm=orbit;
-      void o.warmDesign(designCode.designMaterials()).catch(e=>{ if (designWarm===o) designWarm=undefined; report(e); });
+      void o.warmDesign(designCode.designMaterials(), designCode.designSilhouettes()).catch(e=>{ if (designWarm===o) designWarm=undefined; report(e); });
     }
   }
   /** Two scenes that differ in their design decisions only (and the version): nothing is drawn anew but the looks. */

@@ -442,7 +442,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
         h(
           "p",
           null,
-          "Drag an object to place it in plan. Drag empty space to pan. In 3D, click an adjustable part, then drag it to move its joints. Drag the background to orbit and scroll to zoom. Shift-click opens another component card. Ctrl/Cmd + Z undoes a layout edit. Double-click a live screen to use it; click outside it or press Done to leave.",
+          "Drag an object to place it in plan. Drag empty space to pan. In 3D, click an adjustable part, then drag it to move its joints. Drag the background to orbit and scroll to zoom; Shift + scroll moves forward and back (in plan, up and down). Shift-click opens another component card. Ctrl/Cmd + Z undoes a layout edit. Double-click a live screen to use it; click outside it or press Done to leave.",
         ),
         h("h3", "rw-pad-title", "Game controller"),
         h(
