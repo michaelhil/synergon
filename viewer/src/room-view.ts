@@ -207,7 +207,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   let layers=new Set<string>(), cabling:CablingList|null=null;
   const showLegend=()=>{ legend.hidden=!layers.has(CABLING) || !!focused; };
   // Design mode (room-design-look.ts, loaded when it is first switched on): the objects' statuses and looks, and the objects the
-  // panel's to-do list outlines. The 3D view draws the looks and outlines once their programs are built (RoomOrbit.warmDesign).
+  // panel's filter outlines. The 3D view draws the looks and outlines once their programs are built (RoomOrbit.warmDesign).
   /** Design mode's shading of the objects by their look; off: the badges alone (a choice of this browser, the panel's). */
   let designShaded=true;
   let designOutline:ReadonlySet<string>=new Set(), designCode:typeof import("./room-design-look.ts")|undefined, designLoading:Promise<void>|undefined, designWarm:RoomOrbit|undefined;

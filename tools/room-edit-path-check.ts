@@ -174,7 +174,7 @@ try {
   const designButton = "document.querySelector('.rw-tool[aria-label^=\"Design mode\"]')";
   await page.evaluate("document.querySelector('[aria-label=\"Close component controls\"]')?.click()");
   await row(page, label("station-a")); await still(page); a = await counts(page);
-  await page.evaluate(designButton + ".click()"); await until(page, "the station's decisions", "!!document.querySelector('.dm-decisions')", 10_000); await still(page);
+  await page.evaluate(designButton + ".click()"); await until(page, "the station's decisions", "!!document.querySelector('.dm-object.dm-picked[data-object=\"station-a\"] .dm-decision')", 10_000); await still(page);
   b = await counts(page); assert.equal(b.shadows, a.shadows, "switching design mode on redrew the shadow maps");
   const designEdits: [string, object][] = [
     ["the station's placement confirmed", { object: "station-a", decisions: ["placement"], to: "confirmed" }],
@@ -187,18 +187,21 @@ try {
   ];
   for (const [what, args] of designEdits) { v = await edit(what === "undone" ? "undo" : "design.set", args); await revision(page, v); await open(); await same(what, "design mode, " + label("station-a")); }
   // the assign form open, an owner typed, and an edit of somebody else
-  await page.evaluate("document.querySelector('.dm-decisions .dm-assign').click()"); await until(page, "the assign form", "!!document.querySelector('.dm-form')", 5000);
+  await page.evaluate("document.querySelector('.dm-picked .dm-assign').click()"); await until(page, "the assign form", "!!document.querySelector('.dm-form')", 5000);
   await page.evaluate("(() => { const i = document.querySelector('[data-focus=dm-owner]'); i.value = 'Facilities'; i.dispatchEvent(new Event('input')); })()");
   v = await edit("design.set", { object: "room", decisions: ["floor"], to: "confirmed" }); await revision(page, v); await same("another object confirmed while the form is open", "design mode");
   assert.equal(await page.evaluate("document.querySelector('[data-focus=dm-owner]').value"), "Facilities", "the owner typed into the assign form was lost");
   await page.evaluate("[...document.querySelectorAll('.dm-form .rm-button')].find(b => b.textContent === 'Cancel').click()");
-  // back to the to-do list; a to-do group shown (its objects outlined) and folded out
-  await page.evaluate("document.querySelector('[data-focus=dm-back]').click()"); await until(page, "the to-do list", "!!document.querySelector('[data-focus=dm-show-open]')", 5000);
-  await page.evaluate("document.querySelector('[data-focus=dm-show-open]').click()"); await until(page, "the group shown", "document.querySelector('[data-focus=dm-show-open]')?.getAttribute('aria-pressed') === 'true'", 5000);
-  await page.evaluate("document.querySelector('.dm-g-open').open = true"); await open(); await same("a to-do group shown", "design mode");
+  // a filter (its objects listed open and outlined), the room unfolded by hand, and All again
+  await page.evaluate("document.querySelector('[data-focus=dm-filter-open]').click()"); await until(page, "the unchecked listed", "document.querySelector('[data-focus=dm-filter-open]')?.getAttribute('aria-pressed') === 'true'", 5000);
+  await open(); await same("the unchecked decisions listed", "design mode");
+  await page.evaluate("document.querySelector('[data-focus=dm-filter-confirmed]').click()"); await until(page, "the confirmed listed too", "document.querySelector('[data-focus=dm-filter-confirmed]')?.getAttribute('aria-pressed') === 'true'", 5000);
+  await page.evaluate("document.querySelector('[data-focus=\"dm-fold-room\"]').click()"); await open(); await same("two filters, the room folded by hand", "design mode");
+  await page.evaluate("document.querySelector('[data-focus=dm-filter-all]').click()"); await until(page, "all listed", "document.querySelector('[data-focus=dm-filter-all]')?.getAttribute('aria-pressed') === 'true'", 5000);
+  await page.evaluate("document.querySelector('[data-focus=\"dm-fold-room\"]').click()"); await open(); await same("all, the room unfolded by hand", "design mode");
   await still(page); const designed = await counts(page);
   assert.equal(designed.shadows, b.shadows, "design edits, undo or outlines redrew the shadow maps"); assert.equal(designed.programs, b.programs, "design edits or outlines built shader programs");
-  await page.evaluate("document.querySelector('[data-focus=dm-show-open]').click()"); await page.evaluate(designButton + ".click()"); await still(page);
+  await page.evaluate(designButton + ".click()"); await still(page);
 
   // ---- Add object: no x and y go out; the place is the server's. The demo has a free place for one more video wall, not for two
   await page.evaluate("document.querySelector('[aria-label=\"Close component controls\"]')?.click()"); await row(page, "Room envelope");

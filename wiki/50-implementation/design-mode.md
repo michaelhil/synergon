@@ -1,6 +1,6 @@
 ---
 title: Design mode
-tldr: Which design decisions of a scene are taken. A few decisions per object (model, placement, adjustments set up before use; the room's floor, ceiling, door, window, raised floor), derived the same way for every asset; each clicked through unchecked, confirmed, deficient, not applicable and assigned, keeping its note and owner through every state; a whole object at once. Objects shaded by status with lines along their edges (or badges only), a to-do list walked with Next to do, and each object's decisions in the Layout panel; agents use design.list and design.set.
+tldr: Which design decisions of a scene are taken. A few decisions per object (model, placement, adjustments set up before use; the room's floor, ceiling, door, window, raised floor), derived the same way for every asset; each clicked through unchecked, confirmed, deficient, not applicable and assigned, keeping its note and owner through every state; a whole object at once. Objects shaded by status with lines along their edges (or badges only); in the Layout panel, a review filtered by status with each object's decisions in a fold; agents use design.list and design.set.
 status: living
 updated: 2026-12-07
 tags: [implementation, layers, design, agents, viewer]
@@ -38,8 +38,8 @@ tags: [implementation, layers, design, agents, viewer]
   **Nothing is forgotten:** a decision keeps its note, owner and due date through every state, so that clicking round the
   cycle brings them back (the owner, 2026-12-07); an owner or a note written over is kept with the state it replaced
   (`prev`, one level) and shown as "Before: …".
-- **A whole object at once:** the picked object's title has a status control for all of its decisions: their mark when
-  they share one, else a ring with the share settled in green. A click on a mixed one confirms those not settled; on one
+- **A whole object at once:** an open object's first row (*Set all 5*) has a status control for all of the decisions it
+  shows: their mark when they share one, else a ring with the share settled in green. A click on a mixed one confirms those not settled; on one
   they share, it moves all of them on together; Shift-click makes all unchecked. While all are assigned, *Assign all* names
   one owner for all of them.
 - **A confirmation (and a deficiency) keeps the value it was given for.** When the value is different later (the desk was
@@ -60,20 +60,35 @@ tags: [implementation, layers, design, agents, viewer]
   its floor keeps its own colours, and only something deficient, changed or waiting colours its walls (the plan: their
   strokes). A badge over each object, and one marked *Room* inside the room's north-west corner, says the same in a form that
   survives greyscale: a number (decisions unchecked), ✕, !, a clock, or a small ✓. A badge that would cover another moves
-  aside; a click on a badge picks its object. *Badges only* (a switch in the Review section, kept by the browser) leaves the
-  objects their own colours. The plan draws the picked object's placement gaps as dimension lines in the selection's teal.
-- **The panel stays the Layout panel**, with its object list and the inspector that edits, in one fixed order. Design mode
-  adds:
-  - *Review* at the top: a key to the marks, the share settled and how many are overdue, your name, *Next to do*, and the
-    to-do list (*Changed since checked*, *Deficient*, *Assigned to <owner>* per owner, nobody named yet first, then the
-    earliest due, owners told apart without regard to capitals, *Unchecked*); each row with its status control. **A row settled there stays in
-    place** (with its new mark) until its group is folded, so the next row never slides under the pointer. *Outline in the
-    views* outlines a group's objects. A line says how many decisions are on objects of a layer that is off (*Show them*),
-    and that the decisions of removed objects are kept for Undo (*Discard*). A CSV of every decision.
-  - While an object is picked (from the list, Next to do, the views, a badge or a part), the review is one line (*‹ All
-    to-dos*, *Next to do ›*) and the object's decisions come next, titled with its name and the control for all of them,
-    the decision walked to highlighted, above its card (and above a part's card). Escape goes back to the list.
-  - A status mark on each object row.
+  aside; a click on a badge picks its object. The palette switch in the review's head (kept by the browser) leaves the
+  objects their own colours, with the badges alone. The plan draws the picked object's placement gaps as dimension lines in the selection's teal.
+- **The panel stays the Layout panel**, with the inspector that edits, in one fixed order. Design mode puts the review in
+  place of the list of scene objects (tidied on 2026-12-07 at the owner's request: a UI/UX designer, a "could this be
+  simpler" critic and a front-end engineer proposed it, and two of them reviewed what was built):
+  - *Its head* stays at the top while the panel scrolls: how many decisions of the objects listed are settled, the palette
+    switch (colours or badges only), and a gear for *Review settings*, a small window under it (your name, and every
+    decision as CSV).
+  - *The filter*: an on-off mark for each status a decision shows, without words (deficient, changed since checked,
+    assigned, unchecked | confirmed, not applicable), and *All*. From All a mark shows only its decisions, more marks add
+    theirs, and the last one off is All again. It is not kept: a reload shows All. A mark is grey while the filter hides
+    it, and faint and not clickable while no decision has it; the assigned mark has a red dot while something is overdue.
+    Pointing at a mark shows its count and what a click does, under the bar. A filter outlines the objects it lists in the
+    views, and while it is on the panel shows the review only (no *Add object*, people, simulations or room card).
+  - *The objects*, the room first, then the scene's order: one fold each, its status mark (the same as its badge) and its
+    name in bold. Under All they are folded, an index of the scene; under a filter, those it lets something through of are
+    open with those decisions. **A click on a name picks the object**, as a pick in the views or a badge does: it opens
+    with all its decisions, tinted, with a bar down its side; a pick in the views scrolls it into view. At its foot,
+    *Edit <name>* folds out its card (placement, model, adjustments) right after it, the bar running on down the card. The
+    room is never picked from the list (nothing picked is the room's panel); its name only opens it. The chevron only folds
+    and unfolds; a new pick or filter folds back what was opened by hand.
+  - *An open object's decisions* hang from a line down from its mark, each with its status control, its name, its value
+    and the lines under it. With two or more shown, the first row (*Set all 5*, or *Set the 3 shown* under a filter) sets
+    them all at once, and assigns them all while all of them are assigned; it acts only on the decisions shown. **A row
+    given a status there stays listed** until the filter changes or its object folds, so the next row never slides under
+    the pointer.
+  - At the foot of the list: how many decisions are on objects of a layer that is off (*Show them*), that the decisions of
+    removed objects are kept for Undo (*Discard*), and *Add object*. Escape lets go of a picked object. With one asset in
+    view, only that asset is listed, its card always shown under it.
 - **Agents:** `design.list` and `design.set` ([remote commands](../80-reference/remote-commands.md#design-mode)).
 
 ## Stored, and undone
@@ -93,7 +108,7 @@ tags: [implementation, layers, design, agents, viewer]
 | Removed objects | their decisions stay stored for the removal's Undo (the remove reply says `design: {kept, unsettled}`; `design.list` lists them under `removed`); `design.set {object: <id>, to: "open"}` discards them; adding an object with that id is refused until then, so a new object never takes them over |
 | A named version restored | the decisions stay today's: the restored scene takes the current `layers.design` (a confirmation whose value the version changes reads as changed) |
 | Two people at once | edits of different objects never conflict; an edit is refused as stale only when *its* object (the instance, or for the room the room and the cabling) changed since the version it was made at |
-| Who | the name typed into *Your name* (kept by the browser, `synergon.yourName`; the field is marked while empty) goes with each status as `by`. Synergon has no accounts: it is what people say they are |
+| Who | the name typed into *Your name* in *Review settings* (kept by the browser, `synergon.yourName`; the gear has an amber dot while it is empty) goes with each status as `by`. Synergon has no accounts: it is what people say they are |
 
 ## How it is drawn, and what it costs
 
@@ -120,18 +135,18 @@ Design mode must cost nothing while it is off and must not slow editing while it
   corner of each footprint, clear of its name and of an operator's mark); no program.
 - **A change of design only repaints the looks:** a scene that differs from the one shown only in `layers.design` is
   drawn with the shadow maps kept and no asset touched (`setScene`); switching design mode or its look is the same.
-- **Outlines** (`Silhouettes` in `room-design-look.ts`): while a to-do group is outlined, two passes after the view. The
+- **Outlines** (`Silhouettes` in `room-design-look.ts`): while a filter is on, two passes after the view. The
   outlined meshes are drawn into a mask (copies sharing their geometry, without depth), the objects into its red channel
   and the room into its green; one pass over the view colours what lies outside a silhouette and within the line's width
   of it (`runtime-lighting.toml` `[design] outline_width`, 3 px). About 1.5 ms more for a moving frame with everything
   outlined (2026-12-07). In the plan, a line along the parts' edges, under the parts.
 - **Statuses and gaps are worked out again** only when the scene's objects, room or layers are others.
 - **Checked:** `tools/room-programs-check.ts design` (four programs on: the looks', the edge lines' and the outlines' two;
-  none for edits, outlines, the badges-only look or a desk added; a badge over each object, a badge picking its object and back; the outlines' colour in the picture; the
+  none for edits, outlines, the badges-only look or a desk added; a badge over each object, a badge picking its object, open in the review; a filter's outlines' colour in the picture; the
   same picture after switching off; geometries and textures unchanged after ten times on and off) and
   `tools/room-edit-path-check.ts` (shadow maps kept, the kept panel the same as one built anew after confirming,
   assigning, flagging an assigned decision, assigning it again to the owner it kept, reopening, undo, an edit while the
-  assign form is open, and a to-do group shown); `server/room-design.test.ts` (the decisions, the gaps against a wall,
+  assign form is open, a filter, two filters with the room folded by hand, and All with the room unfolded by hand); `server/room-design.test.ts` (the decisions, the gaps against a wall,
   assigning with and without an owner, the note and owner kept round the cycle, `prev`, removed objects) and `server/project.test.ts` (a restore keeps today's decisions).
 - **Colours** are the `--dm-*` custom properties in `viewer/room-view.css`; the stripes' period is
   `runtime-lighting.toml` `[design] stripe_period` (0.2 m).
@@ -141,7 +156,7 @@ Design mode must cost nothing while it is off and must not slow editing while it
 - People, cables and trays as objects of design mode.
 - Viewing-check results as decisions (a seat whose screen is outside the guidelines arriving flagged), clearance to the
   neighbours, heights above the floor, and measurements pinned as decisions.
-- One Tab stop per to-do row (arrow keys between rows), a decision's value opening its editor, the wall gaps beside the X
+- One Tab stop for the filter and per object (arrow keys within), a decision's value opening its editor, the wall gaps beside the X
   and Y sliders, and Revert for a changed decision.
 - A door or window decision colouring only its own wall; the cabling layer's power orange and data blue are close to the
   changed orange and the outline blue.

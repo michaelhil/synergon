@@ -291,7 +291,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
   cablingButton.setAttribute("aria-pressed", "false");
   if (readLayersLink(location.hash).includes(CABLING)) showCabling(true);
   // Design mode (per browser, not a scene edit): the objects coloured by how many of their design decisions are taken, and the
-  // panel's checklist (room-design-panel.ts).
+  // panel's review (room-design-panel.ts).
   const DESIGN_LABEL = "Design mode: which design decisions are taken";
   const designButton = toolButton(DESIGN_LABEL, "design", () => showDesign(!view.layers().has(DESIGN)));
   function showDesign(on: boolean) {

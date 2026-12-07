@@ -391,7 +391,7 @@ async function checkScope(page: Page, browser: Browser, base: string, path: stri
   await clickControl(mobile, '.rm-scope-menu [aria-label="Focus on Station B"]');
   await isolated(mobile);
   assert(await mobile.evaluate("document.querySelector('.rm-shell').classList.contains('rm-panel-closed')"));
-  await clickControl(mobile, '.rm-reopen');   // the way back is in the panel's view row
+  await clickControl(mobile, '.rm-reopen');   // the way back: the tab on the panel's edge
   await clickControl(mobile, back);
   await mobile.waitFor(
     element('.rv-stage[data-view="plan"]:not([data-focused-asset]) [data-instance="station-a"] .rv-part'),

@@ -168,23 +168,22 @@ const CASES: Record<string, () => Promise<void>> = {
     await page.evaluate(button + ".click()"); await page.waitFor(worn + " > 100", "the room in design mode's looks", 30_000); await still(page);
     const switched = await programs(page) as any, on = switched.linked;
     assert(on - before <= 4, `switching design mode on linked ${on - before} programs (four allowed: the looks' one, the edge lines' one, the outlines' two): ${switched.names.slice(before).join(", ")}`);
-    // the outline's colour (--dm-outline, #2563eb) in the picture: none before a row is pressed, a line round the objects after
+    // the outline's colour (--dm-outline, #2563eb) in the picture: none before a filter is pressed, a line round the objects it lists after
     const blue = "(() => { const f = window.__synergonView.frame(); let n = 0; for (let i = 0; i < f.px.length; i += 4) if (f.px[i] < 70 && Math.abs(f.px[i + 1] - 99) < 30 && f.px[i + 2] > 200) n++; return n; })()";
     const unlined = await page.evaluate(blue) as number;
     assert(await page.evaluate("document.querySelectorAll('span.rv-dm-badge').length") as number >= 5, "a badge over each object");
     await command("design.set", { object: "desk-a", decisions: ["placement"], to: "confirmed" }); await command("design.set", { object: "room", decisions: ["floor"], to: "delegated", owner: "Architect" });
-    await page.waitFor("!!document.querySelector('[data-focus=\"dm-show-waiting:architect\"]')", "the waiting group", 10_000);
-    // a badge picks its object (the review one line, its decisions next), and back to the list
-    await page.evaluate("document.querySelector('span.rv-dm-badge[data-instance=desk-a]').click()"); await page.waitFor("!!document.querySelector('.dm-review-compact') && !!document.querySelector('.dm-decisions')", "desk A picked by its badge", 10_000);
-    await page.evaluate("document.querySelector('[data-focus=dm-back]').click()"); await page.waitFor("!!document.querySelector('[data-focus=dm-show-open]')", "the to-do list again", 10_000);
-    await page.evaluate("document.querySelector('[data-focus=dm-show-open]').click()");
-    await page.waitFor("document.querySelector('[data-focus=dm-show-open]')?.getAttribute('aria-pressed') === 'true'", "the unchecked group shown", 10_000); await still(page);
+    await page.waitFor("/^Assigned · 1\\b/.test(document.querySelector('[data-focus=dm-filter-delegated]')?.getAttribute('aria-label') ?? '')", "one decision assigned", 10_000);
+    // a badge picks its object (open in the review, with all its decisions), and a filter outlines what it lists
+    await page.evaluate("document.querySelector('span.rv-dm-badge[data-instance=desk-a]').click()"); await page.waitFor("!!document.querySelector('.dm-object.dm-picked.dm-expanded[data-object=desk-a] .dm-decision')", "desk A picked by its badge", 10_000);
+    await page.evaluate("document.querySelector('[data-focus=dm-filter-open]').click()");
+    await page.waitFor("document.querySelector('[data-focus=dm-filter-open]')?.getAttribute('aria-pressed') === 'true'", "the unchecked decisions listed", 10_000); await still(page);
     { const p = await programs(page) as any; assert.equal(p.linked - on, 0, "programs linked by design edits and outlines: " + p.names.slice(on).join(", ")); }
     const lined = await page.evaluate(blue) as number;
     assert(lined > unlined + 1000, `the outlines drew ${lined - unlined} pixels of their colour`);
     // the badges-only look: every mesh with its own material, and back, without a program
-    await page.evaluate("document.querySelector('[data-focus=dm-look-badges]').click()"); await page.waitFor(worn + " === 0", "the badges-only look", 10_000);
-    await page.evaluate("document.querySelector('[data-focus=dm-look-colours]').click()"); await page.waitFor(worn + " > 100", "the colours again", 10_000); await still(page);
+    await page.evaluate("document.querySelector('[data-focus=dm-look]').click()"); await page.waitFor(worn + " === 0", "the badges-only look", 10_000);
+    await page.evaluate("document.querySelector('[data-focus=dm-look]').click()"); await page.waitFor(worn + " > 100", "the colours again", 10_000); await still(page);
     assert.equal((await programs(page)).linked - on, 0, "programs linked by the badges-only look");
     await page.evaluate(button + ".click()"); await page.waitFor(worn + " === 0", "every mesh with its own material again", 10_000); await still(page);
     const is = await page.evaluate(picture) as number[], off = is.filter((v, i) => Math.abs(v - was[i]!) > 2).length;

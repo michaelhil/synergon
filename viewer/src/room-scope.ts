@@ -1,8 +1,8 @@
-// The view row at the top of the panel: what the drawing shows (whole scene or one asset) is also its navigation, with the
-// view and the room size beside it. Changing scope only changes this viewer.
+// The view's scope, the last menu of the panel's top line: what the drawing shows (whole scene or one asset) is also its
+// navigation; while it shows one asset, a cross beside it goes back to the whole scene. Changing scope only changes this viewer.
 import type { RoomScene } from "../../shared/room.ts";
 import { h } from "./dom.ts";
-import { action, icon } from "./room-controls.ts";
+import { action, iconAction, icon } from "./room-controls.ts";
 
 export function roomScope(open:(instance:string | null)=>Promise<void>) {
   const name=h("span",null,"Whole scene");
@@ -12,12 +12,11 @@ export function roomScope(open:(instance:string | null)=>Promise<void>) {
   summary.title="View the whole scene or show one asset";
   const choices=h("div","rm-scope-menu");
   const selector=h("details","rm-scope-selector",summary,choices);
-  const back=action("Whole scene",()=>activate(null),"room","rm-scope-back");
-  back.setAttribute("aria-label","Return to whole scene");
-  const divider=icon("next"), path=h("nav","rm-scope-path",back,divider,selector);
+  const back=iconAction("Return to whole scene",()=>activate(null),"close");
+  back.classList.add("rm-scope-back"); back.setAttribute("aria-label","Return to whole scene");
+  const path=h("nav","rm-scope-path",selector,back);
   path.setAttribute("aria-label","View navigation");
-  const subtitle=h("p","rm-view-size");
-  const node=h("div","rm-view-row",h("div","rm-scope-head",path,subtitle));
+  const node=h("div","rm-scope-head",path);
   let focus:string|null=null, objects:RoomScene["instances"]=[], menuDirty=true;
   function activate(id:string|null) {
     selector.open=false;
@@ -51,14 +50,12 @@ export function roomScope(open:(instance:string | null)=>Promise<void>) {
     const next=here<0 ? (e.key==="ArrowDown"?0:buttons.length-1) : (here+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;
     buttons[next]?.focus();
   });
-  return {node, update(scene:RoomScene,id:string|null,mode:"plan"|"3d") {
+  return {node, update(scene:RoomScene,id:string|null) {
     const changed=id!==focus || objects.length!==scene.instances.length || objects.some((o,n)=>o.label!==scene.instances[n]?.label || o.id!==scene.instances[n]?.id);
     focus=id;objects=scene.instances;
     const item=objects.find(i=>i.id===id);
-    back.hidden=!item;divider.style.display=item?"":"none";
+    back.hidden=!item;
     name.textContent=item?.label ?? "Whole scene";
-    const view=mode==="3d"?"3D view":"Floor plan";
-    subtitle.textContent=item?view:view+" · "+scene.room.width+" × "+scene.room.depth+" m";
     if(changed) menuDirty=true;
     if(selector.open) list();
   }};

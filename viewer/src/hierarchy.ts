@@ -118,7 +118,8 @@ export function hierarchy(o: { place: 'home' | 'editor'; here?: Place; renamed?:
   play.type = 'button';
   play.append(svg(PLAY), h('span', null, 'Open'));
   play.onclick = () => { const s = chosen('scene'); if (s) location.assign(sceneURL(s.id)); };
-  if (editor) nav.append(h('div', 'hy-parents', wsMenu.details, toProject, projectMenu.details), sceneMenu.details);
+  // the editor: one line of menus (the scope's follows it, room-scope.ts); the chevrons part them
+  if (editor) nav.append(wsMenu.details, projectMenu.details, sceneMenu.details);
   else nav.append(wsMenu.details, toProject, projectMenu.details, toScene, sceneMenu.details, play);
   const demo = () => ws?.id === DEMO_WORKSPACE;
 

@@ -72,11 +72,11 @@ In 3D, select a movable component and drag it to adjust the joint along its visi
 
 Click the operator in 3D, the operator tag in Plan, or choose **Operator** in Components. Set the person's body, posture, appearance, gaze or limb targets. **Operating** uses the host's seat and joystick geometry. Eye measurements use this posture.
 
-Drag the left divider to resize the panel or drag it to the edge to collapse. With the panel closed, picking a component opens a movable inspector. Shift-click opens another inspector for comparison. Use the header icons to pop out, dock or close a card.
+Drag the left divider to resize the panel or drag it to the edge to collapse; the small tab on the panel's edge, beside its top line, folds it away, and the tab at the drawing's left edge brings it back. With the panel closed, picking a component opens a movable inspector. Shift-click opens another inspector for comparison. Use the header icons to pop out, dock or close a card.
 
 ## Focus on one asset
 
-Open **Whole scene** in the panel's view row (under the scene name, beside the view and the room size) and choose an asset, or click the station name above a component's controls. The viewer frames the asset in 3D with its attached operator. Pick and adjust its components as in the full room. These edits apply to the same placed asset. Other viewers keep their own camera and scope.
+Open **Whole scene**, the last menu on the panel's top line (after the workspace, project and scene menus, all in one font; in a line too short for all their names, the short ones stay whole and the longest are cut), and choose an asset (the cross beside its name goes back to the whole scene), or click the station name above a component's controls. The viewer frames the asset in 3D with its attached operator. Pick and adjust its components as in the full room. These edits apply to the same placed asset. Other viewers keep their own camera and scope.
 
 In the view heading, **Full room** returns to your previous camera and selection. The adjacent asset name switches directly to another asset. **Plan** returns to the full floor plan. A shared view link preserves the focused asset.
 
@@ -201,6 +201,6 @@ A short note at the top of the view says what a button did. The view centre stay
 
 ## Assessment and private projects
 
-The **Assessment** tab loads the screening module on demand. Choose a profile, identify the task and scene targets, and open each finding for its source, applicability and measurement. The evaluator uses the same posed scene and exact asset releases as the viewer. See [workstation and doorway screening](../85-standards/workstation-screening.md).
+The **Assessment** tab loads the screening module on demand. Since 2026-12-07 the panel shows Layout only, at the owner's word ("we focus on Layout"): the Layout, Measure and Assessment tabs are hidden, their panels kept, and agents reach measuring and assessment by their commands. Choose a profile, identify the task and scene targets, and open each finding for its source, applicability and measurement. The evaluator uses the same posed scene and exact asset releases as the viewer. See [workstation and doorway screening](../85-standards/workstation-screening.md).
 
 The local [project directory](portable-projects.md) organizes scenes and named versions, and can package their exact asset releases and saved assessments for another installation.

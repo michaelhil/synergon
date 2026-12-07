@@ -17,7 +17,7 @@ tags: [implementation, assessment, standards, agents, viewer]
   No check is accepted by a person yet. The source is review guidance, not a requirement.
 - **Three words per eye:** *inside*, *outside*, *too close to call*. The third applies when the eye is nearer to a limit
   than the model itself is known.
-- **In the viewer:** a section at the top of the Assessment tab, the findings by seat with the worst first, and a card
+- **In the viewer:** a section at the top of the Assessment tab (hidden for now: Layout only since 2026-12-07), the findings by seat with the worst first, and a card
   per finding with a figure drawn like a sheet of an engineering drawing.
 - **In the room:** the selected finding is drawn in the 3D view and in the plan: the zone from the target (cone, wedge
   or shell), the checked eyes as marks that can be chosen, the sight line, the angle with its value and limit.

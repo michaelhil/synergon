@@ -2169,3 +2169,35 @@ Chrome (*tested*, once): the released viewer has the *Reconnecting…* plate; *S
 "Live on 3 screens" (the two curved monitors and the wall display); a double-click on Station A's monitor entered Use and
 the Fieldwork view showed its card (*EX-04 · Excavator*, *Automatic*, *Start exercise*, not pressed, so no exercise was
 started on the public server); Esc in the view left Use; *Stop* took the frames away; no page error.
+
+## 2026-12-08 · Design mode: the review panel tidied
+
+At the owner's request (2026-12-07, late): one top line, Layout only, the statuses as on-off filters, each object a
+fold, Review settings behind a gear. A UI/UX designer, a "could this be simpler" critic and a front-end engineer proposed
+the shape; two of them reviewed the first build ("fix those before showing it": a first click lost while the settings were
+open, a room that could never be let go of, the header cutting names, the card in the middle of the list), and their
+findings were fixed before the owner saw it.
+
+- *The top line:* the logo, then the workspace, scene and scope menus (*Demo · Control room · Whole scene*), one size,
+  weight and colour; in a line too short for all of them the short names stay whole and the longest is cut (a grid whose
+  columns share the space out evenly). The tabs Layout, Measure and Assessment are hidden for now (their code and panels
+  kept; agents still use the commands); the panel's fold-away button is a small tab on its right edge.
+- *The review's head:* the count of settled decisions (of the objects listed), the palette switch (colours or badges
+  only), a gear for *Review settings* (your name, the CSV; a native popover, so the first click elsewhere is never lost);
+  under it the filter: *All*, then a mark for each status without words (deficient, changed, assigned, unchecked |
+  confirmed, not applicable, which the first build had missed). From All a mark shows only its decisions, more marks add
+  theirs; grey while hidden, faint and unclickable while no decision has it, a red dot on assigned while something is
+  overdue, the count and what a click does in a tip under the bar. The filter is no longer kept by the browser. While a
+  filter is on, the panel shows the review only.
+- *The objects:* one fold each, the room first: status mark, name in bold, chevron. A click on a name picks the object
+  (open, tinted, a bar down its side), and *Edit <name>* at its foot folds its card out under it. The room is never
+  picked from the list. *All to dos* and *Next to do* are gone, and so is the grouping by owner.
+- *The decisions:* hung from a line under the object's mark, a smaller mark than the object's, the name, the value;
+  *Set all 5* (or *Set the 3 shown*) as the first row; no year on this year's dates; no "· n/a" after a value.
+- Code: `viewer/src/room-design-panel.ts` (rewritten), `room-app.ts` (the order of the panel's parts), `room-scope.ts`,
+  `hierarchy.ts`, `room-controls.ts` (gear, palette and back icons), `room.css`; the checks' selectors follow.
+
+Tested: the edit path (75 kept panels the same as built anew), the shader programs, component controls, several people,
+workspace tools and live content checks pass; the full check passed (783.7 s, one warning already there: four operator-desk
+parameter records read by nothing). Pictures of a local demo (headless, muted): the filter's tip, three filters, a picked
+object, its card under *Edit*, Review settings, one asset in view with a shortened header; no page error.

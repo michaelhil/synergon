@@ -128,16 +128,17 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   /** The scene as listed in this browser: without the assets of a layer that is off. */
   const listed = () => scene.instances.some(i => !shown(i)) ? { ...scene, instances: scene.instances.filter(shown) } : scene;
   const pane = h('aside', 'rm-panel'); pane.id = 'room-controls'; pane.setAttribute('aria-label', 'Scene panel');
-  const hide = iconAction('Collapse panel', () => {}, 'collapse'), open = iconAction('Open scene panel', () => {}, 'expand');
-  open.classList.add('rm-reopen'); open.setAttribute('aria-controls', pane.id);
+  // the panel folds away and back by a tab on its edge (and by a click on its edge, wirePanel)
+  const hide = iconAction('Collapse panel', () => {}, 'back'), open = iconAction('Open scene panel', () => {}, 'next');
+  hide.classList.add('rm-edge-tab', 'rm-hide'); open.classList.add('rm-edge-tab', 'rm-reopen'); open.setAttribute('aria-controls', pane.id);
   const resize = h('div', 'rm-grip');
-  // Workspace › Project on a muted first line, the scene as the panel's heading.
+  // Workspace, project and scene, then the view's scope (whole scene or one asset): one line of menus at the panel's top.
   const selector = hierarchy({ place: 'editor', here: where, renamed: s => { if (s.id === scene.id) { scene = { ...scene, name: s.name }; document.title = s.name + ' · Synergon'; } } });
   const home=brand();home.classList.add('rm-home-symbol');
-  const railTop=h('div','rm-brand-row',home,selector.node,hide);
   const scroll = h('div', 'rm-scroll'), stage = h('div', 'room-viewport'), live = h('span', 'rm-live', 'Connecting');
   // the drawing has no heading or footer bar (all its height is the view): its scope, help and status live in the panel
   const scope = roomScope(id => { if (matchMedia('(max-width: 700px)').matches) hide.click(); return focusAsset(id); });
+  const railTop=h('div','rm-brand-row',home,h('div','rm-place',selector.node,scope.node));
   const viewHelp = h('span', 'rm-view-help');
   const versionText = h('span', 'rm-version');
   const status = h('div', 'rm-panel-status', viewHelp, h('div', 'rm-status', live, versionText));
@@ -149,6 +150,8 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   const layoutTab = action('Layout', () => changeTab('layout'), 'layers'), measureTab = action('Measure', () => changeTab('measure'), 'measure');
   const assessTab = action('Assessment', () => changeTab('assessment'));
   tabs.append(layoutTab, measureTab, assessTab);
+  // Layout only for now (the owner, 2026-12-07): the tabs are hidden, their panels kept
+  tabs.hidden = true;
   // One toggle in the view controls: pressed, the drawing is the 3D view; released, the 2D floor plan.
   const modeToggle = h('button', 'rm-mode-toggle', '3D'); modeToggle.type = 'button'; modeToggle.setAttribute('aria-label', '3D view');
   modeToggle.onclick = () => void setMode(mode === '3d' ? 'plan' : '3d');
@@ -156,8 +159,8 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   const undo = iconAction('Undo latest change', () => void write('undo', {}), 'undo');
   const toolbar=h('div','rm-workspace-toolbar');
   const nav=h('div','rm-panel-foot',fit,undo);
-  pane.append(railTop,scope.node,tabs,scroll,h('footer','rm-panel-tools',status,nav,toolbar));
-  const shell = h('div', 'rm-shell', pane, resize, drawing, open); document.body.replaceChildren(shell);
+  pane.append(railTop,tabs,scroll,h('footer','rm-panel-tools',status,nav,toolbar));
+  const shell = h('div', 'rm-shell', pane, resize, hide, drawing, open); document.body.replaceChildren(shell);
   wirePanel(shell, pane, resize, open, hide);
   let placementVersion = scene.version;
   let scopeBefore: string|null=null, roomTab: PanelTab | undefined;
@@ -191,7 +194,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   }
   function syncMode() {
     const focused=view.focusedAsset();
-    scope.update(listed(),focused,mode);
+    scope.update(listed(),focused);
     const fitLabel=focused?'Fit asset to view':'Fit room to view';
     fit.title=fitLabel;fit.setAttribute('aria-label',fitLabel);
     modeToggle.dataset.mode = mode;
@@ -239,7 +242,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       view.setDesignShaded(stored('synergon.designLook') !== 'badges');
       designPanel = createDesignPanel({ scene: () => scene, releases: () => releases, write: (id, args) => write(id, args), outline: ids => view.setDesignOutline(ids), render: renderPanel,
         shaded: () => view.designShaded(), shade: on => { view.setDesignShaded(on); store('synergon.designLook', on ? 'colours' : 'badges'); },
-        picked: designPicked,
+        picked: designPicked, focused: () => view.focusedAsset(),
         // the objects of a layer that is off (cabling equipment): not drawn, so without a badge
         hidden: () => ({ ids: new Set(scene.instances.filter(i => !shown(i)).map(i => i.id)), show: () => workspaceTools.showCabling(true) }),
         choose: id => {
@@ -247,7 +250,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
           // an object of a layer that is off (cabling equipment): its layer is shown, so that what is picked can be seen
           const release = byRelease.get(scene.instances.find(i => i.id === id)?.release ?? '');
           if (release?.layer === CABLING && !view.layers().has(CABLING)) workspaceTools.showCabling(true);
-          choose(id); scroll.scrollTop = 0;
+          choose(id);
         } });
       renderPanel();
     } catch (error) { scroll.replaceChildren(h('p', 'rm-error', 'Design mode could not open. ' + errorText(error)), action('Retry', () => void loadDesign())); }
@@ -260,11 +263,13 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     if (id === null && selected?.startsWith(PERSON_SELECTION)) return null;
     return id && scene.instances.some(i => i.id === id) ? id : ROOM_OBJECT;
   }
-  /** Design mode's review and the picked object's decisions, for the panels that show a part or a focused asset. */
-  function designTop(): HTMLElement[] {
-    const design = view.layers().has(DESIGN) ? designPanel : undefined, id = design && designPicked();
-    if (!design || !id) return [];
-    return [...keep('design-review', design.shows(), design.review), ...keep('design-decisions', [id, design.shows()], () => design.decisions(id))];
+  /** Design mode's review, for the panels that show a part or a focused asset: its head and the objects up to the picked one
+   *  (before the card), and the objects after it. */
+  function designTop(): { top: HTMLElement[]; rest: HTMLElement[] } {
+    const design = view.layers().has(DESIGN) ? designPanel : undefined;
+    if (!design) return { top: [], rest: [] };
+    const review = keep('design-review', design.shows(), design.review);
+    return { top: review.slice(0, 2), rest: review.slice(2) };
   }
   function changeTab(next: typeof tab) { if (tab === 'assessment' && next !== tab) assessment?.deactivate(); tab = next; library = false; renderPanel(); }
   let docked: { instance:string; part:string } | null = null;
@@ -453,7 +458,8 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     if (docked) { if (tab === 'assessment') assessment?.deactivate(); tab='layout'; scroll.scrollTop=0; }
     if (tab === 'layout') library = false;
     view.select(selected, member || undefined); renderPanel();
-    if (other && tab === 'layout') scroll.scrollTop = 0;
+    // design mode: the picked object's fold brought into view
+    if (other && tab === 'layout') { if (designPanel) designPanel.reveal(); else scroll.scrollTop = 0; }
   }
   /** The scene version a notice with Undo announced; a later edit hides that notice (its Undo would mislead). */
   let undoNoticeAt: number | null = null;
@@ -593,7 +599,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       if (frame) { e.preventDefault();clearPopup(frame);return; }
     }
     if (e.defaultPrevented || /^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return;
-    // design mode: Escape goes back from a picked object to the to-do list
+    // design mode: Escape lets go of a picked object
     if (e.key === 'Escape' && !e.altKey && !e.ctrlKey && !e.metaKey && view.layers().has(DESIGN) && tab === 'layout' && selected !== null && !view.focusedAsset()) { e.preventDefault(); choose(null); return; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); if (!undo.disabled) undo.click(); }
   });
@@ -633,7 +639,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     layoutTab.setAttribute('aria-pressed', String(tab === 'layout')); measureTab.setAttribute('aria-pressed', String(tab === 'measure'));
     assessTab.setAttribute('aria-pressed', String(tab === 'assessment'));
     undo.disabled = !undoable || !scene.version;
-    scope.update(listed(),view.focusedAsset(),mode);
+    scope.update(listed(),view.focusedAsset());
     versionText.textContent = 'Revision ' + scene.version; document.title = scene.name + ' · Synergon';
     selector.scene(scene.name);
     view.setMeasurement(null); ++measurementToken;
@@ -643,28 +649,28 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     } else if (tab === 'measure') scroll.replaceChildren(measurePanel());
     else if (docked) {
       const card=cardFor(docked.instance,docked.part);
-      // design mode: the object's decisions over the part's card
-      if (card) { replaceComponentCard(scroll,card); scroll.prepend(...designTop()); }
+      // design mode: the part's card after the picked object's fold in the review
+      if (card) { replaceComponentCard(scroll,card); const d = designTop(); card.classList.toggle('dm-card', d.top.length > 0); scroll.prepend(...d.top); scroll.append(...d.rest); }
       else {docked=null;renderPanel();return;}
     } else if (view.focusedAsset() && current()) {
       const item=current()!, release=byRelease.get(item.release);
-      if (release) scroll.replaceChildren(...designTop(), ...inspect(item,release,true));
+      if (release) { const d = designTop(), card = inspect(item,release,true); for (const n of card) n.classList.toggle('dm-card', d.top.length > 0); scroll.replaceChildren(...d.top, ...card, ...d.rest); }
     } else if (library) scroll.replaceChildren(libraryPanel());
     else {
       const places = listed().instances.map(i => [i.id, i.label, i.release]), crowd = scene.people.map(p => [p.id, p.label, p.seat, !!p.stand]);
-      // design mode: the review at the top, a status dot on each object, the picked object's decisions first in its card
+      // design mode: the review in place of the list of objects, the picked object's card after its fold in the review
       const design = view.layers().has(DESIGN) ? designPanel ?? null : undefined;
       if (design === null) void loadDesign();
       const review = design ? keep('design-review', design.shows(), design.review) : design === null ? [h('p', 'rm-help', 'Opening design mode…')] : [];
-      const dot = (id: string) => { const s = design?.status(id); return s && design ? design.pill(s.status, s.left, s.late) : null; };
-      const list = keep('objects', [places, selected, design ? design.shows() : null], () => {
+      const addObject = (cls: string) => action('Add object', () => { addId = ''; library = true; renderPanel(); }, 'plus', cls);
+      const list = design !== undefined ? keep('objects', ['design'], () => [h('div', 'rm-section dm-add', addObject('rm-text-action'))]) : keep('objects', [places, selected], () => {
         const rows = h('div', 'rm-object-list');
-        rows.append(objectRow('room', 'Room envelope', '', selected === null, () => choose(null), dot(ROOM_OBJECT)));
+        rows.append(objectRow('room', 'Room envelope', '', selected === null, () => choose(null)));
         for (const item of listed().instances) {
           const asset = byRelease.get(item.release);
-          rows.append(objectRow(asset?.kind ?? 'display', item.label, asset?.label ?? '', selected === item.id, () => choose(item.id), dot(item.id)));
+          rows.append(objectRow(asset?.kind ?? 'display', item.label, asset?.label ?? '', selected === item.id, () => choose(item.id)));
         }
-        return [section('Scene objects', rows, action('Add object', () => { addId = ''; library = true; renderPanel(); }, 'plus', 'rm-primary rm-wide'))];
+        return [section('Scene objects', rows, addObject('rm-primary rm-wide'))];
       });
       // the people: seated ones open their station's Operator card, standing ones their own panel
       const people = keep('people', [places, crowd, selected, member], () => {
@@ -687,11 +693,14 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       const clearance = item && last.map(n => n.querySelector<HTMLElement>('.rm-clearance')).find(Boolean);
       if (clearance && clearanceAt !== scene.version) { clearanceAt = scene.version; readClearance(item, clearance); }
       const simulation = keep('simulation', [scene.id, scene.content, listShape], simulationSection);
-      const picked = standing ? null : item && release ? item.id : ROOM_OBJECT;
-      const decisions = design && picked ? keep('design-decisions', [picked, design.shows()], () => design.decisions(picked)) : [];
-      // design mode, always in this order: the review (one line while an object is picked), the picked object's (or the
-      // room's) decisions next to its card, then the lists
-      fill(design === undefined ? [...list, ...people, ...simulation, ...last] : [...review, ...decisions, ...last, ...list, ...people, ...simulation]);
+      // design mode, always in this order: the review's head and its objects up to the picked one, that object's card while
+      // Edit is folded out, the objects after it; then, unless a filter is on, Add object, the people, the simulations and,
+      // nothing picked, the room's card, as without design mode; a person picked, their panel last in any case
+      const open = !!design?.chosen(), editing = open && design!.editing();
+      for (const n of last) n.classList.toggle('dm-card', editing);
+      fill(design === undefined ? [...list, ...people, ...simulation, ...last]
+        : [...review.slice(0, 2), ...(editing ? last : []), ...review.slice(2),
+          ...(design?.filtered() ? (standing ? last : []) : [...list, ...people, ...simulation, ...(open ? [] : last)])]);
     }
     if (poseGesture && (!poseGesture.card.isConnected || poseGesture.card.closest('[hidden],[inert]'))) poseGesture.cancel();
     scroll.scrollTop = position;
@@ -708,10 +717,9 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   }
   // checks on a local installation: the panel built anew, to compare with the kept one
   if (!isPublic) (window as unknown as Record<string, unknown>).__synergonPanel = () => { kept.clear(); renderPanel(); };
-  function objectRow(glyph: Glyph, name: string, info: string, active: boolean, run: () => void, status: HTMLElement | null = null) {
+  function objectRow(glyph: Glyph, name: string, info: string, active: boolean, run: () => void) {
     const btn = action(name, run, glyph, 'rm-object-row'); btn.setAttribute('aria-pressed', String(active));
     if (info) { btn.title = info; }
-    if (status) btn.append(status);
     if (active) btn.append(h('i', 'rm-selected-dot')); return btn;
   }
   const freeSpot = () => freeSpotIn(scene, byRelease);
