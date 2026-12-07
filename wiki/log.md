@@ -2041,7 +2041,7 @@ fast-forward; `bun run deploy --prepared` (14.8 s, all live checks passed). On t
 (*tested*, once, read only): the Control room example's *Nothing confirmed* row outlined its 7 objects and the room round
 their shapes, no program linked by the click, Shift + scroll moved the view forward, no page error.
 
-## 2026-12-07 · Design mode: deficient and not applicable (not released)
+## 2026-12-07 · Design mode: deficient and not applicable
 
 The owner asked for two more states beside the green check: a red X for something deficient and a grey filled circle for
 not applicable, which counts like a confirmation (an object all confirmed or not applicable keeps its own colours), clicked
@@ -2052,3 +2052,11 @@ cycle and Shift-click, grey names and values for not applicable rows. A deficien
 reopens when the value changes (`had` says which it was). Tested: `server/room-design.test.ts` (15), headless clicks
 through the cycle and Shift-click on a local demo. At the same time four reviewers (UI, UX, graphic design, project
 management) critiqued design mode as released; their findings went to the owner.
+
+## 2026-12-07 · Released: deficient and not applicable
+
+Release **20261207T185502Z-fcc5a2c** (the entry above), on the owner's word. The full check passed on the clean commit
+(dry run 904.7 s); pushed to `main` by fast-forward; `bun run deploy --prepared` (18.0 s, all live checks passed). On the
+public site in headless, muted Chrome (*tested*, once, read only): the command catalogue offers `deficient` and `na`, the
+Control room example's legend has the *Something deficient* row, the room's status button says what a click gives, no
+page error. The four reviewers' findings are in the owner's hands (the next step is the owner's choice).
