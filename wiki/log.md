@@ -2158,3 +2158,14 @@ picture changes, give their graphics back at rest, and can be used from the room
 wall, can be taken over and driven; the map and queue pick a machine and offer the console's actions. Pages updated:
 [screen-protocol](50-implementation/screen-protocol.md), [live-screen-content](50-implementation/live-screen-content.md).
 Rule 5 of [screen-protocol](50-implementation/screen-protocol.md) now says that an app's own content (a camera the exercise froze, marked on the picture) is not a notice. Tested: `viewer/src/room-frames.test.ts` (the grace and the plate); the full check passed (784.9 s); end to end in a local room with a local Fieldwork (headless, muted): its views live and operable on the operator desk, a double-click on EX-04's camera screen enters Use, *Start exercise* and *Take control* clicked in the room arm EX-04, Space and W drive it, Esc hands it back held and a second Esc leaves Use; on the wall screen a click picks GC-02, *Take control* takes it and *Done* hands it back, held.
+
+## 2026-12-08 · Released: honest screens, and Fieldwork's views used from the room
+
+Release **20261207T224848Z-a05aa73** (the entry of 2026-12-07 above, committed as a05aa73), on the owner's word. The
+dry run passed on the clean commit (785.6 s); pushed to `main` by fast-forward; `bun run deploy --prepared` (15.8 s, all
+live checks passed). Fieldwork's side went first (its e2426ac: its views can be used, name their pictures, mark a frozen
+or late camera, draw only on change and give their graphics back at rest). Then on the public demo in headless, muted
+Chrome (*tested*, once): the released viewer has the *Reconnecting…* plate; *Simulation › Fieldwork › Start new* showed
+"Live on 3 screens" (the two curved monitors and the wall display); a double-click on Station A's monitor entered Use and
+the Fieldwork view showed its card (*EX-04 · Excavator*, *Automatic*, *Start exercise*, not pressed, so no exercise was
+started on the public server); Esc in the view left Use; *Stop* took the frames away; no page error.
