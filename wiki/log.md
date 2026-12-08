@@ -2225,3 +2225,11 @@ installation the same workspace is *My workspace* and keeps its project menu). T
 project, *Examples*, so nothing becomes unreachable; a visitor's own projects are in a workspace of their own.
 Tested: a local scene of the shared workspace with the health answer made public shows three menus and locally four;
 *Shared · Control room · Whole scene* fits the panel's default width with 9 px to spare (headless, muted); no page error. The full check passed (792.7 s).
+
+## 2026-12-08 · Released: the shared example's top line kept to three menus
+
+Release **20261207T235840Z-660590a** (the entry above, committed as 660590a), on the owner's word. The full check passed on
+the working files (792.7 s), the dry run on the clean commit (797.5 s); pushed to `main` by fast-forward; `bun run deploy
+--prepared` (14.9 s, all live checks passed). On the public site in headless, muted Chrome (*tested*, once, read only):
+the Control room example's top line reads *Shared · Control room · Whole scene*, none cut, the project menu hidden; the
+design review still shows *0 of 35 settled*; no page error.
