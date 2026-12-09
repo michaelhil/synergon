@@ -1,8 +1,8 @@
 ---
 title: Decision log
-tldr: 71 decisions, D-01 to D-71, each with context, alternatives, reason, who decided, status and consequences. D-01 to D-20 come from the approved plan, D-21 to D-37 from the first build, D-38 to D-46 from platform step 1, D-47 to D-55 from agent interface v2 (all 2026-11-23 and 24) and D-56 to D-68 from the work since, up to the brighter demo of 2026-12-02.
+tldr: 80 decisions, D-01 to D-80, each with context, alternatives, reason, who decided, status and consequences, from the approved plan (D-01 to D-20) to the component library shared with Leitbild (D-79 and D-80, 2026-12-09).
 status: living
-updated: 2026-12-03
+updated: 2026-12-09
 tags: [decisions, log, platform]
 ---
 
@@ -17,6 +17,7 @@ tags: [decisions, log, platform]
 - Platform step 1 (2026-11-24) added D-38 to D-46: the platform plan approved ([D-38](#d-38)); server-sent events plus POST commands ([D-39](#d-39)); undo by entry or request ([D-40](#d-40)); server-made author ids ([D-41](#d-41)); no release split ([D-42](#d-42)); the 800 kB budget for every script ([D-43](#d-43)); no manikin on the public site until approved ([D-44](#d-44)); port 4190 ([D-45](#d-45)); the stream byte budget ([D-46](#d-46)).
 - Agent interface v2 (2026-11-24, "step 1.5") added D-47 to D-52: built here and deployed on the owner's word ([D-47](#d-47)); intent commands in plain words ([D-48](#d-48)); assumed adjustments moved and marked ([D-49](#d-49)); MCP served by the server itself ([D-50](#d-50)); pictures from the browser and views to every local page ([D-51](#d-51)); the meaning of each adjustment next to the page's words ([D-52](#d-52)); a trace of every request in the browser ([D-53](#d-53)); the camera anywhere, a person's eye by stature, and Follow ([D-54](#d-54)); a consent question in the browser ([D-55](#d-55)).
 - The name Synergon, its own subdomain and the wiki at `/wiki` are D-56; public workspaces modelled on Leitbild's are D-57 (both 2026-11-25).
+- [D-79](#d-79) replaces D-20: Synergon and Leitbild share one component library, code and all; [D-80](#d-80) cleans house in one programme and freezes the old forms (both 2026-12-09, [the programme](../30-plan/component-library-plan.md)).
 - [D-59](#d-59) makes the HTTP command registry canonical and adds scoped discovery shared with MCP; [D-60](#d-60) is Workspace → Project → Scene; [D-61](#d-61) puts live web pages on the scene's flat screens, configurable by people and agents.
 - The control-room demo (live since 2026-12-01) added D-65 to D-68: rooms get an optional outline instead of a new format ([D-65](#d-65)); the demo becomes the control room and the former demo stays as the template `small` ([D-66](#d-66)); the task chair is furniture and nobody is seated at a desk in this step ([D-67](#d-67)); a spec's own material may name a built-in screen picture ([D-68](#d-68)).
 - Seating a person in the task chair (released 2026-12-01, the second release of that day) added [D-69](#d-69), which replaces D-67: a second binding for a plain chair, the person packages taken from a station's release, aims at other assets resolved by the callers, the desk a chair stands at worked out from where it stands, and an occupied chair as a seat of the viewing check.
@@ -186,7 +187,7 @@ tags: [decisions, log, platform]
 
 ### D-20 — No code is reused from the Leitbild project; its practices are
 
-- **Decided by / status:** plan; in force.
+- **Decided by / status:** plan; replaced on 2026-12-09 by [D-79](#d-79), which shares one component library package with Leitbild.
 - **Reason:** its 3D model has no joints, hierarchy, materials or glTF output. Reused practices: one editable authority, an independent reader of exported geometry, negative controls, a "not qualified for" list.
 
 ## Decisions after approval
@@ -674,3 +675,45 @@ project's working files.
 - **What.** The rig's build writes the cross-section beside the profile; the solver fits the fingers on it from the hand's fixed place on the handle; a hand whose arm is too short is drawn beside the handle and the shortfall stays reported.
 - **Alternatives.** Measuring the mesh in the room as well: the server has no meshes, and there would be two copies of the same shape. Letting the hand turn behind the handle, or the trunk lean, so that a small woman reaches: it would hide a real reach finding.
 - **Consequences.** A new build of `rig-b@1` (same edition, new digest). Nothing measured moves with the joysticks let go.
+
+<a id="d-79"></a>
+### D-79 — Synergon and Leitbild share one component library, code and all; D-20 is replaced (2026-12-09)
+
+- **Decided by / status.** The owner, on 2026-12-09 ("Yes, start step 0"), accepting the recommended answers of the investigation. In force; nothing of the library is built yet ([the programme](../30-plan/component-library-plan.md)).
+- **Context.** The owner asked on 2026-12-08 for one foundation for components across both apps. An expert analysis, three independent proposals and a new team's critique and integration followed. The three prototypes disagreed on four basic cases of which value applies, so two separate implementations of the same rules would drift.
+- **What.**
+  - A component is a name with roles and values. Every value states its unit and how it is known: measured, document, photo, computed, assumed, invented, decided or unsourced.
+  - Parts, ports, frames, shape and behaviour are optional files.
+  - A placed part states only its differences, and the nearest statement wins.
+  - Two statements at the same level that disagree are *contested*: neither is used until one says it replaces the other.
+  - Nothing is filled in. An unknown value answers "unset".
+  - One small package holds this, a pure model plus a reader. Its master copy lives in Leitbild's `packages/`; Synergon carries a checked copy that records the commit and digest it came from.
+  - Leitbild's first use is its dispatch units.
+  - The statement log of 6 December and the `records-reader` branch wait.
+- **Alternatives.**
+  - A shared format with two implementations: the rule twice, and a permanent comparison test.
+  - A third repository: both apps still need a copy, because Leitbild's release installs only its own workspaces. It can come later.
+  - "Measured beats assumed" as an automatic rule: it would have changed five of Rig B's screen sizes to the wrong model's sheet.
+- **Consequences.**
+  - Synergon may now use code that also lives in Leitbild, through the checked copy only.
+  - Leitbild amends two platform rules and one World rule, and adds a freeze section; the commit names them.
+  - Every package change lands in both repositories and must pass a shared test corpus in both.
+
+<a id="d-80"></a>
+### D-80 — Clean house in one programme, with a freeze on the old forms (2026-12-09)
+
+- **Decided by / status.** The owner, on 2026-12-09 ("i lean to clean house", then "Yes, rewrite the plan" and "Yes, start step 0"). In force from step 0.
+- **Context.** The integrated design proposed to add the library beside what exists, and to leave rooms made of parts, frozen versions and plant identity for separate yeses later. The owner prefers to pay the debt now. The risk on that side is real too: "add first" often ends with two systems for ever.
+- **What.**
+  - Steps 0 to 9 are one committed programme ([the programme](../30-plan/component-library-plan.md)).
+  - Step 1 proves the format in both apps, through both release paths, before anything stored is converted.
+  - A step starts when the one before it passes its gate, judged by an independent reviewer.
+  - The owner's word is still needed for the step-1 sample pages, for the four releases that change stored data (steps 4, 5, 6 and 8) and for any failed gate.
+  - From step 0 no new work may build on the forms the programme removes. The forms are listed in each app's rule book: `CLAUDE.md` here, `apps/world/AGENTS.md` in Leitbild.
+- **Alternatives.**
+  - Add first, with one yes per later step: cheaper if the design proves wrong, but the rewrites may never come.
+  - Convert everything before the format is proven: risks converting twice.
+- **Consequences.**
+  - 60 to 100 agent-days in two lanes, one per app.
+  - The read-only counts of step 0 are on [the programme page](../30-plan/component-library-plan.md#step-0-the-counts).
+  - Received CAD and building files stay outside the programme.

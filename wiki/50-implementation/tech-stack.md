@@ -133,7 +133,7 @@ which the project uses but does not install.
 | A CAD kernel (OpenCascade through build123d or CadQuery) | 573 MB and 58 packages; a fillet failed at the radii the shell needs; exactness the evidence does not support. The project has its own small geometry kit with tests |
 | A UI framework (React, Svelte) or a 3D viewer component | a framework and a bundler for a page of a few hundred lines; existing viewer components have no joints or reference frames |
 | Playwright as a library | the tools speak the DevTools protocol to the cached browser directly |
-| Code from the owner's Leitbild project | its ideas were reused, not its code ([D-20](../20-decisions/decision-log.md#d-20)); step 1 takes its command-and-revision core and its reconnect cases, but not its WebSocket ([D-39](../20-decisions/decision-log.md#d-39)) |
+| Code from the owner's Leitbild project, apart from the shared component library | its ideas are reused, not its code ([D-20](../20-decisions/decision-log.md#d-20), replaced by [D-79](../20-decisions/decision-log.md#d-79): one shared library package, master copy in Leitbild, a checked copy here, not built yet); platform step 1 takes its command-and-revision core and its reconnect cases, but not its WebSocket ([D-39](../20-decisions/decision-log.md#d-39)) |
 | A database, a web framework, a WebSocket library (step 1) | the scene is one small JSON file written atomically; `Bun.serve` and server-sent events cover the routes and the live channel |
 
 ## Known weaknesses

@@ -29,5 +29,10 @@ bun run deploy --dry-run     # then `bun run deploy` (see wiki/50-implementation
   including image pixels and file names. `bun run check` scans for them.
 - `private/` (unmasked photos, cameras, planning archive) and `work/` (agent working files) are
   never committed. Published photographs are the masked copies under `wiki/img/photos/`.
+- Component library freeze ([D-80](wiki/20-decisions/decision-log.md#d-80)). Until its step lands, no new work may:
+  name an asset in generic server, viewer or shared code outside the editions table in `server/room-library.ts`
+  (step 3); decide what kind a thing is from its part names or its asset name (step 3); add a feature built on the flat
+  `RoomScene.instances` list that rooms made of parts would need redone (step 5). A fix to what is live may touch a
+  frozen form if its commit says so. Each item is deleted when its step lands.
 - After finishing a piece of work: update the wiki pages it affects, append to `wiki/log.md`,
   run `bun run wiki index`, `bun run wiki lint` and `bun run check`.

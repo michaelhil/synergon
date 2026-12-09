@@ -10,6 +10,7 @@ tags: [next-steps, planning, open-questions]
 
 ## TL;DR
 
+- **The component library programme** (approved 2026-12-09): one library shared with Leitbild, and a clean house in ten steps; step 0 awaits the owner's review of both commits, then step 1 ([the programme](../30-plan/component-library-plan.md)).
 - **After the control-room demo** (live since 2026-12-01): three open steps, the largest of them seating a person in the task chair (started on 2026-12-01, not built); then an outline editor in the room panel and an independent review of the three concept assets ([below](#after-the-control-room-demo-2026-12-01)).
 - **Platform step 1 first** ([the platform plan](../30-plan/platform-plan.md)): it is built on the branch `platform-step1-main` and passes every check. It is live on mightwork.ai since 2026-11-24: the host was set up and the merge deployed, both with the owner's yes, and the two-browser check on the live site passed. What remains: the result of the ten-minute idle test, the owner trying it, and the re-forecast of the later steps ([below](#0-platform-step-1-the-rollout-and-after)). The public site gets it without the manikin ([D-44](../20-decisions/decision-log.md#d-44)).
 - **First, a tape session** on the reference rig (owner or client, 30–40 minutes on site) with four questions answered: which of the owner's three figures is right, what really adjusts on the seat, pods and pedals, the touchscreen's model label, and the seat's maker and model. Nothing else improves the model's accuracy as much.

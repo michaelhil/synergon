@@ -2233,3 +2233,15 @@ the working files (792.7 s), the dry run on the clean commit (797.5 s); pushed t
 --prepared` (14.9 s, all live checks passed). On the public site in headless, muted Chrome (*tested*, once, read only):
 the Control room example's top line reads *Shared · Control room · Whole scene*, none cut, the project menu hidden; the
 design review still shows *0 of 35 settled*; no page error.
+
+## 2026-12-09 · The component library programme approved; step 0
+
+The owner asked on 2026-12-08 for one component foundation across Synergon and Leitbild. An expert analysis of both
+apps and about 75 industry formats was followed by three independent proposals and a new team's critique, merge and
+tests; every team had a "could this be simpler" member (38 agent runs; the working files stay outside the repository).
+The owner chose to clean house in one programme rather than add first and rewrite later, and approved it with the
+recommended answers ("Yes, start step 0"). Recorded as [D-79](20-decisions/decision-log.md#d-79), which replaces D-20,
+and [D-80](20-decisions/decision-log.md#d-80); the plan is [the component library programme](30-plan/component-library-plan.md).
+Step 0 here: the freeze is in `CLAUDE.md`. The read-only counts on the public servers found 112 stored Synergon scenes
+(108 demo scenes, all `synergon-room/2`, 4.0 MB), and in Leitbild 171 stored revisions (all built-in seeds) and 18
+stored plant runs. Leitbild's rule changes and freeze are on a branch there, landing with this commit after the owner's review. Nothing of the library is built yet.
