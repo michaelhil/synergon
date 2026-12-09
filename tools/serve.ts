@@ -20,6 +20,9 @@ import { currentVersion } from "./version.ts";
 import { LOCAL_HOSTS } from "../server/http-guards.ts";
 
 const CAMERAS = "/private/evidence/cameras.json";
+/** The asset served when none is named. Its solved cameras are CAMERAS, at the top of private/evidence/ (from before each asset
+ *  had a folder of its own there); the page asks every asset's at /private/evidence/<asset>/cameras.json. */
+const DEFAULT_ASSET = "rig-b";
 
 /** Width and height of a JPEG or PNG file, read from its header. */
 export function imageSize(file: string): { width: number; height: number } {
@@ -76,8 +79,15 @@ export async function startServer(opts: { port?: number; buildFolder?: string; a
       // only pages of this machine, for every path: a web page that rebinds its name to 127.0.0.1 must not
       // get the unmasked photos under /private/ nor /work/ (R3b F12)
       if (!LOCAL_HOSTS.test(req.headers.get("host") ?? "")) return new Response("this server answers only to 127.0.0.1 and localhost", { status: 403, headers: { "content-type": "text/plain; charset=utf-8" } });
-      let path = decodeURIComponent(new URL(req.url).pathname);
+      const url = new URL(req.url);
+      let path = decodeURIComponent(url.pathname);
       opts.requests?.push(path);
+      // the page is told which asset it shows: an address without one gets this server's
+      if ((path === "/" || path === "/index.html") && !url.searchParams.has("name")) {
+        url.searchParams.set("name", opts.asset ?? DEFAULT_ASSET);
+        return Response.redirect(url.pathname + url.search, 302);
+      }
+      if (path === `/private/evidence/${DEFAULT_ASSET}/cameras.json` && !existsSync(join(ROOT, path))) path = CAMERAS;
       if (path.endsWith("/")) path += "index.html";
       if (path === "/version.json") return Response.json({ ...currentVersion({ buildDir: buildDir(opts.buildFolder, opts.asset), asset: opts.asset, label: "working copy" }), person: { package: PERSON } }, { headers: { "cache-control": "no-store" } });
       if (opts.photos && path === CAMERAS) return masked ? new Response(masked, { headers: { "content-type": "application/json", "cache-control": "no-store" } }) : new Response("not found", { status: 404 });

@@ -11,7 +11,7 @@
 //   only=a,b   hide=a,b                    visibility          fit=a,b   frame the view on these instead of the whole asset
 //   pose=J_x:val,...                       degrees for revolute, metres for prismatic, roll/pitch/yaw degrees for ball (J_b:0/25/0)
 //   mode=normal|plain|ids|class   wire=1   frames=1   legend=1   hud=1   caption=text
-//   asset=<dir>  name=<asset name>         where the GLB and manifest are (default /asset/rig-b; a relative dir counts from the site root)
+//   asset=<dir>  name=<asset name>         where the GLB and manifest are (default dir /asset, and the asset tools/serve.ts serves; a relative dir counts from the site root)
 //   person=1 (or a manifest's address)     loads the person into the station (person/index.ts); ui=0 keeps it still
 import { Q, apply, invalidate, layout, load, stageEl, status, viewerApi } from './engine.ts';
 

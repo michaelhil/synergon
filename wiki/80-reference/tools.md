@@ -103,7 +103,7 @@ Every parameter is optional; lists are comma-separated. Wherever a part is named
 | `hud` | `1` | axis gizmo, and a 0.5 m scale bar in orthographic views |
 | `caption` | text | a caption on the image |
 | `person` | `1`, or the address of a person's manifest | loads the person into the station; `ui=0` keeps it still |
-| `asset`, `name` | folder, asset name | where the model is (default `asset/rig-b`) |
+| `asset`, `name` | folder, asset name | where the model is (default folder `asset`; without a name the page is sent on with the asset `tools/serve.ts` serves, Rig B unless `--asset` says otherwise) |
 | `look` | `now` (default), `previous`, or `exposure:0.9,env:0.5,key:2,fill:0.3` (also `tone`, `kx`, `ky`, `kz`) | lighting; `previous` restores the lighting before the exposure correction, for comparing old renders |
 
 Examples: `/?view=front&proj=ortho&hud=1`, `/?only=seat&fit=seat&mode=class&legend=1`,

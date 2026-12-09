@@ -22,7 +22,8 @@ export const Q = new URLSearchParams(location.search);
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const el = (tag: string, cls?: string | null, text?: string) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const fromRoot = (p: string) => (/^([a-z][a-z0-9+.-]*:|\/)/i.test(p) ? p : `/${p}`).replace(/\/+$/, '');
-const ASSET_DIR = fromRoot(Q.get('asset') ?? 'asset'), ASSET = Q.get('name') ?? 'rig-b';
+// the asset is named by the page's address; the server that serves the page names its own asset when the address does not (tools/serve.ts)
+const ASSET_DIR = fromRoot(Q.get('asset') ?? 'asset'), ASSET = Q.get('name') ?? '';
 /** Extension points, so the engine need not know the person module (person/index.ts):
  *  onApply runs when `apply` finishes resetting the page (with the URL options). */
 export const hooks = {
@@ -33,7 +34,7 @@ export const hooks = {
   operatorGaze: [] as (() => number[] | null)[],
   operatorEye: [] as (() => number[] | null)[],
 };
-const CAMERAS_URL = ASSET === 'rig-b' ? '/private/evidence/cameras.json' : `/private/evidence/${ASSET}/cameras.json`;   // each further asset keeps its own solved cameras
+const CAMERAS_URL = `/private/evidence/${ASSET}/cameras.json`;   // each asset's solved photo cameras (tools/serve.ts answers for the first asset's, kept at the top of private/evidence/)
 export const DEG = Math.PI / 180;
 export const m2w = (p: number[]) => new THREE.Vector3(p[0], p[2], -p[1]);          // model frame -> three world
 export const w2m = (v: THREE.Vector3): number[] => [v.x, -v.z, v.y];
@@ -173,6 +174,7 @@ async function fetchAsset(base: string): Promise<{ manifest: Manifest; glb: Arra
   throw new Error(`Cannot load the model: ${last}. Reload the page in a moment.`);
 }
 export async function load() {
+  if (!ASSET) throw new Error('Name the asset to show in the address: ?name=<asset>');
   const base = `${ASSET_DIR}/${ASSET}`;
   const { manifest, glb } = await fetchAsset(base);
   S.manifest = manifest;
