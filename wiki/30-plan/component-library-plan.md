@@ -116,7 +116,9 @@ bases show white in the asset viewer and grey in the room view. There is no comp
 
 Synergon's general code finds every asset by its roles; only the editions table names assets, and a test fails on a name
 anywhere else. `seat` is a plain seat (the chair binding), `station` a seat with its own (the rig binding); both solvers
-stay. Every seated pose, report number and picture is unchanged ([what was built](../log.md#2026-12-09--component-library-step-3-seat-by-role-no-asset-name-in-general-code)).
+stay. The editions table's order still matters: the first current edition that states a role is the one a furnished room
+takes, and a test pins which edition each of the demo's instances takes, so a change of order shows. Every seated pose,
+report number and picture is unchanged ([what was built](../log.md#2026-12-09--component-library-step-3-seat-by-role-no-asset-name-in-general-code)).
 For step 4: what Synergon reads of an asset beside its roles (`[carried.synergon]`) is keyed by asset, not frozen per
 edition, so a kept build takes its asset's current facts; it belongs in the build's manifest, which changes the digests.
 

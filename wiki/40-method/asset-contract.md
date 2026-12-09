@@ -42,8 +42,9 @@ assets/<asset>/
 writer's guide is `shared/components/GUIDE.md`). It holds the asset's roles, for example `roles = ["display", "wall-mounted"]`,
 and sometimes a `[carried.synergon]` table. Synergon's general code finds an asset by its roles alone and never by its
 name; only the editions table in `server/room-library.ts` names assets, and a test fails on a name anywhere else in the
-server, shared or viewer code. A furnished room's fixed instance ids that are spelled like an asset sit on lines marked
-`// instance id`.
+server, shared or viewer code. A furnished room's fixed instance ids that are spelled like an asset are the one other
+constant it exempts (`INSTANCE_IDS` in `server/room-model.ts`). The tools are outside the test; `tools/dist.ts` takes the
+release's asset view by role (the first station), `tools/serve.ts` still defaults to Rig B.
 - The first role is the kind the asset is placed as (`station`, `desk`, `display`, `equipment`, `furniture`: `KINDS` in
   `shared/room.ts`); `wall-mounted` or `freestanding`, at most one, gives a display its variant.
 - `station`: a seat with its own binding, the rig binding; its editions carry the person packages. A person can be
@@ -51,7 +52,7 @@ server, shared or viewer code. A furnished room's fixed instance ids that are sp
   misses any of it is not a seat.
 - `seat`: a plain seat. A person is seated in it with the chair binding and drawn by the person packages of a station of
   the library, when its build has what that binding reads (`chairMissing`: its six points, the cushion's compression
-  record and the cushion surface). A station does not also state `seat`.
+  record and the cushion surface). A station does not also state `seat`; `bun run check` refuses the two together.
 - `operator`, `supervisor` (desks), `tiled` (a display), `rack`, `power-distribution` and `floor-outlet` (equipment)
   say what a thing serves as where the demo rooms are furnished by role; a chair stands at an asset whose role is `desk`.
 - `[carried.synergon]` holds what Synergon reads of the asset beside its roles: `display-centre`, the member a reading of

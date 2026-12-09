@@ -2433,3 +2433,20 @@ Two reviews passed the gate; the step was changed as they asked. On branch `comp
   the same rule the rooms are furnished by (`demoParts`), without a version check. `editionSources` always gives both
   folders. The viewing check's fingerprint still covers every asset's located-by table: covering only the scene's would
   change the fingerprint of every scene without a station.
+
+## 2026-12-09 · Component library step 3: a third review's fixes
+
+A fresh review found no regression and three holes; all are closed. On branch `component-library-step3`; not released.
+- A station that also states `seat` was taken as the demo's chair and failed in the report. A room's chair is now a seat
+  that is no station, `bun run check` refuses `station` with `seat` (C-121), and a test gives every station `seat` too
+  and finds the demo's chairs still chairs.
+- The name test now also reads regular-expression literals, and reads TOML, CSS and HTML files in full (bare keys, table
+  headers, selectors, unquoted attributes); JSON files in their quoted strings; `.txt` files, which are prose, only for
+  `assets/<name>` paths. A name counts whole or followed by `-<digits>`, not as the start of a longer word. The
+  `// instance id` line marker is gone: the only exemptions are two constants, the editions table in
+  `server/room-library.ts` and `INSTANCE_IDS` in `server/room-model.ts`, and only while the parser finds them plain
+  strings. A self-check shows each former hole caught.
+- The editions table's order decides which edition a furnished room takes; a test now pins it for every instance of both
+  rooms (floor-display@1 for the freestanding display, the video wall on the demo's head wall, wall-display@2 in the small
+  room).
+- `tools/dist.ts` takes the release's asset view by role, the first station of the editions table, instead of by name.
