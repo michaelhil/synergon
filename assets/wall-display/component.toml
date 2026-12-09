@@ -1,0 +1,2 @@
+label = "Wall display"
+roles = ["display", "wall-mounted"]

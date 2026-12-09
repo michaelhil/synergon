@@ -1,0 +1,2 @@
+label = "Freestanding display"
+roles = ["display", "freestanding"]

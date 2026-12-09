@@ -1,0 +1,9 @@
+# The roles an asset may state in its component.toml (shared/components/GUIDE.md). The first role an asset states is
+# the kind it is placed as; the others add to it.
+[roles.station]          # a kind: a seat for the operator; the person packages travel with it
+[roles.desk]             # a kind
+[roles.display]          # a kind
+[roles.equipment]        # a kind
+[roles.furniture]        # a kind
+[roles.wall-mounted]     # hangs on a wall
+[roles.freestanding]     # stands on the floor on its own
