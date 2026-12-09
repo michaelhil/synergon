@@ -2335,3 +2335,24 @@ editions get new builds (Rig B's GLB too: two parts carry the class). The releas
 and named version to the new builds and deletes the old builds no one uses. An old build kept because a saved assessment
 pins it still says `vendor`, so in the class view its two joystick bases show in the default colour; there is no
 compatibility code. On branch `component-library-step2`; not released.
+
+## 2026-12-09 · Component library step 2: the ball joint's motion, a fuller guard, a page per edition
+
+A third review found the written frame convention wrong for ball joints. Synergon poses a joint as stored ·
+motion(neutral)⁻¹ · motion(v) (`shared/pose.ts`); that is motion(v − neutral) only for prismatic and revolute joints. A
+ball's motion is Rz(yaw) · Ry(pitch) · Rx(roll), roll about x first, then pitch about y, then yaw about z, the fixed axes
+of its mount frame, so the touchscreen arm posed at neutral + 20° yaw by the old sentence lands 9.6° (59 mm) away, by the reviewer's computation. The
+convention is now written that way in `build.toml`, both asset contracts, the package's guide and `sections.ts`, and a kit
+test poses every ball joint off neutral both ways (under the old sentence it fails for both touchscreen joints).
+The guard (`generator/lift.test.ts`) now also compares each joint's class with the weakest of the records it reads, the
+shape's file and checksum with the GLB, carried tier, basis and wiring with their sources, the evidence and value of every
+statement, replaced ones included, and frame labels; roll, pitch and yaw are written in the test, not imported. *Tested*:
+it fails under each of 14 alterations, the six of the first review and eight new ones (every joint's class measured, a
+zeroed checksum, a wrong GLB name, roll, pitch and yaw reordered, tier dropped, wiring dropped, evidence replaced, labels
+dropped). The wiki now has one page per edition (`wiki/80-reference/library/<asset>-edition-<version>.md`, 12 pages), each
+naming its edition and the folders it is built from; its words above the page mention only what the page holds. Limits
+sit on the line below a row, an angle also in degrees; the flag reads "less well known than a value it overrides". The
+lines are at most 110 characters wide. A ball joint naming one property twice and an identical restatement of a frame are
+refused (corpus 16). The old `vendor` builds a saved assessment keeps show their two joystick bases white in the asset
+viewer and grey in the room view. `CLAUDE.md` does not yet list `bun run wiki library`: that file is changed only on the
+owner's word. On branch `component-library-step2`; not released.

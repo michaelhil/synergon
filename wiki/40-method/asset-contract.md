@@ -56,10 +56,14 @@ value, the limits as `allowed`; a ball joint's roll, pitch and yaw as three prop
 each allowed neutral + lower to neutral + upper), the ports (`values` names the parameter records of load and rating;
 wiring carried) and the GLB's file name with its checksum. A joint property's class is the weakest class of the parameter
 records its neutral and limits read, or `assumed` when it reads none; never `computed`. **Frames are stored at the
-neutral pose**: a joint moved to a value moves its frame by motion(value − neutral), after the frame's own position and
-turn, as `poseFromRest` does (`shared/pose.ts`). `build/<asset>.page.txt` is the package's page of it: every number,
-its unit, its limits, how it is known, the file that states it, what it replaced, and the counts. `bun run wiki library`
-publishes it as [the asset's page](../80-reference/library/rig-b.md) under `wiki/80-reference/library/`. The parameter
+neutral pose**: a joint moved to a value v sets its frame to stored · motion(neutral)⁻¹ · motion(v), as `poseFromRest`
+does (`shared/pose.ts`). For a prismatic joint (a slide along its axis) and a revolute one (a turn about its axis) that
+is motion(v − neutral). For a ball joint, v = [roll, pitch, yaw] and motion(v) = Rz(yaw) · Ry(pitch) · Rx(roll): roll
+about x first, then pitch about y, then yaw about z, the fixed axes of the frame it is mounted in. That is not
+motion(v − neutral) unless the neutral is zero; a kit test poses every ball joint off neutral both ways.
+`build/<asset>.page.txt` is the package's page of it: every number, its unit, how it is known, the file that states it,
+its limits (an angle also in degrees), what it replaced, and the counts. `bun run wiki library` publishes one page per
+edition under `wiki/80-reference/library/` ([Rig B's](../80-reference/library/rig-b-edition-1.md)). The parameter
 files stay the authority. `bun run check` reads the view with `component.toml` (roots `assets/` and `build/lifted/`) and
 fails on any error, on a node of the manifest that is no frame, and on a stale wiki page (C-122); `generator/lift.test.ts`
 compares every edition's view with its build field by field. Units the loader knows and the library's table does not

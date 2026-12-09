@@ -98,7 +98,7 @@ dropped from the table, and the scenes pinned to them, still open.
 
 Every build writes the asset as the library sees it, beside the GLB, and a page of it
 ([the asset contract](../40-method/asset-contract.md#1-files-of-an-asset)); each asset's page is published in the wiki
-([Rig B's](../80-reference/library/rig-b.md)). No value changes and the parameter files stay the authority. The package
+([Rig B's](../80-reference/library/rig-b-edition-1.md), one page per edition). No value changes and the parameter files stay the authority. The package
 learnt frames with joints whose position is a property (a ball joint's roll, pitch and yaw as three, each with its own
 limits), ports that name the properties of their values, shape as a file with its checksum, and `[carried.<app>]` for what
 only one app reads; Leitbild runs the same new corpus cases. Rig B lifts to 324 parameter records (5 of them replace a
@@ -110,7 +110,7 @@ view with its build field by field.
 lists the class order, so all 12 editions get new builds, and Rig B's GLB changes too (two parts carry the class). On
 release the housekeeping moves every stored scene and named version to the new builds and deletes the old builds no one
 uses. An old build that stays because a saved assessment pins it still says `vendor`: in the class view its two joystick
-bases show in the default colour. There is no compatibility code for it.
+bases show white in the asset viewer and grey in the room view. There is no compatibility code for it.
 
 ## What the programme does not fix
 
