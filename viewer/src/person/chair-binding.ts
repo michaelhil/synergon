@@ -1,4 +1,4 @@
-// Chair binding: a person seated in a plain chair (any asset with the role seat that is not a station, assets/library.toml),
+// Chair binding: a person seated in a plain chair (any asset with the role seat, assets/library.toml),
 // beside the rig binding (rig-binding.ts) and with the
 // same result, so that the person module, the contact layer and the server's solve take it unchanged: `place`, `targets` to
 // merge over defaultTargets(op), `contactPlanes` and a report. A chair has a cushion, a backrest, two armrest pads and the
@@ -83,7 +83,7 @@ export interface ChairBinding extends RigBinding {
 export const CHAIR_POINTS = ["D_floor", "D_seat_ref", "D_seat_front", "D_backrest_ref", "D_armrest_L", "D_armrest_R"];
 export const CHAIR_RECORD = "seat.eye_cushion_compression";
 /** What this binding needs of a description file and does not find there: its points, its compression record and the
- *  cushion surface measured on D_seat_ref. Whether a thing is a seat is said by its roles (shared/room.ts SEAT); a release
+ *  cushion surface measured on D_seat_ref. Whether a thing is a seat is said by its roles (the role seat); a release
  *  that says so and misses one of these cannot be sat in (an earlier build made before the chair had them). */
 export function chairMissing(manifest: { datums: { id: string; surface?: number[][] }[]; parameters: Record<string, unknown> }): string[] {
   return [...CHAIR_POINTS.filter((id) => !manifest.datums.some((d) => d.id === id)), ...(manifest.parameters[CHAIR_RECORD] ? [] : [CHAIR_RECORD]),

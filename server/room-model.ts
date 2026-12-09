@@ -7,7 +7,7 @@ import { doorClearance, footprint } from "../shared/room-geometry.ts";
 import { insideRoom, openingProblem, openingSpan, outlineProblem, scaleOutline } from "../shared/room-shape.ts";
 import { operatorFields,type OperatorPatch } from "../shared/room-person.ts";
 import { roomCommands } from "../shared/room-commands.ts";
-import { currentBuild, hasRole, SEAT, STATION, ROOM_SCHEMA, ROOM_PEOPLE_MAX, PERSON_ID, STANDING, SEATED, seatedAt, roomPoint, effectiveLighting, DEFAULT_LIGHTING, LIGHTING_LIMITS,
+import { currentBuild, hasRole, ROOM_SCHEMA, ROOM_PEOPLE_MAX, PERSON_ID, STANDING, SEATED, seatedAt, roomPoint, effectiveLighting, DEFAULT_LIGHTING, LIGHTING_LIMITS,
   type RoomLighting, type RoomCatalog, type RoomDimensions, type RoomInstance, type RoomPerson, type RoomPoint, type RoomPort, type RoomRef, type RoomRelease, type RoomScene,
   type RoomTarget, type SitAims, type StandAims, type StandHand, type StandPoints, type StandSpot } from "../shared/room.ts";
 import { sitAround, type SitSource } from "../shared/room-sit.ts";
@@ -57,8 +57,8 @@ const operatorDesk = (catalog: RoomCatalog) => current(catalog, "desk", "operato
 /** The wall displays, and of them the first whose mounting height can be set (the joint the rooms set), else the first. */
 const wallDisplays = (catalog: RoomCatalog) => catalog.releases.filter(r => r.variant === "wall");
 const adjustable = (walls: RoomRelease[]) => walls.find(r => r.joints.some(j => j.id === "J_mount_height"));
-/** A plain chair: a seat that is no station. */
-const plainChair = (catalog: RoomCatalog) => catalog.releases.find(r => !r.retained && hasRole(r, SEAT) && !hasRole(r, STATION));
+/** A plain chair: the role seat (a station is a seat with its own binding). */
+const plainChair = (catalog: RoomCatalog) => current(catalog, "seat");
 /** An instance's id in a furnished room: the key of its place in runtime-scene.toml, with hyphens. */
 const spot = (key: string) => key.replaceAll("_", "-");
 const missingRelease = () => new RoomError("missing_release", "The room demo needs a station, freestanding display and wall display.", "Create an empty room or install the missing releases.");

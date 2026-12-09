@@ -41,9 +41,9 @@ function run(record: RoomRecord, catalog: RoomCatalog, id: string, args: object 
   return r.result as any;
 }
 
-describe("a made-up seat, station, desk and display, with only roles and files", () => {
+describe("a made-up station, seat, desk and display, with only roles and files", () => {
   // the roles and the carried facts are new words in made-up tables: what a real installation would read from component.toml
-  const roles: Roles = { console: ["station", "seat"], stool: ["furniture", "seat"], bench: ["desk", "operator"], panel: ["display", "freestanding"] };
+  const roles: Roles = { console: ["station"], workbench: ["station"], stool: ["furniture", "seat"], bench: ["desk", "operator"], panel: ["display", "freestanding"] };
   const carried: Carried = {
     console: { "display-centre": "S_mon_screen", "located-by": { eye: ["seat.cushion_top_z_rear", "seat.eye_cushion_compression"], S_mon_screen: ["stand.monitor_centre"] } },
     panel: { "display-centre": "D_screen_center" },
@@ -55,19 +55,21 @@ describe("a made-up seat, station, desk and display, with only roles and files",
       const { pin, payload } = renamed(from, asset);
       lib.install(pin, payload);
     }
+    // a workbench that says it is a station: a desk's files and the station's person packages, but nothing the rig binding reads
+    const { pin, payload } = renamed(like("desk"), "workbench");
+    for (const [name, bytes] of files.get(like("station").digest)!) if (name.startsWith("manikin/")) payload.set(name, bytes);
+    lib.install(pin.replace(/#.*/, "#" + releaseInventory(payload).digest), payload);
     catalog = lib.catalog;
   });
 
   test("each is what its roles say, and the seats take the solver their roles choose", () => {
     const what = (asset: string) => { const r = catalog.releases.find(x => x.asset === asset)!; return { kind: r.kind, seat: !!r.seat, people: !!r.people, variant: r.variant ?? null }; };
     expect(what("console")).toEqual({ kind: "station", seat: true, people: true, variant: null });
+    // a station that misses what its binding reads cannot be sat in (rigMissing); its person packages stay
+    expect(what("workbench")).toEqual({ kind: "station", seat: false, people: true, variant: null });
     expect(what("stool")).toEqual({ kind: "furniture", seat: true, people: false, variant: null });
     expect(what("bench")).toEqual({ kind: "desk", seat: false, people: false, variant: null });
     expect(what("panel")).toEqual({ kind: "display", seat: false, people: false, variant: "freestanding" });
-    // a station is always a seat; what is read beside the roles is refused when it is not of its shape
-    const { pin, payload } = renamed(like("station"), "console");
-    expect(() => createRoomLibrary({ roles: { console: ["station"] }, carried: {} }).install(pin, payload)).toThrow("a station is a seat");
-    expect(() => createRoomLibrary({ roles, carried: { console: { "display-centre": 3 } as never } }).install(pin, payload)).toThrow("is malformed");
   });
 
   test("placed in an empty room, a person seated on each, the persons reported, the scene assessed", () => {
@@ -79,6 +81,8 @@ describe("a made-up seat, station, desk and display, with only roles and files",
     run(record, catalog, "person.add", { seat: "console-1", person: "at-console" });
     run(record, catalog, "person.add", { seat: "stool-1", person: "on-stool", preset: "Median woman", sex: "female" });
     expect(() => run(record, catalog, "person.add", { seat: "bench-1", person: "on-bench" })).toThrow("has no seat for a person");
+    run(record, catalog, "instances.add", { release: id("workbench"), instance: "workbench-1", x: 2, y: 1.2, yaw: 90 });
+    expect(() => run(record, catalog, "person.add", { seat: "workbench-1", person: "at-workbench" })).toThrow("has no seat for a person");
     const { people } = run(record, catalog, "person.report", { numbers: true });
     expect(people.map((p: any) => [p.person, p.where.seated, p.where.as])).toEqual([["at-console", "console-1", "station"], ["on-stool", "stool-1", "task chair"]]);
     for (const p of people) {

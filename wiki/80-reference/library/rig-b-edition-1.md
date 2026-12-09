@@ -14,7 +14,7 @@ The page below is what the component library's `show` writes for `rig-b`, editio
 
 ```text
 Rig B  (rig-b)
-is: -    serves as: station, seat    digest: 15596b1128740fea
+is: -    serves as: station    digest: 738d4db44d2cc45d
 
 Property                             Value                              How it is known  Stated in
 J_seat_swivel                        0 rad                              assumed          build.toml

@@ -237,7 +237,7 @@ test("an edition the code has never seen is what its roles say; one the installa
   expect(open(["desk", "freestanding"])).toMatchObject({ kind: "desk", variant: "freestanding" });
   expect(open(["furniture"]).variant).toBeUndefined();
   expect(() => open(["station"])).toThrow("is missing its seated operator dependency");
-  // a seat without what the chair binding reads cannot be sat in, whatever its roles say; and a station is always a seat
+  // a seat without what the chair binding reads cannot be sat in, whatever its roles say
   expect(open(["furniture", "seat"])).toMatchObject({ kind: "furniture", seat: false });
   expect(() => open(["wall-mounted"])).toThrow("kiosk@7 is a wall-mounted, which is not a kind this installation places");
   expect(() => createRoomLibrary({ roles: assetRoles(), carried: assetCarried() }).install(pin, payload())).toThrow("This installation does not know what kiosk is, so it cannot open kiosk@7");
@@ -265,7 +265,7 @@ test("every current edition is what its roles promise: a seat can be sat in, and
   for (const r of library.catalog.releases.filter(x => !x.retained)) {
     const manifest: Manifest = JSON.parse(library.files.get(r.manifestUrl)!.toString()), members = new Set(r.members.map(m => m.id));
     if (r.roles!.includes("seat")) expect({ edition: r.id, seat: r.seat }).toEqual({ edition: r.id, seat: true });
-    if (r.roles!.includes("station")) expect({ edition: r.id, seat: r.roles!.includes("seat"), people: r.people }).toEqual({ edition: r.id, seat: true, people: true });
+    if (r.roles!.includes("station")) expect({ edition: r.id, seat: r.seat, people: r.people }).toEqual({ edition: r.id, seat: true, people: true });
     const centre = r.carried?.["display-centre"], located = r.carried?.["located-by"] ?? {};
     if (centre !== undefined) expect({ edition: r.id, centre, member: members.has(centre) }).toEqual({ edition: r.id, centre, member: true });
     for (const [end, keys] of Object.entries(located)) {
@@ -273,8 +273,6 @@ test("every current edition is what its roles promise: a seat can be sat in, and
       for (const key of keys) expect({ edition: r.id, key, record: !!manifest.parameters[key] }).toEqual({ edition: r.id, key, record: true });
     }
   }
-  // the seats of this library: one station and one plain chair, each with its solver chosen by its roles
-  expect(library.catalog.releases.filter(r => !r.retained && r.seat).map(r => [r.kind, !!r.people])).toEqual([["station", true], ["furniture", false]]);
 });
 
 test("an asset's editions carry the person packages when its roles say station, whatever its name", () => {

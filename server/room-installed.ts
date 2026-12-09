@@ -10,10 +10,10 @@ import { componentAdjustments } from "../shared/component-adjustments.ts";
 import { assetFromFiles, labelOf, type AssetInfo } from "../shared/asset-info.ts";
 import { defaultPerson, packageOf, seated, seatedOnChair, standing } from "../shared/person.ts";
 import { chairMissing } from "../viewer/src/person/chair-binding.ts";
-import { modelAimReport } from "../viewer/src/person/rig-binding.ts";
+import { modelAimReport, rigMissing } from "../viewer/src/person/rig-binding.ts";
 import { roomToPackage, packageToRoom } from "../viewer/src/person/standing.ts";
 import { quatRotate } from "../shared/math.ts";
-import { KINDS, SEAT, STATION, roomVector, type RoomCarried } from "../shared/room.ts";
+import { KINDS, roomVector, type RoomCarried } from "../shared/room.ts";
 import { worldFrames } from "../shared/kinematics.ts";
 import { bodyOf, ergonomics, readPackage, type PersonPackage } from "../shared/person-model.ts";
 import type { RoomCatalog, RoomInstance, RoomPoint, RoomPort, RoomRelease, StandPoints, StandSpot } from "../shared/room.ts";
@@ -122,9 +122,8 @@ function prepareSource(pin:string, payload:Payload, at:string, known:Roles, told
     packages[id] = readPackage(id, avatar, required(payload,posix.join(base,avatar.glb)), poses);
   }
   // a station seats its person with its own binding and the person packages it carries; only a station's are read
-  const station = roles.includes(STATION), person = station ? defaultPerson(packages) : null;
+  const station = roles.includes("station"), person = station ? defaultPerson(packages) : null;
   if (station && !person) throw new Error(pin + " is missing its seated operator dependency");
-  if (station && !roles.includes(SEAT)) throw new Error(edition + " is a station, and a station is a seat: its asset states the role " + SEAT + " too");
   const people = person ? {packages,defaultPerson:person} : null;
   const carried = carriedOf(asset, Object.hasOwn(told,asset) ? told[asset] : undefined);
   const info: AssetInfo = {...assetFromFiles(manifest,glb),releaseDigest:digest,people};
@@ -136,8 +135,9 @@ function prepareSource(pin:string, payload:Payload, at:string, known:Roles, told
   const adjustments=componentAdjustments(manifest);
   if (manifest.layer !== undefined && (typeof manifest.layer !== "string" || !/^[a-z][a-z0-9-]*$/.test(manifest.layer))) throw new Error("Invalid layer in " + pin);
   const ports = portsOf(manifest,pin), variant = roles.map(r=>VARIANTS.get(r)).find(v=>v);
-  // a seat by its roles; one that is no station is sat in with the chair binding, so only when it has what that reads
-  const seat = roles.includes(SEAT) && (station || !chairMissing(manifest).length);
+  // a seat by its roles, sat in only when its build has what its binding reads: a station's own (the rig binding), a plain
+  // seat's the chair binding; a release that cannot be sat in says so when a person is seated in it ("has no seat")
+  const seat = station ? !rigMissing(manifest).length : roles.includes("seat") && !chairMissing(manifest).length;
   const release: RoomRelease = { id:pin,label:manifest.title,
     kind,roles:[...roles],...(carried ? {carried} : {}),asset,version,digest,
     modelUrl:base+"model.glb",manifestUrl:base+"manifest.json",anchor,frame:manifest.conventions?.frame,seat,...(people ? {people:true} : {}),

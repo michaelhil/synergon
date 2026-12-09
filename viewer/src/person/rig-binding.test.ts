@@ -7,7 +7,7 @@ import { Operator, defaultTargets, hold, type Controls, type Targets } from "./o
 import { section } from "./params.ts";
 import { nodesFromGlb } from "../../../shared/kinematics.ts";
 import type { Manifest } from "../../../shared/manifest.ts";
-import { rigBinding, rigViewFromNodes, pkgToModel, modelToPkg, gripProfile, type FullRigBinding as RigBinding } from "./rig-binding.ts";
+import { rigBinding, rigViewFromNodes, pkgToModel, modelToPkg, gripProfile, rigMissing, RIG_POINTS, RIG_BOXES, RIG_JOINTS, RIG_NUMBERS, RIG_LISTS, type FullRigBinding as RigBinding } from "./rig-binding.ts";
 import fx from "./rig-binding.fixture.json";
 
 const BUILD = new URL("../../../assets/rig-b/build/", import.meta.url).pathname;
@@ -52,6 +52,25 @@ const limitPoses = (): [string, Values][] => manifest.joints.flatMap((j) => j.ty
   : [[`${j.id} lower`, { [j.id]: j.lower }], [`${j.id} upper`, { [j.id]: j.upper }]] as [string, Values][]);
 
 describe("rig binding", () => {
+  test("a station can be sat in when its build has what rigMissing lists, and the binding reads nothing else it needs", () => {
+    expect(rigMissing(manifest)).toEqual([]);
+    expect(rigMissing({ ...manifest, datums: manifest.datums.filter((d) => d.id !== "D_heel_rest") })).toEqual(["D_heel_rest"]);
+    expect(rigMissing({ ...manifest, parameters: Object.fromEntries(Object.entries(manifest.parameters).filter(([k]) => k !== "pedals.tray")) })).toEqual(["pedals.tray"]);
+    // the rig as the binding sees it with only the listed points, parts, joints and records, and the points it may go without
+    // (the deck and the floor, which have a fallback; the three eye points, which the report then gives as null)
+    const optional = ["D_origin", "D_floor", "D_eye_small", "D_eye_median", "D_eye_large"];
+    const keep = new Set([...RIG_POINTS, ...RIG_BOXES, ...RIG_JOINTS, ...optional]), records = new Set([...RIG_NUMBERS, ...RIG_LISTS]);
+    const only = <T extends { id: string }>(xs: T[]) => xs.filter((x) => keep.has(x.id));
+    const bare = { ...manifest, components: only(manifest.components), surfaces: only(manifest.surfaces), datums: only(manifest.datums), joints: only(manifest.joints),
+      parameters: Object.fromEntries(Object.entries(manifest.parameters).filter(([k]) => records.has(k))) } as Manifest;
+    const full = rigViewFromNodes(manifest, nodes), seen = (id: string) => keep.has(id);
+    const rig = { manifest: bare, frame: (id: string) => seen(id) ? full.frame(id) : null, neutralFrame: (id: string) => seen(id) ? full.neutralFrame(id) : null, point: (id: string) => seen(id) ? full.point(id) : null };
+    for (const p of Object.values(PERSONS)) {
+      const a = new Operator(p.rest), b = new Operator(p.rest); a.fit = p.fit; b.fit = p.fit;
+      const x = rigBinding({ op: a, measures: p.measures }, full), y = rigBinding({ op: b, measures: p.measures }, rig);
+      expect(JSON.stringify([y.place, y.targets, y.contactPlanes, y.report])).toBe(JSON.stringify([x.place, x.targets, x.contactPlanes, x.report]));
+    }
+  });
   test("the rig carries the points the person needs", () => {
     for (const id of ["D_seat_ref_live", "D_seat_front", "D_backrest_ref", "D_armrest_L", "D_armrest_R", "D_grip_L", "D_grip_R", "D_grip_axis_L", "D_grip_axis_R", "D_heel_rest", "D_pedal_face_1", "D_pedal_face_2", "D_pedal_face_3", "S_ts_screen", "S_mon_screen"])
       expect(nodes.some((n) => n.name === id)).toBe(true);

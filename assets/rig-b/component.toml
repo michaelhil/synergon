@@ -1,4 +1,4 @@
-roles = ["station", "seat"]
+roles = ["station"]
 
 # What Synergon reads of this asset beside its roles. display-centre: the member a reading of its own display is
 # bound to (the assessment, shared/assessment.ts). located-by: the parameter records that locate an end of a sight line,

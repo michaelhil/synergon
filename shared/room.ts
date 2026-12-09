@@ -127,10 +127,6 @@ export interface RoomPort { id: string; label: string; class: string; dir: "in" 
   count: number; load?: number; rating?: number }
 /** The kinds a release is placed as: its first role (assets/<asset>/component.toml). */
 export const KINDS = ["station", "display", "desk", "equipment", "furniture"] as const;
-/** The roles that make a seat and choose its solver (assets/library.toml): a release that states SEAT is one a person can be
- *  seated in; one that is also a STATION seats its person with its own binding (the rig binding) and carries the person
- *  packages; any other seat with the chair binding, its person drawn by a station's packages. */
-export const SEAT = "seat", STATION = "station";
 /** Whether a release states a role: how general code finds what it needs, never by an asset's name. */
 export const hasRole = (release: Pick<RoomRelease, "roles">, role: string) => !!release.roles?.includes(role);
 /** What Synergon reads of an asset beside its roles: its component.toml's [carried.synergon] table. display-centre: the
@@ -144,8 +140,9 @@ export interface RoomRelease {
   asset: string; version: string; digest: string; modelUrl: string; manifestUrl: string;
   anchor: RoomPoint; variant?: string; frame?: string;
   members: RoomMember[]; joints: RoomJoint[];
-  /** seat: a person can be seated here, by the role SEAT. people: the release is a STATION and carries the person packages;
-   *  its seat takes the rig binding. A seat without people takes the chair binding, and its person names a release with
+  /** seat: a person can be seated here: a station (the role station; its own binding, the rig binding) or a plain seat (the
+   *  role seat; the chair binding), when its build has what that binding reads. people: the release is a station and carries
+   *  the person packages. A seat without people takes the chair binding, and its person names a release with
    *  people (SitSpot.release). */
   footprint: { min: [number, number]; max: [number, number] }; seat?: boolean; people?: boolean;
   /** Where the person packages of a release that has them are served (operator-m/operator-m.avatar.json under it): the digest

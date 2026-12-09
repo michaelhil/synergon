@@ -162,6 +162,34 @@ export function gripProfile(manifest: RigView["manifest"], side: "L" | "R" = "L"
   return { profile: d.profile, hold: d.hold ?? null, section: d.section ?? null };
 }
 
+/** What this binding, and the seated person's report (shared/person-model.ts), read of a station's description file: the
+ *  points and screens, the parts whose boxes the arms and legs are kept clear of, the pedal joints, and the numbers and
+ *  lists among its parameter records. */
+const SIDES = ["L", "R"], PEDALS = (PED.order as number[]).map(String);
+export const RIG_POINTS = ["D_seat_ref_live", "D_seat_front", "D_backrest_ref", "D_heel_rest", "S_mon_screen", "S_ts_screen",
+  ...SIDES.flatMap((S) => [`D_armrest_${S}`, `D_grip_${S}`, `D_grip_axis_${S}`, `D_pod_inner_${S}`]), ...PEDALS.map((n) => `D_pedal_face_${n}`)];
+export const RIG_DATUMS = ["D_seat_ref_live", "D_backrest_ref", ...SIDES.flatMap((S) => [`D_grip_axis_${S}`, `D_pod_inner_${S}`]), ...PEDALS.map((n) => `D_pedal_face_${n}`)];
+export const RIG_BOXES = SIDES.flatMap((S) => [`C_pod_shell_${S}`, `C_joy_base_${S}`, `C_joy_lever_${S}`]);
+export const RIG_JOINTS = PEDALS.map((n) => `J_pedal_${n}`);
+export const RIG_NUMBERS = ["monitor.active_arc", "monitor.active_height", "monitor.radius", "pedals.arm_reach", "pedals.heel_far_edge_x",
+  "pedals.heel_lip_x", "pedals.pad_face_offset", "pods.grip_radius", "pods.joy_pivot_height", "pods.pad_height", "pods.ts_ball_radius",
+  "pods.ts_ball_standoff", "seat.backrest_surface_x_at_cushion", "seat.cushion_front_lip_x", "seat.cushion_lip_radius",
+  "seat.cushion_top_z_front", "seat.cushion_top_z_rear", "seat.eye_cushion_compression", "seat.pan_width_rear",
+  "touchscreen.active_height", "touchscreen.active_width", "touchscreen.depth", "touchscreen.outer_height", "touchscreen.outer_width"];
+export const RIG_LISTS = ["pedals.heel_profile", "pedals.pad_size", "pedals.tray", "pods.grip_palm", "pods.pad_size", "pods.ts_mount_plate",
+  "seat.cushion_profile", "seat.cushion_sections"];
+/** What this binding needs of a station's description file and does not find there (as chairMissing does for a chair). A
+ *  release whose asset states the role station and misses one cannot be sat in. */
+export function rigMissing(manifest: Pick<Manifest, "components" | "surfaces" | "datums" | "joints" | "parameters">): string[] {
+  const has = new Set([...manifest.components, ...manifest.surfaces, ...manifest.datums].map((n) => n.id));
+  const datums = new Map(manifest.datums.map((d) => [d.id, d])), record = (k: string) => manifest.parameters[k]?.value;
+  return [...RIG_POINTS.filter((id) => !has.has(id)), ...RIG_DATUMS.filter((id) => has.has(id) && !datums.has(id)).map((id) => id + " (a datum)"),
+    ...SIDES.filter((S) => datums.has(`D_grip_axis_${S}`) && !datums.get(`D_grip_axis_${S}`)!.profile?.length).map((S) => `D_grip_axis_${S} profile`),
+    ...RIG_BOXES.filter((id) => !manifest.components.some((c) => c.id === id && c.bbox)).map((id) => id + " box"),
+    ...RIG_JOINTS.filter((id) => !manifest.joints.some((j) => j.id === id)),
+    ...RIG_NUMBERS.filter((k) => typeof record(k) !== "number"), ...RIG_LISTS.filter((k) => !Array.isArray(record(k)))];
+}
+
 export function rigBinding(person: BindingPerson, rig: RigView, aims?: PersonAims): FullRigBinding {
   const op = person.op, m = rig.manifest, notes: string[] = [];
   // the body's capsules: the baked person's fit where there is one; otherwise derived from the shape weights (body-fit.ts)
