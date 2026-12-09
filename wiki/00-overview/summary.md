@@ -116,9 +116,9 @@ The numbers below are those of the final, published build (SHA-256 `0b6d8248b63f
 | Model file | 719,872 bytes (0.72 MB; budget 4 MB); description file 0.22 MB | same |
 | Draw primitives | 67 (budget 80) | same |
 | Nodes, joints, reference frames | 89 nodes, 20 joints, 14 reference frames | same |
-| Parameter records by class | 305: measured 3, vendor 22, photo 80, assumed 179, invented 21 | same |
-| Parameter records by tier | critical 33 (31 of them measured, vendor or photo), layout 96, cosmetic 176 | same |
-| Photo measurements | 118 dimension records: 26 two-view, 60 single-view, 20 assumed, 7 recorded gaps, 3 owner, 2 vendor | [measurement results](../50-implementation/measurement-results.md) |
+| Parameter records by class | 305: measured 3, document 22, photo 80, assumed 179, invented 21 | same |
+| Parameter records by tier | critical 33 (31 of them measured, document or photo), layout 96, cosmetic 176 | same |
+| Photo measurements | 118 dimension records: 26 two-view, 60 single-view, 20 assumed, 7 recorded gaps, 3 owner, 2 document | [measurement results](../50-implementation/measurement-results.md) |
 | Build time | 0.19 s median (full build) | [timeline and performance](../50-implementation/timeline-and-performance.md#tool-performance) |
 | All checks | 4.2 s median, 20 checks | same |
 | Planning | 16 agents, 336 agent-minutes, 4.48 M tokens, about 3.5 h elapsed | [timeline and performance](../50-implementation/timeline-and-performance.md#every-agent-run) |

@@ -67,6 +67,7 @@ tags: [overview, glossary, reference]
 | Determinism | Building twice gives byte-identical files. Checked on every run | [checks](../40-method/checks.md#c-05) |
 | Deviation | A difference between what the approved plan said and what was done, numbered V-1 onward | [deviations](../30-plan/deviations.md) |
 | Dimension table | The measurement stage's output: one record per needed dimension with value, range, class, basis, tier and evidence (118 records) | [measurement results](../50-implementation/measurement-results.md) |
+| Document | A class: a value from a data sheet or drawing, such as a maker's published data (monitor size, pedal pitch); called vendor before 2026-12-09 | [filling gaps](../40-method/filling-gaps.md) |
 | Draw call, draw primitive | One instruction to the graphics chip to draw one piece of the model with one material. Fewer is faster; the model has 67 | [asset contract](../40-method/asset-contract.md) |
 | Drill | A planned test of re-adjustability: change parameters, enter a measured value, swap a purchased part, and rebuild. Not yet run | [ideas](../60-lessons/ideas.md#i-18) |
 | Emergency stop (E-stop) | The red mushroom button on the right pod | |
@@ -152,7 +153,6 @@ tags: [overview, glossary, reference]
 | Triangulate | Find a point in 3D where sight lines from two photos meet | [measuring from photos](../40-method/measuring-from-photos.md) |
 | Two-view | A basis: a point triangulated from two photos whose sight lines meet within a few pixels; the most reliable photo measurement | [filling gaps](../40-method/filling-gaps.md) |
 | Use (a live screen) | Operating the page on a screen: double-click it or press *Use*; the view turns to the screen and clicks, drags and keys go to the page until *Done*. Never saved, never seen by others | [live screen content](../50-implementation/live-screen-content.md) |
-| Vendor | A class: a value from a maker's published data (monitor size, pedal pitch) | [filling gaps](../40-method/filling-gaps.md) |
 | Viewer, asset renderer | The viewer is the page that shows a scene to people; the asset renderer is the tool page that makes every render of a single asset | [scene editor](../50-implementation/room-layout.md), [asset renderer](../50-implementation/asset-renderer.md) |
 | Viewer report (seen) | What an open browser says each live screen shows (a closed state such as showing or awaiting_click, with the run and view). Agents read it in `content.list` to check a change; it is a report, not proof | [live screen content](../50-implementation/live-screen-content.md) |
 | Workspace | The top level of the hierarchy Workspace → Project → Scene: a named collection of projects. (Before 2026-11-27 the word meant one shared scene; that product is retired.) | [workspaces, projects and scenes](../50-implementation/workspaces-projects-scenes.md) |

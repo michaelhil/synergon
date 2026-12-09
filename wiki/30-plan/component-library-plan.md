@@ -14,7 +14,7 @@ tags: [plan, components, leitbild, decisions]
 - **One shared tool.** It reads components, checks them, and answers which value is in force and why. Its master copy lives in Leitbild; Synergon carries a checked copy. This replaces [D-20](../20-decisions/decision-log.md#d-20).
 - **Clean house, as one programme.** The owner chose this over adding first and rewriting later ([D-80](../20-decisions/decision-log.md#d-80)). The step-0 counts show that the stored data to convert is small.
 - **The freeze.** From step 0, no new work may build on the forms the programme removes ([the freeze](#the-freeze)).
-- **Where it stands.** Steps 0 and 1 were released in both apps on 2026-12-09. Step 2, [the lifted view](#step-2-in-synergon-the-lifted-view), is built on a branch in both repositories and not yet released.
+- **Where it stands.** Steps 0 and 1 were released in both apps on 2026-12-09. Step 2, [the lifted view](#step-2-in-synergon-the-lifted-view), is built on a branch in both repositories, reviewed twice and changed after the reviews; not yet released.
 
 ## What the investigation found
 
@@ -97,12 +97,20 @@ dropped from the table, and the scenes pinned to them, still open.
 ## Step 2 in Synergon: the lifted view
 
 Every build writes the asset as the library sees it, beside the GLB, and a page of it
-([the asset contract](../40-method/asset-contract.md#1-files-of-an-asset)). Nothing stored changes and the parameter files
-stay the authority. The package learnt frames with joints whose position is a property, ports with values of their own,
-shape, and `[carried.<app>]` for what only one app reads; Leitbild runs the same new corpus cases. The class `vendor` is now
-`document` (27 records of Rig B). Rig B lifts to 324 parameter records (5 of them replace a record of `devices.toml`), 100
-frames, 20 joints and 2 ports; its five touchscreen sizes resolve to the build's values, each flagged as weaker than the
-data sheet it replaced, with both values on the page.
+([the asset contract](../40-method/asset-contract.md#1-files-of-an-asset)); each asset's page is published in the wiki
+([Rig B's](../80-reference/library/rig-b.md)). No value changes and the parameter files stay the authority. The package
+learnt frames with joints whose position is a property (a ball joint's roll, pitch and yaw as three, each with its own
+limits), ports that name the properties of their values, shape as a file with its checksum, and `[carried.<app>]` for what
+only one app reads; Leitbild runs the same new corpus cases. Rig B lifts to 324 parameter records (5 of them replace a
+record of `devices.toml`), 100 frames, 20 joints and 2 ports; its five touchscreen sizes resolve to the build's values,
+each flagged as weaker than the data sheet it replaced, with both values on the page. A kit test compares every edition's
+view with its build field by field.
+
+**The class `vendor` is now `document`** (27 records of Rig B). The values stay; the stored builds change. Every manifest
+lists the class order, so all 12 editions get new builds, and Rig B's GLB changes too (two parts carry the class). On
+release the housekeeping moves every stored scene and named version to the new builds and deletes the old builds no one
+uses. An old build that stays because a saved assessment pins it still says `vendor`: in the class view its two joystick
+bases show in the default colour. There is no compatibility code for it.
 
 ## What the programme does not fix
 

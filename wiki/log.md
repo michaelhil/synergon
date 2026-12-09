@@ -2313,3 +2313,25 @@ manifest (the manifest rounds to 1 µm); its five touchscreen sizes resolve to t
 edition's build is byte-identical to the one before but for the class word: the eleven other editions' GLBs are identical
 and their manifests differ only in the class order line; Rig B's GLB differs only in the class word of two parts, and its
 manifest in that word and the GLB's size and checksum. On branch `component-library-step2`; not released.
+
+## 2026-12-09 · Component library step 2 after two reviews
+
+Two independent reviews found no value that changes; the lifted view was changed as they asked. A ball joint's limits are
+offsets from its neutral (`shared/pose.ts`); the view wrote them as absolute, so the touchscreen arm's roll, at 0.41 rad
+± 0.52, read −0.52 to 0.52 instead of −0.11 to 0.93. A ball joint's roll, pitch and yaw are now three properties, each
+allowed neutral + lower to neutral + upper. Joint properties no longer claim `computed`: each takes the weakest class of the
+parameter records its neutral and limits read (`assumed` if none). Ports name the records of their load and rating
+(`values`), so a value is on the page once. The GLB is named by its file name, so the digest no longer depends on where the
+build was written. The frame convention (stored at neutral; a joint moves its frame by motion(value − neutral)) is in
+`build.toml`, the asset contract and the package's guide. The package: dots in property names only; shape takes only a
+file with its checksum; any second statement of a frame, port or shape is an error.
+C-122 was weaker than the gate: a reversed `replaces`, a wrong frame turn, a flipped joint axis, widened limits, a changed
+port kind and degrees written as radians all passed it. A kit test, `generator/lift.test.ts`, now builds every edition and
+compares its view with the manifest and the GLB's node tree field by field; *tested*: it fails under each of the six.
+C-122 keeps only "no error" and "every node a frame", and refuses a stale wiki page: each asset's page is now published
+under `wiki/80-reference/library/` by `bun run wiki library`, with an Allowed column and the file each value comes from.
+**What the class word changes when released.** No value changes, but every manifest lists the class order, so all 12
+editions get new builds (Rig B's GLB too: two parts carry the class). The release's housekeeping moves every stored scene
+and named version to the new builds and deletes the old builds no one uses. An old build kept because a saved assessment
+pins it still says `vendor`, so in the class view its two joystick bases show in the default colour; there is no
+compatibility code. On branch `component-library-step2`; not released.

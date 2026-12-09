@@ -51,12 +51,19 @@ and its first role never changed: its kept builds, and the scenes pinned to them
 adapter for every asset). `build/lifted/<asset>/<file>.toml`, one per parameter file, holds every record as written:
 value, unit, range, class and evidence; a record that replaces one of an earlier file says `replaces`, which is the load
 order; `tier` and `basis`, which the library does not read, travel in `[carried.synergon]`. `build/lifted/<asset>/build.toml`
-holds every node as a frame with its position and turn as built, each joint's neutral and limits as a property, the ports
-(load and rating from their parameter records, wiring carried) and the GLB with its checksum. `build/<asset>.page.txt` is
-the package's page of it: every number, its unit, how it is known, what it replaced, and the counts. The parameter files
-stay the authority. `bun run check` reads the view with `component.toml` (roots `assets/` and `build/lifted/`) and fails on
-any error and on a frame more than a micrometre from the manifest (C-122). Units the loader knows and the library's table
-does not (`in`, `ratio`, `A`) are listed in `assets/library.toml`.
+holds every node as a frame with its position and turn as built, each joint's position as a property (the neutral as its
+value, the limits as `allowed`; a ball joint's roll, pitch and yaw as three properties `<joint>.roll`, `.pitch`, `.yaw`,
+each allowed neutral + lower to neutral + upper), the ports (`values` names the parameter records of load and rating;
+wiring carried) and the GLB's file name with its checksum. A joint property's class is the weakest class of the parameter
+records its neutral and limits read, or `assumed` when it reads none; never `computed`. **Frames are stored at the
+neutral pose**: a joint moved to a value moves its frame by motion(value − neutral), after the frame's own position and
+turn, as `poseFromRest` does (`shared/pose.ts`). `build/<asset>.page.txt` is the package's page of it: every number,
+its unit, its limits, how it is known, the file that states it, what it replaced, and the counts. `bun run wiki library`
+publishes it as [the asset's page](../80-reference/library/rig-b.md) under `wiki/80-reference/library/`. The parameter
+files stay the authority. `bun run check` reads the view with `component.toml` (roots `assets/` and `build/lifted/`) and
+fails on any error, on a node of the manifest that is no frame, and on a stale wiki page (C-122); `generator/lift.test.ts`
+compares every edition's view with its build field by field. Units the loader knows and the library's table does not
+(`in`, `ratio`, `A`) are listed in `assets/library.toml`.
 
 The asset name is fixed to `rig-b` in `check`, `render`, `serve` and `dist` (**provisional**:
 `build` accepts `--asset`, the other tools do not yet).
