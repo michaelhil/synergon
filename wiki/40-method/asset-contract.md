@@ -42,21 +42,25 @@ assets/<asset>/
 writer's guide is `shared/components/GUIDE.md`). It holds the asset's roles, for example `roles = ["display", "wall-mounted"]`,
 and sometimes a `[carried.synergon]` table. Synergon's general code finds an asset by its roles alone and never by its
 name; only the editions table in `server/room-library.ts` names assets, and a test fails on a name anywhere else in the
-server, shared or viewer code.
+server, shared or viewer code. A furnished room's fixed instance ids that are spelled like an asset sit on lines marked
+`// instance id`.
 - The first role is the kind the asset is placed as (`station`, `desk`, `display`, `equipment`, `furniture`: `KINDS` in
   `shared/room.ts`); `wall-mounted` or `freestanding`, at most one, gives a display its variant.
-- `seat`: a person can be seated in it. The role also chooses the seat solver: a `station` (always a seat) seats its
-  person with the rig binding and bundles the person packages; any other seat takes the chair binding and the packages
-  of a station, and can be sat in only when its build has what that binding reads (its six points, the cushion's
-  compression record and the cushion surface).
+- `station`: a seat with its own binding, the rig binding; its editions carry the person packages. A person can be
+  seated in one whose build has what that binding reads (`rigMissing` in `viewer/src/person/rig-binding.ts`); one that
+  misses any of it is not a seat.
+- `seat`: a plain seat. A person is seated in it with the chair binding and drawn by the person packages of a station of
+  the library, when its build has what that binding reads (`chairMissing`: its six points, the cushion's compression
+  record and the cushion surface). A station does not also state `seat`.
 - `operator`, `supervisor` (desks), `tiled` (a display), `rack`, `power-distribution` and `floor-outlet` (equipment)
   say what a thing serves as where the demo rooms are furnished by role; a chair stands at an asset whose role is `desk`.
 - `[carried.synergon]` holds what Synergon reads of the asset beside its roles: `display-centre`, the member a reading of
   its display is bound to (the assessment), and `located-by`, the parameter records that locate the seated eye and each
-  screen (the viewing check). They travel to the public server beside the roles (`server/room-carried.json`).
+  screen (the viewing check). They travel to the public server with the roles, in one table keyed by asset
+  (`server/room-roles.json`).
 
 Every role is listed in `assets/library.toml`. No `is` yet: Synergon reads only the asset's own roles.
-`bun run check` holds these rules (C-121), a station without `seat` included. The build does not read the file, so a build is byte-identical with or
+`bun run check` holds these rules (C-121). The build does not read the file, so a build is byte-identical with or
 without it. An edition whose asset states no roles is not opened. A shipped asset's `component.toml` is never deleted
 and its first role never changed: its kept builds, and the scenes pinned to them, take the asset's current roles.
 

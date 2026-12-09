@@ -114,24 +114,11 @@ bases show white in the asset viewer and grey in the room view. There is no comp
 
 ## Step 3 in Synergon: seat by role, no asset name in general code
 
-Synergon's server, shared and viewer code now find every asset by its roles; only the editions table in
-`server/room-library.ts` names assets, and a test fails on a name anywhere else, comments included
-([what was built](../log.md#2026-12-09--component-library-step-3-seat-by-role-no-asset-name-in-general-code)).
-- **Seat by role.** The role `seat` says a person can be seated in a thing; `station` chooses the rig binding, any other
-  seat the chair binding. Both solvers stay ([D-69](../20-decisions/decision-log.md#d-69)). The test of a chair by its part
-  names (`isChair`) is gone, and so is the test of a desk by its points: a chair stands at an asset whose role is `desk`.
-- **The demo rooms are furnished by role**: an operator's and a supervisor's desk, a tiled display for the head wall, a
-  plain chair (a seat that is no station), the rack, the power distribution and the floor outlets.
-- **The assessments' name maps moved into the assets**, in `[carried.synergon]` of their `component.toml`, and travel to
-  the public server beside the roles.
-- **The editions table** holds an asset and a version per row. Where an edition's sources lie follows from them
-  (`assets/<asset>/releases/<version>/`). The row's order still matters: the first edition that states a role is the one
-  a furnished room takes. The digest is not in the table yet: it is computed when an edition is built, until step 4 adds
-  the lock.
-- **Unchanged.** Every seated pose of the demo rooms and of each seat, every report number, the viewing check's reply
-  and every edition's digest are equal before and after, and the demo's pictures are the same pixel for pixel. A made-up
-  station, chair, desk and display, with only roles and files, are placed, seated and assessed; the whole library under
-  made-up names furnishes the same rooms with the same people.
+Synergon's general code finds every asset by its roles; only the editions table names assets, and a test fails on a name
+anywhere else. `seat` is a plain seat (the chair binding), `station` a seat with its own (the rig binding); both solvers
+stay. Every seated pose, report number and picture is unchanged ([what was built](../log.md#2026-12-09--component-library-step-3-seat-by-role-no-asset-name-in-general-code)).
+For step 4: what Synergon reads of an asset beside its roles (`[carried.synergon]`) is keyed by asset, not frozen per
+edition, so a kept build takes its asset's current facts; it belongs in the build's manifest, which changes the digests.
 
 ## What the programme does not fix
 

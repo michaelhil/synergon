@@ -2406,3 +2406,30 @@ comments and pages included, and fails on the name of any asset that has a `comp
   and viewing check.
 - The step-3 items of the freeze are lifted from `CLAUDE.md`, D-80 and the programme page. On branch
   `component-library-step3`; not released.
+
+## 2026-12-09 · Component library step 3 after two reviews
+
+Two reviews passed the gate; the step was changed as they asked. On branch `component-library-step3`; not released.
+- **Seat and station.** `seat` now means a plain seat (the chair binding), `station` a seat with its own binding (the
+  rig binding); a station no longer states `seat`. `rigMissing` lists what the rig binding reads of a station (its
+  points and screens, the boxes of its pods and sticks, the pedal joints and 32 parameter records); a station that misses
+  any of it cannot be sat in, so a person seated there is refused instead of failing in the report. A test holds the
+  list complete: the binding over only the listed members and records gives the same result.
+- **One table per asset.** What each asset is, its roles and its `[carried.synergon]`, is one table keyed by asset and
+  one shipped file, `room-roles.json`; `room-carried.json` is gone. These facts are keyed by asset, not frozen per
+  edition; they belong in the build's manifest with step 4.
+- **Fixed instance ids.** The furnished rooms' ids spelled like an asset (the wall display, the supervisor desk, the
+  rack, the board and the floor boxes) are fixed words again, on two lines marked `// instance id`.
+- **What the name test reads** (`server/room-library.test.ts`): in `server/`, `shared/` and `viewer/`, every `.ts`,
+  `.mts`, `.tsx`, `.js`, `.json`, `.txt`, `.toml`, `.html` and `.css` file except tests (`*.test.ts`), fixture files
+  and `fixtures/` folders, plus every tool file the public server's and the page's bundles import (none today). It
+  reports the name of any asset with a `component.toml` in a string literal (in code, found with TypeScript's parser,
+  template parts included; in a data file, any quoted string) and in a path `assets/<name>` anywhere, comments and prose
+  included. A name in prose that is no path, or in an identifier, is not reported. Exempt: the editions table in
+  `server/room-library.ts` only, a line ending `// instance id`, and in a data file the value of an `"instance"` key. A
+  name made of pieces at run time is not seen; the test in `server/unseen-edition.test.ts` that furnishes both rooms
+  from the whole library under made-up names is the guard against that.
+- **Smaller.** The viewer's eye view of an operator looks at the display centre the asset names. The demo is offered by
+  the same rule the rooms are furnished by (`demoParts`), without a version check. `editionSources` always gives both
+  folders. The viewing check's fingerprint still covers every asset's located-by table: covering only the scene's would
+  change the fingerprint of every scene without a station.
