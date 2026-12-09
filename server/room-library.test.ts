@@ -307,6 +307,18 @@ test("no asset name in general code: the server, shared and viewer code find wha
   expect(files.flatMap(file => namings(file, readFileSync(join(root, file), "utf8"), names))).toEqual([]);
 });
 
+test("the furnished rooms take these editions: the editions table's order decides, so a change of it shows here", () => {
+  const took = (template: "demo" | "small") => {
+    const by = new Map(library.catalog.releases.map(r => [r.id, r.asset + "@" + r.version]));
+    return Object.fromEntries(newRoom("00000000-0000-4000-8000-0000000000e3", "Room", library.catalog, template).scene.instances.filter(i => !/^floor-box-[2-9]$/.test(i.id)).map(i => [i.id, by.get(i.release)]));
+  };
+  const shared = { "station-a": "rig-b@1", "station-b": "rig-b@1", "display-a": "floor-display@1", "desk-a": "operator-desk@1",
+    "equipment-rack": "equipment-rack@1", "distribution-board": "distribution-board@1", "floor-box-1": "floor-box@1" };
+  expect(took("demo")).toEqual({ ...shared, "wall-display": "video-wall@1", "desk-b": "operator-desk@1", "supervisor-desk": "supervisor-desk@1",
+    "chair-a": "task-chair@1", "chair-b": "task-chair@1", "chair-s": "task-chair@1" });
+  expect(took("small")).toEqual({ ...shared, "wall-display": "wall-display@2" });
+});
+
 test("an edition the code has never seen is what its roles say; one the installation does not know is refused", async () => {
   const { createRoomLibrary, releaseInventory } = await import("./room-installed.ts");
   const release = library.catalog.releases.find(r => r.kind === "equipment" && !r.people)!, base = release.modelUrl.replace(/model.glb$/, "");
