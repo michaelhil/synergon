@@ -1,0 +1,144 @@
+// A new edition the code has never seen can be placed, seated and assessed (component library, step 3). The editions below
+// are made up: real built files under a name no code knows, and nothing else but their roles and what Synergon reads of
+// them beside the roles (the two tables that travel beside the built files, room-roles.json and room-carried.json). No
+// line of code is added for them. And the furnished rooms, built from the whole library under made-up names, come out the
+// same as from the real one, every person's solve to the last digit: nothing in them was ever found by an asset's name.
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createViewingCheck } from "./assess.ts";
+import { createRoomLibrary, releaseInventory, type Carried, type Roles } from "./room-installed.ts";
+import { assetCarried, assetRoles, loadRoomLibrary } from "./room-library.ts";
+import { newRoom, roomCommand, type RoomRecord } from "./room-model.ts";
+import { bindScene } from "../shared/assessment.ts";
+import type { RoomCatalog, RoomRelease } from "../shared/room.ts";
+
+const dir = mkdtempSync(join(tmpdir(), "unseen-edition-"));
+let library: Awaited<ReturnType<typeof loadRoomLibrary>>;
+const files = new Map<string, Map<string, Buffer>>();
+beforeAll(async () => {
+  library = await loadRoomLibrary(join(dir, "build"));
+  for (const [path, bytes] of library.onDisk()) {
+    const [digest, ...rest] = path.split("/"), name = rest.join("/");
+    if (name !== "inventory.json") (files.get(digest!) ?? files.set(digest!, new Map()).get(digest!)!).set(name, bytes);
+  }
+}, 120_000);
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+/** A real edition's files under another asset name: its description file says the new name, nothing else changes. */
+function renamed(release: RoomRelease, asset: string) {
+  const payload = new Map(files.get(release.digest)!), manifest = JSON.parse(payload.get("manifest.json")!.toString());
+  manifest.asset = asset;
+  payload.set("manifest.json", Buffer.from(JSON.stringify(manifest)));
+  return { pin: asset + "@" + release.version + "#" + releaseInventory(payload).digest, payload };
+}
+/** The current edition whose files a made-up one borrows: the first that states these roles. */
+const like = (...roles: string[]) => library.catalog.releases.find(r => !r.retained && roles.every(x => r.roles?.includes(x)))!;
+function run(record: RoomRecord, catalog: RoomCatalog, id: string, args: object = {}) {
+  const r = roomCommand(record, catalog, { id, args, expectedVersion: record.scene.version });
+  if (r.record) Object.assign(record, r.record);
+  return r.result as any;
+}
+
+describe("a made-up seat, station, desk and display, with only roles and files", () => {
+  // the roles and the carried facts are new words in made-up tables: what a real installation would read from component.toml
+  const roles: Roles = { console: ["station", "seat"], stool: ["furniture", "seat"], bench: ["desk", "operator"], panel: ["display", "freestanding"] };
+  const carried: Carried = {
+    console: { "display-centre": "S_mon_screen", "located-by": { eye: ["seat.cushion_top_z_rear", "seat.eye_cushion_compression"], S_mon_screen: ["stand.monitor_centre"] } },
+    panel: { "display-centre": "D_screen_center" },
+  };
+  let catalog: RoomCatalog;
+  beforeAll(() => {
+    const lib = createRoomLibrary({ roles, carried });
+    for (const [asset, from] of [["console", like("station")], ["stool", like("seat", "furniture")], ["bench", like("desk")], ["panel", like("freestanding")]] as const) {
+      const { pin, payload } = renamed(from, asset);
+      lib.install(pin, payload);
+    }
+    catalog = lib.catalog;
+  });
+
+  test("each is what its roles say, and the seats take the solver their roles choose", () => {
+    const what = (asset: string) => { const r = catalog.releases.find(x => x.asset === asset)!; return { kind: r.kind, seat: !!r.seat, people: !!r.people, variant: r.variant ?? null }; };
+    expect(what("console")).toEqual({ kind: "station", seat: true, people: true, variant: null });
+    expect(what("stool")).toEqual({ kind: "furniture", seat: true, people: false, variant: null });
+    expect(what("bench")).toEqual({ kind: "desk", seat: false, people: false, variant: null });
+    expect(what("panel")).toEqual({ kind: "display", seat: false, people: false, variant: "freestanding" });
+    // a station is always a seat; what is read beside the roles is refused when it is not of its shape
+    const { pin, payload } = renamed(like("station"), "console");
+    expect(() => createRoomLibrary({ roles: { console: ["station"] } }).install(pin, payload)).toThrow("a station is a seat");
+    expect(() => createRoomLibrary({ roles, carried: { console: { "display-centre": 3 } as never } }).install(pin, payload)).toThrow("is malformed");
+  });
+
+  test("placed in an empty room, a person seated on each, the persons reported, the scene assessed", () => {
+    const record = newRoom("00000000-0000-4000-8000-0000000000e1", "Unseen", catalog, "empty"), id = (asset: string) => catalog.releases.find(r => r.asset === asset)!.id;
+    run(record, catalog, "instances.add", { release: id("console"), instance: "console-1", x: 2, y: 3, yaw: 90 });
+    run(record, catalog, "instances.add", { release: id("bench"), instance: "bench-1", x: 5.5, y: 2.2, yaw: 90 });
+    run(record, catalog, "instances.add", { release: id("stool"), instance: "stool-1", x: 5.5, y: 1.4, yaw: 90 });
+    run(record, catalog, "instances.add", { release: id("panel"), instance: "panel-1", x: 4, y: 5.2, yaw: -90 });
+    run(record, catalog, "person.add", { seat: "console-1", person: "at-console" });
+    run(record, catalog, "person.add", { seat: "stool-1", person: "on-stool", preset: "Median woman", sex: "female" });
+    expect(() => run(record, catalog, "person.add", { seat: "bench-1", person: "on-bench" })).toThrow("has no seat for a person");
+    const { people } = run(record, catalog, "person.report", { numbers: true });
+    expect(people.map((p: any) => [p.person, p.where.seated, p.where.as])).toEqual([["at-console", "console-1", "station"], ["on-stool", "stool-1", "task chair"]]);
+    for (const p of people) {
+      expect(p.eye_in_room_m.every(Number.isFinite)).toBe(true);
+      expect(p.eye_in_room_m[2]).toBeGreaterThan(1);
+      expect(p.eye_in_room_m[2]).toBeLessThan(1.5);
+      expect(Object.keys(p.numbers).length).toBeGreaterThan(2);
+    }
+    // the stool's person is drawn by the station's person packages, named by the person
+    expect(record.scene.people.find(p => p.id === "on-stool")!.sit!.release).toBe(id("console"));
+    // the viewing check: both seats, the station's own screen read with the records the asset names, the panel from both
+    const reply = createViewingCheck()(record.scene, catalog, { id: "assessment.check", args: {} });
+    expect(reply.seats.map(s => [s.seat, s.person])).toEqual([["console-1", "at-console"], ["stool-1", "on-stool"]]);
+    const subjects = new Set(reply.findings.map(f => f.key.subject.eye + " -> " + f.key.subject.target));
+    expect([...subjects]).toEqual(expect.arrayContaining(["console-1 -> console-1/S_mon_screen", "console-1 -> panel-1/S_screen", "stool-1 -> panel-1/S_screen"]));
+    const own = reply.findings.find(f => f.key.subject.target === "console-1/S_mon_screen")!;
+    expect(own.rests.basis).toBe("records");
+    expect(own.rests.records.map(r => [r.asset, r.key])).toEqual([["console", "stand.monitor_centre"], ["console", "seat.cushion_top_z_rear"], ["console", "seat.eye_cushion_compression"]]);
+    // the assessment's bindings: each display at the member its asset names
+    expect(bindScene(record.scene, catalog).filter(b => b.measure === "eye-display").map(b => b.roles.displayCentre)).toEqual([
+      { instance: "console-1", member: "S_mon_screen" }, { instance: "panel-1", member: "D_screen_center" }]);
+  });
+});
+
+describe("the whole library under names the code has never seen", () => {
+  test("the furnished rooms come out the same: every instance, every person, every report number and the viewing check", () => {
+    const realRoles = assetRoles(), realCarried = assetCarried(), roles: Roles = {}, carried: Carried = {}, pins = new Map<string, string>();
+    const lib = createRoomLibrary({ roles, carried });
+    library.catalog.releases.filter(r => !r.retained).forEach((release, i) => {
+      const asset = "unseen-" + i, { pin, payload } = renamed(release, asset);
+      roles[asset] = realRoles[release.asset]!;
+      if (realCarried[release.asset]) carried[asset] = realCarried[release.asset]!;
+      lib.install(pin, payload);
+      pins.set(release.id, pin);
+    });
+    expect(pins.size).toBe(12);
+    const swap = (text: string) => { for (const [a, b] of pins) text = text.split(a).join(b); return text; };
+    for (const template of ["demo", "small"] as const) {
+      const real = newRoom("00000000-0000-4000-8000-0000000000e2", "Room", library.catalog, template), unseen = newRoom("00000000-0000-4000-8000-0000000000e2", "Room", lib.catalog, template);
+      // the same scene, each release by its made-up pin; an asset's name where a reply gives it; and the cabling equipment's
+      // instances, which are named after their asset, by the made-up name
+      const names = new Map(library.catalog.releases.filter(r => !r.retained).map(r => [r.asset, { to: catalogAsset(lib.catalog, pins.get(r.id)!), equipment: r.kind === "equipment" }]));
+      const rename = (text: string) => {
+        for (const [a, { to, equipment }] of names) {
+          text = text.split(`"asset":"${a}"`).join(`"asset":"${to}"`);
+          if (equipment) text = text.replace(new RegExp(`"${a}(-\\d+)?(/[^"]*)?"`, "g"), (_, n, rest) => `"${to}${n ?? ""}${rest ?? ""}"`);
+        }
+        return text;
+      };
+      expect(JSON.parse(swap(rename(JSON.stringify(real.scene))))).toEqual(plain(unseen.scene));
+      expect(real.scene.people.filter(p => p.seat).length).toBe(template === "demo" ? 5 : 2);
+      // every person's report, the seated solves included, number for number
+      const report = (record: RoomRecord, catalog: RoomCatalog) => run(record, catalog, "person.report", { numbers: true });
+      expect(JSON.parse(swap(rename(JSON.stringify(report(real, library.catalog)))))).toEqual(plain(report(unseen, lib.catalog)));
+      // the viewing check, its findings and its words
+      const check = (record: RoomRecord, catalog: RoomCatalog) => { const { fingerprint, text, releases, ...rest } = createViewingCheck()(record.scene, catalog, { id: "assessment.check", args: {} }) as any; return rest; };
+      expect(JSON.parse(swap(rename(JSON.stringify(check(real, library.catalog)))))).toEqual(plain(check(unseen, lib.catalog)));
+    }
+  }, 120_000);
+});
+const catalogAsset = (catalog: RoomCatalog, pin: string) => catalog.releases.find(r => r.id === pin)!.asset;
+/** As the other side is compared: through JSON, as a reply is sent (an undefined field dropped, -0 written 0). */
+const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
