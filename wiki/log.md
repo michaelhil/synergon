@@ -2292,3 +2292,24 @@ roles (rig-b a station, the floor display freestanding, the wall display and the
 opens with both stations, the desks, the displays and the people seated. Leitbild released its side the same day
 (`9d955a096`): the package's master copy, commit `238726fad`, which `shared/components` was copied from, is now on
 Leitbild's `main`. Step 1's last test is a week of normal use with no fault traced to the package.
+
+## 2026-12-09 · Component library step 2: the lifted view
+
+Every build now also writes the asset as the shared component library sees it (`generator/lift.ts`, one adapter for every
+asset; not committed): beside the GLB, `build/lifted/<asset>/` holds one file per parameter file, with every record as
+written and the load order as `replaces`, `tier` and `basis` carried for Synergon, and `build.toml` with every node as a
+frame, each joint's neutral and limits as a property, the ports and the GLB with its checksum. `build/<asset>.page.txt` is
+the package's page of it: every number, its unit, how it is known, what it replaced, and the counts. `bun run check` reads
+the view with the asset's roles in every asset's part of the gate and fails on an error or on a frame more than a
+micrometre from the manifest (C-122). The class `vendor` is now `document`: the 27 records of Rig B's `devices.toml`, the
+class lists in `generator/params.ts`, `shared/manifest.ts` and `shared/runtime-params.ts`, the viewer's colours and words
+for the class, both copies of the asset contract and the method pages that name the class. `assets/library.toml` lists the
+three units the loader knows and the library's table does not (`in`, `ratio`, `A`).
+The package (master in Leitbild, copied to `shared/components`) gained frames, ports, shape and `[carried.<app>]` in a module
+of its own, `src/sections.ts`, with its own size and purity marks; property names may hold dots (`"desk.height"`); the page
+now says what a replaced value replaced, which it did not before (its pattern missed the "replaced" lines of the trail).
+*Tested*: Rig B lifts to 324 parameter records, 100 frames, 20 joints and 2 ports, every frame within 0.64 µm of the
+manifest (the manifest rounds to 1 µm); its five touchscreen sizes resolve to the build's values, each flagged. Every
+edition's build is byte-identical to the one before but for the class word: the eleven other editions' GLBs are identical
+and their manifests differ only in the class order line; Rig B's GLB differs only in the class word of two parts, and its
+manifest in that word and the GLB's size and checksum. On branch `component-library-step2`; not released.

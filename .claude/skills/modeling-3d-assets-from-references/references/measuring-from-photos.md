@@ -169,7 +169,7 @@ Use the highest-ranked source that applies and record which.
 | Rank | Source | Use when | Class | Basis |
 |---|---|---|---|---|
 | 1 | Measurement of this object | it exists | `measured` | `user`: who, when, with what |
-| 2 | Vendor drawing of a purchased part | the model is identified; if two candidates remain, carry both and let the range cover them | `vendor` | source, model, confidence |
+| 2 | Vendor drawing of a purchased part | the model is identified; if two candidates remain, carry both and let the range cover them | `document` | source, model, confidence |
 | 3 | Calculation from photos | section 4 gives a route | `photo` | the method, first in the evidence text |
 | 4 | Judged by eye in a photo | no calculation route | `assumed` | `by_eye` |
 | 5 | Same component on another instance | same product, no visible contradiction | `assumed` | `cross_instance` |

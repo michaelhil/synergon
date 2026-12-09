@@ -45,7 +45,7 @@ judge the same renderer.
 | Close-ups | `--set focus --fit <id>[,<id>] [--mode ids]` | a component framed on its own |
 | Photo-matched | `--set matched [--cam <photo>]` | render through the solved camera; ID colours; outlines drawn on the photo; a blend. Written to `private/renders/` |
 | Joint-limit poses | add `--pose J_x:<value>[,J_y:<value>]` | every unlocked joint at lower and upper limit: tears, parts leaving their carrier, parts passing through neighbours |
-| By data source | `--mode class` | which parts rest on measured, vendor, photo, assumed or invented values |
+| By data source | `--mode class` | which parts rest on measured, document, photo, assumed or invented values |
 | Reference frames | viewer parameter `frames=1` | where the frames sit and which way they point |
 
 Rules for looking:

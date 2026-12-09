@@ -1,6 +1,6 @@
 ---
 title: Checks
-tldr: Every automatic check of the asset and the platform, C-01 to C-121, with what each verifies, the real failure it exists to catch and its result. 
+tldr: Every automatic check of the asset and the platform, C-01 to C-122, with what each verifies, the real failure it exists to catch and its result. 
 status: living
 updated: 2026-12-09
 tags: [checks, quality, method, viewer]
@@ -246,12 +246,13 @@ do](../50-implementation/room-layout.md#what-an-edit-and-a-drag-do), [when the c
 ### The component library (2026-12-09)
 
 Added with step 1 of [the component library programme](../30-plan/component-library-plan.md#step-1-in-synergon-roles);
-both run in the default run, after the unit tests. The library's own corpus runs in `shared` (C-75).
+both run in the default run, after the unit tests. C-122 came with step 2 and runs in every asset's part, after the build. The library's own corpus runs in `shared` (C-75).
 
 | ID | Name as printed | Verifies, and how | The failure it exists to catch |
 |---|---|---|---|
 | C-120 | library copy | `shared/components/` has the digest recorded in `copied-from.json` with the Leitbild commit it was copied from (dot-files not counted). The master is Leitbild's `packages/components` at that commit | an accidental edit of the copy, which would make the two apps answer differently; it does not compare with Leitbild |
 | C-121 | components | Every `assets/<asset>/component.toml` and `assets/library.toml` checks without an error; every asset of the editions table has a `component.toml`; its first role is one of `KINDS` (`shared/room.ts`); at most one of `wall-mounted` and `freestanding`; no `is` | an edition that would be refused when the server starts, or placed as the wrong kind; a base whose roles the package shows but Synergon does not read |
+| C-122 | lifted view | The build's lifted view (`build/lifted/<asset>/`, [asset contract](asset-contract.md#1-files-of-an-asset)) read with the asset's `component.toml`: no error from the package; every frame, placed from the root by the lifted positions and turns, within a micrometre of the manifest's position for that node. Runs in every asset's part of the gate, after the build; prints the records, frames, joints, ports and carried sections | an adapter that drops, misplaces or misnames what the build made; a parameter file the library cannot read (an unknown unit, a value two files state with no order) |
 
 ## Check of the distribution build (`bun run dist`)
 

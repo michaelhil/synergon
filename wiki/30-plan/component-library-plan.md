@@ -14,7 +14,7 @@ tags: [plan, components, leitbild, decisions]
 - **One shared tool.** It reads components, checks them, and answers which value is in force and why. Its master copy lives in Leitbild; Synergon carries a checked copy. This replaces [D-20](../20-decisions/decision-log.md#d-20).
 - **Clean house, as one programme.** The owner chose this over adding first and rewriting later ([D-80](../20-decisions/decision-log.md#d-80)). The step-0 counts show that the stored data to convert is small.
 - **The freeze.** From step 0, no new work may build on the forms the programme removes ([the freeze](#the-freeze)).
-- **Where it stands.** Step 0 (decisions, rules, the freeze, counts) awaits the owner's review of both commits. Of step 1, the shared tool is built in Leitbild and the owner passed its two sample pages; Synergon's part, [roles](#step-1-in-synergon-roles), is built and not yet released.
+- **Where it stands.** Steps 0 and 1 were released in both apps on 2026-12-09. Step 2, [the lifted view](#step-2-in-synergon-the-lifted-view), is built on a branch in both repositories and not yet released.
 
 ## What the investigation found
 
@@ -93,6 +93,16 @@ Each asset states its roles in `component.toml`; an edition's kind, variant and 
 Synergon's copy of the shared tool ([what was built](../log.md#2026-12-09--component-library-step-1-in-synergon-roles)).
 The roles travel to the public server keyed by asset, not by edition as the plan said, so that kept builds of an edition
 dropped from the table, and the scenes pinned to them, still open.
+
+## Step 2 in Synergon: the lifted view
+
+Every build writes the asset as the library sees it, beside the GLB, and a page of it
+([the asset contract](../40-method/asset-contract.md#1-files-of-an-asset)). Nothing stored changes and the parameter files
+stay the authority. The package learnt frames with joints whose position is a property, ports with values of their own,
+shape, and `[carried.<app>]` for what only one app reads; Leitbild runs the same new corpus cases. The class `vendor` is now
+`document` (27 records of Rig B). Rig B lifts to 324 parameter records (5 of them replace a record of `devices.toml`), 100
+frames, 20 joints and 2 ports; its five touchscreen sizes resolve to the build's values, each flagged as weaker than the
+data sheet it replaced, with both values on the page.
 
 ## What the programme does not fix
 

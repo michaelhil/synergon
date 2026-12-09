@@ -34,6 +34,8 @@ assets/<asset>/
   src/lib/<group>-*.ts       optional helpers of a group
   build/<asset>.glb          compiled; not committed
   build/<asset>.manifest.json
+  build/lifted/<asset>/*.toml  the lifted view for the component library (below); not committed
+  build/<asset>.page.txt       its page
 ```
 
 `component.toml` is the asset's entry in the shared component library ([the programme](../30-plan/component-library-plan.md); the
@@ -44,6 +46,17 @@ person packages. Every role is listed in `assets/library.toml`. No `is` yet: Syn
 `bun run check` holds these rules (C-121). The build does not read the file, so a build is byte-identical with or
 without it. An edition whose asset states no roles is not opened. A shipped asset's `component.toml` is never deleted
 and its first role never changed: its kept builds, and the scenes pinned to them, take the asset's current roles.
+
+**The lifted view.** Every build also writes the asset as the library sees it, beside the GLB (`generator/lift.ts`, one
+adapter for every asset). `build/lifted/<asset>/<file>.toml`, one per parameter file, holds every record as written:
+value, unit, range, class and evidence; a record that replaces one of an earlier file says `replaces`, which is the load
+order; `tier` and `basis`, which the library does not read, travel in `[carried.synergon]`. `build/lifted/<asset>/build.toml`
+holds every node as a frame with its position and turn as built, each joint's neutral and limits as a property, the ports
+(load and rating from their parameter records, wiring carried) and the GLB with its checksum. `build/<asset>.page.txt` is
+the package's page of it: every number, its unit, how it is known, what it replaced, and the counts. The parameter files
+stay the authority. `bun run check` reads the view with `component.toml` (roots `assets/` and `build/lifted/`) and fails on
+any error and on a frame more than a micrometre from the manifest (C-122). Units the loader knows and the library's table
+does not (`in`, `ratio`, `A`) are listed in `assets/library.toml`.
 
 The asset name is fixed to `rig-b` in `check`, `render`, `serve` and `dist` (**provisional**:
 `build` accepts `--asset`, the other tools do not yet).
@@ -92,7 +105,7 @@ One record per independent number or list.
 value = 1.28                 # finite number, or a (nested) list of numbers
 unit = "m"                   # m | mm | cm | in | rad | deg | 1 | ratio | count | W | A
 range = 0.03                 # optional; ± in the same unit; non-negative
-class = "photo"              # measured | vendor | photo | assumed | invented
+class = "photo"              # measured | document | photo | assumed | invented
 basis = "by_eye"             # optional; user | by_eye | cross_instance | symmetry | convention | standard_default
 tier = "critical"            # critical | layout | cosmetic
 evidence = "One photo ray on the symmetry plane …"

@@ -26,7 +26,7 @@ Use the highest-ranked source that applies, and record which one.
 | Rank | Source | May be used when | `class` | `basis` |
 |---|---|---|---|---|
 | 1 | Real measurement of this object | it exists | `measured` | `user` (who, when, how, in the evidence text) |
-| 2 | Maker's drawing or data sheet of a purchased part | the model is identified; otherwise carry the candidates and let the range cover them | `vendor` | — |
+| 2 | Maker's drawing or data sheet of a purchased part | the model is identified; otherwise carry the candidates and let the range cover them | `document` | — |
 | 3 | Photo measurement by calculation | cameras are solved and the route is stated (two views, or one view plus a named assumption) | `photo` | — |
 | 4 | Judged by eye in a photo | no calculation route exists | `assumed` | `by_eye` |
 | 5 | The same component on another rig instance | same product, no visible contradiction | `assumed` | `cross_instance` |
@@ -35,7 +35,7 @@ Use the highest-ranked source that applies, and record which one.
 | 8 | Ergonomic standard or typical product value | only where a designer would plausibly have used it | `assumed` | `standard_default` |
 | 9 | Plain guess, or a modelling device, for completeness | nothing above applies | `invented` | — |
 
-Classes are ordered `measured > vendor > photo > assumed > invented`. "Invented" covers two things
+Classes are ordered `measured > document > photo > assumed > invented` (`document` was called `vendor` until December 2026). "Invented" covers two things
 in practice: guesses about parts no photo shows (the seat mechanism under the cushion) and numbers
 that only steer the mesh (segment counts of a shape list, bevel widths).
 

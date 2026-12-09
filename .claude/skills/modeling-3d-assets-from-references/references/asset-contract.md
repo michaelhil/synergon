@@ -31,6 +31,7 @@ an articulated desk lamp.
 | `assets/<asset>/params/devices.toml`, `<group>.toml`, `measured.toml` | every number, one record each |
 | `assets/<asset>/src/<group>.ts` (+ `src/lib/<group>-*.ts`) | one function per component id, returning meshes |
 | `assets/<asset>/build/<asset>.glb`, `<asset>.manifest.json` | compiled output; never edited, not committed |
+| `assets/<asset>/build/lifted/<asset>/*.toml`, `<asset>.page.txt` | the lifted view for the shared component library, written by every build (`generator/lift.ts`): one file per parameter file (file order as `replaces`, tier and basis carried), `build.toml` with frames, joint positions, ports and the GLB with its checksum; the page lists every number with its unit, class and what it replaced. `bun run check` fails on an error in it |
 
 The spec, parameters and generator code are the only editable authority. Photos, solved cameras
 and anything with photo pixels live under `private/` and are never deployed.
@@ -95,7 +96,7 @@ One record per independent number or list:
 value    = 0.42
 unit     = "m"
 range    = 0.02          # ± in the same unit; meant to contain the truth about 9 times in 10
-class    = "photo"       # measured | vendor | photo | assumed | invented
+class    = "photo"       # measured | document | photo | assumed | invented
 basis    = "by_eye"      # only for some classes, see below
 tier     = "layout"      # critical | layout | cosmetic
 evidence = "Two-view triangulation between photos 3 and 7 (31° between sight lines); ..."
@@ -104,7 +105,7 @@ evidence = "Two-view triangulation between photos 3 and 7 (31° between sight li
 - **Required:** `value`, `unit`, `class`, `tier`, `evidence`. The loader refuses an incomplete
   record and names it. Unknown fields, an unknown basis, or `assumed` without a basis are warnings.
 - **Class** is how the value is known, strongest first: `measured` (on this object, by a
-  person), `vendor` (published drawing of an identified purchased part), `photo` (calculated
+  person), `document` (published data sheet or drawing, such as of an identified purchased part), `photo` (calculated
   from photos), `assumed` (a stated basis but no calculation), `invented` (a plain guess or a
   modeling device such as a segment count).
 - **Basis:** `user` for measured; for assumed one of `by_eye`, `cross_instance`, `symmetry`,
