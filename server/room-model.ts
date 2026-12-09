@@ -63,8 +63,8 @@ export function demoParts(catalog: RoomCatalog) {
   const walls = catalog.releases.filter(r => !r.retained && hasRole(r, "display") && hasRole(r, "wall-mounted"));
   return station && display && walls.length ? { station, display, walls } : undefined;
 }
-/** A plain chair: the role seat (a station is a seat with its own binding). */
-const plainChair = (catalog: RoomCatalog) => current(catalog, "seat");
+/** A plain chair: the role seat, and no station (a station is a seat with its own binding, and never a room's chair). */
+const plainChair = (catalog: RoomCatalog) => catalog.releases.find(r => !r.retained && hasRole(r, "seat") && !hasRole(r, "station"));
 // The furnished rooms' instance ids that are spelled like an asset: fixed words, as stored scenes, the agents' scripts and the
 // wiki know them, whatever asset is placed there (the name test exempts a line that ends in the marker below).
 const WALL = "wall-display", SUPERVISOR_DESK = "supervisor-desk";                                      // instance id

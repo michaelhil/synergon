@@ -107,6 +107,14 @@ describe("a made-up station, seat, desk and display, with only roles and files",
   });
 });
 
+test("a station that also states seat is never a furnished room's chair", () => {
+  const roles = assetRoles(), lib = createRoomLibrary({ roles: Object.fromEntries(Object.entries(roles).map(([a, f]) => [a, f.roles[0] === "station" ? { ...f, roles: [...f.roles, "seat"] } : f])) });
+  for (const r of library.catalog.releases.filter(x => !x.retained)) lib.install(r.id, new Map(files.get(r.digest)!));
+  const scene = newRoom("00000000-0000-4000-8000-0000000000e4", "Room", lib.catalog, "demo").scene, release = (id: string) => lib.catalog.releases.find(r => r.id === scene.instances.find(i => i.id === id)!.release)!;
+  for (const chair of ["chair-a", "chair-b", "chair-s"]) expect([chair, release(chair).kind]).toEqual([chair, "furniture"]);
+  expect(run({ scene, history: [] }, lib.catalog, "person.report", {}).people.length).toBe(7);
+});
+
 describe("the whole library under names the code has never seen", () => {
   test("the furnished rooms come out the same: every instance, every person, every report number and the viewing check", () => {
     const realRoles = assetRoles(), roles: Roles = {}, pins = new Map<string, string>();
