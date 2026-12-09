@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { loadParams, CLASSES } from "./params.ts";
 import { loadSpec, assemble, paletteOf, NAME_PATTERN } from "./assemble.ts";
 import { writeGlb } from "./glb.ts";
+import { lift } from "./lift.ts";
 import { screenTextures } from "./textures.ts";
 import { ROOT, timeline } from "../tools/timeline.ts";
 
@@ -19,8 +20,9 @@ export async function build(opts: { asset?: string; paramsDir?: string; specDir?
   const asset = opts.asset ?? "rig-b", dir = join(ROOT, "assets", asset), outDir = opts.outDir ?? (opts.buildFolder ? join(ROOT, "work", opts.buildFolder, "build") : join(dir, "build"));
   const say = (m: string) => { if (!opts.quiet) console.log(m); };
   const messages: string[] = [];
-  const spec = loadSpec(opts.specDir ?? join(dir, "spec"));
-  const params = loadParams(opts.paramsDir ?? join(dir, "params"), spec.groups);
+  const specDir = opts.specDir ?? join(dir, "spec"), paramsDir = opts.paramsDir ?? join(dir, "params");
+  const spec = loadSpec(specDir);
+  const params = loadParams(paramsDir, spec.groups);
   const PALETTE = paletteOf(spec);   // the shared palette, plus this asset's own materials if its spec has any
   const asm = await assemble(spec, params, { srcDir: join(dir, "src"), only: opts.only, palette: PALETTE });
   if (asm.errors.length) {
@@ -72,6 +74,7 @@ export async function build(opts: { asset?: string; paramsDir?: string; specDir?
   const glbPath = join(outDir, `${asset}.glb`), manifestPath = join(outDir, `${asset}.manifest.json`);
   writeFileSync(glbPath, bytes);
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 1) + "\n");
+  lift({ asset, outDir, paramsDir, specDir, srcDir: join(dir, "src"), glbPath, spec, params, root: asm.root, manifest });
   const seconds = (performance.now() - t0) / 1000;
 
   for (const w of params.warnings) messages.push("warning: " + w);

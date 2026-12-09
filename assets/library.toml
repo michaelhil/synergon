@@ -7,3 +7,10 @@
 [roles.furniture]
 [roles.wall-mounted]
 [roles.freestanding]
+
+# The units the parameter loader (generator/params.ts) knows and the library's table (shared/components/src/units.toml)
+# does not; the lifted views (generator/lift.ts) write values in the units they were written in.
+[units]
+in = { of = "length", factor = 0.0254 }
+ratio = { of = "ratio", factor = 1 }
+A = { of = "current", factor = 1 }

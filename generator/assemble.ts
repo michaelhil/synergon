@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { type Vec3, type Mat4, identity, matMul, translation, matFromQuat, quatFromRpy, quatMul, rotationRpy, xformDir, xformPoint, norm } from "../shared/math.ts";
+import { type Vec3, type Quat, type Mat4, identity, matMul, translation, matFromQuat, quatFromRpy, quatMul, rotationRpy, xformDir, xformPoint, norm } from "../shared/math.ts";
 import { jointTransform, trsFromPose, type JointValue } from "../shared/pose.ts";
 import type { ManifestComponent, ManifestJoint, ManifestDatum, Box, ParamClass } from "../shared/manifest.ts";
 import { kit, type Kit, type Lamp, type Part, type Mesh, assertMesh, mergeParts, triangleCount } from "./kit.ts";
@@ -135,6 +135,9 @@ export function loadSpec(dir: string): Spec {
 
 export type BuiltComponent = ManifestComponent;
 export type BuiltJoint = ManifestJoint;
+/** glTF is Y-up: the root node is turned once, by this. x_gltf = x, y_gltf = z, z_gltf = -y. */
+export const GLTF_UP: Quat = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2];
+
 export interface Assembly {
   root: OutNode;
   components: BuiltComponent[];
@@ -338,8 +341,7 @@ export async function assemble(spec: Spec, params: ParamTable, opts: { srcDir: s
   }
   const rootId = Object.keys(spec.nodes).find((id) => !spec.nodes[id].parent)!;
   const root = out.get(rootId)!;
-  // glTF is Y-up: convert once, here. x_gltf = x, y_gltf = z, z_gltf = -y.
-  root.rotation = quatMul([-Math.SQRT1_2, 0, 0, Math.SQRT1_2], root.rotation);
+  root.rotation = quatMul(GLTF_UP, root.rotation);
   return { root, components, surfaces, joints, datums, omitted, missing, notBuilt, errors, bbox: { min: total.min.map(r6), max: total.max.map(r6) } };
 }
 

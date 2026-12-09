@@ -19,7 +19,7 @@ import { ROOT, timeline } from "./timeline.ts";
 import { build } from "../generator/build.ts";
 import { loadSpec, NAME_PATTERN } from "../generator/assemble.ts";
 import { poseFromRest, type JointValue, type Trs } from "../shared/pose.ts";
-import { matFromQuat } from "../shared/math.ts";
+import { matFromQuat, matMul, translation, type Quat, type Vec3 } from "../shared/math.ts";
 import type { Manifest } from "../shared/manifest.ts";
 import { distDigest, endTools, holdLock, powerSource, runTool, sleepsSince, stayAwake, versions, workingTree, writeReceipt, type CheckReceipt, type Ran } from "./gate.ts";
 import { findChrome } from "./render.ts";
@@ -123,6 +123,31 @@ try {
   if (manifest.parameters_unused.length) report("warn", "parameters", `${manifest.parameters_unused.length} record(s) read by nothing`, [manifest.parameters_unused.join(", ")]);
   report(true, "build", `${res.seconds.toFixed(2)} s`);
 } catch (e: any) { report(false, "parameters / build", String(e.message).split("\n")[0], String(e.message).split("\n").slice(1)); finish("aborted"); }
+
+// ---- 2a. the lifted view (generator/lift.ts, written by the build beside the GLB): the component library reads it with the
+// asset's roles and finds no error, and every frame, placed by the lifted positions and turns from the root down, lies within
+// a micrometre of the manifest's position for that node (components, surfaces, joints, datums).
+{
+  const { read, check, body, carried } = await import("../shared/components/src/index.ts");
+  const lib = read([join(ROOT, "assets"), join(glbPath, "..", "lifted")]), b = body(lib, asset), problems: string[] = [];
+  problems.push(...check(lib, asset).filter((f) => f.level === "error").map((f) => `${f.where}  ${f.text}`));
+  const placed = new Map<string, number[]>(), place = (id: string): number[] => {
+    if (id === "origin") return translation([0, 0, 0]);
+    const f = b.frames[id]!;
+    if (!placed.has(id)) placed.set(id, matMul(place(f.parent), matMul(translation(f.pos as Vec3), matFromQuat(f.rot as Quat))));
+    return placed.get(id)!;
+  };
+  let worst = 0;
+  if (!problems.length) for (const n of [...manifest.components, ...manifest.surfaces, ...manifest.joints, ...manifest.datums]) {
+    if (!b.frames[n.id]) { problems.push(`${n.id}: in the manifest, not a lifted frame`); continue; }
+    const w = place(n.id), d = Math.hypot(w[3] - n.origin[0], w[7] - n.origin[1], w[11] - n.origin[2]);
+    worst = Math.max(worst, d);
+    if (d > 1e-6) problems.push(`${n.id}: lifted at (${[w[3], w[7], w[11]].map((v) => v.toFixed(7))}), the manifest says (${n.origin})`);
+  }
+  const records = Object.values(lib.comps.get(asset)?.props ?? {}).flatMap((p) => p.stmts).filter((s) => !s.file.endsWith("/build.toml")).length;
+  const joints = Object.values(b.frames).filter((f) => f.joint).length, kept = Object.entries(carried(lib, asset)).map(([o, n]) => `${o} ${n}`).join(", ");
+  report(!problems.length, "lifted view", problems.length ? `${problems.length} problem(s)` : `${records} parameter records, ${Object.keys(b.frames).length} frames (${joints} joints), ${Object.keys(b.ports).length} ports, ${Object.keys(b.shape).length} shape; frames within ${(worst * 1e6).toFixed(3)} µm of the manifest; carried: ${kept || "none"} (build/${asset}.page.txt)`, problems);
+}
 
 // ---- 2b. shared code, server, tools and viewer: unit tests and, for the server, tests over real HTTP.
 // After the build on purpose: these tests read the built asset (assets/<asset>/build/), which a fresh checkout does not

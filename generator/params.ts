@@ -25,6 +25,8 @@ const convert = (v: ParamValue, k: number): ParamValue => (typeof v === "number"
 
 export class ParamTable {
   records = new Map<string, ParamRecord>();
+  /** Every record of every file as written, in load order, records later replaced included (generator/lift.ts). */
+  statements: { source: string; key: string; given: Record<string, unknown> }[] = [];
   warnings: string[] = [];
   /** reader id -> keys read */
   usage = new Map<string, Set<string>>();
@@ -92,6 +94,7 @@ function readFile(table: ParamTable, path: string, name: string, errors: string[
       const unknown = Object.keys(t).filter((f) => !["value", "unit", "range", "class", "basis", "tier", "evidence"].includes(f));
       if (unknown.length) table.warnings.push(`${name}: [${key}] unknown field(s) ${unknown.join(", ")}`);
       const prev = table.records.get(key);
+      table.statements.push({ source: name, key, given: t });
       table.records.set(key, {
         key, value: convert(t.value, u.k), unit: u.si, given: t.value, given_unit: String(t.unit),
         ...(t.range !== undefined ? { range: t.range * u.k } : {}),
