@@ -131,11 +131,12 @@ try {
 {
   const { read, check, body } = await import("../shared/components/src/index.ts"), { fenced, libraryPage } = await import("../generator/lift.ts");
   const mine = (await import("../server/room-library.ts")).editions.find((e) => e.asset === asset && !("paramsDir" in e) && !("specDir" in e));
-  const lib = read([join(ROOT, "assets"), join(glbPath, "..", "lifted")]), b = body(lib, asset), wiki = libraryPage(asset, mine?.version ?? "none");
+  const lib = read([join(ROOT, "assets"), join(glbPath, "..", "lifted")]), b = body(lib, asset), wiki = libraryPage(asset, mine?.version ?? "");
   const problems = check(lib, asset).filter((f) => f.level === "error").map((f) => `${f.where}  ${f.text}`);
   for (const n of [...manifest.components, ...manifest.surfaces, ...manifest.joints, ...manifest.datums]) if (!b.frames[n.id]) problems.push(`${n.id}: in the manifest, not a lifted frame`);
   const page = readFileSync(join(glbPath, "..", `${asset}.page.txt`), "utf8");
-  if (!existsSync(wiki) || !readFileSync(wiki, "utf8").includes(fenced(page))) problems.push(`${relative(ROOT, wiki)} is not the build's page; run 'bun run wiki library'`);
+  if (!mine) problems.push(`${asset} is not an edition built from its own params and spec in server/room-library.ts, so it has no page in the wiki`);
+  else if (!existsSync(wiki) || !readFileSync(wiki, "utf8").includes(fenced(page))) problems.push(`${relative(ROOT, wiki)} is not the build's page; run 'bun run wiki library'`);
   report(!problems.length, "lifted view", problems.length ? `${problems.length} problem(s)` : `no error, every node a frame, ${relative(ROOT, wiki)} up to date`, problems);
 }
 
