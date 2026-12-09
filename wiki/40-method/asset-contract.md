@@ -42,7 +42,8 @@ The first role is the kind the asset is placed as (`station`, `desk`, `display`,
 `shared/room.ts`); `wall-mounted` or `freestanding`, at most one, gives a display its variant; `station` bundles the
 person packages. Every role is listed in `assets/library.toml`. No `is` yet: Synergon reads only the asset's own roles.
 `bun run check` holds these rules (C-121). The build does not read the file, so a build is byte-identical with or
-without it. An edition whose asset states no roles is not opened.
+without it. An edition whose asset states no roles is not opened. A shipped asset's `component.toml` is never deleted
+and its first role never changed: its kept builds, and the scenes pinned to them, take the asset's current roles.
 
 The asset name is fixed to `rig-b` in `check`, `render`, `serve` and `dist` (**provisional**:
 `build` accepts `--asset`, the other tools do not yet).
@@ -117,7 +118,7 @@ How values, ranges and classes are chosen: [Filling gaps](filling-gaps.md).
 asset = "rig-b"
 title = "Rig B"
 groups = ["platform", "seat", "pods", "stand", "pedals"]
-# layer = "cabling"     # optional: an information layer's equipment (shown only while that layer is on; kind "equipment")
+# layer = "cabling"     # optional: an information layer's equipment (shown only while that layer is on; its kind is its first role)
 
 [nodes.C_stand_shelf]
 parent = "C_stand"                       # exactly one node has no parent: the root

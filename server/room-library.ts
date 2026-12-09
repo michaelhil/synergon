@@ -40,12 +40,18 @@ function collect(dir: string, prefix: string, files: Map<string, Buffer>) {
   }
 }
 
+/** The person packages an asset's editions carry: those of assets/manikin when its roles include station, else none. */
+export function peopleFiles(asset: string, roles: Roles) {
+  const files = new Map<string, Buffer>();
+  if (Object.hasOwn(roles, asset) && roles[asset]!.includes("station")) collect(join(ROOT, "assets", "manikin"), "manikin/", files);
+  return files;
+}
+
 /** Builds the current editions from source. Earlier builds stay in <data>/library-archive until the stored scenes have
  *  followed to the current ones (server/housekeeping.ts); one that a scene or a saved assessment still needs is kept and
  *  marked retained. */
 export async function loadRoomLibrary(buildDir: string) {
   const roles = assetRoles(), library = createRoomLibrary({ roles });
-  const manikin = join(ROOT, "assets", "manikin");
   const archive = join(dirname(buildDir), "library-archive"), current = new Set<string>();
   mkdirSync(archive, { recursive: true });
   const keep = (id: string, digest: string, payload: Map<string, Buffer>) => {
@@ -61,8 +67,7 @@ export async function loadRoomLibrary(buildDir: string) {
     const { asset, version } = edition, name = asset + "@" + version, dir = join(buildDir, name);
     const glb = join(dir, asset + ".glb"), manifest = join(dir, asset + ".manifest.json");
     if (!existsSync(glb) || !existsSync(manifest)) continue;
-    const payload = new Map([["model.glb", readFileSync(glb)], ["manifest.json", readFileSync(manifest)]]);
-    if (roles[asset]?.includes("station")) collect(manikin, "manikin/", payload);
+    const payload = new Map([["model.glb", readFileSync(glb)], ["manifest.json", readFileSync(manifest)], ...peopleFiles(asset, roles)]);
     const { digest } = releaseInventory(payload);
     keep(name + "#" + digest, digest, payload);
   }
@@ -72,8 +77,7 @@ export async function loadRoomLibrary(buildDir: string) {
     const specDir = "specDir" in edition ? join(ROOT, "assets", asset, edition.specDir) : undefined;
     const built = await build({ asset, paramsDir, specDir, outDir: join(buildDir, name), quiet: true });
     if (!built.ok) throw new Error(name + ": " + built.messages.join("\n"));
-    const payload = new Map([["model.glb", readFileSync(built.glbPath)], ["manifest.json", readFileSync(built.manifestPath)]]);
-    if (roles[asset]?.includes("station")) collect(manikin, "manikin/", payload);
+    const payload = new Map([["model.glb", readFileSync(built.glbPath)], ["manifest.json", readFileSync(built.manifestPath)], ...peopleFiles(asset, roles)]);
     const { digest } = releaseInventory(payload), id = name + "#" + digest;
     library.install(id, payload);
     current.add(id);

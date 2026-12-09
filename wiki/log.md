@@ -2268,5 +2268,16 @@ Two reviews of the entry above found nothing serious; their changes: the roles a
 the plan said, because by edition the kept builds of an edition dropped from the table, and the scenes pinned to them,
 stopped opening (`server/room-roles.json` now has one entry per asset). `component.toml` lost its `label`, a copy of the
 spec's title that nothing read. A new test installs every built edition under a name the code has never seen and finds
-the same kind, variant, seat and people; it fails when a name test is added anywhere. The component check (C-121)
+the same kind, variant, seat and people; it fails if any of the four depends on the asset's name in the install path
+(`server/room-installed.ts` and what it calls). The people bundling of the local build is held by its own test (below), and
+the text scan still covers the four files of that logic. The component check (C-121)
 now also holds the role rules, and the copy's drift check (C-120) ignores dot-files; both are in [checks](40-method/checks.md#the-component-library-2026-12-09).
+
+## 2026-12-09 · Component library roles: two more tests
+
+A third review found two gaps. Which person packages a local build bundles is now decided in one function
+(`peopleFiles` in `server/room-library.ts`), tested under a name the code has never seen, with and without `station`; the
+test fails if that choice is made from the name. A second test re-pins a built wall display as a version the editions
+table does not list (`wall-display@0`) and finds it opens as a wall-mounted display. The asset contract now says that a
+shipped asset's `component.toml` is never deleted and its first role never changed, and no longer says that a `layer`
+makes an asset equipment.

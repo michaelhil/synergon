@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Manifest } from "../shared/manifest.ts";
 import { servedAt } from "./room-installed.ts";
-import { assetRoles, loadRoomLibrary } from "./room-library.ts";
+import { assetRoles, loadRoomLibrary, peopleFiles } from "./room-library.ts";
 import { newRoom, roomCommand } from "./room-model.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "synergon-installed-room-"));
@@ -240,4 +240,21 @@ test("every edition installed under a name the code has never seen, with the sam
     const what = ({ kind, variant, seat, people }: typeof release) => ({ kind, variant, seat, people });
     expect({ asset, ...what(lib.catalog.releases[0]!) }).toEqual({ asset, ...what(release) });
   });
+});
+
+test("an asset's editions carry the person packages when its roles say station, whatever its name", () => {
+  const carried = peopleFiles("unseen", { unseen: ["station"] });
+  expect(carried.size).toBeGreaterThan(10);
+  expect([...carried.keys()].every(p => p.startsWith("manikin/"))).toBe(true);
+  expect(peopleFiles("unseen", { unseen: ["display", "freestanding"] }).size).toBe(0);
+  expect(peopleFiles("unseen", {}).size).toBe(0);
+});
+
+test("a kept build of a version missing from the editions table still opens, with its asset's roles", async () => {
+  const { createRoomLibrary, releaseInventory } = await import("./room-installed.ts");
+  const release = library.catalog.releases.find(r => r.asset === "wall-display" && !r.retained)!, base = release.modelUrl.replace(/model.glb$/, "");
+  const payload = new Map([["model.glb", library.files.get(base + "model.glb")!], ["manifest.json", library.files.get(base + "manifest.json")!]]);
+  const lib = createRoomLibrary({ roles: assetRoles() });
+  lib.install("wall-display@0#" + releaseInventory(payload).digest, payload);
+  expect(lib.catalog.releases[0]).toMatchObject({ kind: "display", variant: "wall", version: "0" });
 });
