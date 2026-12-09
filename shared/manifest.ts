@@ -2,7 +2,7 @@
 // generator (writer), the viewer and the tools (readers).
 import type { JointKinematics, JointValue } from "./pose.ts";
 
-export type ParamClass = "measured" | "vendor" | "photo" | "assumed" | "invented";
+export type ParamClass = "measured" | "document" | "photo" | "assumed" | "invented";
 export type ParamValue = number | ParamValue[];
 
 export interface ParamRecord {

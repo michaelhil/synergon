@@ -48,7 +48,7 @@ export async function build(opts: { asset?: string; paramsDir?: string; specDir?
       names: `${NAME_PATTERN.source} ; C_ component, J_ joint frame, D_ reference frame, S_ functional surface; _L/_R are the operator's left and right`,
       joints: "A joint is a node between a parent and a child component. Its transform is pose(pos, rpy) · motion(value): rotation about `axis` (revolute, radians) or translation along `axis` (prismatic, metres), axis given in the joint frame. The GLB stores the transform at value = neutral; to pose, right-multiply the stored transform by motion(value - neutral). Ball joints: neutral is roll/pitch/yaw; offsets are applied the same way as a roll/pitch/yaw rotation.",
       positions: "bbox and origin fields are in the frame above, at the neutral pose",
-      classes: "measured > vendor > photo > assumed > invented. A component's class is the least certain class among the non-cosmetic parameters it reads (mount frame included).",
+      classes: "measured > document > photo > assumed > invented. A component's class is the least certain class among the non-cosmetic parameters it reads (mount frame included).",
     },
     build: { partial, only: opts.only ?? null },
     groups: spec.groups,

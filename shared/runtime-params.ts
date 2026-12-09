@@ -7,7 +7,7 @@
 //
 // Used by tools/bundle.ts (the bundle refuses a file with a bad record), by tools/check.ts, and by viewer/src/person/
 // params.ts (which strips the full records itself when it runs under `bun test`).
-export const RUNTIME_CLASSES = ["measured", "vendor", "photo", "assumed", "invented"] as const;
+export const RUNTIME_CLASSES = ["measured", "document", "photo", "assumed", "invented"] as const;
 export const RUNTIME_TIERS = ["critical", "layout", "cosmetic"] as const;
 export const RUNTIME_BASES = ["user", "by_eye", "cross_instance", "symmetry", "convention", "standard_default", "literature", "look_dev"] as const;
 export const RUNTIME_UNITS = ["m", "mm", "deg", "rad", "s", "ms", "hz", "per_min", "deg_per_s", "m_per_s", "per_s", "1", "ratio", "count", "px", "texel", "linear_rgb", "kg", "frames_per_s", "V", "W", "A"] as const;

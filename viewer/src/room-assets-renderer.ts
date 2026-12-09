@@ -274,7 +274,7 @@ export class PlacedAsset {
     if(mode==="natural")return;
     if(mode==="evidence") {
       const cls=this.asset.manifest.components.find(n=>n.id===member)?.class;
-      const colours:Record<string,string>={measured:"#2e9e5b",vendor:"#2f7fd1",photo:"#e0a526",assumed:"#d9603b",invented:"#9a55c4"};
+      const colours:Record<string,string>={measured:"#2e9e5b",document:"#2f7fd1",photo:"#e0a526",assumed:"#d9603b",invented:"#9a55c4"};
       return colours[cls??""]??"#8a8f98";
     }
     let value=0;

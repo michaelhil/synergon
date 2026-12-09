@@ -111,7 +111,7 @@ test("the catalogue's accessors: a body measure, a parameter record with its ran
   expect(catalog.bodyMeasure!(station, base, "no such measure")).toBeUndefined();
   expect(catalog.parameter!(station, "stand.monitor_centre")).toEqual({ class: "photo", unit: "m", range: 0.04 });
   expect(catalog.parameter!(station, "seat.eye_cushion_compression")).toEqual({ class: "assumed", unit: "m", range: 0.015 });
-  expect(catalog.parameter!(station, "monitor.vesa")).toMatchObject({ class: "vendor", range: null });
+  expect(catalog.parameter!(station, "monitor.vesa")).toMatchObject({ class: "document", range: null });
   expect(catalog.parameter!(station, "no.such.record")).toBeUndefined();
   // the screen faces against its own x axis; the asset's forward (+x) is north in a station turned 90°
   const dot = (a: RoomPoint, b: RoomPoint) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

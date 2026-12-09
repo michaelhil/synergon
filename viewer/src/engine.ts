@@ -38,8 +38,8 @@ export const DEG = Math.PI / 180;
 export const m2w = (p: number[]) => new THREE.Vector3(p[0], p[2], -p[1]);          // model frame -> three world
 export const w2m = (v: THREE.Vector3): number[] => [v.x, -v.z, v.y];
 const STAGE_BOX: Box = { min: [-1.0, -1.0, -0.3], max: [1.0, 1.0, 1.6] }; // fixed framing for orthographic views (model frame)
-const CLASS_COLORS: Record<string, string> = { measured: '#2e9e5b', vendor: '#2f7fd1', photo: '#e0a526', assumed: '#d9603b', invented: '#9a55c4', none: '#8a8f98' };
-const CLASS_TEXT: Record<string, string> = { measured: 'measured on the rig', vendor: 'vendor data', photo: 'estimated from photos', assumed: 'assumed', invented: 'invented (modelling device)' };
+const CLASS_COLORS: Record<string, string> = { measured: '#2e9e5b', document: '#2f7fd1', photo: '#e0a526', assumed: '#d9603b', invented: '#9a55c4', none: '#8a8f98' };
+const CLASS_TEXT: Record<string, string> = { measured: 'measured on the rig', document: 'from a data sheet or drawing', photo: 'estimated from photos', assumed: 'assumed', invented: 'invented (modelling device)' };
 const VIEWS: Record<string, { dir?: number[]; up?: number[]; special?: boolean }> = {
   three_quarter: { dir: [-0.74, -0.6, 0.44] },
   front: { dir: [1, 0, 0] },

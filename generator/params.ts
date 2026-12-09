@@ -6,7 +6,7 @@
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-export const CLASSES = ["measured", "vendor", "photo", "assumed", "invented"] as const;
+export const CLASSES = ["measured", "document", "photo", "assumed", "invented"] as const;
 export const TIERS = ["critical", "layout", "cosmetic"] as const;
 export const BASES = ["user", "by_eye", "cross_instance", "symmetry", "convention", "standard_default"] as const;
 import type { ParamClass, ParamValue, ParamRecord } from "../shared/manifest.ts";
