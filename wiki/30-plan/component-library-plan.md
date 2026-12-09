@@ -89,21 +89,10 @@ So the conversions of steps 4 to 6 touch little real work. Step 8 ends the resto
 
 ## Step 1 in Synergon: roles
 
-Synergon carries a checked copy of the tool in `shared/components/`, with the Leitbild commit it came from and a digest
-of its files (`copied-from.json`); `bun run check` fails if the copy changes, runs the tool's own tests and checks every
-asset's `component.toml`.
-
-- Each asset that is an edition has a `component.toml` with its label and roles, such as `roles = ["display", "wall-mounted"]`
-  ([asset contract](../40-method/asset-contract.md#1-files-of-an-asset)). The manikin has none.
-- What an edition is comes from its roles alone: its kind is the first role, its variant comes from `wall-mounted` or
-  `freestanding`, and the person packages are bundled with a `station`. The old guess from part names and the asset
-  names in that logic are gone; a test fails if one comes back. Only the editions table in `server/room-library.ts`
-  names assets.
-- The public server never reads `assets/`, so the release carries the roles by edition (`asset@version`) in
-  `server/room-roles.json`, beside `server/room-catalog.json`. Kept older builds of an edition get the same roles. An
-  edition the installation does not know is refused: "This installation does not know what … is, so it cannot open it".
-- Nothing stored changes: all twelve editions keep their kind, variant, seat flag and digest, locally and in the packed
-  release, and every build is byte-identical.
+Each asset states its roles in `component.toml`; an edition's kind, variant and people come from them alone, checked by
+Synergon's copy of the shared tool ([what was built](../log.md#2026-12-09--component-library-step-1-in-synergon-roles)).
+The roles travel to the public server keyed by asset, not by edition as the plan said, so that kept builds of an edition
+dropped from the table, and the scenes pinned to them, still open.
 
 ## What the programme does not fix
 

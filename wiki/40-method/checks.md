@@ -1,8 +1,8 @@
 ---
 title: Checks
-tldr: Every automatic check of the asset and the platform, C-01 to C-119, with what each verifies, the real failure it exists to catch and its result. 
+tldr: Every automatic check of the asset and the platform, C-01 to C-121, with what each verifies, the real failure it exists to catch and its result. 
 status: living
-updated: 2026-12-03
+updated: 2026-12-09
 tags: [checks, quality, method, viewer]
 ---
 
@@ -243,6 +243,16 @@ do](../50-implementation/room-layout.md#what-an-edit-and-a-drag-do), [when the c
 | `viewer/src/credits.test.ts` | Every source under an attribution licence in the dressed packages' `PROVENANCE.json` is in `CREDITS.md`, and its title, author and licence are in the scripts the homepage and the scene page run at once | the scene page and the homepage showed dressed people without their credit until 2026-12-02 |
 | `viewer/src/home-prefetch.test.ts`, `viewer/src/live-connection.test.ts` | When the homepage fetches ahead and when it stops; the reconnect rules, also for a scene's stream | – |
 
+### The component library (2026-12-09)
+
+Added with step 1 of [the component library programme](../30-plan/component-library-plan.md#step-1-in-synergon-roles);
+both run in the default run, after the unit tests. The library's own corpus runs in `shared` (C-75).
+
+| ID | Name as printed | Verifies, and how | The failure it exists to catch |
+|---|---|---|---|
+| C-120 | library copy | `shared/components/` has the digest recorded in `copied-from.json` with the Leitbild commit it was copied from (dot-files not counted). The master is Leitbild's `packages/components` at that commit | an accidental edit of the copy, which would make the two apps answer differently; it does not compare with Leitbild |
+| C-121 | components | Every `assets/<asset>/component.toml` and `assets/library.toml` checks without an error; every asset of the editions table has a `component.toml`; its first role is one of `KINDS` (`shared/room.ts`); at most one of `wall-mounted` and `freestanding`; no `is` | an edition that would be refused when the server starts, or placed as the wrong kind; a base whose roles the package shows but Synergon does not read |
+
 ## Check of the distribution build (`bun run dist`)
 
 | Id | Verifies, and how | The failure it exists to catch | Result |
@@ -301,6 +311,6 @@ To `bun run check` (`tools/check.ts`):
    (a time limit and a message) and Chrome with `Browser.launch` or `launchChrome`, never by yourself.
 5. **Prove it can fail.** Break the model on purpose once and see the check go red with a useful
    message (the infrastructure agent did this with a zero-height cylinder and a misspelt key).
-6. Add a row here with the next free id (`C-120`), and say what it exists to catch.
+6. Add a row here with the next free id (`C-122`), and say what it exists to catch.
 
 To the scene page: a script `tools/room-*-check.ts` like the others, added to the list in the last block of `tools/check.ts`.

@@ -25,7 +25,7 @@ reading the code and the built manifest of round 2*). Terms are in the
 
 ```
 assets/<asset>/
-  component.toml             label and roles; the first role is the kind it is placed as (see below)
+  component.toml             roles; the first is the kind it is placed as (see below)
   params/devices.toml        purchased parts (maker's data)
   params/<group>.toml        one file per group named in the spec; all must exist
   params/measured.toml       optional; real measurements; read last
@@ -37,11 +37,12 @@ assets/<asset>/
 ```
 
 `component.toml` is the asset's entry in the shared component library ([the programme](../30-plan/component-library-plan.md); the
-writer's guide is `shared/components/GUIDE.md`). Today it holds two lines, for example `label = "Wall display"` and
-`roles = ["display", "wall-mounted"]`. The label is the spec's `title`. The first role is the kind the asset is placed
-as (`station`, `desk`, `display`, `equipment`, `furniture`); `wall-mounted` or `freestanding` gives a display its
-variant; `station` bundles the person packages. Every role is listed in `assets/library.toml`. The build does not read
-the file, so a build is byte-identical with or without it. An edition whose asset states no roles is not opened.
+writer's guide is `shared/components/GUIDE.md`). Today it holds one line, for example `roles = ["display", "wall-mounted"]`.
+The first role is the kind the asset is placed as (`station`, `desk`, `display`, `equipment`, `furniture`: `KINDS` in
+`shared/room.ts`); `wall-mounted` or `freestanding`, at most one, gives a display its variant; `station` bundles the
+person packages. Every role is listed in `assets/library.toml`. No `is` yet: Synergon reads only the asset's own roles.
+`bun run check` holds these rules (C-121). The build does not read the file, so a build is byte-identical with or
+without it. An edition whose asset states no roles is not opened.
 
 The asset name is fixed to `rig-b` in `check`, `render`, `serve` and `dist` (**provisional**:
 `build` accepts `--asset`, the other tools do not yet).

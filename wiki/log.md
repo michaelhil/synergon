@@ -2261,3 +2261,12 @@ and an edition the code has never seen gets its kind and variant from its roles 
 name `component.toml`; see [the programme](30-plan/component-library-plan.md#step-1-in-synergon-roles).
 *Tested*: all twelve editions keep kind, variant, seat flag and digest, locally and in a packed release opened as the
 public server opens it; every edition's build is byte-identical. On branch `component-library-step1`; not released.
+
+## 2026-12-09 · Component library roles after review
+
+Two reviews of the entry above found nothing serious; their changes: the roles are keyed by asset, not by edition as
+the plan said, because by edition the kept builds of an edition dropped from the table, and the scenes pinned to them,
+stopped opening (`server/room-roles.json` now has one entry per asset). `component.toml` lost its `label`, a copy of the
+spec's title that nothing read. A new test installs every built edition under a name the code has never seen and finds
+the same kind, variant, seat and people; it fails when a name test is added anywhere. The component check (C-121)
+now also holds the role rules, and the copy's drift check (C-120) ignores dot-files; both are in [checks](40-method/checks.md#the-component-library-2026-12-09).
