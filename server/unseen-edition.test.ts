@@ -66,7 +66,7 @@ describe("a made-up seat, station, desk and display, with only roles and files",
     expect(what("panel")).toEqual({ kind: "display", seat: false, people: false, variant: "freestanding" });
     // a station is always a seat; what is read beside the roles is refused when it is not of its shape
     const { pin, payload } = renamed(like("station"), "console");
-    expect(() => createRoomLibrary({ roles: { console: ["station"] } }).install(pin, payload)).toThrow("a station is a seat");
+    expect(() => createRoomLibrary({ roles: { console: ["station"] }, carried: {} }).install(pin, payload)).toThrow("a station is a seat");
     expect(() => createRoomLibrary({ roles, carried: { console: { "display-centre": 3 } as never } }).install(pin, payload)).toThrow("is malformed");
   });
 

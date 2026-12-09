@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Manifest } from "../shared/manifest.ts";
 import { servedAt } from "./room-installed.ts";
-import { assetRoles, loadRoomLibrary, peopleFiles } from "./room-library.ts";
+import { assetCarried, assetRoles, loadRoomLibrary, peopleFiles } from "./room-library.ts";
 import { newRoom, roomCommand } from "./room-model.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "synergon-installed-room-"));
@@ -195,7 +195,7 @@ test("a release whose manifest carries a malformed port is refused", async () =>
     manifest.datums.find((d: any) => d.id === "D_port_feed").port = port;
     const payload = new Map([["model.glb", library.files.get(base + "model.glb")!], ["manifest.json", Buffer.from(JSON.stringify(manifest))]]);
     const pin = "floor-box@1#" + releaseInventory(payload).digest;
-    expect(() => createRoomLibrary({ roles: assetRoles() }).install(pin, payload)).toThrow("Invalid port D_port_feed");
+    expect(() => createRoomLibrary({ roles: assetRoles(), carried: assetCarried() }).install(pin, payload)).toThrow("Invalid port D_port_feed");
   }
 });
 
@@ -232,7 +232,7 @@ test("an edition the code has never seen is what its roles say; one the installa
   manifest.asset = "kiosk";
   const payload = () => new Map([["model.glb", library.files.get(base + "model.glb")!], ["manifest.json", Buffer.from(JSON.stringify(manifest))]]);
   const pin = "kiosk@7#" + releaseInventory(payload()).digest;
-  const open = (roles: string[]) => { const lib = createRoomLibrary({ roles: { kiosk: roles } }); lib.install(pin, payload()); return lib.catalog.releases[0]!; };
+  const open = (roles: string[]) => { const lib = createRoomLibrary({ roles: { kiosk: roles }, carried: {} }); lib.install(pin, payload()); return lib.catalog.releases[0]!; };
   expect(open(["display", "wall-mounted"])).toMatchObject({ id: pin, kind: "display", variant: "wall", seat: false });
   expect(open(["desk", "freestanding"])).toMatchObject({ kind: "desk", variant: "freestanding" });
   expect(open(["furniture"]).variant).toBeUndefined();
@@ -240,7 +240,7 @@ test("an edition the code has never seen is what its roles say; one the installa
   // a seat without what the chair binding reads cannot be sat in, whatever its roles say; and a station is always a seat
   expect(open(["furniture", "seat"])).toMatchObject({ kind: "furniture", seat: false });
   expect(() => open(["wall-mounted"])).toThrow("kiosk@7 is a wall-mounted, which is not a kind this installation places");
-  expect(() => createRoomLibrary({ roles: assetRoles() }).install(pin, payload())).toThrow("This installation does not know what kiosk is, so it cannot open kiosk@7");
+  expect(() => createRoomLibrary({ roles: assetRoles(), carried: assetCarried() }).install(pin, payload())).toThrow("This installation does not know what kiosk is, so it cannot open kiosk@7");
 });
 
 test("every edition installed under a name the code has never seen, with the same roles, is the same kind, variant, seat and people", async () => {
@@ -254,7 +254,7 @@ test("every edition installed under a name the code has never seen, with the sam
   current.forEach((release, i) => {
     const payload = new Map(files.get(release.digest)!), manifest = JSON.parse(payload.get("manifest.json")!.toString()), asset = "unseen-" + i;
     manifest.asset = asset; payload.set("manifest.json", Buffer.from(JSON.stringify(manifest)));
-    const lib = createRoomLibrary({ roles: { [asset]: roles[release.asset]! } });
+    const lib = createRoomLibrary({ roles: { [asset]: roles[release.asset]! }, carried: {} });
     lib.install(asset + "@" + release.version + "#" + releaseInventory(payload).digest, payload);
     const what = ({ kind, variant, seat, people }: typeof release) => ({ kind, variant, seat, people });
     expect({ asset, ...what(lib.catalog.releases[0]!) }).toEqual({ asset, ...what(release) });
@@ -289,7 +289,7 @@ test("a kept build of a version missing from the editions table still opens, wit
   const { createRoomLibrary, releaseInventory } = await import("./room-installed.ts");
   const release = library.catalog.releases.find(r => r.asset === "wall-display" && !r.retained)!, base = release.modelUrl.replace(/model.glb$/, "");
   const payload = new Map([["model.glb", library.files.get(base + "model.glb")!], ["manifest.json", library.files.get(base + "manifest.json")!]]);
-  const lib = createRoomLibrary({ roles: assetRoles() });
+  const lib = createRoomLibrary({ roles: assetRoles(), carried: assetCarried() });
   lib.install("wall-display@0#" + releaseInventory(payload).digest, payload);
   expect(lib.catalog.releases[0]).toMatchObject({ kind: "display", variant: "wall", version: "0" });
 });

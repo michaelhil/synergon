@@ -240,7 +240,9 @@ function makeCatalog(sources:Map<string,Source>): RoomCatalog {
   }};
 }
 
-export function createRoomLibrary(options: {roles:Roles; carried?:Carried; retainPayload?:boolean; /** the address the files are served under */ at?:string}) {
+/** `roles` and `carried` are what this installation knows of each asset; both are given, so that no installation opens
+ *  an edition without what its assessments read of it. */
+export function createRoomLibrary(options: {roles:Roles; carried:Carried; retainPayload?:boolean; /** the address the files are served under */ at?:string}) {
   const at = options.at ?? "/library/";
   const sources = new Map<string,Source>(), files:Payload = new Map();
   const catalog = makeCatalog(sources);
@@ -306,7 +308,7 @@ export function readInstalledRelease({id,digest}:Pick<RoomRelease,"id"|"digest">
   }
   return payload;
 }
-export function loadInstalledRoomLibrary(descriptors:Pick<RoomRelease,"id"|"digest">[], directory:string, options: {roles:Roles; carried?:Carried; retainPayload?:boolean}) {
+export function loadInstalledRoomLibrary(descriptors:Pick<RoomRelease,"id"|"digest">[], directory:string, options: {roles:Roles; carried:Carried; retainPayload?:boolean}) {
   const library=createRoomLibrary(options);
   for (const pin of descriptors) library.install(pin.id,readInstalledRelease(pin,directory));
   return library;
