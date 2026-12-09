@@ -14,7 +14,7 @@ import { check, body, convert, declOf, find, read, resolve, type Body, type Comp
 import { matFromQuat, matMul, quatConj, quatFromAxisAngle, quatMul, translation, type Quat, type Vec3 } from "../shared/math.ts";
 import type { Manifest } from "../shared/manifest.ts";
 import { poseFromRest } from "../shared/pose.ts";
-import { editions } from "../server/room-library.ts";
+import { editions, editionSources } from "../server/room-library.ts";
 import { GLTF_UP, loadSpec, type Spec } from "./assemble.ts";
 import { build } from "./build.ts";
 import { evalExpr } from "./expr.ts";
@@ -41,8 +41,8 @@ function nodes(glb: string): Map<string, Node & { parent?: string }> {
 
 const out = mkdtempSync(join(tmpdir(), "synergon-lift-")), built: Built[] = [];
 beforeAll(async () => {
-  for (const e of editions as readonly { asset: string; version: string; paramsDir?: string; specDir?: string }[]) {
-    const dir = join(ROOT, "assets", e.asset), at = `${e.asset}@${e.version}`, specDir = join(dir, e.specDir ?? "spec"), paramsDir = join(dir, e.paramsDir ?? "params");
+  for (const e of editions) {
+    const dir = join(ROOT, "assets", e.asset), at = `${e.asset}@${e.version}`, s = editionSources(e), specDir = s.specDir ?? join(dir, "spec"), paramsDir = s.paramsDir ?? join(dir, "params");
     const r = await build({ asset: e.asset, paramsDir, specDir, outDir: join(out, at), quiet: true });
     if (!r.ok) throw new Error(`${at}: the build failed`);
     const spec = loadSpec(specDir), lib = read([join(ROOT, "assets"), join(out, at, "lifted")]);
