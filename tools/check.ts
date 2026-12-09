@@ -128,13 +128,27 @@ try {
 // After the build on purpose: these tests read the built asset (assets/<asset>/build/), which a fresh checkout does not
 // have (the first automatic deploy with them failed for that reason, 2026-11-24).
 if (!own) for (const [name, dir, what] of [
-  ["shared", "shared", "a person's look, body and postures, argument schemas, posed frames against an independent computation, the cabling layer's routes, lengths and fill"],
+  ["shared", "shared", "a person's look, body and postures, argument schemas, posed frames against an independent computation, the cabling layer's routes, lengths and fill; the component library's corpus"],
   ["tools", `tools/gate.test.ts tools/serve-port.test.ts tools/live-apps.test.ts${fast ? "" : " tools/browser-lifeline.test.ts"}`, `the gate itself: lock, time limits, sleeps, receipt, the rule for going back a release; one server per port; the contract probe against stand-in answers${fast ? "" : "; no Chrome outlives its tool"}`],
   ["server", "server", "scenes and projects over HTTP and MCP, undo, people and their reports, live content, cabling, the viewing check, packages, housekeeping; the public server's limits and guards, streams, release switch"],
   ["viewer", "viewer/src", "reconnect rules: backoff, one resync, wakes, no reconnect after disconnect (Leitbild's cases); the person's crease weights and pore pattern equal their reference implementations"],
 ] as const) {
   const r = await bunTest(...dir.split(" ").map((d) => join(ROOT, d))), out = lines(r);
   report(r.ok, name, r.ok ? `${(out.find((l) => /^\s*\d+ pass\b/.test(l)) ?? "").trim()} (${what})` : `bun test ${dir} failed`, r.ok ? [] : why(r, out.filter((l) => /\(fail\)|error|expect/i.test(l))));
+}
+
+// ---- 2c. the component library: Synergon's copy is the one recorded (its master is Leitbild's packages/components), and
+// every asset's component.toml checks without an error
+if (!own) {
+  const dir = join(ROOT, "shared", "components"), record = JSON.parse(readFileSync(join(dir, "copied-from.json"), "utf8"));
+  const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
+  const files = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => f !== "copied-from.json" && statSync(join(dir, f)).isFile()).sort();
+  const digest = sha(files.map((f) => sha(readFileSync(join(dir, f))) + "  " + f).join("\n"));
+  report(digest === record.sha256, "library copy", digest === record.sha256 ? `${files.length} files as copied from Leitbild ${record.commit}` : `shared/components differs from Leitbild ${record.commit}: copy the package again and record its digest ${digest}`);
+  const { read, check } = await import("../shared/components/src/index.ts");
+  const assets = join(ROOT, "assets"), lib = read([assets]), ids = readdirSync(assets).filter((id) => existsSync(join(assets, id, "component.toml")));
+  const errors = [...lib.findings.filter((f) => f.where.endsWith("/library.toml")), ...ids.flatMap((id) => check(lib, id))].filter((f) => f.level === "error");
+  report(!errors.length, "components", errors.length ? `${errors.length} error(s)` : `${ids.length} assets' component.toml without an error`, errors.map((f) => `${f.where}  ${f.text}`));
 }
 
 // ---- 3. determinism: a second build in a separate process must give the same bytes -------------------
