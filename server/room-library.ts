@@ -29,10 +29,10 @@ export const editions = [
 ] as const;
 
 /** Where an edition is built from: assets/<asset>/releases/<version>/params and /spec where those folders exist, else the
- *  asset's own params and spec. Undefined is the asset's own. */
+ *  asset's own params and spec. Both paths are absolute. */
 export function editionSources({ asset, version }: { asset: string; version: string }) {
-  const own = (what: "params" | "spec") => { const dir = join(ROOT, "assets", asset, "releases", version, what); return existsSync(dir) ? dir : undefined; };
-  return { paramsDir: own("params"), specDir: own("spec") };
+  const from = (what: "params" | "spec") => { const kept = join(ROOT, "assets", asset, "releases", version, what); return existsSync(kept) ? kept : join(ROOT, "assets", asset, what); };
+  return { paramsDir: from("params"), specDir: from("spec") };
 }
 
 /** What each asset is, from its component.toml (shared/components): its roles, and what Synergon reads of it beside them

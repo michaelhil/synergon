@@ -42,7 +42,7 @@ function nodes(glb: string): Map<string, Node & { parent?: string }> {
 const out = mkdtempSync(join(tmpdir(), "synergon-lift-")), built: Built[] = [];
 beforeAll(async () => {
   for (const e of editions) {
-    const dir = join(ROOT, "assets", e.asset), at = `${e.asset}@${e.version}`, s = editionSources(e), specDir = s.specDir ?? join(dir, "spec"), paramsDir = s.paramsDir ?? join(dir, "params");
+    const dir = join(ROOT, "assets", e.asset), at = `${e.asset}@${e.version}`, { specDir, paramsDir } = editionSources(e);
     const r = await build({ asset: e.asset, paramsDir, specDir, outDir: join(out, at), quiet: true });
     if (!r.ok) throw new Error(`${at}: the build failed`);
     const spec = loadSpec(specDir), lib = read([join(ROOT, "assets"), join(out, at, "lifted")]);

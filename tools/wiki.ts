@@ -639,7 +639,7 @@ if (import.meta.main) {
         const r = await build({ asset: e.asset, paramsDir, specDir, outDir: out, quiet: true });
         if (!r.ok || !r.manifest) throw new Error(`${e.asset} edition ${e.version}: the build failed`);
         const page = readFileSync(join(out, `${e.asset}.page.txt`), "utf8"), file = libraryPage(e.asset, e.version), old = existsSync(file) ? readFileSync(file, "utf8") : "";
-        const from = [paramsDir ? relative(dir, paramsDir) : "params", specDir ? relative(dir, specDir) : "spec"].map((d) => `\`assets/${e.asset}/${d}\``).join(" and ");
+        const from = [relative(dir, paramsDir), relative(dir, specDir)].map((d) => `\`assets/${e.asset}/${d}\``).join(" and ");
         const md = (day: string) => libraryMarkdown({ ...e, title: r.manifest!.title, from }, page, day);
         kept.add(file);
         if (old && old === md(/^updated: (.*)$/m.exec(old)?.[1] ?? "")) continue;

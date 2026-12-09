@@ -131,7 +131,8 @@ try {
 {
   const { read, check, body } = await import("../shared/components/src/index.ts"), { fenced, libraryPage } = await import("../generator/lift.ts");
   const { editions: all, editionSources } = await import("../server/room-library.ts");
-  const mine = all.find((e) => { const s = editionSources(e); return e.asset === asset && !s.paramsDir && !s.specDir; });
+  const own = (what: string) => join(ROOT, "assets", asset, what);
+  const mine = all.find((e) => { const s = editionSources(e); return e.asset === asset && s.paramsDir === own("params") && s.specDir === own("spec"); });
   const lib = read([join(ROOT, "assets"), join(glbPath, "..", "lifted")]), b = body(lib, asset), wiki = libraryPage(asset, mine?.version ?? "");
   const problems = check(lib, asset).filter((f) => f.level === "error").map((f) => `${f.where}  ${f.text}`);
   for (const n of [...manifest.components, ...manifest.surfaces, ...manifest.joints, ...manifest.datums]) if (!b.frames[n.id]) problems.push(`${n.id}: in the manifest, not a lifted frame`);
