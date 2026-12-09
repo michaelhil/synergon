@@ -631,15 +631,15 @@ if (import.meta.main) {
     timeline("wiki index", secs(), `${pages.length} pages, ${changed ? "written" : "unchanged"}`);
   } else if (cmd === "library") {
     const { build } = await import("../generator/build.ts"), { GENERATED, libraryMarkdown, libraryPage } = await import("../generator/lift.ts");
-    const { editions } = await import("../server/room-library.ts");
+    const { editions, editionSources } = await import("../server/room-library.ts");
     const tmp = mkdtempSync(join(tmpdir(), "synergon-library-")), written: string[] = [], kept = new Set<string>();
     try {
-      for (const e of editions as readonly { asset: string; version: string; paramsDir?: string; specDir?: string }[]) {
-        const dir = join(ROOT, "assets", e.asset), out = join(tmp, `${e.asset}-${e.version}`);
-        const r = await build({ asset: e.asset, paramsDir: e.paramsDir && join(dir, e.paramsDir), specDir: e.specDir && join(dir, e.specDir), outDir: out, quiet: true });
+      for (const e of editions) {
+        const dir = join(ROOT, "assets", e.asset), out = join(tmp, `${e.asset}-${e.version}`), { paramsDir, specDir } = editionSources(e);
+        const r = await build({ asset: e.asset, paramsDir, specDir, outDir: out, quiet: true });
         if (!r.ok || !r.manifest) throw new Error(`${e.asset} edition ${e.version}: the build failed`);
         const page = readFileSync(join(out, `${e.asset}.page.txt`), "utf8"), file = libraryPage(e.asset, e.version), old = existsSync(file) ? readFileSync(file, "utf8") : "";
-        const from = [e.paramsDir ?? "params", e.specDir ?? "spec"].map((d) => `\`assets/${e.asset}/${d}\``).join(" and ");
+        const from = [paramsDir ? relative(dir, paramsDir) : "params", specDir ? relative(dir, specDir) : "spec"].map((d) => `\`assets/${e.asset}/${d}\``).join(" and ");
         const md = (day: string) => libraryMarkdown({ ...e, title: r.manifest!.title, from }, page, day);
         kept.add(file);
         if (old && old === md(/^updated: (.*)$/m.exec(old)?.[1] ?? "")) continue;

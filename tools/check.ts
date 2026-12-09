@@ -130,7 +130,8 @@ try {
 // generator/lift.test.ts.
 {
   const { read, check, body } = await import("../shared/components/src/index.ts"), { fenced, libraryPage } = await import("../generator/lift.ts");
-  const mine = (await import("../server/room-library.ts")).editions.find((e) => e.asset === asset && !("paramsDir" in e) && !("specDir" in e));
+  const { editions: all, editionSources } = await import("../server/room-library.ts");
+  const mine = all.find((e) => { const s = editionSources(e); return e.asset === asset && !s.paramsDir && !s.specDir; });
   const lib = read([join(ROOT, "assets"), join(glbPath, "..", "lifted")]), b = body(lib, asset), wiki = libraryPage(asset, mine?.version ?? "");
   const problems = check(lib, asset).filter((f) => f.level === "error").map((f) => `${f.where}  ${f.text}`);
   for (const n of [...manifest.components, ...manifest.surfaces, ...manifest.joints, ...manifest.datums]) if (!b.frames[n.id]) problems.push(`${n.id}: in the manifest, not a lifted frame`);
@@ -172,9 +173,13 @@ if (!own) {
     if (!ids.includes(asset)) problems.push(`${at} is missing: the editions table builds ${asset}, so it needs its roles`);
     else if (!KINDS.some((k) => k === roles[0])) problems.push(`${at}: the first role, "${roles[0] ?? ""}", is not a kind (${KINDS.join(", ")})`);
     if (roles.includes("wall-mounted") && roles.includes("freestanding")) problems.push(`${at}: wall-mounted or freestanding, not both`);
+    if (roles.includes("station") && !roles.includes("seat")) problems.push(`${at}: a station is a seat; add the role seat`);
   }
+  // what Synergon reads beside the roles ([carried.synergon], server/room-installed.ts): only the words it knows
+  for (const [id, c] of Object.entries((await import("../server/room-library.ts")).assetCarried()))
+    for (const k of Object.keys(c)) if (k !== "display-centre" && k !== "located-by") problems.push(`assets/${id}/component.toml: [carried.synergon] ${k} is not read by Synergon (display-centre, located-by)`);
   for (const id of ids) if (lib.comps.get(id)?.is) problems.push(`assets/${id}/component.toml: no "is" yet; Synergon reads only an asset's own roles, while the package would show inherited ones`);
-  report(!problems.length, "components", problems.length ? `${problems.length} problem(s)` : `${ids.length} assets' component.toml without an error, every edition's asset with a kind`, problems);
+  report(!problems.length, "components", problems.length ? `${problems.length} problem(s)` : `${ids.length} assets' component.toml without an error, every edition's asset with a kind, every station a seat`, problems);
 }
 
 // ---- 3. determinism: a second build in a separate process must give the same bytes -------------------

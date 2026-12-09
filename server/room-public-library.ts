@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSy
 import { join } from "node:path";
 import type { RoomRelease } from "../shared/room.ts";
 import { sync, writeFolder } from "./durable.ts";
-import { createRoomLibrary, loadInstalledRoomLibrary, readInstalledRelease, servedAt, type Roles } from "./room-installed.ts";
+import { createRoomLibrary, loadInstalledRoomLibrary, readInstalledRelease, servedAt, type Carried, type Roles } from "./room-installed.ts";
 
 type Pin = Pick<RoomRelease, "id" | "digest">;
 const pinFile = (id: string) => createHash("sha256").update(id).digest("hex") + ".json";
@@ -20,6 +20,8 @@ export function openPublicRoomLibrary(release: string, data: string) {
   const shipped: Pin[] = JSON.parse(readFileSync(join(release, "server", "room-catalog.json"), "utf8"));
   // what each asset is: written beside the catalogue by tools/room-dist.ts; an edition of an asset missing from it is not opened
   const roles: Roles = JSON.parse(readFileSync(join(release, "server", "room-roles.json"), "utf8"));
+  // and what this server reads of each asset beside its roles, written beside them
+  const carried: Carried = JSON.parse(readFileSync(join(release, "server", "room-carried.json"), "utf8"));
   const archive = join(data, "public-library-v1"), receipts = join(archive, "pins");
   const skipped = { editions: 0, receipts: 0 }; let repaired = 0;
   const skip = (kind: keyof typeof skipped, what: string, e: unknown) => {
@@ -33,7 +35,7 @@ export function openPublicRoomLibrary(release: string, data: string) {
     if (!/^[0-9a-f]{64}$/.test(pin.digest) || !pin.id.endsWith("#" + pin.digest)) throw new Error("Malformed public pin");
     const folder = join(archive, pin.digest), receipt = join(receipts, pinFile(pin.id));
     if (existsSync(receipt) && existsSync(folder)) return;
-    const verified = loadInstalledRoomLibrary([pin], releaseLibrary(release), { roles });
+    const verified = loadInstalledRoomLibrary([pin], releaseLibrary(release), { roles, carried });
     if (!verified.catalog.transfer?.describe(pin.id).redistributable) throw new Error("Restricted public edition " + pin.id);
     const stage = mkdtempSync(join(archive, ".install-"));
     try {
@@ -65,7 +67,7 @@ export function openPublicRoomLibrary(release: string, data: string) {
       rmSync(join(receipts, name), { force: true }); install(pin); repaired++;
     }
   }
-  const { catalog, install: add, remove } = createRoomLibrary({ roles, retainPayload: false, at: "/api/library/" });
+  const { catalog, install: add, remove } = createRoomLibrary({ roles, carried, retainPayload: false, at: "/api/library/" });
   const own = new Set(shipped.map(p => p.id));
   for (const pin of pins.values()) {
     try { add(pin.id, readInstalledRelease(pin, archive)); }

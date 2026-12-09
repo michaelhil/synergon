@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { DEMO_WORKSPACE } from "./project-store.ts";
 import { LIMITS } from "./limits.ts";
 import { releaseInventory } from "./room-installed.ts";
-import { assetRoles, loadRoomLibrary } from "./room-library.ts";
+import { assetCarried, assetRoles, loadRoomLibrary } from "./room-library.ts";
 import { releaseLibrary } from "./room-public-library.ts";
 
 const root = mkdtempSync(join(tmpdir(), "synergon-public-")), release = join(root, "release"), running: Bun.Subprocess[] = [];
@@ -26,6 +26,7 @@ beforeAll(async () => {
   people = catalog.releases.find(r => r.people)!.peopleUrl!.split("/")[2]!;
   writeFileSync(join(release, "server", "room-catalog.json"), JSON.stringify(pins));
   writeFileSync(join(release, "server", "room-roles.json"), JSON.stringify(assetRoles()));
+  writeFileSync(join(release, "server", "room-carried.json"), JSON.stringify(assetCarried()));
   mkdirSync(join(release, "server", "standards"));
   cpSync(join(import.meta.dir, "..", "wiki", "85-standards", "checks"), join(release, "server", "standards", "checks"), { recursive: true });
 }, 120_000);

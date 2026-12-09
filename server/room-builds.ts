@@ -1,6 +1,6 @@
 // A stored scene follows the current build of its assets (owner, 2026-12-02: no old builds on the server). A scene pins exact
-// builds (rig-b@1#<digest>); when an asset is built again, every stored scene that pins an older build of the same edition
-// (rig-b@1) is moved to the new one, by the rules of instances.swap: the placement, the ID and the explicit adjustments stay.
+// builds (<asset>@1#<digest>); when an asset is built again, every stored scene that pins an older build of the same edition
+// (<asset>@1) is moved to the new one, by the rules of instances.swap: the placement, the ID and the explicit adjustments stay.
 // Nothing a person placed may get lost on the way, so a scene is moved as a whole or not at all, and not when an adjustment,
 // an aim, a screen or a cable of it would find nothing on the new build. Pure: the store writes (project-store.ts renew).
 import { isDeepStrictEqual } from "node:util";

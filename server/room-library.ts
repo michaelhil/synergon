@@ -5,16 +5,20 @@ import { dirname, join } from "node:path";
 import { build } from "../generator/build.ts";
 import { ROOT } from "../tools/timeline.ts";
 import { writeFolder } from "./durable.ts";
-import { read } from "../shared/components/src/index.ts";
-import { createRoomLibrary, releaseInventory, type Roles } from "./room-installed.ts";
+import { body, read } from "../shared/components/src/index.ts";
+import { createRoomLibrary, releaseInventory, type Carried, type Roles } from "./room-installed.ts";
 
-/** The editions this installation builds. What each one is comes from its asset's roles, never from its name. */
+/** The editions this installation builds: the one place in general code that names an asset. What each one is comes from its
+ *  asset's roles, never from its name. Each row is an asset and a version; where its sources lie follows from them
+ *  (editionSources). The order is the order the library lists them in, so the first edition that states a role is the one a
+ *  furnished scene takes (server/room-model.ts). The digest each build gets is computed when it is built (step 4 of the
+ *  component library programme writes it here, with a lock). */
 export const editions = [
   { asset: "rig-b", version: "1" },
   { asset: "floor-display", version: "1" },
-  { asset: "floor-display", version: "2", paramsDir: "releases/2/params" },
+  { asset: "floor-display", version: "2" },
   { asset: "wall-display", version: "1" },
-  { asset: "wall-display", version: "2", paramsDir: "releases/2/params", specDir: "releases/2/spec" },
+  { asset: "wall-display", version: "2" },
   { asset: "operator-desk", version: "1" },
   { asset: "supervisor-desk", version: "1" },
   { asset: "video-wall", version: "1" },
@@ -24,11 +28,27 @@ export const editions = [
   { asset: "equipment-rack", version: "1" },
 ] as const;
 
+/** Where an edition is built from: assets/<asset>/releases/<version>/params and /spec where those folders exist, else the
+ *  asset's own params and spec. Undefined is the asset's own. */
+export function editionSources({ asset, version }: { asset: string; version: string }) {
+  const own = (what: "params" | "spec") => { const dir = join(ROOT, "assets", asset, "releases", version, what); return existsSync(dir) ? dir : undefined; };
+  return { paramsDir: own("params"), specDir: own("spec") };
+}
+
 /** Each asset's roles, from its component.toml (shared/components). Keyed by asset, not by edition, so that kept builds
  *  of an edition dropped from the table still open. They travel beside the built files (tools/room-dist.ts), since the
  *  public server never reads assets/. */
 export function assetRoles(): Roles {
   return Object.fromEntries([...read([join(ROOT, "assets")]).comps].map(([id, c]) => [id, c.roles]));
+}
+/** What Synergon reads of each asset beside its roles: the [carried.synergon] table of its component.toml, keyed and
+ *  travelling like the roles (room-carried.json beside room-roles.json). */
+export function assetCarried(): Carried {
+  const lib = read([join(ROOT, "assets")]);
+  return Object.fromEntries([...lib.comps.keys()].flatMap(id => {
+    const own = body(lib, id).carried.filter(c => c.owner === "synergon").map(c => c.data);
+    return own.length ? [[id, Object.assign({}, ...own)]] : [];
+  }));
 }
 
 function collect(dir: string, prefix: string, files: Map<string, Buffer>) {
@@ -40,7 +60,7 @@ function collect(dir: string, prefix: string, files: Map<string, Buffer>) {
   }
 }
 
-/** The person packages an asset's editions carry: those of assets/manikin when its roles include station, else none. */
+/** The person packages an asset's editions carry: those of the person model (its folder below) when its roles include station, else none. */
 export function peopleFiles(asset: string, roles: Roles) {
   const files = new Map<string, Buffer>();
   if (Object.hasOwn(roles, asset) && roles[asset]!.includes("station")) collect(join(ROOT, "assets", "manikin"), "manikin/", files);
@@ -51,7 +71,7 @@ export function peopleFiles(asset: string, roles: Roles) {
  *  followed to the current ones (server/housekeeping.ts); one that a scene or a saved assessment still needs is kept and
  *  marked retained. */
 export async function loadRoomLibrary(buildDir: string) {
-  const roles = assetRoles(), library = createRoomLibrary({ roles });
+  const roles = assetRoles(), library = createRoomLibrary({ roles, carried: assetCarried() });
   const archive = join(dirname(buildDir), "library-archive"), current = new Set<string>();
   mkdirSync(archive, { recursive: true });
   const keep = (id: string, digest: string, payload: Map<string, Buffer>) => {
@@ -73,9 +93,7 @@ export async function loadRoomLibrary(buildDir: string) {
   }
   for (const edition of editions) {
     const { asset, version } = edition, name = asset + "@" + version;
-    const paramsDir = "paramsDir" in edition ? join(ROOT, "assets", asset, edition.paramsDir) : undefined;
-    const specDir = "specDir" in edition ? join(ROOT, "assets", asset, edition.specDir) : undefined;
-    const built = await build({ asset, paramsDir, specDir, outDir: join(buildDir, name), quiet: true });
+    const built = await build({ asset, ...editionSources(edition), outDir: join(buildDir, name), quiet: true });
     if (!built.ok) throw new Error(name + ": " + built.messages.join("\n"));
     const payload = new Map([["model.glb", readFileSync(built.glbPath)], ["manifest.json", readFileSync(built.manifestPath)], ...peopleFiles(asset, roles)]);
     const { digest } = releaseInventory(payload), id = name + "#" + digest;

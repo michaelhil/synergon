@@ -80,16 +80,12 @@ const BODIES: Record<Sex, { median: object; near: object }> = {
 /** Seated solves one seat can need: two bodies for each named eye (the median and the one on its side) and the person
  *  as placed. The public allowance counts in these; a test holds the number to the named eyes and to what is solved. */
 export const SOLVES_PER_SEAT = 5;
-/** Which parameter records of an asset locate an end of a sight line: its seated eye, and each of its screens. The
- *  names only; class and range are read from the release's own records, never typed here. An asset or screen that is
- *  not listed states no range. */
-const LOCATED_BY: Record<string, Record<string, string[]>> = {
-  "rig-b": {
-    eye: ["seat.cushion_top_z_rear", "seat.eye_cushion_compression"],
-    S_mon_screen: ["stand.monitor_centre"],
-    S_ts_screen: ["pods.ts_base_xy", "pods.ts_base_height", "pods.ts_arm_length"],
-  },
-};
+/** Which parameter records of an asset locate an end of a sight line: its seated eye, and each of its screens. The asset
+ *  says so (located-by in its component.toml's [carried.synergon], RoomRelease.carried); class and range are read from the
+ *  release's own records, never typed here. An asset or screen that names none states no range. */
+const locatedBy = (release: RoomRelease) => release.carried?.["located-by"];
+/** Every asset's table, as the inputs' fingerprint holds it: keyed by asset, each once. */
+const locatedTables = (catalog: RoomCatalog) => Object.fromEntries(catalog.releases.flatMap(r => { const t = locatedBy(r); return t ? [[r.asset, t]] : []; }));
 const MEASURE_WORDS: Record<MeasureKind, string> = {
   "elevation": "vertical viewing angle", "plan-angle": "horizontal viewing angle",
   "normal-angle": "viewing angle off the display's centre line, seen from above",
@@ -274,7 +270,7 @@ function solveSeat(scene: RoomScene, catalog: RoomCatalog, h: Handles, seat: Sea
 /** What the words of a pair rest on: the records that locate both ends, when the asset states ranges for them. */
 function restsOn(catalog: RoomCatalog, seat: Seat, pair: Pair): Finding["rests"] {
   if (pair.instance.id !== seat.instance.id) return { basis: "layout values", records: [], rangeMm: null };
-  const table = LOCATED_BY[seat.release.asset], keys = table?.eye && table[pair.member] ? [...table[pair.member]!, ...table.eye] : null;
+  const table = locatedBy(seat.release), keys = table?.eye && table[pair.member] ? [...table[pair.member]!, ...table.eye] : null;
   const records = (keys ?? []).map(key => {
     const p = catalog.parameter?.(seat.instance, key);
     return p && p.unit === "m" && p.range !== null && p.range > 0 && p.class !== "invented" ? { asset: seat.release.asset, key, class: p.class, rangeMm: p.range * 1000 } : null;
@@ -529,7 +525,7 @@ export function createViewingCheck(options: ViewingCheckOptions = {}) {
     if (options.publicMode && (seats.length > caps.seats || pairs.some(p => p.length > caps.targets_per_seat)))
       throw refuse("public_limit", "This call would check more than " + caps.seats + " seats, or more than " + caps.targets_per_seat + " targets for one seat.", "Name one viewer and one target, or run it on a local installation.");
 
-    const fingerprint = assessmentPin({ schema: SCHEMA, scene: content(scene), checks: selected, numbers: ASSESS, located: LOCATED_BY,
+    const fingerprint = assessmentPin({ schema: SCHEMA, scene: content(scene), checks: selected, numbers: ASSESS, located: locatedTables(catalog),
       plan: { seats: seats.map(s => s.instance.id), pairs: pairs.map(p => p.map(x => x.key)), variants: selected.map(c => variant(c) ?? null), seatCount } });
     // the solved eyes depend on the scene alone, not on the checks, the variant or the target asked for: they are kept
     // per scene and seat, so only a seat not yet solved for this scene plans solves

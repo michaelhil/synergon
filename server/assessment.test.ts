@@ -10,10 +10,11 @@ const entry=readFileSync(resolve(import.meta.dir,"../wiki/85-standards/workstati
 const rules=parseAssessmentRules(entry),screen=rules.find(r=>r.measure==="eye-display")!;
 function asset(asset:string,member:string,station:boolean):RoomRelease {
   const digest=(station?"a":"b").repeat(64);
-  return {asset,id:asset+"@1#"+digest,label:asset,digest,version:"1",kind:station?"station":"display",seat:station,
+  // the member a reading is bound to is the one the asset names beside its roles, whatever the asset is called
+  return {asset,id:asset+"@1#"+digest,label:asset,digest,version:"1",kind:station?"station":"display",seat:station,carried:{"display-centre":member},
     anchor:[0,0,0],footprint:{min:[-.1,-.1],max:[.1,.1]},members:[{id:member,label:"Screen"}],joints:[],modelUrl:"/model",manifestUrl:"/manifest"};
 }
-const station=asset("rig-b","S_mon_screen",true), display=asset("floor-display","D_screen_center",false);
+const station=asset("console","S_mon_screen",true), display=asset("panel","D_screen_center",false);
 const catalog:RoomCatalog={releases:[station,display],point:i=>i.release===station.id?[.6,0,1]:[0,0,1],eye:()=>[0,0,1]};
 function fixture() {
   const {scene}=newRoom("22789024-3caa-409a-bccc-ea03966308f7","Test fixture",catalog);

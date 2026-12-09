@@ -1,6 +1,6 @@
 import { doorClearance } from "./room-geometry.ts";
 import { openingSpan } from "./room-shape.ts";
-import { roomPoint, type RoomCatalog, type RoomPoint, type RoomRef, type RoomScene } from "./room.ts";
+import { roomPoint, type RoomCatalog, type RoomPoint, type RoomRef, type RoomRelease, type RoomScene } from "./room.ts";
 
 export const EVALUATOR = "synergon-screening/1";
 export const WIKI = "/wiki/85-standards/workstation-screening.html";
@@ -43,7 +43,9 @@ export interface ProfileInfo {
   settings:Settings;settingsPin:string;rules:Rule[];saved:Array<{id:string;name:string;revision:number}>;
 }
 
-const displayMembers:Record<string,string> = {"rig-b":"S_mon_screen","floor-display":"D_screen_center","wall-display":"D_screen_center"};
+/** The member a reading of a display is bound to: the one its asset names (display-centre in its component.toml's
+ *  [carried.synergon], RoomRelease.carried); an asset that names none is not read. */
+const displayCentre = (release:RoomRelease) => release.carried?.["display-centre"];
 export function bindScene(scene:RoomScene,catalog:RoomCatalog):Binding[] {
   // a station's own display is read from its own seated person; any other display from the scene's first seated person
   // (a person in a task chair is not such a reader: this measurement solves the operating posture of a station's seat)
@@ -51,8 +53,9 @@ export function bindScene(scene:RoomScene,catalog:RoomCatalog):Binding[] {
   const bindings:Binding[] = [];
   for (const instance of scene.instances) {
     const release = catalog.releases.find(r=>r.id===instance.release);
-    if (!release || !Object.hasOwn(displayMembers,release.asset)) continue;
-    const roles:Record<string,RoomRef> = {displayCentre:{instance:instance.id,member:displayMembers[release.asset]}};
+    const member = release && displayCentre(release);
+    if (!member) continue;
+    const roles:Record<string,RoomRef> = {displayCentre:{instance:instance.id,member}};
     const own = scene.people.find(p=>p.seat===instance.id);
     if (own) roles.eye={instance:instance.id,member:"eye"}; else if (eye) roles.eye=eye;
     bindings.push({id:"reading/"+instance.id,measure:"eye-display",roles});
@@ -97,7 +100,7 @@ function measureDisplay(scene:RoomScene,catalog:RoomCatalog,roles:Binding["roles
   if (!host || !seated || roles.eye.member!=="eye" || !catalog.eye) return "Bind the eye of a seated operator.";
   if (seated.state.posture!=="operating") return "The eye solver supports the operating posture for this measurement.";
   const release = catalog.releases.find(r=>r.id===target?.release);
-  if (!target || !release || displayMembers[release.asset]!==roles.displayCentre.member || !release.members.some(m=>m.id===roles.displayCentre.member)) return "Bind the active centre of a supported display surface.";
+  if (!target || !release || displayCentre(release)!==roles.displayCentre.member || !release.members.some(m=>m.id===roles.displayCentre.member)) return "Bind the active centre of a supported display surface.";
   const eye = roomPoint(host,catalog.eye(host,seated.state)), display = roomPoint(target,catalog.point(target,roles.displayCentre.member));
   if (![...eye,...display].every(Number.isFinite)) return "The geometry solver could not locate both roles.";
   return {nominal:Math.hypot(eye[0]-display[0],eye[1]-display[1],eye[2]-display[2]),points:[eye,display] as [RoomPoint,RoomPoint],edges:[]};
