@@ -19,7 +19,7 @@ import { ROOT, timeline } from "./timeline.ts";
 import { build } from "../generator/build.ts";
 import { loadSpec, NAME_PATTERN } from "../generator/assemble.ts";
 import { poseFromRest, type JointValue, type Trs } from "../shared/pose.ts";
-import { matFromQuat, matMul, translation, type Quat, type Vec3 } from "../shared/math.ts";
+import { matFromQuat } from "../shared/math.ts";
 import type { Manifest } from "../shared/manifest.ts";
 import { distDigest, endTools, holdLock, powerSource, runTool, sleepsSince, stayAwake, versions, workingTree, writeReceipt, type CheckReceipt, type Ran } from "./gate.ts";
 import { findChrome } from "./render.ts";
@@ -92,7 +92,7 @@ if (!nested) {
 
 if (!nested) {
   const r = await bunTest(join(ROOT, "generator")), out = lines(r);
-  report(r.ok, "kit tests", r.ok ? (out.find((l) => /^\s*\d+ pass\b/.test(l)) ?? "").trim() + " (known-answer tests of the geometry kit, expressions and pose function)" : "bun test generator failed", r.ok ? [] : why(r, out.filter((l) => /fail|error|expect/i.test(l))));
+  report(r.ok, "kit tests", r.ok ? (out.find((l) => /^\s*\d+ pass\b/.test(l)) ?? "").trim() + " (known-answer tests of the geometry kit, expressions and pose function; every edition's lifted view against its build)" : "bun test generator failed", r.ok ? [] : why(r, out.filter((l) => /fail|error|expect/i.test(l))));
 }
 
 // the server must never show error pages with code to visitors (R3b F4; security review S10)
@@ -125,28 +125,16 @@ try {
 } catch (e: any) { report(false, "parameters / build", String(e.message).split("\n")[0], String(e.message).split("\n").slice(1)); finish("aborted"); }
 
 // ---- 2a. the lifted view (generator/lift.ts, written by the build beside the GLB): the component library reads it with the
-// asset's roles and finds no error, and every frame, placed by the lifted positions and turns from the root down, lies within
-// a micrometre of the manifest's position for that node (components, surfaces, joints, datums).
+// asset's roles and finds no error, every node of the manifest is a frame of it, and the asset's page in the wiki is the
+// build's page. Field by field against the build: generator/lift.test.ts.
 {
-  const { read, check, body, carried } = await import("../shared/components/src/index.ts");
-  const lib = read([join(ROOT, "assets"), join(glbPath, "..", "lifted")]), b = body(lib, asset), problems: string[] = [];
-  problems.push(...check(lib, asset).filter((f) => f.level === "error").map((f) => `${f.where}  ${f.text}`));
-  const placed = new Map<string, number[]>(), place = (id: string): number[] => {
-    if (id === "origin") return translation([0, 0, 0]);
-    const f = b.frames[id]!;
-    if (!placed.has(id)) placed.set(id, matMul(place(f.parent), matMul(translation(f.pos as Vec3), matFromQuat(f.rot as Quat))));
-    return placed.get(id)!;
-  };
-  let worst = 0;
-  if (!problems.length) for (const n of [...manifest.components, ...manifest.surfaces, ...manifest.joints, ...manifest.datums]) {
-    if (!b.frames[n.id]) { problems.push(`${n.id}: in the manifest, not a lifted frame`); continue; }
-    const w = place(n.id), d = Math.hypot(w[3] - n.origin[0], w[7] - n.origin[1], w[11] - n.origin[2]);
-    worst = Math.max(worst, d);
-    if (d > 1e-6) problems.push(`${n.id}: lifted at (${[w[3], w[7], w[11]].map((v) => v.toFixed(7))}), the manifest says (${n.origin})`);
-  }
-  const records = Object.values(lib.comps.get(asset)?.props ?? {}).flatMap((p) => p.stmts).filter((s) => !s.file.endsWith("/build.toml")).length;
-  const joints = Object.values(b.frames).filter((f) => f.joint).length, kept = Object.entries(carried(lib, asset)).map(([o, n]) => `${o} ${n}`).join(", ");
-  report(!problems.length, "lifted view", problems.length ? `${problems.length} problem(s)` : `${records} parameter records, ${Object.keys(b.frames).length} frames (${joints} joints), ${Object.keys(b.ports).length} ports, ${Object.keys(b.shape).length} shape; frames within ${(worst * 1e6).toFixed(3)} µm of the manifest; carried: ${kept || "none"} (build/${asset}.page.txt)`, problems);
+  const { read, check, body } = await import("../shared/components/src/index.ts"), { fenced, libraryPage } = await import("../generator/lift.ts");
+  const lib = read([join(ROOT, "assets"), join(glbPath, "..", "lifted")]), b = body(lib, asset), wiki = libraryPage(asset);
+  const problems = check(lib, asset).filter((f) => f.level === "error").map((f) => `${f.where}  ${f.text}`);
+  for (const n of [...manifest.components, ...manifest.surfaces, ...manifest.joints, ...manifest.datums]) if (!b.frames[n.id]) problems.push(`${n.id}: in the manifest, not a lifted frame`);
+  const page = readFileSync(join(glbPath, "..", `${asset}.page.txt`), "utf8");
+  if (!existsSync(wiki) || !readFileSync(wiki, "utf8").includes(fenced(page))) problems.push(`${relative(ROOT, wiki)} is not the build's page; run 'bun run wiki library'`);
+  report(!problems.length, "lifted view", problems.length ? `${problems.length} problem(s)` : `no error, every node a frame, ${relative(ROOT, wiki)} up to date`, problems);
 }
 
 // ---- 2b. shared code, server, tools and viewer: unit tests and, for the server, tests over real HTTP.

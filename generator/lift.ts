@@ -4,17 +4,21 @@
 //                               evidence; a record that replaces one of an earlier file says so (`replaces`, the load order);
 //                               tier and basis, which the library does not read, travel in [carried.synergon]
 //   lifted/<asset>/build.toml   from the build: every node as a frame (parent, position and turn as built), each joint's
-//                               position as a property (neutral, limits as allowed), the ports, and the GLB with its checksum
-//   <asset>.page.txt            the package's page: every number, its unit, how it is known, what it overrode, the counts
+//                               position as a property (neutral as value, limits as allowed; a ball joint's roll, pitch and yaw
+//                               as three), the ports (their load and rating name parameter records), and the GLB's name and
+//                               checksum
+//   <asset>.page.txt            the package's page: every number, its unit, its limits, how it is known, its file
 // `lifted` is a second library root beside assets/: read([assets, lifted]) gives the asset with its roles and its view.
+// The asset's page in the wiki (wiki/80-reference/library/<asset>.md) is this page, written by `bun run wiki library`.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import { quatMul, type Quat } from "../shared/math.ts";
 import type { Manifest } from "../shared/manifest.ts";
 import { digest, read, show } from "../shared/components/src/index.ts";
 import { GLTF_UP, type Spec } from "./assemble.ts";
+import { evalExpr } from "./expr.ts";
 import type { OutNode } from "./glb.ts";
-import type { ParamTable } from "./params.ts";
+import { CLASSES, type ParamTable } from "./params.ts";
 import { ROOT } from "../tools/timeline.ts";
 
 /** TOML for generated files: keys quoted when they need it, tables inline. */
@@ -24,6 +28,8 @@ const toml = (x: unknown): string => Array.isArray(x) ? `[${x.map(toml).join(", 
 const table = (name: string, fields: Record<string, unknown>) => [`[${name}]`, ...Object.entries(fields).filter(([, v]) => v !== undefined).map(([k, v]) => `${key(k)} = ${toml(v)}`)];
 /** Nanometres and ten digits of a turn: well inside the micrometre the frames are checked to (the manifest rounds to 1e-6). */
 const r9 = (v: number) => Math.round(v * 1e9) / 1e9 || 0, r10 = (v: number) => Math.round(v * 1e10) / 1e10 || 0;
+/** A ball joint's position, [roll, pitch, yaw], as three properties. */
+export const BALL = ["roll", "pitch", "yaw"];
 
 export interface LiftInput { asset: string; outDir: string; paramsDir: string; specDir: string; srcDir: string; glbPath: string; spec: Spec; params: ParamTable; root: OutNode; manifest: Manifest }
 
@@ -35,13 +41,12 @@ export function lift(x: LiftInput): string {
   mkdirSync(dir, { recursive: true });
 
   // one file per parameter file, in load order; a key stated by an earlier file is replaced by the later one
-  const files = [...new Set(x.params.statements.map((s) => s.source))], last = new Map<string, string>();
+  const files = [...new Set(x.params.statements.map((s) => s.source))];
   if (files.includes("build.toml")) throw new Error(`${x.asset}: a parameter file named build.toml would meet the lifted build.toml`);
   for (const file of files) {
     const props: string[] = [], tier: Record<string, unknown> = {}, basis: Record<string, unknown> = {};
-    for (const { key: k, given: g } of x.params.statements.filter((s) => s.source === file)) {
-      props.push(`${key(k)} = ${toml({ value: g.value, unit: g.unit, range: g.range, class: g.class, evidence: g.evidence, replaces: last.get(k) })}`);
-      last.set(k, file);
+    for (const { key: k, given: g, replaces } of x.params.statements.filter((s) => s.source === file)) {
+      props.push(`${key(k)} = ${toml({ value: g.value, unit: g.unit, range: g.range, class: g.class, evidence: g.evidence, replaces })}`);
       tier[k] = g.tier;
       if (g.basis !== undefined) basis[k] = g.basis;
     }
@@ -53,31 +58,37 @@ export function lift(x: LiftInput): string {
 
   // the build: frames from the node tree as built (the root without its glTF turn), joints and ports from the manifest
   const m = x.manifest, labels = new Map([...m.components, ...m.surfaces, ...m.datums].map((c) => [c.id, c.label]));
-  const out = [head(`${at(x.glbPath)} and its manifest`), "", `label = ${toml(m.title)}`, "",
-    ...table("origin", { made: "generated", class: "computed", evidence: `Computed by the build from ${at(x.specDir)} and the parameter records.` }), "", "[properties]"];
-  for (const j of m.joints) out.push(`${key(j.id)} = ${toml({ value: j.neutral, unit: j.unit, allowed: [j.lower, j.upper], evidence: `${at(x.specDir)}/rig.toml [joints.${j.id}]: neutral and limits as built; the joint is ${j.evidence}${j.signal ? `; signal ${j.signal}` : ""}` })}`);
+  const out = [head(`${basename(x.glbPath)} and its manifest`),
+    "# Frames are stored as built, at every joint's neutral; a joint moved to a value moves its frame by motion(value - neutral).",
+    "# Each joint property's class is the weakest of the parameter records its neutral and limits read (assumed if none).", "",
+    `label = ${toml(m.title)}`, "",
+    ...table("origin", { made: "generated", evidence: `Built from ${at(x.specDir)} and the parameter records.` }), "", "[properties]"];
+  for (const j of m.joints) {
+    const s = x.spec.joints[j.id]!, read = new Set<string>();
+    for (const e of [s.lower, s.upper, s.neutral].flat()) if (e !== undefined) evalExpr(e, (k) => (read.add(k), x.params.get(k).value));
+    const worst = Math.max(-1, ...[...read].map((k) => CLASSES.indexOf(x.params.get(k).class))), cls = worst < 0 ? "assumed" : CLASSES[worst];
+    const evidence = `${at(x.specDir)}/rig.toml [joints.${j.id}]: neutral and limits as built${read.size ? ` from ${[...read].join(", ")}` : ""}; the joint is ${j.evidence}${j.signal ? `; signal ${j.signal}` : ""}`;
+    const n = [j.neutral].flat(), names = j.type === "ball" ? BALL.map((b) => `${j.id}.${b}`) : [j.id];
+    names.forEach((p, i) => out.push(`${key(p)} = ${toml({ value: n[i], unit: j.unit, allowed: j.type === "ball" ? [r10(n[i]! + j.lower), r10(n[i]! + j.upper)] : [j.lower, j.upper], class: cls, evidence })}`));
+  }
   const joints = new Map(m.joints.map((j) => [j.id, j])), unturn: Quat = [-GLTF_UP[0], -GLTF_UP[1], -GLTF_UP[2], GLTF_UP[3]];
   const walk = (n: OutNode, parent: string | undefined) => {
     const rot = parent ? n.rotation : quatMul(unturn, n.rotation), j = joints.get(n.name);
     out.push("", ...table(`frames.${key(n.name)}`, {
       parent, pos: n.translation.map(r9), rot: rot.every((v, i) => r10(v) === (i === 3 ? 1 : 0)) ? undefined : rot.map(r10), label: labels.get(n.name),
-      joint: j && { type: j.type, axis: j.axis ?? undefined, use: j.kind, locked: j.locked, position: j.id },
+      joint: j && { type: j.type, axis: j.axis ?? undefined, use: j.kind, locked: j.locked, position: j.type === "ball" ? BALL.map((b) => `${j.id}.${b}`) : j.id },
     }));
     for (const c of n.children) walk(c, n.name);
   };
   walk(x.root, undefined);
   for (const d of m.datums) {
     if (!d.port) continue;
-    const { class: kind, dir: way, count, wiring } = d.port, spec = x.spec.nodes[d.id]?.port;
-    out.push("", ...table(`ports.${key(d.id)}`, { kind, dir: way, count, frame: d.id }));
-    for (const field of ["load", "rating"] as const) {
-      const k = spec?.[field], g = k === undefined ? undefined : x.params.statements.findLast((s) => s.key === k)?.given;
-      if (k !== undefined && g) out.push(`properties.${field} = ${toml({ value: g.value, unit: g.unit, range: g.range, class: g.class, evidence: `The parameter ${k}: ${g.evidence}` })}`);
-    }
+    const { class: kind, dir: way, count, wiring } = d.port, spec = x.spec.nodes[d.id]?.port, values = { load: spec?.load, rating: spec?.rating };
+    out.push("", ...table(`ports.${key(d.id)}`, { kind, dir: way, count, frame: d.id, values: Object.values(values).some((v) => v) ? values : undefined }));
     if (wiring !== undefined) out.push(`carried.synergon = ${toml({ wiring })}`);
   }
   out.push("", ...table("shape.model", {
-    purpose: "display", how: "generated", file: at(x.glbPath), checksum: `sha256:${m.glb.sha256}`,
+    purpose: "display", how: "generated", file: basename(x.glbPath), checksum: `sha256:${m.glb.sha256}`,
     generator: { name: "synergon generator", recipe: [at(x.specDir), at(x.paramsDir), at(x.srcDir)] },
   }), "");
   writeFileSync(join(dir, "build.toml"), out.join("\n"));
@@ -86,3 +97,17 @@ export function lift(x: LiftInput): string {
   writeFileSync(join(x.outDir, `${x.asset}.page.txt`), show(lib, x.asset, digest(lib, x.asset)));
   return rootDir;
 }
+
+/** The asset's page in the wiki: wiki/80-reference/library/<asset>.md holds the build's page as it is, fenced. */
+export const libraryPage = (asset: string) => join(ROOT, "wiki", "80-reference", "library", `${asset}.md`);
+export const fenced = (page: string) => "```text\n" + page + "```\n";
+/** The wiki page around a build's page; `updated` is the day the page last changed. */
+export const libraryMarkdown = (asset: string, title: string, page: string, updated: string) => [
+  "---", `title: "${title}: its page in the component library"`,
+  `tldr: Every value of ${title} as the shared component library reads it from the build's lifted view, with its unit, its limits, how it is known and the file that states it. Generated by \`bun run wiki library\`; the check refuses a stale page.`,
+  "status: living", `updated: ${updated}`, "tags: [generated, component-library, reference]", "---", "",
+  `# ${title}: its page in the component library`, "",
+  "<!-- Generated by `bun run wiki library` from the build (generator/lift.ts). Do not edit: change the parameters or the spec, build, and run the command again. -->", "",
+  `The page below is what the component library's \`show\` writes for \`${asset}\`, read from the parameter files and the build. "Stated in" names the parameter file (\`build.toml\` for the joints, from the spec). Notes below a row say what a value replaced. A joint's limits are under Allowed; a ball joint has three rows, roll, pitch and yaw. See [the asset contract](../../40-method/asset-contract.md) and [the programme](../../30-plan/component-library-plan.md).`, "",
+  fenced(page),
+].join("\n");

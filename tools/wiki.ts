@@ -1,11 +1,14 @@
 // bun run wiki index            regenerate wiki/index.md from the pages' front matter (never edit it by hand)
 // bun run wiki lint             front matter, links, images and captions, stable IDs, page length, index freshness
+// bun run wiki library          build every asset (into a temporary folder) and write its page in the component library to
+//                                wiki/80-reference/library/<asset>.md (generator/lift.ts); the check refuses a stale one
 // bun run wiki build [--out d]  render the wiki to a static HTML site (default dist/wiki); all URLs relative. Exits non-zero
 //                                when a link or image of the site leads nowhere, unless --allow-broken is given
 //
 // The wiki is plain Markdown under wiki/ (conventions: wiki/README.md). The site needs no server-side code
 // and no external service: one HTML file per page, one stylesheet, one small script with the search list.
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { Marked, type Token, type Tokens } from "marked";
 import { ROOT, timeline } from "./timeline.ts";
@@ -624,6 +627,22 @@ if (import.meta.main) {
     if (changed) writeFileSync(file, text);
     console.log(`wiki index: ${pages.filter((p) => p.rel !== "index.md").length} pages listed, wiki/index.md ${changed ? "written" : "already up to date"} (${secs().toFixed(2)} s)`);
     timeline("wiki index", secs(), `${pages.length} pages, ${changed ? "written" : "unchanged"}`);
+  } else if (cmd === "library") {
+    const { build } = await import("../generator/build.ts"), { libraryMarkdown, libraryPage, fenced } = await import("../generator/lift.ts");
+    const tmp = mkdtempSync(join(tmpdir(), "synergon-library-")), written: string[] = [];
+    try {
+      for (const asset of readdirSync(join(ROOT, "assets")).sort().filter((a) => existsSync(join(ROOT, "assets", a, "spec", "rig.toml")))) {
+        const r = await build({ asset, outDir: join(tmp, asset), quiet: true });
+        if (!r.ok || !r.manifest) throw new Error(`${asset}: the build failed`);
+        const page = readFileSync(join(tmp, asset, `${asset}.page.txt`), "utf8"), file = libraryPage(asset);
+        if (existsSync(file) && readFileSync(file, "utf8").includes(fenced(page))) continue;
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, libraryMarkdown(asset, r.manifest.title, page, new Date().toISOString().slice(0, 10)));
+        written.push(asset);
+      }
+    } finally { rmSync(tmp, { recursive: true, force: true }); }
+    console.log(`wiki library: ${written.length ? `written ${written.join(", ")}` : "every page already up to date"} (${secs().toFixed(2)} s)`);
+    timeline("wiki library", secs(), `${written.length} written`);
   } else if (cmd === "lint") {
     const r = lintWiki();
     for (const f of r.findings) console.log(formatFinding(f));
@@ -643,7 +662,7 @@ if (import.meta.main) {
     timeline(r.problems.length && !allow ? "wiki build failed" : "wiki build", r.seconds, `${r.pages} pages, ${r.files} files, ${r.bytes} bytes, ${r.problems.length} broken links${allow ? " (allowed)" : ""}`);
     process.exit(r.problems.length && !allow ? 1 : 0);
   } else {
-    console.error("usage: bun run wiki index | lint | build [--out <dir>] [--quiet] [--allow-broken]");
+    console.error("usage: bun run wiki index | lint | library | build [--out <dir>] [--quiet] [--allow-broken]");
     process.exit(2);
   }
 }
