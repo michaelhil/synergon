@@ -1,4 +1,5 @@
-// Chair binding: a person seated in a plain chair (assets/task-chair/), beside the rig binding (rig-binding.ts) and with the
+// Chair binding: a person seated in a plain chair (any asset with the role seat that is not a station, assets/library.toml),
+// beside the rig binding (rig-binding.ts) and with the
 // same result, so that the person module, the contact layer and the server's solve take it unchanged: `place`, `targets` to
 // merge over defaultTargets(op), `contactPlanes` and a report. A chair has a cushion, a backrest, two armrest pads and the
 // floor; it has no grips, pods, pedals or screens of its own.
@@ -78,12 +79,15 @@ export interface ChairBinding extends RigBinding {
   script: "sit";
   report: ChairReport;
 }
-/** The points a chair must have for a person to be seated in it, and the record whose presence says it is meant to be. */
+/** The points this binding reads of a chair, and the record of the cushion's compression it reads. */
 export const CHAIR_POINTS = ["D_floor", "D_seat_ref", "D_seat_front", "D_backrest_ref", "D_armrest_L", "D_armrest_R"];
 export const CHAIR_RECORD = "seat.eye_cushion_compression";
-/** Whether a description file is a chair a person can be seated in. */
-export function isChair(manifest: { datums: { id: string; surface?: number[][] }[]; parameters: Record<string, unknown> }): boolean {
-  return CHAIR_POINTS.every((id) => manifest.datums.some((d) => d.id === id)) && !!manifest.parameters[CHAIR_RECORD] && !!manifest.datums.find((d) => d.id === "D_seat_ref")?.surface?.length;
+/** What this binding needs of a description file and does not find there: its points, its compression record and the
+ *  cushion surface measured on D_seat_ref. Whether a thing is a seat is said by its roles (shared/room.ts SEAT); a release
+ *  that says so and misses one of these cannot be sat in (an earlier build made before the chair had them). */
+export function chairMissing(manifest: { datums: { id: string; surface?: number[][] }[]; parameters: Record<string, unknown> }): string[] {
+  return [...CHAIR_POINTS.filter((id) => !manifest.datums.some((d) => d.id === id)), ...(manifest.parameters[CHAIR_RECORD] ? [] : [CHAIR_RECORD]),
+    ...(manifest.datums.find((d) => d.id === "D_seat_ref")?.surface?.length ? [] : ["D_seat_ref surface"])];
 }
 
 // ---- small maths -----------------------------------------------------------------------------------------------------------

@@ -12,7 +12,7 @@ import { readRoomViewLink } from './room-camera-state.ts';
 import { createConnection } from './live-connection.ts';
 import { DEMO_WORKSPACE, firstNote, forgetScene, hierarchy, lastScene, openDemo, rememberScene, rememberWorkspace, type Place } from './hierarchy.ts';
 import { cctColour } from '../../shared/light-colour.ts';
-import { effectiveLighting, PERSON_SELECTION, ROOM_PEOPLE_MAX, seatedAt, type RoomInstance, type RoomJoint, type RoomLighting, type RoomPerson, type RoomPoint, type RoomRef, type RoomRelease, type RoomScene } from '../../shared/room.ts';
+import { effectiveLighting, hasRole, PERSON_SELECTION, ROOM_PEOPLE_MAX, seatedAt, type RoomInstance, type RoomJoint, type RoomLighting, type RoomPerson, type RoomPoint, type RoomRef, type RoomRelease, type RoomScene } from '../../shared/room.ts';
 import { footprint } from '../../shared/room-geometry.ts';
 import { openingSpan, scaleOutline } from '../../shared/room-shape.ts';
 import { personControls, roomOperatorControls } from './room-operator-controls.ts';
@@ -31,7 +31,7 @@ interface Clearance extends Span { opening: Span }
 /** A scene of the live stream. `undoable`: whether something can be undone. */
 type Snapshot = RoomScene & { undoable?: boolean };
 /** A release's kind in words (the library, the object list). */
-const kindLabel = (r: RoomRelease) => r.kind === 'station' ? 'Operator station' : r.kind === 'desk' ? (r.asset === 'operator-desk' ? 'Operator desk' : 'Desk') : r.kind === 'equipment' ? 'Cabling equipment' : r.kind === 'furniture' ? 'Furniture' : 'Display';
+const kindLabel = (r: RoomRelease) => r.kind === 'station' ? 'Operator station' : r.kind === 'desk' ? (hasRole(r, 'operator') ? 'Operator desk' : 'Desk') : r.kind === 'equipment' ? 'Cabling equipment' : r.kind === 'furniture' ? 'Furniture' : 'Display';
 const shortRelease = (release: RoomRelease) => release.label + ' · v' + release.version + (release.retained ? ' (earlier build)' : '');
 const distanceFormat = new Intl.NumberFormat('en', { minimumFractionDigits: 2, maximumFractionDigits: 3, useGrouping: false });
 const metres = (n: number) => distanceFormat.format(n) + ' m';

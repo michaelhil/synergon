@@ -12,7 +12,7 @@ import { nodesFromGlb, type KNode } from "../../../shared/kinematics.ts";
 import { quatRotate } from "../../../shared/math.ts";
 import type { Manifest } from "../../../shared/manifest.ts";
 import { rigViewFromNodes, pkgToModel } from "./rig-binding.ts";
-import { chairBinding, cushionLine, isChair, CHAIR_RECORD, type ChairAround, type ChairBinding } from "./chair-binding.ts";
+import { chairBinding, cushionLine, chairMissing, CHAIR_RECORD, type ChairAround, type ChairBinding } from "./chair-binding.ts";
 import fx from "./rig-binding.fixture.json";
 
 let manifest: Manifest, nodes: KNode[];
@@ -48,13 +48,11 @@ const desk = (ahead: number, top: number, onto: number | null): ChairAround["des
   ...(onto === null ? {} : { keyboard: { id: "D_keyboard", origin: [ahead + onto, 0, top + 0.015], x: [1, 0, 0], y: [0, 1, 0] } }), screens: [{ id: "S_low", point: [ahead + 0.6, 0, top + 0.2] }, { id: "S_side", point: [ahead + 0.6, 0.9, top + 0.5] }] });
 
 describe("the chair as a seat", () => {
-  test("a description file is a chair a person can be seated in by its points, its compression record and its measured cushion", () => {
-    expect(isChair(manifest)).toBe(true);
-    expect(isChair({ ...manifest, parameters: Object.fromEntries(Object.entries(manifest.parameters).filter(([k]) => k !== CHAIR_RECORD)) })).toBe(false);
-    expect(isChair({ ...manifest, datums: manifest.datums.filter((d) => d.id !== "D_backrest_ref") })).toBe(false);
-    expect(isChair({ ...manifest, datums: manifest.datums.map((d) => d.id === "D_seat_ref" ? { ...d, surface: undefined } : d) })).toBe(false);
-    const rig = JSON.parse(readFileSync(new URL("../../../assets/rig-b/build/rig-b.manifest.json", import.meta.url).pathname, "utf8"));
-    expect(isChair(rig)).toBe(false);
+  test("the binding names what it needs of a chair and does not find: its points, its compression record and its measured cushion", () => {
+    expect(chairMissing(manifest)).toEqual([]);
+    expect(chairMissing({ ...manifest, parameters: Object.fromEntries(Object.entries(manifest.parameters).filter(([k]) => k !== CHAIR_RECORD)) })).toEqual([CHAIR_RECORD]);
+    expect(chairMissing({ ...manifest, datums: manifest.datums.filter((d) => d.id !== "D_backrest_ref") })).toEqual(["D_backrest_ref"]);
+    expect(chairMissing({ ...manifest, datums: manifest.datums.map((d) => d.id === "D_seat_ref" ? { ...d, surface: undefined } : d) })).toEqual(["D_seat_ref surface"]);
   });
   test("the cushion line is the chair's own, measured on its mesh: flat under the sitter, raised at the rear, falling at the front, its seam lifted", () => {
     const ref = manifest.datums.find((d) => d.id === "D_seat_ref")!, raw = ref.surface!, line = cushionLine(raw);

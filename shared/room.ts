@@ -127,14 +127,26 @@ export interface RoomPort { id: string; label: string; class: string; dir: "in" 
   count: number; load?: number; rating?: number }
 /** The kinds a release is placed as: its first role (assets/<asset>/component.toml). */
 export const KINDS = ["station", "display", "desk", "equipment", "furniture"] as const;
+/** The roles that make a seat and choose its solver (assets/library.toml): a release that states SEAT is one a person can be
+ *  seated in; one that is also a STATION seats its person with its own binding (the rig binding) and carries the person
+ *  packages; any other seat with the chair binding, its person drawn by a station's packages. */
+export const SEAT = "seat", STATION = "station";
+/** Whether a release states a role: how general code finds what it needs, never by an asset's name. */
+export const hasRole = (release: Pick<RoomRelease, "roles">, role: string) => !!release.roles?.includes(role);
+/** What Synergon reads of an asset beside its roles: its component.toml's [carried.synergon] table. display-centre: the
+ *  member a reading of its display is bound to (shared/assessment.ts); located-by: the parameter records that locate an end
+ *  of a sight line, "eye" for the seated eye and a screen's id for that screen (server/assess.ts). */
+export interface RoomCarried { "display-centre"?: string; "located-by"?: Record<string, readonly string[]> }
 export interface RoomRelease {
-  /** kind: the release's first role. variant: "wall" or "freestanding", from the roles wall-mounted and freestanding. */
-  id: string; label: string; kind: typeof KINDS[number];
+  /** kind: the release's first role. variant: "wall" or "freestanding", from the roles wall-mounted and freestanding. roles:
+   *  all its asset's roles, in order; carried: what Synergon reads of its asset beside them. */
+  id: string; label: string; kind: typeof KINDS[number]; roles?: readonly string[]; carried?: RoomCarried;
   asset: string; version: string; digest: string; modelUrl: string; manifestUrl: string;
   anchor: RoomPoint; variant?: string; frame?: string;
   members: RoomMember[]; joints: RoomJoint[];
-  /** seat: a person can be seated here (a station, or a plain chair). people: the release carries the person packages (a
-   *  station's); a chair's person names such a release (SitSpot.release). */
+  /** seat: a person can be seated here, by the role SEAT. people: the release is a STATION and carries the person packages;
+   *  its seat takes the rig binding. A seat without people takes the chair binding, and its person names a release with
+   *  people (SitSpot.release). */
   footprint: { min: [number, number]; max: [number, number] }; seat?: boolean; people?: boolean;
   /** Where the person packages of a release that has them are served (operator-m/operator-m.avatar.json under it): the digest
    *  of those files, so that a station built again does not make every browser fetch the people again. */
@@ -151,7 +163,7 @@ export interface RoomRelease {
   /** Its S_ screens: id, label and the sheet's width × height in metres (design mode lists them). */
   screens?: { id: string; label: string; size: [number, number] }[];
 }
-/** The edition of an exact release pin: "rig-b@1" of "rig-b@1#<digest>" ("" when the text is no pin). */
+/** The edition of an exact release pin: "desk@1" of "desk@1#<digest>" ("" when the text is no pin). */
 export const editionOf = (pin: string) => pin.slice(0, Math.max(0, pin.lastIndexOf("#")));
 /** The current build of a pin's edition: the one this release ships, undefined when it ships none (any more). An edition that
  *  only a project's package brought along has no current build but each its own: two of them are never taken for each other. */
@@ -194,7 +206,7 @@ export interface RoomCatalog {
   chairSeat?(chair: RoomInstance, release: string, state: PersonState, around: ChairAround): ChairSeat;
   standReport?(spot: StandSpot, state: PersonState, targets: StandPoints): StandReport;
   /** A release's description file and node tree, and its floor anchor (shared/room-sit.ts reads posed frames from them). */
-  asset?(instance: Pick<RoomInstance, "release">): { manifest: Manifest; nodes: KNode[]; anchor: RoomPoint } | undefined;
+  asset?(instance: Pick<RoomInstance, "release">): { manifest: Manifest; nodes: KNode[]; anchor: RoomPoint; roles?: readonly string[] } | undefined;
   /** A standing person's eyes' midpoint in the room, its look and pointing targets given as room points. */
   standEye?(spot: StandSpot, state: PersonState, targets: StandPoints): RoomPoint;
   /** The release's S_ screens with their posed size, flatness and facing (live screen content). */

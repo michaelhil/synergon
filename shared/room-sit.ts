@@ -5,7 +5,8 @@
 // draws the person the server measures.
 //
 // A chair stands at a desk when the desk's user-side edge lies ahead of the chair's seat within the distances and the
-// angle of runtime-rig.toml [chair_binding.desk]. A desk is an asset with the points D_desk_front_edge and D_desk_surface.
+// angle of runtime-rig.toml [chair_binding.desk]. A desk is an asset with the role desk (assets/library.toml); one is stood at
+// when it has the points this reads, D_desk_front_edge and D_desk_surface.
 import rawRig from "../assets/manikin/params/runtime-rig.toml";
 import { stripRuntime } from "./runtime-params.ts";
 import type { ChairAround, ChairDesk, ChairHandAim, AroundFrame } from "../viewer/src/person/chair-binding.ts";
@@ -18,9 +19,9 @@ import { roomPoint, roomVector, type RoomInstance, type RoomPerson, type RoomPoi
 const DESK = (stripRuntime(rawRig).chair_binding as { desk: { edge_ahead: [number, number]; edge_aside: number; facing: number } }).desk;
 export const DESK_POINTS = ["D_desk_front_edge", "D_desk_surface"];
 
-/** What the resolver needs of a placed asset: its description file, node tree and floor anchor. */
+/** What the resolver needs of a placed asset: its description file, node tree, floor anchor and roles. */
 export interface SitSource {
-  asset(instance: RoomInstance): { manifest: Manifest; nodes: KNode[]; anchor: RoomPoint } | undefined;
+  asset(instance: RoomInstance): { manifest: Manifest; nodes: KNode[]; anchor: RoomPoint; roles?: readonly string[] } | undefined;
   /** another person's eyes in the room (a gaze target), when they are known */
   eyes?(person: string): RoomPoint | undefined;
 }
@@ -47,7 +48,8 @@ function frameIn(of: Placed, into: Placed, member: string): (AroundFrame & { z: 
   const axis = (v: Vec3) => into.dirFromRoom(of.dirToRoom(quatRotate(f.q, v)));
   return { origin: into.fromRoom(of.toRoom(f.t)), x: axis(X), y: axis(Y), z: axis(Z) };
 }
-const isDesk = (m: Manifest) => DESK_POINTS.every(id => m.datums.some(d => d.id === id));
+/** A desk by its role, with the points the chair is placed against. */
+const isDesk = (a: Placed) => !!a.roles?.includes("desk") && DESK_POINTS.every(id => a.manifest.datums.some(d => d.id === id));
 
 /** The desk a chair stands at, if any: the nearest whose user-side edge is ahead of the seat ([chair_binding.desk]). */
 export function deskOf(scene: Pick<RoomScene, "instances">, src: SitSource, chair: RoomInstance): RoomInstance | undefined {
@@ -58,7 +60,7 @@ export function deskOf(scene: Pick<RoomScene, "instances">, src: SitSource, chai
   for (const i of scene.instances) {
     if (i.id === chair.id) continue;
     const d = placed(src, i);
-    if (!d || !isDesk(d.manifest)) continue;
+    if (!d || !isDesk(d)) continue;
     const edge = frameIn(d, c, "D_desk_front_edge");
     if (!edge) continue;
     const rel = sub(edge.origin, seat.t), ahead = rel[0] * edge.x[0] + rel[1] * edge.x[1], aside = Math.abs(rel[0] * edge.y[0] + rel[1] * edge.y[1]);

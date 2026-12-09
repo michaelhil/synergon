@@ -384,7 +384,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   function sitAroundOf(p:RoomPerson,chair:RoomInstance):ChairAround {
     if (!scene) return {};
     return sitAround(scene,{
-      asset:i=>{ const m=models.get(i.id); return m && {manifest:m.asset.manifest,nodes:m.asset.nodes,anchor:m.release.anchor}; },
+      asset:i=>{ const m=models.get(i.id); return m && {manifest:m.asset.manifest,nodes:m.asset.nodes,anchor:m.release.anchor,roles:m.release.roles}; },
       eyes:id=>{ const f=figures.get(id); return id!==p.id && f?.key ? f.avatar?.eyes ?? undefined : undefined; },
     },chair,p.sit?.aims);
   }
