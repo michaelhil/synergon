@@ -5,22 +5,31 @@ import { dirname, join } from "node:path";
 import { build } from "../generator/build.ts";
 import { ROOT } from "../tools/timeline.ts";
 import { writeFolder } from "./durable.ts";
-import { createRoomLibrary, releaseInventory } from "./room-installed.ts";
+import { read } from "../shared/components/src/index.ts";
+import { createRoomLibrary, releaseInventory, type Roles } from "./room-installed.ts";
 
+/** The editions this installation builds. What each one is comes from its asset's roles, never from its name. */
 const editions = [
-  { asset: "rig-b", version: "1", kind: "station" },
-  { asset: "floor-display", version: "1", kind: "display", variant: "freestanding" },
-  { asset: "floor-display", version: "2", kind: "display", variant: "freestanding", paramsDir: "releases/2/params" },
-  { asset: "wall-display", version: "1", kind: "display", variant: "wall" },
-  { asset: "wall-display", version: "2", kind: "display", variant: "wall", paramsDir: "releases/2/params", specDir: "releases/2/spec" },
-  { asset: "operator-desk", version: "1", kind: "desk" },
-  { asset: "supervisor-desk", version: "1", kind: "desk" },
-  { asset: "video-wall", version: "1", kind: "display", variant: "wall" },
-  { asset: "task-chair", version: "1", kind: "furniture" },
-  { asset: "floor-box", version: "1", kind: "equipment" },
-  { asset: "distribution-board", version: "1", kind: "equipment" },
-  { asset: "equipment-rack", version: "1", kind: "equipment" },
+  { asset: "rig-b", version: "1" },
+  { asset: "floor-display", version: "1" },
+  { asset: "floor-display", version: "2", paramsDir: "releases/2/params" },
+  { asset: "wall-display", version: "1" },
+  { asset: "wall-display", version: "2", paramsDir: "releases/2/params", specDir: "releases/2/spec" },
+  { asset: "operator-desk", version: "1" },
+  { asset: "supervisor-desk", version: "1" },
+  { asset: "video-wall", version: "1" },
+  { asset: "task-chair", version: "1" },
+  { asset: "floor-box", version: "1" },
+  { asset: "distribution-board", version: "1" },
+  { asset: "equipment-rack", version: "1" },
 ] as const;
+
+/** Each edition's roles, from its asset's component.toml (shared/components). They travel beside the built files
+ *  (tools/room-dist.ts), since the public server never reads assets/. */
+export function editionRoles(): Roles {
+  const { comps } = read([join(ROOT, "assets")]);
+  return Object.fromEntries(editions.map(({ asset, version }) => [asset + "@" + version, comps.get(asset)?.roles ?? []]));
+}
 
 function collect(dir: string, prefix: string, files: Map<string, Buffer>) {
   for (const item of readdirSync(dir, { withFileTypes: true })) {
@@ -35,7 +44,7 @@ function collect(dir: string, prefix: string, files: Map<string, Buffer>) {
  *  followed to the current ones (server/housekeeping.ts); one that a scene or a saved assessment still needs is kept and
  *  marked retained. */
 export async function loadRoomLibrary(buildDir: string) {
-  const library = createRoomLibrary();
+  const roles = editionRoles(), library = createRoomLibrary({ roles });
   const manikin = join(ROOT, "assets", "manikin");
   const archive = join(dirname(buildDir), "library-archive"), current = new Set<string>();
   mkdirSync(archive, { recursive: true });
@@ -49,22 +58,22 @@ export async function loadRoomLibrary(buildDir: string) {
   };
   // The build left by the previous start may be what saved scenes are pinned to: keep it before rebuilding.
   for (const edition of editions) {
-    const { asset, version, kind } = edition, name = asset + "@" + version, dir = join(buildDir, name);
+    const { asset, version } = edition, name = asset + "@" + version, dir = join(buildDir, name);
     const glb = join(dir, asset + ".glb"), manifest = join(dir, asset + ".manifest.json");
     if (!existsSync(glb) || !existsSync(manifest)) continue;
     const payload = new Map([["model.glb", readFileSync(glb)], ["manifest.json", readFileSync(manifest)]]);
-    if (kind === "station") collect(manikin, "manikin/", payload);
+    if (roles[name]!.includes("station")) collect(manikin, "manikin/", payload);
     const { digest } = releaseInventory(payload);
     keep(name + "#" + digest, digest, payload);
   }
   for (const edition of editions) {
-    const { asset, version, kind } = edition, name = asset + "@" + version;
+    const { asset, version } = edition, name = asset + "@" + version;
     const paramsDir = "paramsDir" in edition ? join(ROOT, "assets", asset, edition.paramsDir) : undefined;
     const specDir = "specDir" in edition ? join(ROOT, "assets", asset, edition.specDir) : undefined;
     const built = await build({ asset, paramsDir, specDir, outDir: join(buildDir, name), quiet: true });
     if (!built.ok) throw new Error(name + ": " + built.messages.join("\n"));
     const payload = new Map([["model.glb", readFileSync(built.glbPath)], ["manifest.json", readFileSync(built.manifestPath)]]);
-    if (kind === "station") collect(manikin, "manikin/", payload);
+    if (roles[name]!.includes("station")) collect(manikin, "manikin/", payload);
     const { digest } = releaseInventory(payload), id = name + "#" + digest;
     library.install(id, payload);
     current.add(id);

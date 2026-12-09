@@ -10,7 +10,7 @@ import { currentBuild, sceneReleases, type RoomInstance, type RoomScene } from "
 import { createRoomApi } from "./room-api.ts";
 import { currentBuilds, moveScene } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
-import { loadRoomLibrary } from "./room-library.ts";
+import { editionRoles, loadRoomLibrary } from "./room-library.ts";
 import { openPublicRoomLibrary, releaseLibrary } from "./room-public-library.ts";
 import { newRoom, parseRoom, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 
@@ -128,6 +128,7 @@ describe("a round of housekeeping", () => {
     const shipped = library.catalog.releases.filter(r => !r.retained);
     for (const [name, bytes] of library.onDisk()) if (shipped.some(r => name.startsWith(r.digest))) { const path = join(releaseLibrary(release), name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); }
     writeFileSync(join(release, "server", "room-catalog.json"), JSON.stringify(shipped.map(({ id, digest }) => ({ id, digest }))));
+    writeFileSync(join(release, "server", "room-roles.json"), JSON.stringify(editionRoles()));
   });
   async function installation(publicMode = false, local = false) {
     const dir = join(root, "data-" + n++), folder = join(dir, local ? "library-archive" : "public-library-v1");

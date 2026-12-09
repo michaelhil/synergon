@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Manifest } from "../shared/manifest.ts";
 import { servedAt } from "./room-installed.ts";
-import { loadRoomLibrary } from "./room-library.ts";
+import { editionRoles, loadRoomLibrary } from "./room-library.ts";
 import { newRoom, roomCommand } from "./room-model.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "synergon-installed-room-"));
@@ -195,6 +195,31 @@ test("a release whose manifest carries a malformed port is refused", async () =>
     manifest.datums.find((d: any) => d.id === "D_port_feed").port = port;
     const payload = new Map([["model.glb", library.files.get(base + "model.glb")!], ["manifest.json", Buffer.from(JSON.stringify(manifest))]]);
     const pin = "floor-box@1#" + releaseInventory(payload).digest;
-    expect(() => createRoomLibrary().install(pin, payload)).toThrow("Invalid port D_port_feed");
+    expect(() => createRoomLibrary({ roles: editionRoles() }).install(pin, payload)).toThrow("Invalid port D_port_feed");
   }
+});
+
+test("no asset name decides an edition's kind, variant or people outside the editions table", () => {
+  const root = join(import.meta.dir, ".."), names = readdirSync(join(root, "assets")).filter(a => existsSync(join(root, "assets", a, "component.toml")));
+  expect(names.length).toBeGreaterThanOrEqual(10);
+  for (const file of ["server/room-installed.ts", "server/room-library.ts", "server/room-public-library.ts", "tools/room-dist.ts"]) {
+    const source = readFileSync(join(root, file), "utf8").replace(/\nconst editions = \[[\s\S]*?\n\] as const;/, "");
+    for (const name of names) expect({ file, name, named: new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(source) }).toEqual({ file, name, named: false });
+  }
+});
+
+test("an edition the code has never seen is what its roles say; one the installation does not know is refused", async () => {
+  const { createRoomLibrary, releaseInventory } = await import("./room-installed.ts");
+  const release = library.catalog.releases.find(r => r.kind === "equipment" && !r.people)!, base = release.modelUrl.replace(/model.glb$/, "");
+  const manifest = JSON.parse(library.files.get(base + "manifest.json")!.toString());
+  manifest.asset = "kiosk";
+  const payload = () => new Map([["model.glb", library.files.get(base + "model.glb")!], ["manifest.json", Buffer.from(JSON.stringify(manifest))]]);
+  const pin = "kiosk@7#" + releaseInventory(payload()).digest;
+  const open = (roles: string[]) => { const lib = createRoomLibrary({ roles: { "kiosk@7": roles } }); lib.install(pin, payload()); return lib.catalog.releases[0]!; };
+  expect(open(["display", "wall-mounted"])).toMatchObject({ id: pin, kind: "display", variant: "wall", seat: false });
+  expect(open(["desk", "freestanding"])).toMatchObject({ kind: "desk", variant: "freestanding" });
+  expect(open(["furniture"]).variant).toBeUndefined();
+  expect(() => open(["station"])).toThrow("is missing its seated operator dependency");
+  expect(() => open(["wall-mounted"])).toThrow("kiosk@7 is a wall-mounted, which is not a kind this installation places");
+  expect(() => createRoomLibrary({ roles: editionRoles() }).install(pin, payload())).toThrow("This installation does not know what kiosk@7 is, so it cannot open it");
 });

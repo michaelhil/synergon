@@ -13,7 +13,7 @@ import { isChair } from "../viewer/src/person/chair-binding.ts";
 import { modelAimReport } from "../viewer/src/person/rig-binding.ts";
 import { roomToPackage, packageToRoom } from "../viewer/src/person/standing.ts";
 import { quatRotate } from "../shared/math.ts";
-import { roomVector } from "../shared/room.ts";
+import { KINDS, roomVector } from "../shared/room.ts";
 import { worldFrames } from "../shared/kinematics.ts";
 import { bodyOf, ergonomics, readPackage, type PersonPackage } from "../shared/person-model.ts";
 import type { RoomCatalog, RoomInstance, RoomPoint, RoomPort, RoomRelease, StandPoints, StandSpot } from "../shared/room.ts";
@@ -42,6 +42,9 @@ export const servedAt = (release: Pick<RoomRelease,"modelUrl"|"peopleUrl">, path
 const relative = (p: number[], a: RoomPoint): RoomPoint => [p[0]-a[0], p[1]-a[1], p[2]-a[2]];
 const PORT_DIRS = ["in","out","both"], PORT_WIRING = ["cord","fixed","both"];
 const amount = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
+/** What each edition is, by "asset@version": its roles (assets/<asset>/component.toml). The first is its kind. */
+export type Roles = Record<string, readonly string[]>;
+const VARIANTS = new Map([["wall-mounted", "wall"], ["freestanding", "freestanding"]]);
 
 /** The release's ports: every manifest datum with a port (generator/assemble.ts writes them), checked, since a transferred
  *  project embeds its manifests; wiring defaults to cord and count to 1. */
@@ -83,10 +86,14 @@ export function releaseInventory(payload: Payload) {
   return { bytes, digest:hash(bytes) };
 }
 
-function prepareSource(pin:string, payload:Payload, at:string) {
+function prepareSource(pin:string, payload:Payload, at:string, known:Roles) {
   const identity = pinFormat.exec(pin);
   if (!identity) throw new Error("Invalid release pin " + pin);
-  const [, asset, version, digest] = identity, inventory = releaseInventory(payload);
+  const [, asset, version, digest] = identity, edition = asset + "@" + version, roles = known[edition] ?? [];
+  const kind = KINDS.find(k => k === roles[0]);
+  if (!kind) throw new Error(roles.length ? edition + " is a " + roles[0] + ", which is not a kind this installation places (" + KINDS.join(", ") + ")"
+    : "This installation does not know what " + edition + " is, so it cannot open it");
+  const inventory = releaseInventory(payload);
   if (inventory.digest !== digest || (payload.has("inventory.json") && !inventory.bytes.equals(required(payload,"inventory.json"))))
     throw new Error("Release inventory or file digest mismatch for " + pin);
   verifyReleaseFiles(payload);
@@ -103,7 +110,7 @@ function prepareSource(pin:string, payload:Payload, at:string) {
     packages[id] = readPackage(id, avatar, required(payload,posix.join(base,avatar.glb)), poses);
   }
   const person = defaultPerson(packages);
-  if (asset === "rig-b" && !person) throw new Error(pin + " is missing its seated operator dependency");
+  if (roles.includes("station") && !person) throw new Error(pin + " is missing its seated operator dependency");
   const people = person ? {packages,defaultPerson:person} : null;
   const info: AssetInfo = {...assetFromFiles(manifest,glb),releaseDigest:digest,people};
   const anchor = manifest.datums.find(d=>d.id === "D_floor")?.origin as RoomPoint;
@@ -113,11 +120,11 @@ function prepareSource(pin:string, payload:Payload, at:string) {
   const base = at + digest + "/";
   const adjustments=componentAdjustments(manifest);
   if (manifest.layer !== undefined && (typeof manifest.layer !== "string" || !/^[a-z][a-z0-9-]*$/.test(manifest.layer))) throw new Error("Invalid layer in " + pin);
-  const ports = portsOf(manifest,pin);
+  const ports = portsOf(manifest,pin), variant = roles.map(r=>VARIANTS.get(r)).find(v=>v);
   const release: RoomRelease = { id:pin,label:manifest.title,
-    kind:people?"station":manifest.datums.some(d=>d.id==="D_desk_surface")?"desk":manifest.layer?"equipment":manifest.surfaces.length?"display":"furniture",asset,version,digest,
+    kind,asset,version,digest,
     modelUrl:base+"model.glb",manifestUrl:base+"manifest.json",anchor,frame:manifest.conventions?.frame,seat:!!people || isChair(manifest),...(people ? {people:true} : {}),
-    ...(asset === "wall-display" || asset === "video-wall" ? {variant:"wall"} : asset === "floor-display" ? {variant:"freestanding"} : {}),
+    ...(variant ? {variant} : {}),
     members:[...manifest.components,...manifest.surfaces,...manifest.datums,...manifest.joints].map(n=>({
       id:n.id,...(adjustments.has(n.id) ? {controls:adjustments.get(n.id)} : {}),label:people || n.id.startsWith("J_") ? labelOf(info,n.id) : "label" in n ? n.label : n.id,
       kind:n.id.startsWith("D_") ? "datum" : n.id.startsWith("J_") ? "joint" : "part" })),
@@ -216,7 +223,7 @@ function makeCatalog(sources:Map<string,Source>): RoomCatalog {
   }};
 }
 
-export function createRoomLibrary(options: {retainPayload?:boolean; /** the address the files are served under */ at?:string} = {}) {
+export function createRoomLibrary(options: {roles:Roles; retainPayload?:boolean; /** the address the files are served under */ at?:string}) {
   const at = options.at ?? "/library/";
   const sources = new Map<string,Source>(), files:Payload = new Map();
   const catalog = makeCatalog(sources);
@@ -258,7 +265,7 @@ export function createRoomLibrary(options: {retainPayload?:boolean; /** the addr
           payload.set(p,bytes);
         }
         required(payload,"inventory.json");
-        const s=prepareSource(pin,payload,at);
+        const s=prepareSource(pin,payload,at,options.roles);
         if (!s.redistributable) throw new Error(pin+" has restricted embedded files; link the installed release");
         union.set(pin,s);staged.push(s);
       }
@@ -267,7 +274,7 @@ export function createRoomLibrary(options: {retainPayload?:boolean; /** the addr
   };
   /** Every file where it lies on a disk: <digest>/<path>, the person packages inside their station's release. */
   function* onDisk():Generator<[string,Buffer]> { for (const s of sources.values()) for (const [name,bytes] of s.payload) yield [s.release.digest+"/"+name,bytes]; }
-  return {catalog,files,remove,onDisk,install(pin:string,payload:Payload) {commit(prepareSource(pin,payload,at));}};
+  return {catalog,files,remove,onDisk,install(pin:string,payload:Payload) {commit(prepareSource(pin,payload,at,options.roles));}};
 }
 
 /** The files of one installed edition, checked against its digest (each file's own hash is checked when it is installed). */
@@ -282,7 +289,7 @@ export function readInstalledRelease({id,digest}:Pick<RoomRelease,"id"|"digest">
   }
   return payload;
 }
-export function loadInstalledRoomLibrary(descriptors:Pick<RoomRelease,"id"|"digest">[], directory:string, options: {retainPayload?:boolean} = {}) {
+export function loadInstalledRoomLibrary(descriptors:Pick<RoomRelease,"id"|"digest">[], directory:string, options: {roles:Roles; retainPayload?:boolean}) {
   const library=createRoomLibrary(options);
   for (const pin of descriptors) library.install(pin.id,readInstalledRelease(pin,directory));
   return library;

@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { createRoomLibrary } from "../server/room-installed.ts";
 import { PROJECT_BODY_BYTES } from "../shared/project.ts";
-import { loadRoomLibrary } from "../server/room-library.ts";
+import { editionRoles, loadRoomLibrary } from "../server/room-library.ts";
 import { createRoomApi } from "../server/room-api.ts";
 import { loadLiveApps } from "../server/live-apps.ts";
 import type { LayoutShow, LiveApp } from "../shared/room-content.ts";
@@ -23,7 +23,7 @@ export async function serveRoom({ port, dataDir, emptyLibrary = false, apps, lay
   mkdirSync(dataDir, { recursive: true });
   const viewRoot = join(ROOT, "viewer");
   const [library, bundle] = await Promise.all([
-    emptyLibrary ? createRoomLibrary() : loadRoomLibrary(join(dataDir, "build")),
+    emptyLibrary ? createRoomLibrary({ roles: editionRoles() }) : loadRoomLibrary(join(dataDir, "build")),
     Bun.build({ entrypoints: [join(viewRoot, "src", "room-entry.ts")], target: "browser", format: "esm", splitting: true, minify: true,
       naming: { entry: "room-entry.[ext]", chunk: "room-[hash].[ext]" }, plugins: [runtimeParams] }),
   ]);

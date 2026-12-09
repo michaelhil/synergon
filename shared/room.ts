@@ -125,9 +125,11 @@ export interface RoomJoint {
 /** A connection point of a release (a D_ datum with a port, shared/manifest.ts ManifestPort); its position is the datum's. */
 export interface RoomPort { id: string; label: string; class: string; dir: "in" | "out" | "both"; wiring: "cord" | "fixed" | "both";
   count: number; load?: number; rating?: number }
+/** The kinds a release is placed as: its first role (assets/<asset>/component.toml). */
+export const KINDS = ["station", "display", "desk", "equipment", "furniture"] as const;
 export interface RoomRelease {
-  /** furniture: an asset without a seat, a screen or a desk surface (a chair) */
-  id: string; label: string; kind: "station" | "display" | "desk" | "equipment" | "furniture";
+  /** kind: the release's first role. variant: "wall" or "freestanding", from the roles wall-mounted and freestanding. */
+  id: string; label: string; kind: typeof KINDS[number];
   asset: string; version: string; digest: string; modelUrl: string; manifestUrl: string;
   anchor: RoomPoint; variant?: string; frame?: string;
   members: RoomMember[]; joints: RoomJoint[];

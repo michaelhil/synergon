@@ -18,6 +18,7 @@ let made = 0;
 function release(limits: Partial<Limits> = {}, folder = join(root, "release-" + ++made)) {
   mkdirSync(join(folder, "server", "library"), { recursive: true });
   writeFileSync(join(folder, "server", "room-catalog.json"), "[]");
+  writeFileSync(join(folder, "server", "room-roles.json"), "{}");
   writeFileSync(join(folder, "version.json"), JSON.stringify({ revision: folder.split("/").at(-1) }));
   writeFileSync(join(folder, "server", "server.js"), `import { LIMITS } from ${JSON.stringify(join(import.meta.dir, "limits.ts"))};
 Object.assign(LIMITS, ${JSON.stringify({ diskMinFreeBytes: 0, diskMinFreeFraction: 0, ...limits })});
