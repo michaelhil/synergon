@@ -854,7 +854,6 @@ describe("the public server's report budget", () => {
     expect(built.exitCode).toBe(0);
     writeFileSync(join(release, "server", "room-catalog.json"), "[]");
     writeFileSync(join(release, "server", "room-roles.json"), "{}");
-    writeFileSync(join(release, "server", "room-carried.json"), "{}");
     const p = spawn(["bun", join(release, "server", "server.js"), "--mode", "local", "--port", "0", "--data", data], { stdout: "pipe", stderr: "pipe" });
     try {
       const reader = p.stdout.getReader();

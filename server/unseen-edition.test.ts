@@ -1,6 +1,6 @@
 // A new edition the code has never seen can be placed, seated and assessed (component library, step 3). The editions below
 // are made up: real built files under a name no code knows, and nothing else but their roles and what Synergon reads of
-// them beside the roles (the two tables that travel beside the built files, room-roles.json and room-carried.json). No
+// them beside the roles (the table that travels beside the built files, room-roles.json). No
 // line of code is added for them. And the furnished rooms, built from the whole library under made-up names, come out the
 // same as from the real one, every person's solve to the last digit: nothing in them was ever found by an asset's name.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -8,8 +8,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createViewingCheck } from "./assess.ts";
-import { createRoomLibrary, releaseInventory, type Carried, type Roles } from "./room-installed.ts";
-import { assetCarried, assetRoles, loadRoomLibrary } from "./room-library.ts";
+import { createRoomLibrary, releaseInventory, type Roles } from "./room-installed.ts";
+import { assetRoles, loadRoomLibrary } from "./room-library.ts";
 import { newRoom, roomCommand, type RoomRecord } from "./room-model.ts";
 import { bindScene } from "../shared/assessment.ts";
 import type { RoomCatalog, RoomRelease } from "../shared/room.ts";
@@ -43,14 +43,14 @@ function run(record: RoomRecord, catalog: RoomCatalog, id: string, args: object 
 
 describe("a made-up station, seat, desk and display, with only roles and files", () => {
   // the roles and the carried facts are new words in made-up tables: what a real installation would read from component.toml
-  const roles: Roles = { console: ["station"], workbench: ["station"], stool: ["furniture", "seat"], bench: ["desk", "operator"], panel: ["display", "freestanding"] };
-  const carried: Carried = {
-    console: { "display-centre": "S_mon_screen", "located-by": { eye: ["seat.cushion_top_z_rear", "seat.eye_cushion_compression"], S_mon_screen: ["stand.monitor_centre"] } },
-    panel: { "display-centre": "D_screen_center" },
+  const roles: Roles = {
+    console: { roles: ["station"], carried: { "display-centre": "S_mon_screen", "located-by": { eye: ["seat.cushion_top_z_rear", "seat.eye_cushion_compression"], S_mon_screen: ["stand.monitor_centre"] } } },
+    workbench: { roles: ["station"] }, stool: { roles: ["furniture", "seat"] }, bench: { roles: ["desk", "operator"] },
+    panel: { roles: ["display", "freestanding"], carried: { "display-centre": "D_screen_center" } },
   };
   let catalog: RoomCatalog;
   beforeAll(() => {
-    const lib = createRoomLibrary({ roles, carried });
+    const lib = createRoomLibrary({ roles });
     for (const [asset, from] of [["console", like("station")], ["stool", like("seat", "furniture")], ["bench", like("desk")], ["panel", like("freestanding")]] as const) {
       const { pin, payload } = renamed(from, asset);
       lib.install(pin, payload);
@@ -109,12 +109,11 @@ describe("a made-up station, seat, desk and display, with only roles and files",
 
 describe("the whole library under names the code has never seen", () => {
   test("the furnished rooms come out the same: every instance, every person, every report number and the viewing check", () => {
-    const realRoles = assetRoles(), realCarried = assetCarried(), roles: Roles = {}, carried: Carried = {}, pins = new Map<string, string>();
-    const lib = createRoomLibrary({ roles, carried });
+    const realRoles = assetRoles(), roles: Roles = {}, pins = new Map<string, string>();
+    const lib = createRoomLibrary({ roles });
     library.catalog.releases.filter(r => !r.retained).forEach((release, i) => {
       const asset = "unseen-" + i, { pin, payload } = renamed(release, asset);
       roles[asset] = realRoles[release.asset]!;
-      if (realCarried[release.asset]) carried[asset] = realCarried[release.asset]!;
       lib.install(pin, payload);
       pins.set(release.id, pin);
     });

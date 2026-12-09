@@ -51,7 +51,7 @@ export async function verifyRoomRestart(out: string, start: typeof startBuiltSer
     writeFileSync(join(next, "version.json"), JSON.stringify({...version, revision}));
     copyFileSync(join(out, "server", "server.js"), join(next, "server", "server.js"));
     symlinkSync(join(out, "server", "standards"), join(next, "server", "standards"));
-    for (const file of ["room-roles.json", "room-carried.json"]) symlinkSync(join(out, "server", file), join(next, "server", file));
+    symlinkSync(join(out, "server", "room-roles.json"), join(next, "server", "room-roles.json"));
     const keep = hosts.filter(r=>r.id!==pin.id);
     writeFileSync(join(next, "server", "room-catalog.json"), JSON.stringify(keep.map(({id,digest})=>({id,digest}))));
     for (const r of keep) symlinkSync(join(out, "server", "library", r.digest), join(next, "server", "library", r.digest));

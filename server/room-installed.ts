@@ -42,10 +42,9 @@ export const servedAt = (release: Pick<RoomRelease,"modelUrl"|"peopleUrl">, path
 const relative = (p: number[], a: RoomPoint): RoomPoint => [p[0]-a[0], p[1]-a[1], p[2]-a[2]];
 const PORT_DIRS = ["in","out","both"], PORT_WIRING = ["cord","fixed","both"];
 const amount = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
-/** What each asset is: its roles (assets/<asset>/component.toml). The first is its kind. */
-export type Roles = Record<string, readonly string[]>;
-/** What Synergon reads of each asset beside its roles ([carried.synergon] of its component.toml), keyed by asset like the roles. */
-export type Carried = Record<string, RoomCarried>;
+/** What each asset is, keyed by asset (assets/<asset>/component.toml): its roles, the first its kind; and what Synergon reads
+ *  of it beside them, its [carried.synergon] table. */
+export type Roles = Record<string, { roles: readonly string[]; carried?: RoomCarried }>;
 const words = (x: unknown) => Array.isArray(x) && x.every(w => typeof w === "string");
 /** An asset's carried table as this installation reads it: its known keys, each of its shape; anything else is refused. */
 function carriedOf(asset: string, c: RoomCarried | undefined): RoomCarried | undefined {
@@ -98,10 +97,10 @@ export function releaseInventory(payload: Payload) {
   return { bytes, digest:hash(bytes) };
 }
 
-function prepareSource(pin:string, payload:Payload, at:string, known:Roles, told:Carried = {}) {
+function prepareSource(pin:string, payload:Payload, at:string, known:Roles) {
   const identity = pinFormat.exec(pin);
   if (!identity) throw new Error("Invalid release pin " + pin);
-  const [, asset, version, digest] = identity, edition = asset + "@" + version, roles = Object.hasOwn(known,asset) ? known[asset]! : [];
+  const [, asset, version, digest] = identity, edition = asset + "@" + version, facts = Object.hasOwn(known,asset) ? known[asset] : undefined, roles = facts?.roles ?? [];
   const kind = KINDS.find(k => k === roles[0]);
   if (!kind) throw new Error(roles.length ? edition + " is a " + roles[0] + ", which is not a kind this installation places (" + KINDS.join(", ") + ")"
     : "This installation does not know what " + asset + " is, so it cannot open " + edition);
@@ -125,7 +124,7 @@ function prepareSource(pin:string, payload:Payload, at:string, known:Roles, told
   const station = roles.includes("station"), person = station ? defaultPerson(packages) : null;
   if (station && !person) throw new Error(pin + " is missing its seated operator dependency");
   const people = person ? {packages,defaultPerson:person} : null;
-  const carried = carriedOf(asset, Object.hasOwn(told,asset) ? told[asset] : undefined);
+  const carried = carriedOf(asset, facts?.carried);
   const info: AssetInfo = {...assetFromFiles(manifest,glb),releaseDigest:digest,people};
   const anchor = manifest.datums.find(d=>d.id === "D_floor")?.origin as RoomPoint;
   if (!Array.isArray(anchor) || anchor.length !== 3 || !anchor.every(Number.isFinite)) throw new Error(pin + " requires a floor anchor");
@@ -240,9 +239,8 @@ function makeCatalog(sources:Map<string,Source>): RoomCatalog {
   }};
 }
 
-/** `roles` and `carried` are what this installation knows of each asset; both are given, so that no installation opens
- *  an edition without what its assessments read of it. */
-export function createRoomLibrary(options: {roles:Roles; carried:Carried; retainPayload?:boolean; /** the address the files are served under */ at?:string}) {
+/** `roles`: what this installation knows of each asset, its roles and what its assessments read of it. */
+export function createRoomLibrary(options: {roles:Roles; retainPayload?:boolean; /** the address the files are served under */ at?:string}) {
   const at = options.at ?? "/library/";
   const sources = new Map<string,Source>(), files:Payload = new Map();
   const catalog = makeCatalog(sources);
@@ -284,7 +282,7 @@ export function createRoomLibrary(options: {roles:Roles; carried:Carried; retain
           payload.set(p,bytes);
         }
         required(payload,"inventory.json");
-        const s=prepareSource(pin,payload,at,options.roles,options.carried);
+        const s=prepareSource(pin,payload,at,options.roles);
         if (!s.redistributable) throw new Error(pin+" has restricted embedded files; link the installed release");
         union.set(pin,s);staged.push(s);
       }
@@ -293,7 +291,7 @@ export function createRoomLibrary(options: {roles:Roles; carried:Carried; retain
   };
   /** Every file where it lies on a disk: <digest>/<path>, the person packages inside their station's release. */
   function* onDisk():Generator<[string,Buffer]> { for (const s of sources.values()) for (const [name,bytes] of s.payload) yield [s.release.digest+"/"+name,bytes]; }
-  return {catalog,files,remove,onDisk,install(pin:string,payload:Payload) {commit(prepareSource(pin,payload,at,options.roles,options.carried));}};
+  return {catalog,files,remove,onDisk,install(pin:string,payload:Payload) {commit(prepareSource(pin,payload,at,options.roles));}};
 }
 
 /** The files of one installed edition, checked against its digest (each file's own hash is checked when it is installed). */
@@ -308,7 +306,7 @@ export function readInstalledRelease({id,digest}:Pick<RoomRelease,"id"|"digest">
   }
   return payload;
 }
-export function loadInstalledRoomLibrary(descriptors:Pick<RoomRelease,"id"|"digest">[], directory:string, options: {roles:Roles; carried:Carried; retainPayload?:boolean}) {
+export function loadInstalledRoomLibrary(descriptors:Pick<RoomRelease,"id"|"digest">[], directory:string, options: {roles:Roles; retainPayload?:boolean}) {
   const library=createRoomLibrary(options);
   for (const pin of descriptors) library.install(pin.id,readInstalledRelease(pin,directory));
   return library;

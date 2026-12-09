@@ -12,11 +12,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRoomApi } from "./room-api.ts";
-import { assetCarried, assetRoles, loadRoomLibrary } from "./room-library.ts";
+import { assetRoles, loadRoomLibrary } from "./room-library.ts";
 import { createRoomLibrary, releaseInventory } from "./room-installed.ts";
 import type { ProjectPackage, ProjectDetail } from "../shared/project.ts";
 
-const root = mkdtempSync(join(tmpdir(), "synergon-transfer-")), roles = assetRoles(), carried = assetCarried();
+const root = mkdtempSync(join(tmpdir(), "synergon-transfer-")), roles = assetRoles();
 let library: Awaited<ReturnType<typeof loadRoomLibrary>>;
 let one: string, two: string;
 beforeAll(async () => {
@@ -69,7 +69,7 @@ const disk = (dir: string) => readdirSync(dir, { recursive: true }).map(String).
 
 test("moved and renamed two-scene folder, frozen revisions, comparison, offline restore, independent edits, undo, idempotency and copies", async () => {
   const src = installation("original", library),
-    receiver = installation("receiver", createRoomLibrary({ roles, carried }));
+    receiver = installation("receiver", createRoomLibrary({ roles }));
   const record = '# Study\n\nPurpose: independent workstations\n\nArbitrary field = "🟢"\n\nUnstructured notes.\n';
   const project: ProjectDetail = await src.run("create", {
     name: "Study",
@@ -124,7 +124,7 @@ test("moved and renamed two-scene folder, frozen revisions, comparison, offline 
   expect((await receiver.room(destA.id, "measure.distance", metric)).metres).toBe(4);
   await receiver.room(destA.id, "undo");
   expect((await receiver.room(destA.id, "measure.distance", metric)).metres).toBe(5);
-  receiver.restart(createRoomLibrary({ roles, carried }));
+  receiver.restart(createRoomLibrary({ roles }));
   expect((await receiver.room(destA.id, "measure.distance", metric)).metres).toBe(5);
   expect(await receiver.room(destB.id, "state")).toEqual(beforeB);
   await expect(receiver.run("import", { package: pkg })).rejects.toHaveProperty("code", "project_conflict");
@@ -145,7 +145,7 @@ test("linked and mixed packages require the exact local pin, including a release
   await app.room(ws, "instances.swap", { instance: "screen", release: two });
   const linked: ProjectPackage = await app.run("export", { project: p.id, defaultMode: "link" });
   expect(linked.dependencies).toEqual([one, two].sort().map((pin) => ({ pin, mode: "link" })));
-  const destLib = createRoomLibrary({ roles, carried });
+  const destLib = createRoomLibrary({ roles });
   destLib.catalog.transfer!.prepare([{ pin: two, files: library.catalog.transfer!.pack(two) }]).commit();
   const dest = installation("linked-target", destLib);
   await expect(dest.run("import", { package: linked })).rejects.toThrow(one);
@@ -164,7 +164,7 @@ test("linked and mixed packages require the exact local pin, including a release
 });
 
 test("project and workspace handles keep their owner after a folder is replaced during a move", async () => {
-  const app = installation("external-move", createRoomLibrary({ roles, carried }));
+  const app = installation("external-move", createRoomLibrary({ roles }));
   const a = await app.run("create", { name: "First", folder: "A", markdown: "First record" });
   const b = await app.run("create", { name: "Second", folder: "B", markdown: "Second record" });
   const folders = join(app.dataDir, "projects");
@@ -198,13 +198,13 @@ test("an embedded re-import restores a previously linked release for the same wo
   const embedded = await source.run("export", { project: p.id, modes: { [two]: "link" } });
   const target = installation("link-recovery-target", library);
   const ws = (await target.run("import", { package: linked })).project.scenes[0].id;
-  target.restart(createRoomLibrary({ roles, carried }));
+  target.restart(createRoomLibrary({ roles }));
   await expect(target.room(ws, "state")).rejects.toHaveProperty("code", "missing_release");
   const same = await target.run("import", { package: embedded });
   expect(same.status).toBe("updated");
   expect(same.project.scenes[0].id).toBe(ws);
   expect((await target.room(ws, "state")).scene.instances[0].release).toBe(one);
-  target.restart(createRoomLibrary({ roles, carried }));
+  target.restart(createRoomLibrary({ roles }));
   expect((await target.room(ws, "state")).scene.instances.map((i: { release: string }) => i.release)).toEqual([
     one,
     two,
@@ -218,7 +218,7 @@ test("refused or interrupted transfers leave catalog and existing files intact; 
   await src.room(p.scenes[0].id, "instances.add", { instance: "first", release: one });
   await src.room(p.scenes[0].id, "instances.add", { instance: "second", release: two });
   const pkg = (await src.run("export", { project: p.id })) as ProjectPackage;
-  const targetLib = createRoomLibrary({ roles, carried }),
+  const targetLib = createRoomLibrary({ roles }),
     target = installation("protected", targetLib);
   const sentinel = await target.run("create", { name: "Untouched", markdown: "Keep this exactly." });
   const before = disk(join(target.dataDir, "projects"));
@@ -303,14 +303,14 @@ test("refused or interrupted transfers leave catalog and existing files intact; 
 });
 
 test("project MCP discovers and edits the same folder, while a public installation never opens the customer directory", async () => {
-  const local = installation("mcp", createRoomLibrary({ roles, carried }));
+  const local = installation("mcp", createRoomLibrary({ roles }));
   const mcp = async (method: string, params = {}) =>
     (await local.post("projects/mcp", { jsonrpc: "2.0", method, params, id: 1 })).json() as Promise<any>;
   expect((await mcp("tools/list")).result.tools.map((x: any) => x.name)).toContain("project_restore");
   const built = await mcp("tools/call", { name: "project_create", arguments: { name: "Agent room" } });
   const p = built.result.structuredContent.result;
   expect((await local.run("open", { scene: p.scenes[0].id })).id).toBe(p.id);
-  const publicApi = installation("public", createRoomLibrary({ roles, carried }), true);
+  const publicApi = installation("public", createRoomLibrary({ roles }), true);
   // The public sandbox has its own store: the local project is unknown there, file commands are refused, and the
   // workspace list shows only the shared workspace.
   await expect(publicApi.run("open", { scene: p.scenes[0].id })).rejects.toHaveProperty("code", "not_found");
@@ -343,7 +343,7 @@ test("offline copy replays a saved operator assessment and preserves its indepen
   for (const instance of ["station-a", "station-b", "display-a", "wall-display"])
     await source.room(scene.id, "instances.remove", { instance });
   const pkg = await source.run("export", { project: p.id });
-  const receiver = installation("assessed-after", createRoomLibrary({ roles, carried }));
+  const receiver = installation("assessed-after", createRoomLibrary({ roles }));
   const received = (await receiver.run("import", { package: pkg })).project;
   const ws = received.scenes.find((s: any) => s.portable === scene.portable).id;
   const replay = await receiver.room(ws, "assessment.replay", { id: result.saved.id });

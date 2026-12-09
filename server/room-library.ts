@@ -6,7 +6,7 @@ import { build } from "../generator/build.ts";
 import { ROOT } from "../tools/timeline.ts";
 import { writeFolder } from "./durable.ts";
 import { body, read } from "../shared/components/src/index.ts";
-import { createRoomLibrary, releaseInventory, type Carried, type Roles } from "./room-installed.ts";
+import { createRoomLibrary, releaseInventory, type Roles } from "./room-installed.ts";
 
 /** The editions this installation builds: the one place in general code that names an asset. What each one is comes from its
  *  asset's roles, never from its name. Each row is an asset and a version; where its sources lie follows from them
@@ -35,19 +35,15 @@ export function editionSources({ asset, version }: { asset: string; version: str
   return { paramsDir: own("params"), specDir: own("spec") };
 }
 
-/** Each asset's roles, from its component.toml (shared/components). Keyed by asset, not by edition, so that kept builds
- *  of an edition dropped from the table still open. They travel beside the built files (tools/room-dist.ts), since the
- *  public server never reads assets/. */
+/** What each asset is, from its component.toml (shared/components): its roles, and what Synergon reads of it beside them
+ *  (its [carried.synergon] table). Keyed by asset, not by edition, so that kept builds of an edition dropped from the table
+ *  still open. One file carries it beside the built files (room-roles.json, tools/room-dist.ts), since the public server
+ *  never reads assets/. */
 export function assetRoles(): Roles {
-  return Object.fromEntries([...read([join(ROOT, "assets")]).comps].map(([id, c]) => [id, c.roles]));
-}
-/** What Synergon reads of each asset beside its roles: the [carried.synergon] table of its component.toml, keyed and
- *  travelling like the roles (room-carried.json beside room-roles.json). */
-export function assetCarried(): Carried {
   const lib = read([join(ROOT, "assets")]);
-  return Object.fromEntries([...lib.comps.keys()].flatMap(id => {
-    const own = body(lib, id).carried.filter(c => c.owner === "synergon").map(c => c.data);
-    return own.length ? [[id, Object.assign({}, ...own)]] : [];
+  return Object.fromEntries([...lib.comps].map(([id, c]) => {
+    const own = body(lib, id).carried.filter(x => x.owner === "synergon").map(x => x.data);
+    return [id, { roles: c.roles, ...(own.length ? { carried: Object.assign({}, ...own) } : {}) }];
   }));
 }
 
@@ -63,7 +59,7 @@ function collect(dir: string, prefix: string, files: Map<string, Buffer>) {
 /** The person packages an asset's editions carry: those of the person model (its folder below) when its roles include station, else none. */
 export function peopleFiles(asset: string, roles: Roles) {
   const files = new Map<string, Buffer>();
-  if (Object.hasOwn(roles, asset) && roles[asset]!.includes("station")) collect(join(ROOT, "assets", "manikin"), "manikin/", files);
+  if (Object.hasOwn(roles, asset) && roles[asset]!.roles.includes("station")) collect(join(ROOT, "assets", "manikin"), "manikin/", files);
   return files;
 }
 
@@ -71,7 +67,7 @@ export function peopleFiles(asset: string, roles: Roles) {
  *  followed to the current ones (server/housekeeping.ts); one that a scene or a saved assessment still needs is kept and
  *  marked retained. */
 export async function loadRoomLibrary(buildDir: string) {
-  const roles = assetRoles(), library = createRoomLibrary({ roles, carried: assetCarried() });
+  const roles = assetRoles(), library = createRoomLibrary({ roles });
   const archive = join(dirname(buildDir), "library-archive"), current = new Set<string>();
   mkdirSync(archive, { recursive: true });
   const keep = (id: string, digest: string, payload: Map<string, Buffer>) => {

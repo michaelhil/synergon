@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { loadChecks } from "../server/assess.ts";
-import { assetCarried, assetRoles, loadRoomLibrary } from "../server/room-library.ts";
+import { assetRoles, loadRoomLibrary } from "../server/room-library.ts";
 import { releaseLibrary } from "../server/room-public-library.ts";
 import { frameSrcMeta } from "../server/live-apps.ts";
 import { ROOM_SCHEMA } from "../shared/room.ts";
@@ -75,9 +75,9 @@ export async function buildRoomRelease(out: string, revision?: string) {
       writeFileSync(dest, bytes);
     }
     writeFileSync(join(out, "server", "room-catalog.json"), JSON.stringify(pins));
-    // what each asset is, for the public server, which never reads assets/ (server/room-public-library.ts)
+    // what each asset is (its roles, and what the server reads of it beside them), for the public server, which never
+    // reads assets/ (server/room-public-library.ts)
     writeFileSync(join(out, "server", "room-roles.json"), JSON.stringify(assetRoles()));
-    writeFileSync(join(out, "server", "room-carried.json"), JSON.stringify(assetCarried()));
     // what Open demo will load, for the homepage to fetch ahead (viewer/src/home-prefetch.ts)
     const demo = demoFiles(catalog, files).map(url => url.replace(/^\/library\//, "/api/library/"));      // where the public server has them
     if (demo.length < 60) throw new Error("the homepage's list of the demo's files has only " + demo.length + " entries");
