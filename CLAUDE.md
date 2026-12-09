@@ -18,7 +18,7 @@ bun run build                # parameters + sources -> assets/rig-b/build/rig-b.
 bun run check                # every check; must pass before a commit or a deploy
 bun run render --set sheet   # contact sheet (also: ortho, ids, groups, matched, focus, wiki)
 bun run serve                # workspaces and viewer at http://127.0.0.1:4173/
-bun run wiki index|lint|build
+bun run wiki index|lint|build|library   # library: one page per asset edition, after a GLB or parameter change
 bun run deploy --dry-run     # then `bun run deploy` (see wiki/50-implementation/deployment.md)
 ```
 
@@ -35,4 +35,5 @@ bun run deploy --dry-run     # then `bun run deploy` (see wiki/50-implementation
   `RoomScene.instances` list that rooms made of parts would need redone (step 5). A fix to what is live may touch a
   frozen form if its commit says so. Each item is deleted when its step lands.
 - After finishing a piece of work: update the wiki pages it affects, append to `wiki/log.md`,
-  run `bun run wiki index`, `bun run wiki lint` and `bun run check`.
+  run `bun run wiki library` (after a GLB or parameter change), `bun run wiki index`, `bun run wiki lint`
+  and `bun run check`.

@@ -5,11 +5,11 @@
 //   shape (the GLB's name and checksum); each frame against the GLB's node (parent, label, position and turn, to the GLB's own
 //   rounding: 1e-6 m and 1e-7) and, placed from the root down, against the manifest's position within a micrometre.
 // A ball joint posed off neutral by the convention written in build.toml lands where Synergon poses it (shared/pose.ts).
-// Every edition's page in the wiki is its build's page.
+// Every edition's page in the wiki is its build's page, and no other edition page is left in the folder.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { check, body, convert, declOf, find, read, resolve, type Body, type Comp, type Library } from "../shared/components/src/index.ts";
 import { matFromQuat, matMul, quatConj, quatFromAxisAngle, quatMul, translation, type Quat, type Vec3 } from "../shared/math.ts";
 import type { Manifest } from "../shared/manifest.ts";
@@ -165,4 +165,10 @@ test("a ball joint moved off neutral by the written convention lands where Syner
 test("every edition's page in the wiki is its build's page", () => {
   const stale = built.filter(({ asset, version, page }) => !existsSync(libraryPage(asset, version)) || !readFileSync(libraryPage(asset, version), "utf8").includes(fenced(page)));
   expect(stale.map((x) => `${x.at}: run 'bun run wiki library'`)).toEqual([]);
+});
+
+test("no edition page in the wiki is left from an edition the room library no longer serves", () => {
+  const folder = dirname(libraryPage("x", "1")), served = new Set(editions.map((e) => basename(libraryPage(e.asset, e.version))));
+  const left = readdirSync(folder).filter((f) => /-edition-.+\.md$/.test(f) && !served.has(f));
+  expect(left.map((f) => `${f}: no edition in server/room-library.ts; delete it`)).toEqual([]);
 });
