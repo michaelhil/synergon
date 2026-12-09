@@ -59,8 +59,10 @@ const wallDisplays = (catalog: RoomCatalog) => catalog.releases.filter(r => r.va
 const adjustable = (walls: RoomRelease[]) => walls.find(r => r.joints.some(j => j.id === "J_mount_height"));
 /** A plain chair: the role seat (a station is a seat with its own binding). */
 const plainChair = (catalog: RoomCatalog) => current(catalog, "seat");
-/** An instance's id in a furnished room: the key of its place in runtime-scene.toml, with hyphens. */
-const spot = (key: string) => key.replaceAll("_", "-");
+// The furnished rooms' instance ids that are spelled like an asset: fixed words, as stored scenes, the agents' scripts and the
+// wiki know them, whatever asset is placed there (the name test exempts a line that ends in the marker below).
+const WALL = "wall-display", SUPERVISOR_DESK = "supervisor-desk";                                      // instance id
+const RACK = "equipment-rack", BOARD = "distribution-board", FLOOR_BOX = "floor-box";                 // instance id
 const missingRelease = () => new RoomError("missing_release", "The room demo needs a station, freestanding display and wall display.", "Create an empty room or install the missing releases.");
 
 /** The small room (the demo until 2026-12-01): 8 × 6 m, two stations facing a wall display, a freestanding display and
@@ -79,13 +81,13 @@ function smallRoom(scene: RoomScene, catalog: RoomCatalog) {
     ["station-a", "Station A", station.id, center - 1.35, 3.6, 90, stationPose],
     ["station-b", "Station B", station.id, center + 1.35, 3.6, 90, stationPose],
     ["display-a", "Freestanding display", display.id, 7.25, 4.2, 23, {}],
-    [spot("wall_display"), "Wall display", wall.id, center, scene.room.depth - wall.footprint.max[0], 90, wallPose],
+    [WALL, "Wall display", wall.id, center, scene.room.depth - wall.footprint.max[0], 90, wallPose],
   ] as const) scene.instances.push({ id, label, release, x, y, yaw, pose: { ...pose } });
   // An operator desk, when the library has one: back to the east wall, clear of the door and of both stations.
   const desk = operatorDesk(catalog);
   if (desk) scene.instances.push({ id: "desk-a", label: "Operator desk", release: desk.id, x: 6.9, y: 1.4, yaw: 0, pose: {} });
   if (station.people && catalog.defaultPerson) scene.people = smallRoomPeople(scene, catalog, station, !!desk);
-  const cabling = demoCabling(scene, catalog, CABLING_DEMOS.small, ["station-a", "station-b", "desk-a", "display-a", spot("wall_display")], spot("wall_display"));
+  const cabling = demoCabling(scene, catalog, CABLING_DEMOS.small, [RACK, "station-a", "station-b", "desk-a", "display-a", WALL]);
   if (cabling) scene.layers = { [CABLING]: cabling };
 }
 
@@ -123,16 +125,16 @@ function controlRoom(scene: RoomScene, catalog: RoomCatalog) {
   put("station-b", "Station B", station, P.station_b, stationPose);
   put("display-a", "Freestanding display", display, P.display_a);
   // the wall display's back on the head wall
-  put(spot("wall_display"), "Wall display", wall, [P.wall_display[0], P.wall_display[1] - wall.footprint.max[0], P.wall_display[2]]);
+  put(WALL, "Wall display", wall, [P.wall_display[0], P.wall_display[1] - wall.footprint.max[0], P.wall_display[2]]);
   const desk = current(catalog, "desk", "operator"), supervisor = current(catalog, "desk", "supervisor"), chair = plainChair(catalog);
   if (desk) { put("desk-a", "Operator desk A", desk, P.desk_a); put("desk-b", "Operator desk B", desk, P.desk_b); }
-  if (supervisor) put(spot("supervisor_desk"), "Supervisor desk", supervisor, P.supervisor_desk, posed(supervisor, "J_desk_height", N.pose.supervisor_desk_height));
+  if (supervisor) put(SUPERVISOR_DESK, "Supervisor desk", supervisor, P.supervisor_desk, posed(supervisor, "J_desk_height", N.pose.supervisor_desk_height));
   if (chair && desk) { put("chair-a", "Chair, desk A", chair, P.chair_a, posed(chair, "J_seat_height", N.pose.chair_a_height)); put("chair-b", "Chair, desk B", chair, P.chair_b, posed(chair, "J_seat_height", N.pose.chair_b_height)); }
   if (chair && supervisor) put("chair-s", "Supervisor's chair", chair, P.chair_s, posed(chair, "J_seat_height", N.pose.chair_s_height));
   // people sit in the chairs only when the chair can be sat in (an earlier build that lacks what the chair binding reads cannot)
   const seats = !!chair?.seat;
-  if (station.people && catalog.defaultPerson) scene.people = controlRoomPeople(catalog, station, spot("wall_display"), seats && !!desk, seats && !!supervisor);
-  const cabling = demoCabling(scene, catalog, CABLING_DEMOS.demo, ["station-a", "station-b", "desk-a", "desk-b", spot("supervisor_desk"), "display-a", spot("wall_display")], spot("wall_display"));
+  if (station.people && catalog.defaultPerson) scene.people = controlRoomPeople(catalog, station, seats && !!desk, seats && !!supervisor);
+  const cabling = demoCabling(scene, catalog, CABLING_DEMOS.demo, [RACK, "station-a", "station-b", "desk-a", "desk-b", SUPERVISOR_DESK, "display-a", WALL]);
   if (cabling) scene.layers = { [CABLING]: cabling };
 }
 
@@ -145,21 +147,20 @@ const TRAYS = [["data_tray", "Data tray", ["data", "video"]], ["power_tray", "Po
  *  display's video runs over HDBaseT; the other displays' stay HDMI cords, of which the far ones are too long (the
  *  problem an agent is shown fixing). With branches, an installed cable runs along the spine and the branch nearest its far end.
  *  Numbers: runtime-cabling.toml [demo.cabling] and [small_room.cabling]. Adds the equipment to scene.instances. */
-function demoCabling(scene: RoomScene, catalog: RoomCatalog, D: DemoCabling, devices: string[], wall: string): CablingLayer | undefined {
+function demoCabling(scene: RoomScene, catalog: RoomCatalog, D: DemoCabling, devices: string[]): CablingLayer | undefined {
   const board = current(catalog, "power-distribution"), rack = current(catalog, "rack"), box = current(catalog, "floor-outlet");
   if (!board || !rack || !box) return undefined;
-  // the equipment's instances are named after their assets
   scene.instances.push(
-    { id: rack.asset, label: "Equipment rack", release: rack.id, x: D.rack[0], y: D.rack[1], yaw: D.rack[2], pose: {} },
-    { id: board.asset, label: "Distribution board", release: board.id, x: D.board[0], y: D.board[1], yaw: D.board[2], pose: {} },
-    ...D.boxes.map(([x, y], k) => ({ id: box.asset + "-" + (k + 1), label: "Floor box " + (k + 1), release: box.id, x, y, yaw: 0, pose: {} })));
+    { id: RACK, label: "Equipment rack", release: rack.id, x: D.rack[0], y: D.rack[1], yaw: D.rack[2], pose: {} },
+    { id: BOARD, label: "Distribution board", release: board.id, x: D.board[0], y: D.board[1], yaw: D.board[2], pose: {} },
+    ...D.boxes.map(([x, y], k) => ({ id: FLOOR_BOX + "-" + (k + 1), label: "Floor box " + (k + 1), release: box.id, x, y, yaw: 0, pose: {} })));
   const layer: CablingLayer = { floor: { void: D.void }, links: {}, paths: {} };
   TRAYS.filter(([key]) => D[key]).forEach(([key, label, carries], k) => {
     layer.paths!["T" + (k + 1)] = { kind: "tray", label, points: D[key]!.map(([x, y]) => [x, y, D.tray_level] as RoomPoint), section: D.tray_section, carries: [...carries] };
   });
   const world = cablingWorld(scene, catalog), plan = (id: string) => Object.assign(layer.links!, planConnections(scene, world, layer, id).links);
-  for (const id of [rack.asset, ...devices]) if (scene.instances.some(i => i.id === id)) plan(id);
-  for (const l of Object.values(layer.links!)) if (l.to.instance === wall && l.cable === "video-hdmi") l.cable = "video-hdbaset";
+  for (const id of devices) if (scene.instances.some(i => i.id === id)) plan(id);
+  for (const l of Object.values(layer.links!)) if (l.to.instance === WALL && l.cable === "video-hdmi") l.cable = "video-hdbaset";
   for (const i of scene.instances) if (i.release === box.id) plan(i.id);
   const paths = Object.entries(layer.paths!), away = (points: RoomPoint[], x: number, y: number) => {
     let best = Infinity;
@@ -171,7 +172,7 @@ function demoCabling(scene: RoomScene, catalog: RoomCatalog, D: DemoCabling, dev
   };
   // with branches, every installed cable is told its trays: the spine, and the branch nearest its far end if that is nearer
   // (left to itself a cable takes the one tray that makes it shortest, and leaves it for a long run straight across the void)
-  const source = new Set([rack.asset, board.asset]);
+  const source = new Set([RACK, BOARD]);
   if (paths.length > 2) for (const l of Object.values(layer.links!)) {
     const type = CABLE_TYPES[l.cable];
     if (type?.install !== "fixed") continue;
@@ -207,12 +208,12 @@ function smallRoomPeople(scene: RoomScene, catalog: RoomCatalog, station: RoomRe
  *  desk, hands at its keyboard, looking at the wall display; an operator seated at each operator desk, hands at its
  *  keyboard, looking at the screen in front (`deskSeats`, `supervisorSeat`: the library has the chairs and those desks); two people in
  *  front of the wall display, one pointing at it, both looking at it. Positions and headings: runtime-scene.toml [demo.*]. */
-function controlRoomPeople(catalog: RoomCatalog, station: RoomRelease, wallId: string, deskSeats: boolean, supervisorSeat: boolean): RoomPerson[] {
+function controlRoomPeople(catalog: RoomCatalog, station: RoomRelease, deskSeats: boolean, supervisorSeat: boolean): RoomPerson[] {
   const base = { ...catalog.defaultPerson!({ release: station.id }), tone: "light" };
   const as = (patch: OperatorPatch) => catalog.configureOperator ? catalog.configureOperator({ release: station.id }, base, patch) : structuredClone(base);
   const stand: Stander = (key, aims) => { const d = SCENE_NUMBERS.demo[key]; return { x: d.at[0], y: d.at[1], heading: d.heading, release: station.id, aims }; };
   const standing = (patch: OperatorPatch) => ({ ...as({ tone: "light", glasses: false, headset: false, ...patch }), posture: STANDING });
-  const wall: RoomTarget = { instance: wallId, member: "S_screen" };
+  const wall: RoomTarget = { instance: WALL, member: "S_screen" };
   const people: RoomPerson[] = [
     { id: "operator-a", label: "Operator A", seat: "station-a", state: structuredClone(base) },
     { id: "operator-b", label: "Operator B", seat: "station-b", state: as({ preset: "P5 woman", tone: "light", glasses: false }) }];

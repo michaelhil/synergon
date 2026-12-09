@@ -121,16 +121,9 @@ describe("the whole library under names the code has never seen", () => {
     const swap = (text: string) => { for (const [a, b] of pins) text = text.split(a).join(b); return text; };
     for (const template of ["demo", "small"] as const) {
       const real = newRoom("00000000-0000-4000-8000-0000000000e2", "Room", library.catalog, template), unseen = newRoom("00000000-0000-4000-8000-0000000000e2", "Room", lib.catalog, template);
-      // the same scene, each release by its made-up pin; an asset's name where a reply gives it; and the cabling equipment's
-      // instances, which are named after their asset, by the made-up name
-      const names = new Map(library.catalog.releases.filter(r => !r.retained).map(r => [r.asset, { to: catalogAsset(lib.catalog, pins.get(r.id)!), equipment: r.kind === "equipment" }]));
-      const rename = (text: string) => {
-        for (const [a, { to, equipment }] of names) {
-          text = text.split(`"asset":"${a}"`).join(`"asset":"${to}"`);
-          if (equipment) text = text.replace(new RegExp(`"${a}(-\\d+)?(/[^"]*)?"`, "g"), (_, n, rest) => `"${to}${n ?? ""}${rest ?? ""}"`);
-        }
-        return text;
-      };
+      // the same scene, each release by its made-up pin, and an asset's name where a reply gives it (a record's asset)
+      const names = new Map(library.catalog.releases.filter(r => !r.retained).map(r => [r.asset, catalogAsset(lib.catalog, pins.get(r.id)!)]));
+      const rename = (text: string) => { for (const [a, to] of names) text = text.split(`"asset":"${a}"`).join(`"asset":"${to}"`); return text; };
       expect(JSON.parse(swap(rename(JSON.stringify(real.scene))))).toEqual(plain(unseen.scene));
       expect(real.scene.people.filter(p => p.seat).length).toBe(template === "demo" ? 5 : 2);
       // every person's report, the seated solves included, number for number
