@@ -137,18 +137,28 @@ if (!own) for (const [name, dir, what] of [
   report(r.ok, name, r.ok ? `${(out.find((l) => /^\s*\d+ pass\b/.test(l)) ?? "").trim()} (${what})` : `bun test ${dir} failed`, r.ok ? [] : why(r, out.filter((l) => /\(fail\)|error|expect/i.test(l))));
 }
 
-// ---- 2c. the component library: Synergon's copy is the one recorded (its master is Leitbild's packages/components), and
-// every asset's component.toml checks without an error
+// ---- 2c. the component library. The copy in shared/components is Leitbild's packages/components at the commit recorded in
+// copied-from.json, which is the master; the digest guards against an accidental edit of the copy, nothing more (dot-files such
+// as .DS_Store are not counted). The digest: sha256 of the lines "<sha256 of the file>  <path>", sorted by path, joined by
+// newlines, over every file but copied-from.json. Then every asset's component.toml: no error from the package, and the
+// role rules Synergon reads (server/room-installed.ts).
 if (!own) {
   const dir = join(ROOT, "shared", "components"), record = JSON.parse(readFileSync(join(dir, "copied-from.json"), "utf8"));
   const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
-  const files = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => f !== "copied-from.json" && statSync(join(dir, f)).isFile()).sort();
+  const files = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => f !== "copied-from.json" && !f.split("/").some((p) => p.startsWith(".")) && statSync(join(dir, f)).isFile()).sort();
   const digest = sha(files.map((f) => sha(readFileSync(join(dir, f))) + "  " + f).join("\n"));
   report(digest === record.sha256, "library copy", digest === record.sha256 ? `${files.length} files as copied from Leitbild ${record.commit}` : `shared/components differs from Leitbild ${record.commit}: copy the package again and record its digest ${digest}`);
-  const { read, check } = await import("../shared/components/src/index.ts");
+  const { read, check } = await import("../shared/components/src/index.ts"), { editions } = await import("../server/room-library.ts"), { KINDS } = await import("../shared/room.ts");
   const assets = join(ROOT, "assets"), lib = read([assets]), ids = readdirSync(assets).filter((id) => existsSync(join(assets, id, "component.toml")));
-  const errors = [...lib.findings.filter((f) => f.where.endsWith("/library.toml")), ...ids.flatMap((id) => check(lib, id))].filter((f) => f.level === "error");
-  report(!errors.length, "components", errors.length ? `${errors.length} error(s)` : `${ids.length} assets' component.toml without an error`, errors.map((f) => `${f.where}  ${f.text}`));
+  const problems = [...lib.findings.filter((f) => f.where.endsWith("/library.toml")), ...ids.flatMap((id) => check(lib, id))].filter((f) => f.level === "error").map((f) => `${f.where}  ${f.text}`);
+  for (const asset of new Set(editions.map((e) => e.asset))) {
+    const roles = lib.comps.get(asset)?.roles ?? [], at = `assets/${asset}/component.toml`;
+    if (!ids.includes(asset)) problems.push(`${at} is missing: the editions table builds ${asset}, so it needs its roles`);
+    else if (!KINDS.some((k) => k === roles[0])) problems.push(`${at}: the first role, "${roles[0] ?? ""}", is not a kind (${KINDS.join(", ")})`);
+    if (roles.includes("wall-mounted") && roles.includes("freestanding")) problems.push(`${at}: wall-mounted or freestanding, not both`);
+  }
+  for (const id of ids) if (lib.comps.get(id)?.is) problems.push(`assets/${id}/component.toml: no "is" yet; Synergon reads only an asset's own roles, while the package would show inherited ones`);
+  report(!problems.length, "components", problems.length ? `${problems.length} problem(s)` : `${ids.length} assets' component.toml without an error, every edition's asset with a kind`, problems);
 }
 
 // ---- 3. determinism: a second build in a separate process must give the same bytes -------------------

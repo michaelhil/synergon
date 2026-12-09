@@ -42,7 +42,7 @@ export const servedAt = (release: Pick<RoomRelease,"modelUrl"|"peopleUrl">, path
 const relative = (p: number[], a: RoomPoint): RoomPoint => [p[0]-a[0], p[1]-a[1], p[2]-a[2]];
 const PORT_DIRS = ["in","out","both"], PORT_WIRING = ["cord","fixed","both"];
 const amount = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
-/** What each edition is, by "asset@version": its roles (assets/<asset>/component.toml). The first is its kind. */
+/** What each asset is: its roles (assets/<asset>/component.toml). The first is its kind. */
 export type Roles = Record<string, readonly string[]>;
 const VARIANTS = new Map([["wall-mounted", "wall"], ["freestanding", "freestanding"]]);
 
@@ -89,10 +89,10 @@ export function releaseInventory(payload: Payload) {
 function prepareSource(pin:string, payload:Payload, at:string, known:Roles) {
   const identity = pinFormat.exec(pin);
   if (!identity) throw new Error("Invalid release pin " + pin);
-  const [, asset, version, digest] = identity, edition = asset + "@" + version, roles = known[edition] ?? [];
+  const [, asset, version, digest] = identity, edition = asset + "@" + version, roles = Object.hasOwn(known,asset) ? known[asset]! : [];
   const kind = KINDS.find(k => k === roles[0]);
   if (!kind) throw new Error(roles.length ? edition + " is a " + roles[0] + ", which is not a kind this installation places (" + KINDS.join(", ") + ")"
-    : "This installation does not know what " + edition + " is, so it cannot open it");
+    : "This installation does not know what " + asset + " is, so it cannot open " + edition);
   const inventory = releaseInventory(payload);
   if (inventory.digest !== digest || (payload.has("inventory.json") && !inventory.bytes.equals(required(payload,"inventory.json"))))
     throw new Error("Release inventory or file digest mismatch for " + pin);

@@ -1,6 +1,1 @@
-{
-  "source": "Leitbild packages/components, without package.json and tsconfig.json (Synergon compiles and tests it with its own)",
-  "commit": "238726fad",
-  "sha256": "4eea4fa4b69070f41e9437568aac937755775f22893954193eeb8cae2c3bd55a",
-  "digest": "sha256 of the lines '<sha256 of the file>  <path>', sorted by path and joined by newlines, over every other file here; tools/check.ts compares"
-}
+{ "commit": "238726fad", "sha256": "4eea4fa4b69070f41e9437568aac937755775f22893954193eeb8cae2c3bd55a" }

@@ -9,7 +9,7 @@ import { read } from "../shared/components/src/index.ts";
 import { createRoomLibrary, releaseInventory, type Roles } from "./room-installed.ts";
 
 /** The editions this installation builds. What each one is comes from its asset's roles, never from its name. */
-const editions = [
+export const editions = [
   { asset: "rig-b", version: "1" },
   { asset: "floor-display", version: "1" },
   { asset: "floor-display", version: "2", paramsDir: "releases/2/params" },
@@ -24,11 +24,11 @@ const editions = [
   { asset: "equipment-rack", version: "1" },
 ] as const;
 
-/** Each edition's roles, from its asset's component.toml (shared/components). They travel beside the built files
- *  (tools/room-dist.ts), since the public server never reads assets/. */
-export function editionRoles(): Roles {
-  const { comps } = read([join(ROOT, "assets")]);
-  return Object.fromEntries(editions.map(({ asset, version }) => [asset + "@" + version, comps.get(asset)?.roles ?? []]));
+/** Each asset's roles, from its component.toml (shared/components). Keyed by asset, not by edition, so that kept builds
+ *  of an edition dropped from the table still open. They travel beside the built files (tools/room-dist.ts), since the
+ *  public server never reads assets/. */
+export function assetRoles(): Roles {
+  return Object.fromEntries([...read([join(ROOT, "assets")]).comps].map(([id, c]) => [id, c.roles]));
 }
 
 function collect(dir: string, prefix: string, files: Map<string, Buffer>) {
@@ -44,7 +44,7 @@ function collect(dir: string, prefix: string, files: Map<string, Buffer>) {
  *  followed to the current ones (server/housekeeping.ts); one that a scene or a saved assessment still needs is kept and
  *  marked retained. */
 export async function loadRoomLibrary(buildDir: string) {
-  const roles = editionRoles(), library = createRoomLibrary({ roles });
+  const roles = assetRoles(), library = createRoomLibrary({ roles });
   const manikin = join(ROOT, "assets", "manikin");
   const archive = join(dirname(buildDir), "library-archive"), current = new Set<string>();
   mkdirSync(archive, { recursive: true });
@@ -62,7 +62,7 @@ export async function loadRoomLibrary(buildDir: string) {
     const glb = join(dir, asset + ".glb"), manifest = join(dir, asset + ".manifest.json");
     if (!existsSync(glb) || !existsSync(manifest)) continue;
     const payload = new Map([["model.glb", readFileSync(glb)], ["manifest.json", readFileSync(manifest)]]);
-    if (roles[name]!.includes("station")) collect(manikin, "manikin/", payload);
+    if (roles[asset]?.includes("station")) collect(manikin, "manikin/", payload);
     const { digest } = releaseInventory(payload);
     keep(name + "#" + digest, digest, payload);
   }
@@ -73,7 +73,7 @@ export async function loadRoomLibrary(buildDir: string) {
     const built = await build({ asset, paramsDir, specDir, outDir: join(buildDir, name), quiet: true });
     if (!built.ok) throw new Error(name + ": " + built.messages.join("\n"));
     const payload = new Map([["model.glb", readFileSync(built.glbPath)], ["manifest.json", readFileSync(built.manifestPath)]]);
-    if (roles[name]!.includes("station")) collect(manikin, "manikin/", payload);
+    if (roles[asset]?.includes("station")) collect(manikin, "manikin/", payload);
     const { digest } = releaseInventory(payload), id = name + "#" + digest;
     library.install(id, payload);
     current.add(id);

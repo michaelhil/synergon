@@ -12,11 +12,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRoomApi } from "./room-api.ts";
-import { editionRoles, loadRoomLibrary } from "./room-library.ts";
+import { assetRoles, loadRoomLibrary } from "./room-library.ts";
 import { createRoomLibrary, releaseInventory } from "./room-installed.ts";
 import type { ProjectPackage, ProjectDetail } from "../shared/project.ts";
 
-const root = mkdtempSync(join(tmpdir(), "synergon-transfer-")), roles = editionRoles();
+const root = mkdtempSync(join(tmpdir(), "synergon-transfer-")), roles = assetRoles();
 let library: Awaited<ReturnType<typeof loadRoomLibrary>>;
 let one: string, two: string;
 beforeAll(async () => {

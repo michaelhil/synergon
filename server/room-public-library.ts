@@ -18,7 +18,7 @@ export interface LibraryFile { path: string; content: string }
 
 export function openPublicRoomLibrary(release: string, data: string) {
   const shipped: Pin[] = JSON.parse(readFileSync(join(release, "server", "room-catalog.json"), "utf8"));
-  // what each edition is: written beside the catalogue by tools/room-dist.ts; an edition missing from it is not opened
+  // what each asset is: written beside the catalogue by tools/room-dist.ts; an edition of an asset missing from it is not opened
   const roles: Roles = JSON.parse(readFileSync(join(release, "server", "room-roles.json"), "utf8"));
   const archive = join(data, "public-library-v1"), receipts = join(archive, "pins");
   const skipped = { editions: 0, receipts: 0 }; let repaired = 0;
