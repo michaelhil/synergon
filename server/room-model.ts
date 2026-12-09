@@ -65,10 +65,12 @@ export function demoParts(catalog: RoomCatalog) {
 }
 /** A plain chair: the role seat, and no station (a station is a seat with its own binding, and never a room's chair). */
 const plainChair = (catalog: RoomCatalog) => catalog.releases.find(r => !r.retained && hasRole(r, "seat") && !hasRole(r, "station"));
-// The furnished rooms' instance ids that are spelled like an asset: fixed words, as stored scenes, the agents' scripts and the
-// wiki know them, whatever asset is placed there (the name test exempts a line that ends in the marker below).
-const WALL = "wall-display", SUPERVISOR_DESK = "supervisor-desk";                                      // instance id
-const RACK = "equipment-rack", BOARD = "distribution-board", FLOOR_BOX = "floor-box";                 // instance id
+/** The furnished rooms' instance ids that are spelled like an asset: fixed words, as stored scenes, the agents' scripts and
+ *  the wiki know them, whatever asset is placed there. Plain strings only: the name test exempts this one constant. */
+const INSTANCE_IDS = {
+  wall: "wall-display", supervisorDesk: "supervisor-desk", rack: "equipment-rack", board: "distribution-board", floorBox: "floor-box",
+} as const;
+const { wall: WALL, supervisorDesk: SUPERVISOR_DESK, rack: RACK, board: BOARD, floorBox: FLOOR_BOX } = INSTANCE_IDS;
 const missingRelease = () => new RoomError("missing_release", "The room demo needs a station, freestanding display and wall display.", "Create an empty room or install the missing releases.");
 
 /** The small room (the demo until 2026-12-01): 8 × 6 m, two stations facing a wall display, a freestanding display and
@@ -176,7 +178,7 @@ function demoCabling(scene: RoomScene, catalog: RoomCatalog, D: DemoCabling, dev
   };
   // with branches, every installed cable is told its trays: the spine, and the branch nearest its far end if that is nearer
   // (left to itself a cable takes the one tray that makes it shortest, and leaves it for a long run straight across the void)
-  const source = new Set([RACK, BOARD]);
+  const source = new Set<string>([RACK, BOARD]);
   if (paths.length > 2) for (const l of Object.values(layer.links!)) {
     const type = CABLE_TYPES[l.cable];
     if (type?.install !== "fixed") continue;

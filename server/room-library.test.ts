@@ -221,55 +221,90 @@ function generalCode(root: string): string[] {
   });
   return [...walk("server"), ...walk("shared"), ...walk("viewer"), ...[...shipped(root)].filter(f => f.startsWith("tools/")).sort()];
 }
-/** Where a file names an asset: in a string literal (in code, a template's literal parts too; in a data file, a quoted
- *  string), and in a path assets/<name> anywhere, comments and prose included. A name in prose or a comment that is no path
- *  is not a use. A line ending in the marker `// instance id` is exempt (a furnished room's fixed instance ids, spelled like
- *  an asset), and in a data file the value of an "instance" key; so is the editions table in server/room-library.ts. A name made of pieces at run time is not seen here: the
- *  whole-library rename in server/unseen-edition.test.ts is the guard against that. */
+/** The two places in general code that may spell an asset's name, each one constant of plain strings: the editions table,
+ *  and the furnished rooms' fixed instance ids that are spelled like an asset. */
+const EXEMPT: Record<string, string> = { "server/room-library.ts": "editions", "server/room-model.ts": "INSTANCE_IDS" };
+/** The string literals of an exempt constant, when it is only plain strings (an object of them, or an array of such
+ *  objects, `as const`); anything else in it, a call or a comparison, leaves it unexempt and so reported. */
+function exemptLiterals(source: ts.SourceFile, name: string | undefined): Set<ts.Node> {
+  const out = new Set<ts.Node>();
+  const visit = (n: ts.Node): void => {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === name && n.initializer) {
+      let init: ts.Expression = n.initializer;
+      if (ts.isAsExpression(init)) init = init.expression;
+      const plain = (o: ts.Expression) => ts.isObjectLiteralExpression(o) && o.properties.every(p => ts.isPropertyAssignment(p) && ts.isStringLiteral(p.initializer));
+      const objects = ts.isArrayLiteralExpression(init) ? [...init.elements] : [init];
+      if (objects.every(plain)) for (const o of objects as ts.ObjectLiteralExpression[]) for (const p of o.properties as unknown as ts.PropertyAssignment[]) out.add(p.initializer);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(source);
+  return out;
+}
+/** Where a file names an asset. In code: a string literal, a template's literal parts and a regular expression literal
+ *  (TypeScript's own parser finds them), and a path assets/<name> anywhere, comments included; a name in a comment that is
+ *  no path, or in an identifier, is not a use. In a JSON file: a quoted string (keys too), except the value of an
+ *  "instance" key, an instance id (JSON has no comment to mark one with). In a TOML, CSS or HTML file: anywhere, bare keys,
+ *  table headers, selectors and attributes included. In a .txt file, which is prose: a path assets/<name>. A name is seen
+ *  whole or followed by -<digits> (an instance numbered after it), not as the start of a longer word. Exempt: the two
+ *  constants of EXEMPT, when plain strings. A name made of pieces at run time is not seen here: the whole-library rename in
+ *  server/unseen-edition.test.ts is the guard against that. */
 function namings(file: string, text: string, names: string[]): string[] {
   const literals: { at: number; text: string }[] = [];
   if (/\.(ts|mts|tsx|js)$/.test(file)) {
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /x$/.test(file) ? ts.ScriptKind.TSX : file.endsWith(".js") ? ts.ScriptKind.JS : ts.ScriptKind.TS);
+    const exempt = exemptLiterals(source, EXEMPT[file]);
     const visit = (n: ts.Node): void => {
-      if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) literals.push({ at: n.getStart(source), text: n.text });
+      if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n) || ts.isRegularExpressionLiteral(n)) && !exempt.has(n))
+        literals.push({ at: n.getStart(source), text: n.text });
       ts.forEachChild(n, visit);
     };
     visit(source);
-  } else if (!file.endsWith(".txt")) for (const m of text.matchAll(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g)) {
-    // in a data file, the value of an "instance" key is an instance id (a data file has no comment to mark it with)
+  } else if (file.endsWith(".json")) for (const m of text.matchAll(/"(?:[^"\\\n]|\\.)*"/g)) {
     if (!/"instance"\s*:\s*$/.test(text.slice(Math.max(0, m.index! - 40), m.index!))) literals.push({ at: m.index!, text: m[0] });
-  }
-  const lineAt = (at: number) => text.slice(0, at).split("\n").length, lines = text.split("\n"), exempt = (line: number) => lines[line - 1]!.trimEnd().endsWith("// instance id");
-  const out: string[] = [];
+  } else if (!file.endsWith(".txt")) literals.push({ at: 0, text });
+  const lineAt = (at: number) => text.slice(0, at).split("\n").length, out: string[] = [];
   for (const name of names) {
-    const inLiteral = new RegExp(`(?<![A-Za-z0-9_-])${name}(?![A-Za-z0-9_])`), path = new RegExp(`assets/${name}(?![A-Za-z0-9_-])`, "g");
-    for (const l of literals) if (inLiteral.test(l.text) && !exempt(lineAt(l.at))) out.push(`${file}:${lineAt(l.at)} names ${name}`);
-    for (const m of text.matchAll(path)) if (!exempt(lineAt(m.index!))) out.push(`${file}:${lineAt(m.index!)} names ${name}`);
+    const word = new RegExp(`(?<![A-Za-z0-9_-])${name}(?:-\\d+)?(?![A-Za-z0-9_-])`, "g"), path = new RegExp(`assets/${name}(?![A-Za-z0-9_-])`, "g");
+    for (const l of literals) for (const m of l.text.matchAll(word)) out.push(`${file}:${lineAt(l.at + (l.at === 0 && l.text === text ? m.index! : 0))} names ${name}`);
+    for (const m of text.matchAll(path)) out.push(`${file}:${lineAt(m.index!)} names ${name}`);
   }
   return [...new Set(out)];
 }
-test("the name test sees a name in a string or a path, not in prose or an identifier", () => {
-  const names = ["floor-box", "rig-b"];
-  expect(namings("a.ts", `const a = "floor-box", b = \`${"x"}floor-box-${1}\`;\n// the rig-b's seat, at assets/rig-b/params\nconst rigB = 1;\nconst c = "floor-box"; // instance id\n`, names))
-    .toEqual(["a.ts:1 names floor-box", "a.ts:2 names rig-b"]);
+test("the name test sees a name in a string, a regular expression, a path and a data file's every word; not in prose or an identifier", () => {
+  const names = ["floor-box", "rig-b", "wall-display"];
+  const code = [
+    `const a = "floor-box", b = \`${"x"}floor-box-${1}\`;`,                    // 1: a string and a template part
+    `// the rig-b's seat, at assets/rig-b/params`,                                 // 2: prose no; the path yes
+    `const rigB = 1, badge = "wall-display-badge", second = "floor-box-2";`,       // 3: an identifier and a longer word no; a numbered one yes
+    `if (/^rig-b$/.test(r.asset)) go(); // instance id`,                           // 4: a regular expression; the old marker exempts nothing
+    `const INSTANCE_IDS = { wall: "wall-display" } as const;`,                     // 5: not the exempt file
+  ].join("\n");
+  expect(namings("a.ts", code, names)).toEqual(["a.ts:1 names floor-box", "a.ts:3 names floor-box", "a.ts:4 names rig-b", "a.ts:2 names rig-b", "a.ts:5 names wall-display"]);
+  // the exempt constant only when it is plain strings
+  expect(namings("server/room-model.ts", `const INSTANCE_IDS = { wall: "wall-display" } as const;`, names)).toEqual([]);
+  expect(namings("server/room-model.ts", `const INSTANCE_IDS = { wall: pick("wall-display") } as const;`, names)).toEqual(["server/room-model.ts:1 names wall-display"]);
+  expect(namings("server/room-library.ts", `export const editions = [{ asset: "rig-b", version: "1" }] as const;\nconst x = "rig-b";`, names)).toEqual(["server/room-library.ts:2 names rig-b"]);
   expect(namings("b.json", `{"x": "rig-b@1", "y": "floor-boxes", "instance": "floor-box"}`, names)).toEqual(["b.json:1 names rig-b"]);
   expect(namings("c.txt", "Place the rig-b, built from assets/floor-box.", names)).toEqual(["c.txt:1 names floor-box"]);
+  expect(namings("d.toml", "[rig-b]\nfloor-box = 1\nwall-display-badge = 2", names)).toEqual(["d.toml:2 names floor-box", "d.toml:1 names rig-b"]);
+  expect(namings("e.css", ".x { }\n.rig-b .seat { }", names)).toEqual(["e.css:2 names rig-b"]);
+  expect(namings("f.html", "<p>\n<div class=floor-box>", names)).toEqual(["f.html:2 names floor-box"]);
 });
 test("no asset name in general code: the server, shared and viewer code find what they need by role", () => {
   // the components of the library: every asset with a component.toml (the person model has none: it is no component)
   const root = join(import.meta.dir, ".."), names = readdirSync(join(root, "assets")).filter(a => existsSync(join(root, "assets", a, "component.toml")));
   expect(names.length).toBeGreaterThanOrEqual(10);
-  const files = generalCode(root), table = /\n(?:export )?const editions = \[[\s\S]*?\n\] as const;/;
+  const files = generalCode(root);
   expect(files.length).toBeGreaterThan(150);
   expect(files).toEqual(expect.arrayContaining(["viewer/room-guide.txt", "server/live-apps.json", "viewer/room.css"]));
   expect([...shipped(root)]).toEqual(expect.arrayContaining(["server/room-installed.ts", "shared/room.ts", "viewer/src/person/rig-binding.ts"]));
-  const library = readFileSync(join(root, "server/room-library.ts"), "utf8");
-  expect(library).toMatch(table);
-  const found = files.flatMap(file => {
+  // both exempt constants are there and plain strings
+  for (const [file, name] of Object.entries(EXEMPT)) {
     const text = readFileSync(join(root, file), "utf8");
-    return namings(file, file === "server/room-library.ts" ? text.replace(table, m => m.replace(/[^\n]/g, " ")) : text, names);
-  });
-  expect(found).toEqual([]);
+    expect({ file, exempt: exemptLiterals(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true), name).size > 3 }).toEqual({ file, exempt: true });
+  }
+  expect(files.flatMap(file => namings(file, readFileSync(join(root, file), "utf8"), names))).toEqual([]);
 });
 
 test("an edition the code has never seen is what its roles say; one the installation does not know is refused", async () => {
