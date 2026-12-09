@@ -1,7 +1,8 @@
 // bun run wiki index            regenerate wiki/index.md from the pages' front matter (never edit it by hand)
 // bun run wiki lint             front matter, links, images and captions, stable IDs, page length, index freshness
-// bun run wiki library          build every asset (into a temporary folder) and write its page in the component library to
-//                                wiki/80-reference/library/<asset>.md (generator/lift.ts); the check refuses a stale one
+// bun run wiki library          build every edition (into a temporary folder) and write its page in the component library to
+//                                wiki/80-reference/library/<asset>-edition-<version>.md (generator/lift.ts); remove pages of
+//                                editions that are gone; a stale page fails the check
 // bun run wiki build [--out d]  render the wiki to a static HTML site (default dist/wiki); all URLs relative. Exits non-zero
 //                                when a link or image of the site leads nowhere, unless --allow-broken is given
 //
@@ -250,7 +251,7 @@ export function lintWiki(): LintResult {
   for (const p of pages) {
     const generated = p.rel === "index.md";
     validateFrontMatter(p, findings);
-    if (!generated && p.rel !== "log.md" && p.lines.length > MAX_LINES) findings.push({ file: p.rel, line: MAX_LINES + 1, level: "warning", message: `page has ${p.lines.length} lines (guide: about ${MAX_LINES}); split it and link the parts` });
+    if (!generated && p.rel !== "log.md" && !p.rel.startsWith("80-reference/library/") && p.lines.length > MAX_LINES) findings.push({ file: p.rel, line: MAX_LINES + 1, level: "warning", message: `page has ${p.lines.length} lines (guide: about ${MAX_LINES}); split it and link the parts` });
     const refs = refsOf(p), find = (level: Finding["level"], line: number, message: string) => findings.push({ file: p.rel, line, level, message });
     for (const r of refs) {
       const what = r.kind === "image" ? "image" : "link";
@@ -628,18 +629,25 @@ if (import.meta.main) {
     console.log(`wiki index: ${pages.filter((p) => p.rel !== "index.md").length} pages listed, wiki/index.md ${changed ? "written" : "already up to date"} (${secs().toFixed(2)} s)`);
     timeline("wiki index", secs(), `${pages.length} pages, ${changed ? "written" : "unchanged"}`);
   } else if (cmd === "library") {
-    const { build } = await import("../generator/build.ts"), { libraryMarkdown, libraryPage, fenced } = await import("../generator/lift.ts");
-    const tmp = mkdtempSync(join(tmpdir(), "synergon-library-")), written: string[] = [];
+    const { build } = await import("../generator/build.ts"), { libraryMarkdown, libraryPage } = await import("../generator/lift.ts");
+    const { editions } = await import("../server/room-library.ts");
+    const tmp = mkdtempSync(join(tmpdir(), "synergon-library-")), written: string[] = [], kept = new Set<string>();
     try {
-      for (const asset of readdirSync(join(ROOT, "assets")).sort().filter((a) => existsSync(join(ROOT, "assets", a, "spec", "rig.toml")))) {
-        const r = await build({ asset, outDir: join(tmp, asset), quiet: true });
-        if (!r.ok || !r.manifest) throw new Error(`${asset}: the build failed`);
-        const page = readFileSync(join(tmp, asset, `${asset}.page.txt`), "utf8"), file = libraryPage(asset);
-        if (existsSync(file) && readFileSync(file, "utf8").includes(fenced(page))) continue;
+      for (const e of editions as readonly { asset: string; version: string; paramsDir?: string; specDir?: string }[]) {
+        const dir = join(ROOT, "assets", e.asset), out = join(tmp, `${e.asset}-${e.version}`);
+        const r = await build({ asset: e.asset, paramsDir: e.paramsDir && join(dir, e.paramsDir), specDir: e.specDir && join(dir, e.specDir), outDir: out, quiet: true });
+        if (!r.ok || !r.manifest) throw new Error(`${e.asset} edition ${e.version}: the build failed`);
+        const page = readFileSync(join(out, `${e.asset}.page.txt`), "utf8"), file = libraryPage(e.asset, e.version), old = existsSync(file) ? readFileSync(file, "utf8") : "";
+        const from = [e.paramsDir ?? "params", e.specDir ?? "spec"].map((d) => `\`assets/${e.asset}/${d}\``).join(" and ");
+        const md = (day: string) => libraryMarkdown({ ...e, title: r.manifest!.title, from }, page, day);
+        kept.add(file);
+        if (old && old === md(/^updated: (.*)$/m.exec(old)?.[1] ?? "")) continue;
         mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(file, libraryMarkdown(asset, r.manifest.title, page, new Date().toISOString().slice(0, 10)));
-        written.push(asset);
+        writeFileSync(file, md(new Date().toISOString().slice(0, 10)));
+        written.push(`${e.asset} ${e.version}`);
       }
+      const folder = dirname(libraryPage("x", "1"));
+      for (const f of readdirSync(folder)) if (!kept.has(join(folder, f))) { rmSync(join(folder, f)); written.push(`removed ${f}`); }
     } finally { rmSync(tmp, { recursive: true, force: true }); }
     console.log(`wiki library: ${written.length ? `written ${written.join(", ")}` : "every page already up to date"} (${secs().toFixed(2)} s)`);
     timeline("wiki library", secs(), `${written.length} written`);

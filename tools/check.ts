@@ -125,11 +125,13 @@ try {
 } catch (e: any) { report(false, "parameters / build", String(e.message).split("\n")[0], String(e.message).split("\n").slice(1)); finish("aborted"); }
 
 // ---- 2a. the lifted view (generator/lift.ts, written by the build beside the GLB): the component library reads it with the
-// asset's roles and finds no error, every node of the manifest is a frame of it, and the asset's page in the wiki is the
-// build's page. Field by field against the build: generator/lift.test.ts.
+// asset's roles and finds no error, every node of the manifest is a frame of it, and the wiki page of the edition built from
+// the asset's own params and spec is the build's page. Field by field against the build, and every edition's page:
+// generator/lift.test.ts.
 {
   const { read, check, body } = await import("../shared/components/src/index.ts"), { fenced, libraryPage } = await import("../generator/lift.ts");
-  const lib = read([join(ROOT, "assets"), join(glbPath, "..", "lifted")]), b = body(lib, asset), wiki = libraryPage(asset);
+  const mine = (await import("../server/room-library.ts")).editions.find((e) => e.asset === asset && !("paramsDir" in e) && !("specDir" in e));
+  const lib = read([join(ROOT, "assets"), join(glbPath, "..", "lifted")]), b = body(lib, asset), wiki = libraryPage(asset, mine?.version ?? "none");
   const problems = check(lib, asset).filter((f) => f.level === "error").map((f) => `${f.where}  ${f.text}`);
   for (const n of [...manifest.components, ...manifest.surfaces, ...manifest.joints, ...manifest.datums]) if (!b.frames[n.id]) problems.push(`${n.id}: in the manifest, not a lifted frame`);
   const page = readFileSync(join(glbPath, "..", `${asset}.page.txt`), "utf8");
