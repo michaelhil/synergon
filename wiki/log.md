@@ -2450,3 +2450,10 @@ A fresh review found no regression and three holes; all are closed. On branch `c
   rooms (floor-display@1 for the freestanding display, the video wall on the demo's head wall, wall-display@2 in the small
   room).
 - `tools/dist.ts` takes the release's asset view by role, the first station of the editions table, instead of by name.
+
+## 2026-12-09 · Component library step 3: the name test's two exemptions tightened
+
+The editions table and `INSTANCE_IDS` are exempt from the name test only as a top-level constant declared once in their
+file, and `INSTANCE_IDS` may be read in one place only, the line that names the ids, so it cannot serve a lookup. The
+checks page lists C-121's rule that a component states `station` or `seat`, never both. On branch
+`component-library-step3`; not released.

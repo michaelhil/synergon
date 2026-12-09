@@ -221,15 +221,26 @@ function generalCode(root: string): string[] {
   });
   return [...walk("server"), ...walk("shared"), ...walk("viewer"), ...[...shipped(root)].filter(f => f.startsWith("tools/")).sort()];
 }
-/** The two places in general code that may spell an asset's name, each one constant of plain strings: the editions table,
- *  and the furnished rooms' fixed instance ids that are spelled like an asset. */
-const EXEMPT: Record<string, string> = { "server/room-library.ts": "editions", "server/room-model.ts": "INSTANCE_IDS" };
+/** The two places in general code that may spell an asset's name, each one top-level constant of plain strings, declared
+ *  once in its file: the editions table, and the furnished rooms' fixed instance ids that are spelled like an asset. The
+ *  instance ids may be read in one place only (`refs`), the line that names them, so they cannot serve a lookup. */
+const EXEMPT: Record<string, { name: string; refs?: number }> = { "server/room-library.ts": { name: "editions" }, "server/room-model.ts": { name: "INSTANCE_IDS", refs: 1 } };
 /** The string literals of an exempt constant, when it is only plain strings (an object of them, or an array of such
  *  objects, `as const`); anything else in it, a call or a comparison, leaves it unexempt and so reported. */
-function exemptLiterals(source: ts.SourceFile, name: string | undefined): Set<ts.Node> {
+function exemptLiterals(source: ts.SourceFile, exempt: { name: string; refs?: number } | undefined): Set<ts.Node> {
   const out = new Set<ts.Node>();
+  if (!exempt) return out;
+  const name = exempt.name;
+  let declared = 0, refs = 0;
+  const count = (n: ts.Node): void => {
+    if (ts.isIdentifier(n) && n.text === name) { if (ts.isVariableDeclaration(n.parent) && n.parent.name === n) declared++; else refs++; }
+    ts.forEachChild(n, count);
+  };
+  count(source);
+  if (declared !== 1 || (exempt.refs !== undefined && refs !== exempt.refs)) return out;
+  const topLevel = (d: ts.VariableDeclaration) => ts.isVariableDeclarationList(d.parent) && (d.parent.flags & ts.NodeFlags.Const) !== 0 && ts.isVariableStatement(d.parent.parent) && ts.isSourceFile(d.parent.parent.parent);
   const visit = (n: ts.Node): void => {
-    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === name && n.initializer) {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === name && n.initializer && topLevel(n)) {
       let init: ts.Expression = n.initializer;
       if (ts.isAsExpression(init)) init = init.expression;
       const plain = (o: ts.Expression) => ts.isObjectLiteralExpression(o) && o.properties.every(p => ts.isPropertyAssignment(p) && ts.isStringLiteral(p.initializer));
@@ -281,9 +292,13 @@ test("the name test sees a name in a string, a regular expression, a path and a 
     `const INSTANCE_IDS = { wall: "wall-display" } as const;`,                     // 5: not the exempt file
   ].join("\n");
   expect(namings("a.ts", code, names)).toEqual(["a.ts:1 names floor-box", "a.ts:3 names floor-box", "a.ts:4 names rig-b", "a.ts:2 names rig-b", "a.ts:5 names wall-display"]);
-  // the exempt constant only when it is plain strings
-  expect(namings("server/room-model.ts", `const INSTANCE_IDS = { wall: "wall-display" } as const;`, names)).toEqual([]);
-  expect(namings("server/room-model.ts", `const INSTANCE_IDS = { wall: pick("wall-display") } as const;`, names)).toEqual(["server/room-model.ts:1 names wall-display"]);
+  // the exempt constant only when it is plain strings, top-level, declared once, and (the instance ids) read only once
+  const ids = `const INSTANCE_IDS = { wall: "wall-display" } as const;\nconst { wall: WALL } = INSTANCE_IDS;`;
+  expect(namings("server/room-model.ts", ids, names)).toEqual([]);
+  expect(namings("server/room-model.ts", `const INSTANCE_IDS = { wall: pick("wall-display") } as const;\nconst { wall: WALL } = INSTANCE_IDS;`, names)).toEqual(["server/room-model.ts:1 names wall-display"]);
+  expect(namings("server/room-model.ts", `${ids}\nconst chair = c.find(r => r.asset === INSTANCE_IDS.wall);`, names)).toEqual(["server/room-model.ts:1 names wall-display"]);
+  expect(namings("server/room-library.ts", `export const editions = [{ asset: "rig-b", version: "1" }] as const;\nfunction f() { const editions = [{ asset: "rig-b" }]; return editions; }`, names)).toEqual(["server/room-library.ts:1 names rig-b", "server/room-library.ts:2 names rig-b"]);
+  expect(namings("server/room-library.ts", `function f() { const editions = [{ asset: "rig-b" }]; return editions; }`, names)).toEqual(["server/room-library.ts:1 names rig-b"]);
   expect(namings("server/room-library.ts", `export const editions = [{ asset: "rig-b", version: "1" }] as const;\nconst x = "rig-b";`, names)).toEqual(["server/room-library.ts:2 names rig-b"]);
   expect(namings("b.json", `{"x": "rig-b@1", "y": "floor-boxes", "instance": "floor-box"}`, names)).toEqual(["b.json:1 names rig-b"]);
   expect(namings("c.txt", "Place the rig-b, built from assets/floor-box.", names)).toEqual(["c.txt:1 names floor-box"]);
@@ -300,9 +315,9 @@ test("no asset name in general code: the server, shared and viewer code find wha
   expect(files).toEqual(expect.arrayContaining(["viewer/room-guide.txt", "server/live-apps.json", "viewer/room.css"]));
   expect([...shipped(root)]).toEqual(expect.arrayContaining(["server/room-installed.ts", "shared/room.ts", "viewer/src/person/rig-binding.ts"]));
   // both exempt constants are there and plain strings
-  for (const [file, name] of Object.entries(EXEMPT)) {
+  for (const [file, exempt] of Object.entries(EXEMPT)) {
     const text = readFileSync(join(root, file), "utf8");
-    expect({ file, exempt: exemptLiterals(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true), name).size > 3 }).toEqual({ file, exempt: true });
+    expect({ file, exempt: exemptLiterals(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true), exempt).size > 3 }).toEqual({ file, exempt: true });
   }
   expect(files.flatMap(file => namings(file, readFileSync(join(root, file), "utf8"), names))).toEqual([]);
 });
