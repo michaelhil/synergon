@@ -2,7 +2,7 @@
 title: Glossary
 tldr: Plain-language meanings of every technical term this wiki uses - from asset contract, blockout and camera solve to tier, triangulate and build folder - in one alphabetical table, each with the page where it matters most.
 status: living
-updated: 2026-12-01
+updated: 2026-12-09
 tags: [overview, glossary, reference]
 ---
 
@@ -75,7 +75,7 @@ tags: [overview, glossary, reference]
 | Exposure, tone curve | How bright the rendered picture is and how bright colours are compressed so that whites do not clip | [asset renderer](../50-implementation/asset-renderer.md#the-exposure-correction) |
 | Eye point | A reference frame where an operator's eyes would be: three of them (small woman, median adult, tall man), derived from the seat reference | [measurement results](../50-implementation/measurement-results.md#the-owners-three-figures) |
 | Focal length | The camera setting that decides how wide the picture is; in pixels here (about 1515 px in the working frame) | [measuring from photos](../40-method/measuring-from-photos.md) |
-| Furniture (kind of asset) | An asset with no seat for a person, no screen and no desk surface, such as the task chair. The other kinds are station, display, desk and equipment | [the control-room demo](../50-implementation/control-room-demo.md#the-task-chair) |
+| Furniture (kind of asset) | An asset that is neither a station, a display, a desk nor equipment, such as the task chair. An asset's kind is its first *role* | [the control-room demo](../50-implementation/control-room-demo.md#the-task-chair) |
 | Functional surface | A surface that matters for use and has its own node (`S_…`), such as a screen's active area | [asset contract](../40-method/asset-contract.md) |
 | Gate | In the plan: a point where the owner approves before work continues. In this run replaced by reviewer rounds | [deviations](../30-plan/deviations.md) |
 | Gauge features | The features used to define the frame and scale (here the deck). They match the photos by construction, so they never count as evidence that anything is right | [patterns](../60-lessons/patterns.md#p-06) |
@@ -126,6 +126,7 @@ tags: [overview, glossary, reference]
 | Reviewer (independent) | An agent that did not build the model, makes its own renders and measurements, does not read the builders' notes, and gives a verdict per component | [patterns](../60-lessons/patterns.md#p-15) |
 | Rig A, B, C1, C2 | Neutral names for the photographed stations: A in a van, B the reference rig that was modelled, C1 and C2 in a control room | [wiki conventions](../README.md) |
 | Round | One pass of shaping by the modellers followed by a review. Three rounds were run | [modelling rounds](../50-implementation/modeling-rounds.md) |
+| Role | What an asset can serve as, stated in its `component.toml` (`roles = ["display", "wall-mounted"]`). The first role is the kind it is placed as; `wall-mounted` and `freestanding` give a display its variant | [asset contract](../40-method/asset-contract.md#1-files-of-an-asset) |
 | Run (live content) | One running copy of an app item, shared by all screens that show it. Its name is worked out from the scene's id and a random key; *Restart* draws a new key, Undo brings the old run back | [live screen content](../50-implementation/live-screen-content.md) |
 | Runtime control | A movement made during use, such as joystick deflection or pedal travel; would be driven by a signal in a simulator | [asset contract](../40-method/asset-contract.md#10-three-kinds-of-variable) |
 | Scale | The factor that turns photo measurements into metres; here set by the deck width of 1.50 m | [measurement results](../50-implementation/measurement-results.md#scale-and-closure) |

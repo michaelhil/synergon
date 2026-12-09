@@ -14,7 +14,7 @@ tags: [plan, components, leitbild, decisions]
 - **One shared tool.** It reads components, checks them, and answers which value is in force and why. Its master copy lives in Leitbild; Synergon carries a checked copy. This replaces [D-20](../20-decisions/decision-log.md#d-20).
 - **Clean house, as one programme.** The owner chose this over adding first and rewriting later ([D-80](../20-decisions/decision-log.md#d-80)). The step-0 counts show that the stored data to convert is small.
 - **The freeze.** From step 0, no new work may build on the forms the programme removes ([the freeze](#the-freeze)).
-- **Not yet built.** Step 0 (decisions, rules, the freeze, counts) awaits the owner's review of both commits.
+- **Where it stands.** Step 0 (decisions, rules, the freeze, counts) awaits the owner's review of both commits. Of step 1, the shared tool is built in Leitbild and the owner passed its two sample pages; Synergon's part, [roles](#step-1-in-synergon-roles), is built and not yet released.
 
 ## What the investigation found
 
@@ -86,6 +86,24 @@ Taken read-only on the public servers on 2026-12-09.
   - 21 stored runs, of which 18 are plant runs, all on the reference plant and none on LD-01; no dispatch run.
 
 So the conversions of steps 4 to 6 touch little real work. Step 8 ends the restoring of 18 stored plant runs.
+
+## Step 1 in Synergon: roles
+
+Synergon carries a checked copy of the tool in `shared/components/`, with the Leitbild commit it came from and a digest
+of its files (`copied-from.json`); `bun run check` fails if the copy changes, runs the tool's own tests and checks every
+asset's `component.toml`.
+
+- Each asset that is an edition has a `component.toml` with its label and roles, such as `roles = ["display", "wall-mounted"]`
+  ([asset contract](../40-method/asset-contract.md#1-files-of-an-asset)). The manikin has none.
+- What an edition is comes from its roles alone: its kind is the first role, its variant comes from `wall-mounted` or
+  `freestanding`, and the person packages are bundled with a `station`. The old guess from part names and the asset
+  names in that logic are gone; a test fails if one comes back. Only the editions table in `server/room-library.ts`
+  names assets.
+- The public server never reads `assets/`, so the release carries the roles by edition (`asset@version`) in
+  `server/room-roles.json`, beside `server/room-catalog.json`. Kept older builds of an edition get the same roles. An
+  edition the installation does not know is refused: "This installation does not know what … is, so it cannot open it".
+- Nothing stored changes: all twelve editions keep their kind, variant, seat flag and digest, locally and in the packed
+  release, and every build is byte-identical.
 
 ## What the programme does not fix
 

@@ -2,7 +2,7 @@
 title: The asset contract
 tldr: What an asset must satisfy - units, axes, names, parameter records, spec, component modules, materials, GLB, description file, posing and budgets for the rig; and, in section 14, for a character asset (the manikin) - axes, joint names, skins, shape files, compression, budgets and credits.
 status: living
-updated: 2026-12-03
+updated: 2026-12-09
 tags: [contract, format, glb, manifest, parameters]
 ---
 
@@ -25,6 +25,7 @@ reading the code and the built manifest of round 2*). Terms are in the
 
 ```
 assets/<asset>/
+  component.toml             label and roles; the first role is the kind it is placed as (see below)
   params/devices.toml        purchased parts (maker's data)
   params/<group>.toml        one file per group named in the spec; all must exist
   params/measured.toml       optional; real measurements; read last
@@ -34,6 +35,13 @@ assets/<asset>/
   build/<asset>.glb          compiled; not committed
   build/<asset>.manifest.json
 ```
+
+`component.toml` is the asset's entry in the shared component library ([the programme](../30-plan/component-library-plan.md); the
+writer's guide is `shared/components/GUIDE.md`). Today it holds two lines, for example `label = "Wall display"` and
+`roles = ["display", "wall-mounted"]`. The label is the spec's `title`. The first role is the kind the asset is placed
+as (`station`, `desk`, `display`, `equipment`, `furniture`); `wall-mounted` or `freestanding` gives a display its
+variant; `station` bundles the person packages. Every role is listed in `assets/library.toml`. The build does not read
+the file, so a build is byte-identical with or without it. An edition whose asset states no roles is not opened.
 
 The asset name is fixed to `rig-b` in `check`, `render`, `serve` and `dist` (**provisional**:
 `build` accepts `--asset`, the other tools do not yet).

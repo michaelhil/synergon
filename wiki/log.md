@@ -2245,3 +2245,19 @@ and [D-80](20-decisions/decision-log.md#d-80); the plan is [the component librar
 Step 0 here: the freeze is in `CLAUDE.md`. The read-only counts on the public servers found 112 stored Synergon scenes
 (108 demo scenes, all `synergon-room/2`, 4.0 MB), and in Leitbild 171 stored revisions (all built-in seeds) and 18
 stored plant runs. Leitbild's rule changes and freeze are on a branch there, landing with this commit after the owner's review. Nothing of the library is built yet.
+
+## 2026-12-09 · Component library step 1 in Synergon: roles
+
+Synergon now carries a checked copy of the shared component tool (`shared/components/`, from Leitbild 238726fad, with
+the digest of its files in `copied-from.json`), and every asset that is an edition has a `component.toml` with its label
+and roles; the roles are listed in `assets/library.toml`. What an edition is now comes from its roles alone: its kind is
+the first role, the variant comes from `wall-mounted` or `freestanding`, and a `station` gets the person packages
+(`server/room-installed.ts`, `server/room-library.ts`). Gone: the guess of the kind from part names, the `rig-b` test and
+the asset names that gave the variant; the editions table lost its `kind` and `variant` columns. The public server gets
+the roles from `server/room-roles.json`, which `tools/room-dist.ts` writes beside the catalogue; an edition the
+installation does not know is refused in a plain sentence. `bun run check` gains the copy's drift check and the component
+check; the tool's corpus runs with the shared tests. New tests: no asset name in that logic outside the editions table,
+and an edition the code has never seen gets its kind and variant from its roles alone. Both copies of the asset contract
+name `component.toml`; see [the programme](30-plan/component-library-plan.md#step-1-in-synergon-roles).
+*Tested*: all twelve editions keep kind, variant, seat flag and digest, locally and in a packed release opened as the
+public server opens it; every edition's build is byte-identical. On branch `component-library-step1`; not released.

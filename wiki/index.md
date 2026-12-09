@@ -21,7 +21,7 @@ tags: [meta, generated]
 
 ## Overview
 
-- [Glossary](00-overview/glossary.md): Plain-language meanings of every technical term this wiki uses - from asset contract, blockout and camera solve to tier, triangulate and build folder - in one alphabetical table, each with the page where it matters most. *(living, updated 2026-12-01)*
+- [Glossary](00-overview/glossary.md): Plain-language meanings of every technical term this wiki uses - from asset contract, blockout and camera solve to tier, triangulate and build folder - in one alphabetical table, each with the page where it matters most. *(living, updated 2026-12-09)*
 - [Summary](00-overview/summary.md): Synergon supports work environment layout, design and evaluation, organised as Workspace → Project → Scene. Its first example is a photo-estimated remote operator’s station with an adjustable rig and a seated person, placed in scenes that people and AI agents edit together. *(living, updated 2026-12-07)*
 
 ## Request
@@ -44,7 +44,7 @@ tags: [meta, generated]
 ## Method
 
 - [The agent process](40-method/agent-process.md): How the agents were organised in this run - a coordinator, an infrastructure agent, a measurement agent, three modellers in parallel, an independent reviewer, two interface reviewers and an implementer - what each brief contained, how collisions were avoided, and which parts of the approved process were not exercised. *(living, updated 2026-11-23)*
-- [The asset contract](40-method/asset-contract.md): What an asset must satisfy - units, axes, names, parameter records, spec, component modules, materials, GLB, description file, posing and budgets for the rig; and, in section 14, for a character asset (the manikin) - axes, joint names, skins, shape files, compression, budgets and credits. *(living, updated 2026-12-03)*
+- [The asset contract](40-method/asset-contract.md): What an asset must satisfy - units, axes, names, parameter records, spec, component modules, materials, GLB, description file, posing and budgets for the rig; and, in section 14, for a character asset (the manikin) - axes, joint names, skins, shape files, compression, budgets and credits. *(living, updated 2026-12-09)*
 - [Checks](40-method/checks.md): Every automatic check of the asset and the platform, C-01 to C-119, with what each verifies, the real failure it exists to catch and its result. *(living, updated 2026-12-03)*
 - [Decomposition and connections](40-method/decomposition.md): How an object is split into components - one structural tree plus tags for function - how connections and pivots are established from photos and recorded, and the real tree of Rig B as built, with its 20 joints and 14 reference frames. *(living, updated 2026-11-23)*
 - [Filling gaps (augmentation)](40-method/filling-gaps.md): How values that the photos do not give are filled in, how each value says where it came from, what the build enforces so invented values cannot pass as measured, and how a real measurement overrides an estimate. *(living, updated 2026-11-23)*

@@ -26,6 +26,7 @@ an articulated desk lamp.
 
 | Path | Role |
 |---|---|
+| `assets/<asset>/component.toml` | the label and the roles (`roles = ["display", "wall-mounted"]`): the first role is the kind the asset is placed as; each role is listed in `assets/library.toml`; not read by the build |
 | `assets/<asset>/spec/*.toml` | the tree: nodes, groups, mount frames, joints, reference frames, expected motion, left/right table |
 | `assets/<asset>/params/devices.toml`, `<group>.toml`, `measured.toml` | every number, one record each |
 | `assets/<asset>/src/<group>.ts` (+ `src/lib/<group>-*.ts`) | one function per component id, returning meshes |

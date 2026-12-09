@@ -234,7 +234,7 @@ carried by its hinge and four arms with no rear stay (the builder's own note).
 | Size of the model | 24,422 triangles, 22 draw primitives, 0.50 MB |
 | Numbers behind it | 149: 120 invented, 29 assumed (the first release's chair: 145) |
 
-*Furniture* is a new kind of asset: one with no screen and no desk surface. The viewer lists it under "Furniture" with
+*Furniture* is a new kind of asset: one with no screen and no desk surface (since 2026-12-09 an asset's kind is the first role in its `component.toml`, [asset contract](../40-method/asset-contract.md#1-files-of-an-asset)). The viewer lists it under "Furniture" with
 a chair icon. Since the second release of 2026-12-01 this chair is furniture a person can be seated in: its cushion is
 0.425 m long (0.48 m in the first release's chair, too deep for a median woman) and it carries the cushion compression and the
 measured cushion line the seated person needs ([what changed in the chair](seated-in-a-chair.md#the-chair)). The
