@@ -2,7 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix } from "node:path";
+import ts from "typescript";
 import type { Manifest } from "../shared/manifest.ts";
 import { servedAt } from "./room-installed.ts";
 import { assetRoles, loadRoomLibrary, peopleFiles } from "./room-library.ts";
@@ -199,29 +200,75 @@ test("a release whose manifest carries a malformed port is refused", async () =>
   }
 });
 
-/** The general code: every source file of the server, the shared code and the viewer (code, comments and pages alike), and
- *  the tools that start the server and pack its release. Not the tests and their fixtures, which name real assets on
- *  purpose, and not the editions table, the one place that names them. */
+/** The code files the public server's bundle and the page's bundles take in: the closure of their entries' relative imports. */
+function shipped(root: string): Set<string> {
+  const seen = new Set<string>(), follow = (file: string) => {
+    if (seen.has(file) || !existsSync(join(root, file))) return;
+    seen.add(file);
+    for (const [, spec] of readFileSync(join(root, file), "utf8").matchAll(/(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+\.ts)"/g))
+      follow(posix.normalize(posix.join(posix.dirname(file), spec!)));
+  };
+  for (const entry of ["server/room-public.ts", "viewer/src/room-app.ts", "viewer/src/home.ts"]) follow(entry);
+  return seen;
+}
+/** The general code: every source and data file of the server, the shared code and the viewer, and every tool file that
+ *  ships (none today). Not the tests and their fixtures, which name real assets on purpose. */
 function generalCode(root: string): string[] {
   const walk = (dir: string): string[] => readdirSync(join(root, dir), { withFileTypes: true }).flatMap(e => {
     const path = dir + "/" + e.name;
     if (e.isDirectory()) return e.name === "node_modules" || e.name === "fixtures" ? [] : walk(path);
-    return /\.(ts|js|html|css)$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [path] : [];
+    return /\.(ts|mts|tsx|js|json|txt|toml|html|css)$/.test(e.name) && !/\.test\.ts$|\.fixture\.json$/.test(e.name) ? [path] : [];
   });
-  return [...walk("server"), ...walk("shared"), ...walk("viewer"), "tools/room-dist.ts", "tools/room-serve.ts"];
+  return [...walk("server"), ...walk("shared"), ...walk("viewer"), ...[...shipped(root)].filter(f => f.startsWith("tools/")).sort()];
 }
+/** Where a file names an asset: in a string literal (in code, a template's literal parts too; in a data file, a quoted
+ *  string), and in a path assets/<name> anywhere, comments and prose included. A name in prose or a comment that is no path
+ *  is not a use. A line ending in the marker `// instance id` is exempt (a furnished room's fixed instance ids, spelled like
+ *  an asset), and in a data file the value of an "instance" key; so is the editions table in server/room-library.ts. A name made of pieces at run time is not seen here: the
+ *  whole-library rename in server/unseen-edition.test.ts is the guard against that. */
+function namings(file: string, text: string, names: string[]): string[] {
+  const literals: { at: number; text: string }[] = [];
+  if (/\.(ts|mts|tsx|js)$/.test(file)) {
+    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /x$/.test(file) ? ts.ScriptKind.TSX : file.endsWith(".js") ? ts.ScriptKind.JS : ts.ScriptKind.TS);
+    const visit = (n: ts.Node): void => {
+      if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) literals.push({ at: n.getStart(source), text: n.text });
+      ts.forEachChild(n, visit);
+    };
+    visit(source);
+  } else if (!file.endsWith(".txt")) for (const m of text.matchAll(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g)) {
+    // in a data file, the value of an "instance" key is an instance id (a data file has no comment to mark it with)
+    if (!/"instance"\s*:\s*$/.test(text.slice(Math.max(0, m.index! - 40), m.index!))) literals.push({ at: m.index!, text: m[0] });
+  }
+  const lineAt = (at: number) => text.slice(0, at).split("\n").length, lines = text.split("\n"), exempt = (line: number) => lines[line - 1]!.trimEnd().endsWith("// instance id");
+  const out: string[] = [];
+  for (const name of names) {
+    const inLiteral = new RegExp(`(?<![A-Za-z0-9_-])${name}(?![A-Za-z0-9_])`), path = new RegExp(`assets/${name}(?![A-Za-z0-9_-])`, "g");
+    for (const l of literals) if (inLiteral.test(l.text) && !exempt(lineAt(l.at))) out.push(`${file}:${lineAt(l.at)} names ${name}`);
+    for (const m of text.matchAll(path)) if (!exempt(lineAt(m.index!))) out.push(`${file}:${lineAt(m.index!)} names ${name}`);
+  }
+  return [...new Set(out)];
+}
+test("the name test sees a name in a string or a path, not in prose or an identifier", () => {
+  const names = ["floor-box", "rig-b"];
+  expect(namings("a.ts", `const a = "floor-box", b = \`${"x"}floor-box-${1}\`;\n// the rig-b's seat, at assets/rig-b/params\nconst rigB = 1;\nconst c = "floor-box"; // instance id\n`, names))
+    .toEqual(["a.ts:1 names floor-box", "a.ts:2 names rig-b"]);
+  expect(namings("b.json", `{"x": "rig-b@1", "y": "floor-boxes", "instance": "floor-box"}`, names)).toEqual(["b.json:1 names rig-b"]);
+  expect(namings("c.txt", "Place the rig-b, built from assets/floor-box.", names)).toEqual(["c.txt:1 names floor-box"]);
+});
 test("no asset name in general code: the server, shared and viewer code find what they need by role", () => {
   // the components of the library: every asset with a component.toml (the person model has none: it is no component)
   const root = join(import.meta.dir, ".."), names = readdirSync(join(root, "assets")).filter(a => existsSync(join(root, "assets", a, "component.toml")));
   expect(names.length).toBeGreaterThanOrEqual(10);
   const files = generalCode(root), table = /\n(?:export )?const editions = \[[\s\S]*?\n\] as const;/;
   expect(files.length).toBeGreaterThan(150);
-  expect(readFileSync(join(root, "server/room-library.ts"), "utf8")).toMatch(table);
-  const found: string[] = [];
-  for (const file of files) {
-    const lines = readFileSync(join(root, file), "utf8").replace(table, "").split("\n");
-    lines.forEach((line, k) => { if (!line.trimEnd().endsWith("// instance id")) for (const name of names) if (new RegExp(`(?<![a-z0-9-])${name}(?![a-z0-9])`).test(line)) found.push(`${file}:${k + 1} names ${name}`); });
-  }
+  expect(files).toEqual(expect.arrayContaining(["viewer/room-guide.txt", "server/live-apps.json", "viewer/room.css"]));
+  expect([...shipped(root)]).toEqual(expect.arrayContaining(["server/room-installed.ts", "shared/room.ts", "viewer/src/person/rig-binding.ts"]));
+  const library = readFileSync(join(root, "server/room-library.ts"), "utf8");
+  expect(library).toMatch(table);
+  const found = files.flatMap(file => {
+    const text = readFileSync(join(root, file), "utf8");
+    return namings(file, file === "server/room-library.ts" ? text.replace(table, m => m.replace(/[^\n]/g, " ")) : text, names);
+  });
   expect(found).toEqual([]);
 });
 
@@ -241,24 +288,6 @@ test("an edition the code has never seen is what its roles say; one the installa
   expect(open(["furniture", "seat"])).toMatchObject({ kind: "furniture", seat: false });
   expect(() => open(["wall-mounted"])).toThrow("kiosk@7 is a wall-mounted, which is not a kind this installation places");
   expect(() => createRoomLibrary({ roles: assetRoles() }).install(pin, payload())).toThrow("This installation does not know what kiosk is, so it cannot open kiosk@7");
-});
-
-test("every edition installed under a name the code has never seen, with the same roles, is the same kind, variant, seat and people", async () => {
-  const { createRoomLibrary, releaseInventory } = await import("./room-installed.ts");
-  const roles = assetRoles(), current = library.catalog.releases.filter(r => !r.retained), files = new Map<string, Map<string, Buffer>>();
-  for (const [path, bytes] of library.onDisk()) {
-    const [digest, ...rest] = path.split("/"), name = rest.join("/");
-    if (name !== "inventory.json") (files.get(digest!) ?? files.set(digest!, new Map()).get(digest!)!).set(name, bytes);
-  }
-  expect(current.length).toBe(12);
-  current.forEach((release, i) => {
-    const payload = new Map(files.get(release.digest)!), manifest = JSON.parse(payload.get("manifest.json")!.toString()), asset = "unseen-" + i;
-    manifest.asset = asset; payload.set("manifest.json", Buffer.from(JSON.stringify(manifest)));
-    const lib = createRoomLibrary({ roles: { [asset]: roles[release.asset]! } });
-    lib.install(asset + "@" + release.version + "#" + releaseInventory(payload).digest, payload);
-    const what = ({ kind, variant, seat, people }: typeof release) => ({ kind, variant, seat, people });
-    expect({ asset, ...what(lib.catalog.releases[0]!) }).toEqual({ asset, ...what(release) });
-  });
 });
 
 test("every current edition is what its roles promise: a seat can be sat in, and each name its asset gives beside its roles is in its build", () => {
