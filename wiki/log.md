@@ -2464,3 +2464,12 @@ checks page lists C-121's rule that a component states `station` or `seat`, neve
 `component-library-step7`, not yet released): a component may now name parts of other components (`src/parts.ts`, a part
 cycle is a finding), with corpus cases 21 and 22. Nothing Synergon reads changed: the digests of corpus cases 01 to 20
 are the same, and no asset of Synergon has parts. On branch `component-library-step3`; not released.
+
+## 2026-12-09 · Component library step 3 released
+
+Released on the owner's "Yes, release", after three review rounds and a final fix of the name test's exemptions. Seats
+are chosen by role (`station`, `seat`); the demo rooms are furnished by role; no asset name is left in general code
+outside the editions table and `INSTANCE_IDS`. The shared package is copied from Leitbild `4c9b4d1f9`, which Leitbild
+released half an hour earlier with its step 7 (`3d981291d`). Live as `1f297c3`, model `7a4db893` unchanged. On the public
+site: health ok, 16 editions (4 kept), no scene unreadable and none missing its edition. The demo room opens with
+everyone seated and no page error.
