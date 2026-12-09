@@ -96,7 +96,7 @@ const ADJ_RULES: Rule[] = [
   [/^J_pedal_1$/, null, { label: 'Left pedal', lo: 'released', hi: 'pressed', section: 'Press', order: 71 }],
   [/^J_pedal_2$/, null, { label: 'Middle pedal', lo: 'released', hi: 'pressed', section: 'Press', order: 72 }],
   [/^J_pedal_3$/, null, { label: 'Right pedal', lo: 'released', hi: 'pressed', section: 'Press', order: 73 }],
-  // the operator desk (assets/operator-desk)
+  // a desk's adjustments (the operator desk's)
   [/^J_desk_height$/, null, { label: 'Height', lo: 'lower', hi: 'higher', section: 'Desk', order: 80 }],
   [/^J_small_tilt_1$/, null, { label: 'Tilt', lo: 'upright', hi: 'back', section: 'Left small display', order: 81 }],
   [/^J_small_tilt_2$/, null, { label: 'Tilt', lo: 'upright', hi: 'back', section: 'Middle small display', order: 82 }],

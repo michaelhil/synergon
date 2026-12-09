@@ -199,13 +199,30 @@ test("a release whose manifest carries a malformed port is refused", async () =>
   }
 });
 
-test("no asset name decides an edition's kind, variant or people outside the editions table", () => {
+/** The general code: every source file of the server, the shared code and the viewer (code, comments and pages alike), and
+ *  the tools that start the server and pack its release. Not the tests and their fixtures, which name real assets on
+ *  purpose, and not the editions table, the one place that names them. */
+function generalCode(root: string): string[] {
+  const walk = (dir: string): string[] => readdirSync(join(root, dir), { withFileTypes: true }).flatMap(e => {
+    const path = dir + "/" + e.name;
+    if (e.isDirectory()) return e.name === "node_modules" || e.name === "fixtures" ? [] : walk(path);
+    return /\.(ts|js|html|css)$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [path] : [];
+  });
+  return [...walk("server"), ...walk("shared"), ...walk("viewer"), "tools/room-dist.ts", "tools/room-serve.ts"];
+}
+test("no asset name in general code: the server, shared and viewer code find what they need by role", () => {
+  // the components of the library: every asset with a component.toml (the person model has none: it is no component)
   const root = join(import.meta.dir, ".."), names = readdirSync(join(root, "assets")).filter(a => existsSync(join(root, "assets", a, "component.toml")));
   expect(names.length).toBeGreaterThanOrEqual(10);
-  for (const file of ["server/room-installed.ts", "server/room-library.ts", "server/room-public-library.ts", "tools/room-dist.ts"]) {
-    const source = readFileSync(join(root, file), "utf8").replace(/\n(?:export )?const editions = \[[\s\S]*?\n\] as const;/, "");
-    for (const name of names) expect({ file, name, named: new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(source) }).toEqual({ file, name, named: false });
+  const files = generalCode(root), table = /\n(?:export )?const editions = \[[\s\S]*?\n\] as const;/;
+  expect(files.length).toBeGreaterThan(150);
+  expect(readFileSync(join(root, "server/room-library.ts"), "utf8")).toMatch(table);
+  const found: string[] = [];
+  for (const file of files) {
+    const lines = readFileSync(join(root, file), "utf8").replace(table, "").split("\n");
+    lines.forEach((line, k) => { for (const name of names) if (new RegExp(`(?<![a-z0-9-])${name}(?![a-z0-9])`).test(line)) found.push(`${file}:${k + 1} names ${name}`); });
   }
+  expect(found).toEqual([]);
 });
 
 test("an edition the code has never seen is what its roles say; one the installation does not know is refused", async () => {
@@ -220,6 +237,8 @@ test("an edition the code has never seen is what its roles say; one the installa
   expect(open(["desk", "freestanding"])).toMatchObject({ kind: "desk", variant: "freestanding" });
   expect(open(["furniture"]).variant).toBeUndefined();
   expect(() => open(["station"])).toThrow("is missing its seated operator dependency");
+  // a seat without what the chair binding reads cannot be sat in, whatever its roles say; and a station is always a seat
+  expect(open(["furniture", "seat"])).toMatchObject({ kind: "furniture", seat: false });
   expect(() => open(["wall-mounted"])).toThrow("kiosk@7 is a wall-mounted, which is not a kind this installation places");
   expect(() => createRoomLibrary({ roles: assetRoles() }).install(pin, payload())).toThrow("This installation does not know what kiosk is, so it cannot open kiosk@7");
 });
@@ -240,6 +259,22 @@ test("every edition installed under a name the code has never seen, with the sam
     const what = ({ kind, variant, seat, people }: typeof release) => ({ kind, variant, seat, people });
     expect({ asset, ...what(lib.catalog.releases[0]!) }).toEqual({ asset, ...what(release) });
   });
+});
+
+test("every current edition is what its roles promise: a seat can be sat in, and each name its asset gives beside its roles is in its build", () => {
+  for (const r of library.catalog.releases.filter(x => !x.retained)) {
+    const manifest: Manifest = JSON.parse(library.files.get(r.manifestUrl)!.toString()), members = new Set(r.members.map(m => m.id));
+    if (r.roles!.includes("seat")) expect({ edition: r.id, seat: r.seat }).toEqual({ edition: r.id, seat: true });
+    if (r.roles!.includes("station")) expect({ edition: r.id, seat: r.roles!.includes("seat"), people: r.people }).toEqual({ edition: r.id, seat: true, people: true });
+    const centre = r.carried?.["display-centre"], located = r.carried?.["located-by"] ?? {};
+    if (centre !== undefined) expect({ edition: r.id, centre, member: members.has(centre) }).toEqual({ edition: r.id, centre, member: true });
+    for (const [end, keys] of Object.entries(located)) {
+      expect({ edition: r.id, end, known: end === "eye" || members.has(end) }).toEqual({ edition: r.id, end, known: true });
+      for (const key of keys) expect({ edition: r.id, key, record: !!manifest.parameters[key] }).toEqual({ edition: r.id, key, record: true });
+    }
+  }
+  // the seats of this library: one station and one plain chair, each with its solver chosen by its roles
+  expect(library.catalog.releases.filter(r => !r.retained && r.seat).map(r => [r.kind, !!r.people])).toEqual([["station", true], ["furniture", false]]);
 });
 
 test("an asset's editions carry the person packages when its roles say station, whatever its name", () => {
