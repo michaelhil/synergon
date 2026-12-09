@@ -2356,3 +2356,11 @@ lines are at most 110 characters wide. A ball joint naming one property twice an
 refused (corpus 16). The old `vendor` builds a saved assessment keeps show their two joystick bases white in the asset
 viewer and grey in the room view. `CLAUDE.md` does not yet list `bun run wiki library`: that file is changed only on the
 owner's word. On branch `component-library-step2`; not released.
+
+## 2026-12-09 · Component library step 2: fourth-round fixes
+
+A ball joint's position must again name exactly three properties (a four-name list had passed since the check for
+distinct names; corpus 16 now has the case). `bun run wiki library` removes only edition pages that carry its own marker,
+and only pages a wiki command marks as generated are spared the 400-line guide. C-122 tells an asset that is no edition
+built from its own files so, instead of pointing to `wiki library`. The package guide's new lines are wrapped to its
+width. On branch `component-library-step2`; not released.
