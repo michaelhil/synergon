@@ -2364,3 +2364,13 @@ distinct names; corpus 16 now has the case). `bun run wiki library` removes only
 and only pages a wiki command marks as generated are spared the 400-line guide. C-122 tells an asset that is no edition
 built from its own files so, instead of pointing to `wiki library`. The package guide's new lines are wrapped to its
 width. On branch `component-library-step2`; not released.
+
+## 2026-12-09 · Component library step 2 released
+
+Released on the owner's "Release now", after four review rounds. At landing, a test now refuses an edition page in
+`wiki/80-reference/library/` left from an edition the room library no longer serves. `CLAUDE.md` names
+`bun run wiki library` (owner's word). Rig B's two wiki pictures were redrawn, because the model's checksum in their
+caption changed with the class word. The shared package is copied from Leitbild `401f67ba5`, which Leitbild released
+the same hour with its step 6 (`959a06a9b`). Live as `cebcab6`, model `7a4db893`. On the public site: health ok. After
+housekeeping, 16 editions (4 kept), no scene unreadable and none missing its edition. The demo room opens with everyone
+seated, and the library pages are served.
