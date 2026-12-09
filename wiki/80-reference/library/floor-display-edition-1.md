@@ -14,7 +14,7 @@ The page below is what the component library's `show` writes for `floor-display`
 
 ```text
 Freestanding display  (floor-display)
-is: -    serves as: display, freestanding    digest: c117f7f1cea2a4d9
+is: -    serves as: display, freestanding    digest: f92795ed6d199ade
 
 Property             Value       How it is known  Stated in
 display.width        1.22 m      invented         display.toml
@@ -42,5 +42,5 @@ Frames: 8.
 Port D_port_power: power.c14, in, load is ports.power_load.
 Port D_port_video: video.hdmi, in.
 Shape model: display, generated, floor-display.glb, sha256:d0bfa30f5a6f….
-Carried for other apps, not read here: synergon 3.
+Carried for other apps, not read here: synergon 4.
 ```

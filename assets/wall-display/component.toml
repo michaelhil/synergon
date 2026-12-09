@@ -1,1 +1,6 @@
 roles = ["display", "wall-mounted"]
+
+# What Synergon reads of this asset beside its roles. display-centre: the member a reading of its display is bound to
+# (the assessment, shared/assessment.ts).
+[carried.synergon]
+display-centre = "D_screen_center"

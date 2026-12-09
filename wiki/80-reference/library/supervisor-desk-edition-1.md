@@ -14,7 +14,7 @@ The page below is what the component library's `show` writes for `supervisor-des
 
 ```text
 Supervisor desk  (supervisor-desk)
-is: -    serves as: desk    digest: 752e774be94aa4d4
+is: -    serves as: desk, supervisor    digest: 5cc3f18c60864168
 
 Property                Value                 How it is known  Stated in
 J_desk_height           0 m                   assumed          build.toml

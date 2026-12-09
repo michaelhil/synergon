@@ -14,7 +14,7 @@ The page below is what the component library's `show` writes for `task-chair`, e
 
 ```text
 Task chair  (task-chair)
-is: -    serves as: furniture    digest: d1e82dbd25e1d0c1
+is: -    serves as: furniture, seat    digest: 54b3c39628936763
 
 Property                      Value                      How it is known  Stated in
 base.arms                     5 count                    assumed          base.toml

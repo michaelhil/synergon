@@ -1,12 +1,25 @@
-# The roles an asset may state in its component.toml (shared/components/GUIDE.md). Its first role is the kind it is placed
-# as, one of KINDS in shared/room.ts; wall-mounted or freestanding, at most one, gives a display its variant.
+# The roles an asset may state in its component.toml (shared/components/GUIDE.md). Synergon finds an asset by its roles,
+# never by its name (server/room-library.test.ts fails on an asset name in its general code).
+# The first role is the kind it is placed as, one of KINDS in shared/room.ts.
 [roles.station]
 [roles.desk]
 [roles.display]
 [roles.equipment]
 [roles.furniture]
+# A display's variant: at most one of the two.
 [roles.wall-mounted]
 [roles.freestanding]
+# A person can be seated in it. Which seat solver seats the person is chosen by role too: a station's own (the rig binding,
+# viewer/src/person/rig-binding.ts), with the person packages its editions carry; anything else the chair binding
+# (viewer/src/person/chair-binding.ts), with the packages of a station of the library. A station is always a seat.
+[roles.seat]
+# What a thing serves as, where a scene is furnished by role (the demo rooms, server/room-model.ts).
+[roles.operator]            # a desk an operator works at
+[roles.supervisor]          # a desk a supervisor works at
+[roles.tiled]               # a display made of tiled panels, for a room's head wall
+[roles.rack]                # holds the room's data, video and control equipment
+[roles.power-distribution]  # the room's power distribution
+[roles.floor-outlet]        # a box in the floor with sockets, fed from under the floor
 
 # The units the parameter loader (generator/params.ts) knows and the library's table (shared/components/src/units.toml)
 # does not; the lifted views (generator/lift.ts) write values in the units they were written in.

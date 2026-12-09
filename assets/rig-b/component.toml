@@ -1,1 +1,8 @@
-roles = ["station"]
+roles = ["station", "seat"]
+
+# What Synergon reads of this asset beside its roles. display-centre: the member a reading of its own display is
+# bound to (the assessment, shared/assessment.ts). located-by: the parameter records that locate an end of a sight line,
+# the seated eye and each screen (the viewing check, server/assess.ts); class and range are read from the records.
+[carried.synergon]
+display-centre = "S_mon_screen"
+located-by = { eye = ["seat.cushion_top_z_rear", "seat.eye_cushion_compression"], S_mon_screen = ["stand.monitor_centre"], S_ts_screen = ["pods.ts_base_xy", "pods.ts_base_height", "pods.ts_arm_length"] }

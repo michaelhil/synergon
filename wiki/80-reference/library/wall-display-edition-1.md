@@ -14,7 +14,7 @@ The page below is what the component library's `show` writes for `wall-display`,
 
 ```text
 Wall display  (wall-display)
-is: -    serves as: display, wall-mounted    digest: 4dcf31bac187d540
+is: -    serves as: display, wall-mounted    digest: 7a4adcc34a6f3c10
 
 Property              Value       How it is known  Stated in
 display.width         1.67 m      invented         display.toml
@@ -39,5 +39,5 @@ Frames: 8.
 Port D_port_power: power.c14, in, load is ports.power_load.
 Port D_port_video: video.hdmi, in.
 Shape model: display, generated, wall-display.glb, sha256:ebce697d0a80….
-Carried for other apps, not read here: synergon 3.
+Carried for other apps, not read here: synergon 4.
 ```

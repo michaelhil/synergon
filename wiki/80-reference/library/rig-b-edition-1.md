@@ -14,7 +14,7 @@ The page below is what the component library's `show` writes for `rig-b`, editio
 
 ```text
 Rig B  (rig-b)
-is: -    serves as: station    digest: b2d570a108813c7e
+is: -    serves as: station, seat    digest: 15596b1128740fea
 
 Property                             Value                              How it is known  Stated in
 J_seat_swivel                        0 rad                              assumed          build.toml
@@ -397,5 +397,5 @@ Frames: 100, 20 of them joints.
 Port D_port_power: power.c14, in, load is ports.power_load.
 Port D_port_data: data.rj45, both.
 Shape model: display, generated, rig-b.glb, sha256:7a4db8930dc7….
-Carried for other apps, not read here: synergon 8.
+Carried for other apps, not read here: synergon 9.
 ```

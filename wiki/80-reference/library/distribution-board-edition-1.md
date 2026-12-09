@@ -14,7 +14,7 @@ The page below is what the component library's `show` writes for `distribution-b
 
 ```text
 Distribution board  (distribution-board)
-is: -    serves as: equipment    digest: 74e43e70afe40177
+is: -    serves as: equipment, power-distribution    digest: 70bbb6a8a0776208
 
 Property              Value                             How it is known  Stated in
 board.width           0.45 m ± 0.1                      assumed          equipment.toml

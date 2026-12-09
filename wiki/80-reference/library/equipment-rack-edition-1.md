@@ -14,7 +14,7 @@ The page below is what the component library's `show` writes for `equipment-rack
 
 ```text
 Equipment cabinet  (equipment-rack)
-is: -    serves as: equipment    digest: e8eb119399f6268a
+is: -    serves as: equipment, rack    digest: 858bad2c1d48624d
 
 Property             Value                             How it is known  Stated in
 rack.width           0.6 m ± 0.05                      assumed          equipment.toml

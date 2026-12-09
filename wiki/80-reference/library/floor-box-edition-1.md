@@ -14,7 +14,7 @@ The page below is what the component library's `show` writes for `floor-box`, ed
 
 ```text
 Floor box  (floor-box)
-is: -    serves as: equipment    digest: d26993ae761e97eb
+is: -    serves as: equipment, floor-outlet    digest: 46829e0cc47c5e3e
 
 Property           Value            How it is known  Stated in
 box.lid_size       0.3 m ± 0.05     assumed          equipment.toml

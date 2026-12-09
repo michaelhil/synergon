@@ -14,7 +14,7 @@ The page below is what the component library's `show` writes for `operator-desk`
 
 ```text
 Operator desk  (operator-desk)
-is: -    serves as: desk    digest: b6482124228910d2
+is: -    serves as: desk, operator    digest: 2b100397165e1566
 
 Property                    Value                          How it is known  Stated in
 J_desk_height               0 m                            assumed          build.toml

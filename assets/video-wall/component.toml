@@ -1,1 +1,1 @@
-roles = ["display", "wall-mounted"]
+roles = ["display", "wall-mounted", "tiled"]

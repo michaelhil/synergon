@@ -14,7 +14,7 @@ The page below is what the component library's `show` writes for `video-wall`, e
 
 ```text
 Video wall  (video-wall)
-is: -    serves as: display, wall-mounted    digest: 65d8e0aec2da8463
+is: -    serves as: display, wall-mounted, tiled    digest: b20e279151f11397
 
 Property                Value                 How it is known  Stated in
 J_mount_height          0 m                   invented         build.toml
