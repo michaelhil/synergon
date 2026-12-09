@@ -8,6 +8,8 @@ import { join } from "node:path";
 import type { RoomRelease } from "../shared/room.ts";
 import { sync, writeFolder } from "./durable.ts";
 import { createRoomLibrary, loadInstalledRoomLibrary, readInstalledRelease, servedAt, type Roles } from "./room-installed.ts";
+import { openEditions, releasesFolder } from "./room-releases.ts";
+import type { Release } from "../shared/components/src/index.ts";
 
 type Pin = Pick<RoomRelease, "id" | "digest">;
 const pinFile = (id: string) => createHash("sha256").update(id).digest("hex") + ".json";
@@ -84,6 +86,15 @@ export function openPublicRoomLibrary(release: string, data: string) {
   }
   for (const item of catalog.releases) if (!own.has(item.id)) item.retained = true;
   catalog.shipped = own;
+  // the release of each shipped edition (component library step 4), written by tools/room-dist.ts; a release folder from before
+  // releases has none, and its scenes are then read by their builds' pins alone
+  const frozen = join(release, "server", "room-releases.json");
+  let editions: ReturnType<typeof openEditions> | undefined;
+  if (existsSync(frozen)) {
+    const records: Release[] = JSON.parse(readFileSync(frozen, "utf8"));
+    for (const r of records) if (!r?.keys?.some(k => own.has(k))) throw new Error("The release of " + r?.id + " names no edition this release ships");
+    catalog.editions = editions = openEditions(releasesFolder(archive), records);
+  }
   const files = new Map<string, LibraryFile>();
   const serve = (item: RoomRelease, remove = false) => {
     const folder = join(archive, item.digest), inventory = JSON.parse(readFileSync(join(folder, "inventory.json"), "utf8")) as { path: string; sha256: string }[];
@@ -103,5 +114,5 @@ export function openPublicRoomLibrary(release: string, data: string) {
       renameSync(join(archive, digest), gone); rmSync(gone, { recursive: true, force: true });
     },
   };
-  return { catalog, files, health: () => ({ editions: catalog.releases.length, kept: catalog.releases.filter(r => r.retained).length, skipped, repaired }) };
+  return { catalog, files, health: () => ({ editions: catalog.releases.length, kept: catalog.releases.filter(r => r.retained).length, skipped, repaired, ...(editions ? { releases: editions.health() } : {}) }) };
 }

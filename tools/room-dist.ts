@@ -62,7 +62,7 @@ export async function buildRoomRelease(out: string, revision?: string) {
     // the library keeps earlier builds in <dirname(buildDir)>/library-archive: inside this release's own temporary folder,
     // so a release ships only its own editions (scenes pinned to earlier ones resolve from the server's own archive);
     // with tmp itself as buildDir that archive was the system temp folder, shared by every checkout on the machine
-    const { catalog, files, onDisk } = await loadRoomLibrary(join(tmp, "build"));
+    const { catalog, files, onDisk, shipped } = await loadRoomLibrary(join(tmp, "build"));
     const pins = catalog.releases.map(({ id, digest }) => ({ id, digest }));
     if (!catalog.releases.some(r => r.kind === "station")) throw new Error("No built-in station edition for the public release");
     for (const { id } of pins) if (!catalog.transfer?.describe(id).redistributable)
@@ -75,6 +75,8 @@ export async function buildRoomRelease(out: string, revision?: string) {
       writeFileSync(dest, bytes);
     }
     writeFileSync(join(out, "server", "room-catalog.json"), JSON.stringify(pins));
+    // the release of each edition it ships (component library step 4), which the server keeps and verifies the scenes' pins by
+    writeFileSync(join(out, "server", "room-releases.json"), JSON.stringify(shipped));
     // what each asset is (its roles, and what the server reads of it beside them), for the public server, which never
     // reads assets/ (server/room-public-library.ts)
     writeFileSync(join(out, "server", "room-roles.json"), JSON.stringify(assetRoles()));

@@ -5,14 +5,14 @@ import { dirname, join } from "node:path";
 import { build } from "../generator/build.ts";
 import { ROOT } from "../tools/timeline.ts";
 import { writeFolder } from "./durable.ts";
-import { body, read } from "../shared/components/src/index.ts";
+import { body, packageDigest, read, release, type Release } from "../shared/components/src/index.ts";
 import { createRoomLibrary, releaseInventory, type Roles } from "./room-installed.ts";
+import { openEditions, releasesFolder } from "./room-releases.ts";
 
 /** The editions this installation builds: the one place in general code that names an asset. What each one is comes from its
  *  asset's roles, never from its name. Each row is an asset and a version; where its sources lie follows from them
  *  (editionSources). The order is the order the library lists them in, so the first edition that states a role is the one a
- *  furnished scene takes (server/room-model.ts). The digest each build gets is computed when it is built (step 4 of the
- *  component library programme writes it here, with a lock). */
+ *  furnished scene takes (server/room-model.ts). Each build is frozen as a release when it is built (editionRelease). */
 export const editions = [
   { asset: "rig-b", version: "1" },
   { asset: "floor-display", version: "1" },
@@ -47,6 +47,18 @@ export function assetRoles(): Roles {
   }));
 }
 
+/** The package's digest, which every release records: of the package's own files (shared/components/src). */
+export const PACKAGE = () => packageDigest(join(ROOT, "shared", "components", "src"));
+/** An edition's build frozen as a release (component library step 4): the asset's component.toml and the build's lifted view
+ *  (`lifted`, generator/lift.ts), read as one library; its id is the edition, its second key the build's own pin. A build the
+ *  package finds an error in is not released, and not installed either. */
+export function editionRelease(o: { asset: string; version: string; lifted: string; build: string; assets?: string }): Release {
+  const edition = o.asset + "@" + o.version, lib = read([o.assets ?? join(ROOT, "assets"), o.lifted]);
+  const r = release(lib, o.asset, { id: edition, keys: [edition + "#" + o.build], package: PACKAGE() });
+  if (Array.isArray(r)) throw new Error(edition + " cannot be released: " + r.map(f => f.where + " " + f.text).join("; "));
+  return r;
+}
+
 function collect(dir: string, prefix: string, files: Map<string, Buffer>) {
   for (const item of readdirSync(dir, { withFileTypes: true })) {
     if (item.name.startsWith(".")) continue;
@@ -68,7 +80,7 @@ export function peopleFiles(asset: string, roles: Roles) {
  *  marked retained. */
 export async function loadRoomLibrary(buildDir: string) {
   const roles = assetRoles(), library = createRoomLibrary({ roles });
-  const archive = join(dirname(buildDir), "library-archive"), current = new Set<string>();
+  const archive = join(dirname(buildDir), "library-archive"), current = new Set<string>(), frozen: Release[] = [];
   mkdirSync(archive, { recursive: true });
   const keep = (id: string, digest: string, payload: Map<string, Buffer>) => {
     if (existsSync(join(archive, digest))) return;
@@ -93,6 +105,7 @@ export async function loadRoomLibrary(buildDir: string) {
     if (!built.ok) throw new Error(name + ": " + built.messages.join("\n"));
     const payload = new Map([["model.glb", readFileSync(built.glbPath)], ["manifest.json", readFileSync(built.manifestPath)], ...peopleFiles(asset, roles)]);
     const { digest } = releaseInventory(payload), id = name + "#" + digest;
+    frozen.push(editionRelease({ asset, version, lifted: join(buildDir, name, "lifted"), build: digest }));
     library.install(id, payload);
     current.add(id);
     keep(id, digest, payload);
@@ -120,5 +133,6 @@ export async function loadRoomLibrary(buildDir: string) {
       library.remove(digest); rmSync(join(archive, digest), { recursive: true, force: true });
     },
   };
-  return library;
+  library.catalog.editions = openEditions(releasesFolder(archive), frozen);
+  return Object.assign(library, { shipped: frozen });
 }
