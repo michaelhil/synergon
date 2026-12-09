@@ -139,7 +139,11 @@ const sha = (file: string) => createHash("sha256").update(readFileSync(file)).di
 
 if (import.meta.main) {
   const args = process.argv.slice(2), opt = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
-  const out = join(ROOT, opt("--out") ?? "dist"), asset = "rig-b", buildDir = join(ROOT, "assets", asset, "build");
+  // the model the release's asset view shows and checks: the first station of the editions table, by its role
+  const { editions, assetRoles } = await import("../server/room-library.ts"), roles = assetRoles();
+  const asset = editions.find((e) => roles[e.asset]?.roles[0] === "station")?.asset;
+  if (!asset) { console.error("error: the editions table has no station"); process.exit(1); }
+  const out = join(ROOT, opt("--out") ?? "dist"), buildDir = join(ROOT, "assets", asset, "build");
   const t0 = performance.now();
   if (!existsSync(join(buildDir, `${asset}.glb`))) { console.error('error: no build found. Run "bun run build" first.'); process.exit(1); }
   const manifest = JSON.parse(readFileSync(join(buildDir, `${asset}.manifest.json`), "utf8"));
