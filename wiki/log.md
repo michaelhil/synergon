@@ -2281,3 +2281,14 @@ test fails if that choice is made from the name. A second test re-pins a built w
 table does not list (`wall-display@0`) and finds it opens as a wall-mounted display. The asset contract now says that a
 shipped asset's `component.toml` is never deleted and its first role never changed, and no longer says that a `layer`
 makes an asset equipment.
+
+## 2026-12-09 · Component library step 0 and step 1 released
+
+The owner passed the sample pages and said "land and release". Step 0 (D-79, D-80, the programme page and the freeze)
+and step 1 in Synergon (roles, the checked copy of the package) landed on `main` and were released as `7759543`, after the
+full check in the dry run. Seen on the public site: `api/health` reports revision `7759543`, 16 editions (4 kept), none
+skipped, no unreadable scene and no missing edition; the catalogue gives every edition its kind and variant from its
+roles (rig-b a station, the floor display freestanding, the wall display and the video wall wall-mounted); the demo
+opens with both stations, the desks, the displays and the people seated. Leitbild released its side the same day
+(`9d955a096`): the package's master copy, commit `238726fad`, which `shared/components` was copied from, is now on
+Leitbild's `main`. Step 1's last test is a week of normal use with no fault traced to the package.
