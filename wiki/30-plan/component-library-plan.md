@@ -59,7 +59,7 @@ An expert team investigated both apps and about 75 industry formats (2026-12-08)
 
 ## The freeze
 
-From step 0, no new work may build on the forms the programme removes. The forms are listed in each app's rule book: `CLAUDE.md` here, `apps/world/AGENTS.md` in Leitbild. Each rule is deleted by the step that removes its form. Fixes to what is live go on.
+From step 0, no new work may build on the forms the programme removes. The forms are listed in each app's rule book: `CLAUDE.md` here, `apps/world/AGENTS.md` in Leitbild. Each rule is deleted by the step that removes its form. Fixes to what is live go on. Step 3 lifted Synergon's two step-3 items (an asset named in general code; a kind decided from part names or an asset's name); a test now holds the first, and `CLAUDE.md` states both as a standing rule.
 
 ## The owner's decisions (2026-12-09)
 
@@ -111,6 +111,27 @@ lists the class order, so all 12 editions get new builds, and Rig B's GLB change
 release the housekeeping moves every stored scene and named version to the new builds and deletes the old builds no one
 uses. An old build that stays because a saved assessment pins it still says `vendor`: in the class view its two joystick
 bases show white in the asset viewer and grey in the room view. There is no compatibility code for it.
+
+## Step 3 in Synergon: seat by role, no asset name in general code
+
+Synergon's server, shared and viewer code now find every asset by its roles; only the editions table in
+`server/room-library.ts` names assets, and a test fails on a name anywhere else, comments included
+([what was built](../log.md#2026-12-09--component-library-step-3-seat-by-role-no-asset-name-in-general-code)).
+- **Seat by role.** The role `seat` says a person can be seated in a thing; `station` chooses the rig binding, any other
+  seat the chair binding. Both solvers stay ([D-69](../20-decisions/decision-log.md#d-69)). The test of a chair by its part
+  names (`isChair`) is gone, and so is the test of a desk by its points: a chair stands at an asset whose role is `desk`.
+- **The demo rooms are furnished by role**: an operator's and a supervisor's desk, a tiled display for the head wall, a
+  plain chair (a seat that is no station), the rack, the power distribution and the floor outlets.
+- **The assessments' name maps moved into the assets**, in `[carried.synergon]` of their `component.toml`, and travel to
+  the public server beside the roles.
+- **The editions table** holds an asset and a version per row. Where an edition's sources lie follows from them
+  (`assets/<asset>/releases/<version>/`). The row's order still matters: the first edition that states a role is the one
+  a furnished room takes. The digest is not in the table yet: it is computed when an edition is built, until step 4 adds
+  the lock.
+- **Unchanged.** Every seated pose of the demo rooms and of each seat, every report number, the viewing check's reply
+  and every edition's digest are equal before and after, and the demo's pictures are the same pixel for pixel. A made-up
+  station, chair, desk and display, with only roles and files, are placed, seated and assessed; the whole library under
+  made-up names furnishes the same rooms with the same people.
 
 ## What the programme does not fix
 

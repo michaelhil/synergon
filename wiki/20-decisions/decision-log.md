@@ -717,3 +717,6 @@ project's working files.
   - 60 to 100 agent-days in two lanes, one per app.
   - The read-only counts of step 0 are on [the programme page](../30-plan/component-library-plan.md#step-0-the-counts).
   - Received CAD and building files stay outside the programme.
+  - Step 3 lifted Synergon's two step-3 freeze items (an asset named in general code; a kind decided from part names or
+    an asset's name). They are now a standing rule in `CLAUDE.md`, the first held by a test. Synergon's freeze keeps the
+    step-5 item.

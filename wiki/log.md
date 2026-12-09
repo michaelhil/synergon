@@ -2374,3 +2374,35 @@ caption changed with the class word. The shared package is copied from Leitbild 
 the same hour with its step 6 (`959a06a9b`). Live as `cebcab6`, model `7a4db893`. On the public site: health ok. After
 housekeeping, 16 editions (4 kept), no scene unreadable and none missing its edition. The demo room opens with everyone
 seated, and the library pages are served.
+
+## 2026-12-09 · Component library step 3: seat by role, no asset name in general code
+
+Synergon's general code (server, shared, viewer) finds every asset by its roles; only the editions table in
+`server/room-library.ts` names assets. A test (`server/room-library.test.ts`) reads every source file of the three,
+comments and pages included, and fails on the name of any asset that has a `component.toml`.
+- **Seat by role** (both solvers stay, D-69). The new role `seat` says a person can be seated in a thing; `station`
+  (always a seat, checked) chooses the rig binding and the person packages it carries, any other seat the chair binding,
+  sat in only when its build has what that binding reads. `isChair` is gone; the chair binding names what it misses
+  (`chairMissing`). The desk a chair stands at is an asset with the role `desk`, no longer any asset with two desk points.
+- **The demo rooms by role**: `operator` and `supervisor` desks, a `tiled` display for the head wall (else the first wall
+  display whose mounting height can be set), a plain chair (a seat that is no station), and the `rack`,
+  `power-distribution` and `floor-outlet` equipment, each the first current edition in the library's order. Instance ids
+  are those of before: the places' keys in runtime-scene.toml, and the equipment named after its asset.
+- **The assessments' name maps** (the viewing check's records that locate an eye and a screen; the assessment's display
+  centres) moved into the assets' `component.toml` as `[carried.synergon]`, which travels to the public server as
+  `server/room-carried.json` beside `room-roles.json`. An installation is always given them with the roles, so none opens an
+  edition without what its assessments read of it.
+- **The editions table** holds asset and version only; sources follow from them (`assets/<asset>/releases/<version>/`).
+  The order stays meaningful (the first edition with a role is the one a furnished room takes); the digest is computed at
+  build until step 4's lock.
+- **The asset renderer** is told its asset by `tools/serve.ts` (a page without `name` is sent on with it), which also answers
+  for the first asset's photo cameras at their old place.
+- **Proof.** A probe at the base commit and at this one (`work/component-library/step3/pose-probe.ts`): every seated
+  person of the demo and small rooms and each seatable edition with five bodies, the full skeleton of each solve, every
+  report number, the viewing check's reply and each edition's digest: 35 296 numbers, no difference. The demo's pictures
+  from 12 fixed cameras are the same pixel for pixel, and the page's drawn poses are equal. A new test
+  (`server/unseen-edition.test.ts`) places, seats and assesses a made-up station, chair, desk and display that have only
+  roles and files, and furnishes both demo rooms from the whole library under made-up names with the same scenes, reports
+  and viewing check.
+- The step-3 items of the freeze are lifted from `CLAUDE.md`, D-80 and the programme page. On branch
+  `component-library-step3`; not released.
