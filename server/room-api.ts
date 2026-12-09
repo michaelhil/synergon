@@ -8,7 +8,7 @@ import { ROOM_SCHEMA, type RoomCatalog } from "../shared/room.ts";
 import { LIMITS } from "./limits.ts";
 import { NameError, isId } from "./names.ts";
 import { RateWindow } from "./http-guards.ts";
-import { RoomError, canUndo, roomCommand, type ContentCtx, type RoomRecord, type RoomWire, type SeenStore } from "./room-model.ts";
+import { RoomError, canUndo, demoParts, roomCommand, type ContentCtx, type RoomRecord, type RoomWire, type SeenStore } from "./room-model.ts";
 import { LIVE, LIVE_PATTERNS, SEEN_STATES, type LiveApps, type SeenReport } from "../shared/room-content.ts";
 import { loadLiveApps } from "./live-apps.ts";
 import { PROJECT_BODY_BYTES } from "../shared/project.ts";
@@ -188,8 +188,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   const projects = new ProjectStore(dataDir, catalog, publish, publicMode, example);
   if (projects.empty()) {
     // A new installation opens with one furnished example when the library has the parts for it.
-    const demo = catalog.releases.some(r => r.kind === "station") && catalog.releases.some(r => r.variant === "wall") &&
-      catalog.releases.some(r => r.variant === "freestanding" && r.version === "1");
+    const demo = !!demoParts(catalog);
     void projects.run("project.create", { workspace: DEFAULT_WORKSPACE, name: "Examples", sceneName: "Control room", template: demo ? example : "empty" });
   }
   const missing = () => new RequestError(404, "no_scene", "Unknown scene.");

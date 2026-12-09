@@ -53,10 +53,16 @@ export function newRoom(id: string, name: string, catalog: RoomCatalog, template
 // The furnished rooms find what they place by its roles (assets/library.toml), never by an asset's name: the first current
 // edition that states the role, in the library's order (the editions table, server/room-library.ts).
 const current = (catalog: RoomCatalog, ...roles: string[]) => catalog.releases.find(r => !r.retained && roles.every(role => hasRole(r, role)));
-const operatorDesk = (catalog: RoomCatalog) => current(catalog, "desk", "operator") ?? catalog.releases.find(r => r.kind === "desk");
-/** The wall displays, and of them the first whose mounting height can be set (the joint the rooms set), else the first. */
-const wallDisplays = (catalog: RoomCatalog) => catalog.releases.filter(r => r.variant === "wall");
+const operatorDesk = (catalog: RoomCatalog) => current(catalog, "desk", "operator") ?? current(catalog, "desk");
+/** The first wall display whose mounting height can be set (the joint the rooms set). */
 const adjustable = (walls: RoomRelease[]) => walls.find(r => r.joints.some(j => j.id === "J_mount_height"));
+/** What both furnished rooms need, found as they find it: a station, a freestanding display and the wall displays. A new
+ *  installation opens with the demo only when the library has them (server/room-api.ts). */
+export function demoParts(catalog: RoomCatalog) {
+  const station = current(catalog, "station"), display = current(catalog, "display", "freestanding");
+  const walls = catalog.releases.filter(r => !r.retained && hasRole(r, "display") && hasRole(r, "wall-mounted"));
+  return station && display && walls.length ? { station, display, walls } : undefined;
+}
 /** A plain chair: the role seat (a station is a seat with its own binding). */
 const plainChair = (catalog: RoomCatalog) => current(catalog, "seat");
 // The furnished rooms' instance ids that are spelled like an asset: fixed words, as stored scenes, the agents' scripts and the
@@ -68,10 +74,9 @@ const missingRelease = () => new RoomError("missing_release", "The room demo nee
 /** The small room (the demo until 2026-12-01): 8 × 6 m, two stations facing a wall display, a freestanding display and
  *  an operator desk. */
 function smallRoom(scene: RoomScene, catalog: RoomCatalog) {
-  const station = catalog.releases.find(r => r.kind === "station");
-  const display = catalog.releases.find(r => r.variant === "freestanding");
-  const walls = wallDisplays(catalog), adjustableWall = adjustable(walls), wall = adjustableWall ?? walls[0];
-  if (!station || !display || !wall) throw missingRelease();
+  const parts = demoParts(catalog);
+  if (!parts) throw missingRelease();
+  const { station, display, walls } = parts, adjustableWall = adjustable(walls), wall = adjustableWall ?? walls[0]!;
   scene.room.window = { offset: 0.65, width: 2 };
   const center = scene.room.width / 2;
   // The station monitors sit below the shared wall screen's sightlines from both seats.
@@ -86,7 +91,7 @@ function smallRoom(scene: RoomScene, catalog: RoomCatalog) {
   // An operator desk, when the library has one: back to the east wall, clear of the door and of both stations.
   const desk = operatorDesk(catalog);
   if (desk) scene.instances.push({ id: "desk-a", label: "Operator desk", release: desk.id, x: 6.9, y: 1.4, yaw: 0, pose: {} });
-  if (station.people && catalog.defaultPerson) scene.people = smallRoomPeople(scene, catalog, station, !!desk);
+  if (station.seat && station.people && catalog.defaultPerson) scene.people = smallRoomPeople(scene, catalog, station, !!desk);
   const cabling = demoCabling(scene, catalog, CABLING_DEMOS.small, [RACK, "station-a", "station-b", "desk-a", "display-a", WALL]);
   if (cabling) scene.layers = { [CABLING]: cabling };
 }
@@ -104,11 +109,10 @@ const SCENE_NUMBERS = stripRuntime(rawScene) as {
  *  head wall; the supervisor desk in the middle; an operator desk at 10 and at 2 o'clock; two rigs at 4 o'clock facing
  *  forward; a freestanding briefing display; a task chair at each desk. Parts the library lacks are left out. */
 function controlRoom(scene: RoomScene, catalog: RoomCatalog) {
-  const station = catalog.releases.find(r => r.kind === "station");
-  const display = catalog.releases.find(r => r.variant === "freestanding");
+  const parts = demoParts(catalog);
+  if (!parts) throw missingRelease();
   // the head wall takes a tiled display when the library has one
-  const walls = wallDisplays(catalog), wall = current(catalog, "display", "tiled") ?? adjustable(walls) ?? walls[0];
-  if (!station || !display || !wall) throw missingRelease();
+  const { station, display, walls } = parts, wall = current(catalog, "display", "tiled") ?? adjustable(walls) ?? walls[0]!;
   const N = SCENE_NUMBERS.demo, P = N.place;
   scene.room = { width: N.room.size[0], depth: N.room.size[1], height: N.room.height, outline: N.room.outline.map(([x, y]) => [x, y]),
     door: { wall: 0, offset: N.room.door[0], width: N.room.door[1] }, window: null };
@@ -133,7 +137,7 @@ function controlRoom(scene: RoomScene, catalog: RoomCatalog) {
   if (chair && supervisor) put("chair-s", "Supervisor's chair", chair, P.chair_s, posed(chair, "J_seat_height", N.pose.chair_s_height));
   // people sit in the chairs only when the chair can be sat in (an earlier build that lacks what the chair binding reads cannot)
   const seats = !!chair?.seat;
-  if (station.people && catalog.defaultPerson) scene.people = controlRoomPeople(catalog, station, seats && !!desk, seats && !!supervisor);
+  if (station.seat && station.people && catalog.defaultPerson) scene.people = controlRoomPeople(catalog, station, seats && !!desk, seats && !!supervisor);
   const cabling = demoCabling(scene, catalog, CABLING_DEMOS.demo, [RACK, "station-a", "station-b", "desk-a", "desk-b", SUPERVISOR_DESK, "display-a", WALL]);
   if (cabling) scene.layers = { [CABLING]: cabling };
 }

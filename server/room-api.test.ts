@@ -8,15 +8,15 @@ import { ROOM_HISTORY } from "./room-model.ts";
 
 const station: RoomRelease = {
   id: "desk@1#aaa", label: "Fixture station", asset: "desk", version: "1", digest: "aaa",
-  modelUrl: "/a", manifestUrl: "/b", anchor: [0, 0, -0.2], kind: "station", seat: true, people: true,
+  modelUrl: "/a", manifestUrl: "/b", anchor: [0, 0, -0.2], kind: "station", roles: ["station"], seat: true, people: true,
   members: [{ id: "D_monitor", label: "Monitor centre" }, { id: "J_slide", label: "Seat slide" }],
   joints: [{ id: "J_slide", label: "Seat slide", type: "prismatic", lower: 0, upper: 1, neutral: 0 }],
   footprint: { min: [-.5, -.25], max: [.5, .25] },
 };
 const display: RoomRelease = { ...station, id: "display@1#bbb", label: "Display", version: "1", digest: "bbb", kind: "display", asset: "floor-display",
-  variant: "freestanding", seat: false, people: false, joints: [], members: [{ id: "screen", label: "Monitor centre" }] };
+  roles: ["display", "freestanding"], variant: "freestanding", seat: false, people: false, joints: [], members: [{ id: "screen", label: "Monitor centre" }] };
 const wide = { ...display, id: "display@2#ccc", version: "2", digest: "ccc", footprint: { min: [-.8, -.25], max: [.8, .25] } } satisfies RoomRelease;
-const wall: RoomRelease = { ...display, id: "wall@1#ddd", asset: "wall-display", variant: "wall" };
+const wall: RoomRelease = { ...display, id: "wall@1#ddd", asset: "wall-display", roles: ["display", "wall-mounted"], variant: "wall" };
 const catalog: RoomCatalog = {
   releases: [station, display, wide, wall],
   point: i => [1, 2, .6 + Number(i.pose.J_slide ?? 0)], eye: () => [0, 0, 1.6],

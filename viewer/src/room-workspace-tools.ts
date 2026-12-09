@@ -330,7 +330,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
     const look = person.sit?.aims?.look;
     const to = person.sit
       ? look && "instance" in look ? look : undefined
-      : (() => { const member = person.state.aims?.look ?? ["S_mon_screen", "D_screen_center"].find((id) => release?.members.some((m) => m.id === id)); return member ? { instance: host.id, member } : undefined; })();
+      : (() => { const centre = release?.carried?.["display-centre"], member = person.state.aims?.look ?? (centre && release?.members.some((m) => m.id === centre) ? centre : undefined); return member ? { instance: host.id, member } : undefined; })();
     if (!to) {
       eyeMode = false;
       throw new Error(person.sit ? "Give this person something to look at first (Looks at, in its panel)." : "Choose a look target for the seated operator.");
