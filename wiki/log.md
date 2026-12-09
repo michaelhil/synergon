@@ -2457,3 +2457,10 @@ The editions table and `INSTANCE_IDS` are exempt from the name test only as a to
 file, and `INSTANCE_IDS` may be read in one place only, the line that names the ids, so it cannot serve a lookup. The
 checks page lists C-121's rule that a component states `station` or `seat`, never both. On branch
 `component-library-step3`; not released.
+
+## 2026-12-09 · Shared package copied again from Leitbild step 7 (`4c9b4d1f9`)
+
+`shared/components` is copied again from Leitbild's `packages/components` at `4c9b4d1f9` (branch
+`component-library-step7`, not yet released): a component may now name parts of other components (`src/parts.ts`, a part
+cycle is a finding), with corpus cases 21 and 22. Nothing Synergon reads changed: the digests of corpus cases 01 to 20
+are the same, and no asset of Synergon has parts. On branch `component-library-step3`; not released.
