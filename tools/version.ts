@@ -36,7 +36,11 @@ export interface Version {
  *       and no further.
  *  Both lists drop the name with the next release after that. (`content` and `layers` went on 2026-12-02: every release that can
  *  still be live reads them.) Nothing converts stored data in the first ten minutes after a start (server/housekeeping.ts), so that a
- *  failed deploy can go back. */
+ *  failed deploy can go back.
+ *
+ *  Not every new field needs a name. The releases a scene names (`pins` in its file, <version>.pins.json beside a named version,
+ *  component library step 4) are none: the release before reads a scene file with them as one without, and writes it back
+ *  without them; such a scene is then read by its builds' own pins and named again at the next round. */
 export const READS: string[] = [];
 /** The names of READS that this release may write. */
 export const WRITES: string[] = [];

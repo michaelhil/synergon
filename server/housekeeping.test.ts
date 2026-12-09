@@ -66,7 +66,7 @@ describe("a scene on the current builds", () => {
     const upper = current(library, "operator-desk").joints.find(j => j.id === "J_desk_height")!.upper, moved = moveScene(add(high.pin, { J_desk_height: 0.85 }), library.catalog);
     expect([moved.limited, moved.scene.instances[0]]).toEqual([1, { id: "desk", label: "Desk", release: current(library, "operator-desk").id, x: 4, y: 3, yaw: 30, pose: { J_desk_height: upper } }]);
     const named = earlier(library, "operator-desk", m => { m.title += " (with another joint)"; });
-    expect(refusal(() => moveScene(add(named.pin, { J_gone: 0.1 }), library.catalog)).message).toContain("no J_gone");
+    expect(refusal(() => moveScene(add(named.pin, { J_gone: 0.1 }), library.catalog)).message).toContain('desk: operator-desk@1 has no property "J_gone"');
     expect(refusal(() => moveScene(add(named.pin.replace("operator-desk", "old-desk"), {}), library.catalog)).message).toContain("not shipped any more");
   });
   test("a person's aim, a screen with content and a cable that would find nothing keep the scene as it is", () => {
@@ -75,12 +75,12 @@ describe("a scene on the current builds", () => {
     const scene = pinTo(pinTo(demo().scene, "video-wall", wall.pin), "rig-b", rig.pin);
     expect(moveScene(scene, library.catalog).scene).not.toBe(scene);
     const looking = structuredClone(scene); looking.people.find(p => p.stand)!.stand!.aims = { look: { instance: "wall-display", member: "S_second" } };
-    expect(refusal(() => moveScene(looking, library.catalog)).message).toContain("wall-display/S_second");
+    expect(refusal(() => moveScene(looking, library.catalog)).message).toContain('wall-display: video-wall@1 has no frame "S_second"');
     const showing: RoomScene = { ...scene, content: { sources: { page: { kind: "page", url: "https://example.org/", label: "x" } }, shows: { "wall-display": { S_second: { source: "page" } } } } };
-    expect(refusal(() => moveScene(showing, library.catalog)).message).toContain("screen wall-display/S_second");
+    expect(refusal(() => moveScene(showing, library.catalog)).message).toContain('wall-display: video-wall@1 has no frame "S_second"');
     const cabled = structuredClone(scene), links = (cabled.layers!.cabling as { links: Record<string, { to: { instance: string; port: string } }> }).links;
     Object.values(links).find(l => l.to.instance === "station-a")!.to.port = "D_port_second";
-    expect(refusal(() => moveScene(cabled, library.catalog)).message).toContain("station-a/D_port_second");
+    expect(refusal(() => moveScene(cabled, library.catalog)).message).toContain('station-a: rig-b@1 has no port "D_port_second"');
   });
   test("no undo step brings an earlier build back, none is stuck, and at a state that cannot be moved the history ends", () => {
     const rig = earlier(library, "rig-b", m => { m.title += " (a)"; }), other = earlier(library, "rig-b", m => { m.title += " (b)"; });
@@ -155,7 +155,7 @@ describe("a round of housekeeping", () => {
   test("the scenes move, the unused builds go, and so does release B's copy of the projects; done again it changes nothing", async () => {
     const s = await installation(true), before = s.age(s.scene);
     for (const name of ["before-2026-12-02T22-00-00-000Z", ".before-stage"]) { mkdirSync(join(s.dir, name, "projects"), { recursive: true }); writeFileSync(join(s.dir, name, "projects", "old.json"), s.rig.digest); }
-    expect(await s.api().tidy()).toEqual({ moved: 1, limited: 0, stay: 0, open: 0, deleted: 2, kept: 0, done: true });
+    expect(await s.api().tidy()).toEqual({ moved: 1, limited: 0, pinned: 0, renamed: 0, releases: 0, stay: 0, open: 0, deleted: 2, kept: 0, done: true });
     const now = await s.get("scenes/" + s.scene + "/state");
     expect(bare(now)).toEqual(bare(before));
     expect(now.version).toBe(1);
@@ -170,7 +170,7 @@ describe("a round of housekeeping", () => {
     expect(s.lib.files.has("/api/library/" + rig.digest + "/manikin/operator-m/operator-m.avatar.json")).toBe(false);
     expect(readdirSync(s.dir).filter(f => f.includes("before-"))).toEqual([]);
     const files = s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"));
-    expect(await s.api().tidy()).toEqual({ moved: 0, limited: 0, stay: 0, open: 0, deleted: 0, kept: 0, done: true });
+    expect(await s.api().tidy()).toEqual({ moved: 0, limited: 0, pinned: 0, renamed: 0, releases: 0, stay: 0, open: 0, deleted: 0, kept: 0, done: true });
     expect(s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"))).toEqual(files);
     // what the public health page may say: not how much there was to move
     expect((await s.get("health")).store.house).toEqual({ stay: 0, limited: 0, kept: 0, done: true });

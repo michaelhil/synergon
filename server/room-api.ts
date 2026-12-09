@@ -341,7 +341,8 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
         if (req.method !== "GET") return method();
         const record = read(id);
         const liveConnections = viewersOf(id);
-        if (action === "meta") return json({id, name:record.scene.name, version:record.scene.version, liveConnections, ...projects.location(id)});
+        // a scene that names a release this installation cannot verify opens read-only, and its page says why
+        if (action === "meta") { const readOnly = projects.readOnly(id); return json({id, name:record.scene.name, version:record.scene.version, liveConnections, ...projects.location(id), ...(readOnly ? { readOnly } : {})}); }
         if (action === "discover") return json(roomCommand(record, catalog, { id: "discover", args: Object.fromEntries(url.searchParams) },liveConnections).result);
         if (action === "content") return json(roomCommand(record, catalog, { id: "content.list", args: Object.fromEntries(url.searchParams) }, liveConnections, contentCtx(id, url.origin)).result);
         return action === "live" ? live(req, record) : json(record.scene);

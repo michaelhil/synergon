@@ -81,11 +81,11 @@ export async function startRoomApp() {
       return;
     }
     const [scene, { releases }, where, isPublic] = await Promise.all([request<RoomScene>(apiRoot(id) + '/state'), request<{ releases: RoomRelease[] }>(API + '/catalog'),
-      request<Omit<Place, 'scene'>>(apiRoot(id) + '/meta'), publicSite()]);
+      request<Omit<Place, 'scene'> & { readOnly?: string }>(apiRoot(id) + '/meta'), publicSite()]);
     // A demo scene is never the "last scene" and never joins the browser's list of workspaces.
     const demo = where.workspace.id === DEMO_WORKSPACE;
     if (!demo) { rememberScene(scene.id); rememberWorkspace(where.workspace.id); }
-    editor(scene, releases, { workspace: where.workspace, project: where.project, scene: { id: scene.id, name: scene.name } }, isPublic, demo);
+    editor(scene, releases, { workspace: where.workspace, project: where.project, scene: { id: scene.id, name: scene.name } }, isPublic, demo, where.readOnly);
   } catch (error) {
     if (id && error instanceof RoomApiError && [400, 404].includes(error.status)) {
       forgetScene(id);
@@ -109,7 +109,8 @@ function freeSpotIn(scene: RoomScene, releases: Map<string, RoomRelease>) {
   }
   return best;
 }
-function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPublic: boolean, demo: boolean) {
+/** `readOnly`: why the scene opens read-only (a release it names does not verify on this installation); the server refuses its edits. */
+function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPublic: boolean, demo: boolean, readOnly?: string) {
   let scene = first, selected: string | null = null, member = '', tab: PanelTab = 'layout', library = false;
   let mode: 'plan' | '3d' = 'plan', measurementToken = 0, chosenRelease = releases.find(r => !r.retained)?.id ?? '', newLabel = '';
   /** Which apps, views and screens live content offers (they come after the page). */
@@ -476,6 +477,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     clearTimeout(noticeTimer);
     if (undo !== undefined) { const shown = notice.firstChild; noticeTimer = setTimeout(() => { if (notice.firstChild === shown) { notice.hidden = true; undoNoticeAt = null; } }, 12_000); }
   }
+  if (readOnly) tell(readOnly, true);
   function command<T>(id: string, args: Args, expectedVersion?: number) {
     return request<Receipt<T>>(api + '/command', { id, args, ...(expectedVersion !== undefined ? { expectedVersion } : {}) });
   }
