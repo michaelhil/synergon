@@ -86,15 +86,11 @@ export function openPublicRoomLibrary(release: string, data: string) {
   }
   for (const item of catalog.releases) if (!own.has(item.id)) item.retained = true;
   catalog.shipped = own;
-  // the release of each shipped edition (component library step 4), written by tools/room-dist.ts; a release folder from before
-  // releases has none, and its scenes are then read by their builds' pins alone
-  const frozen = join(release, "server", "room-releases.json");
-  let editions: ReturnType<typeof openEditions> | undefined;
-  if (existsSync(frozen)) {
-    const records: Release[] = JSON.parse(readFileSync(frozen, "utf8"));
-    for (const r of records) if (!r?.keys?.some(k => own.has(k))) throw new Error("The release of " + r?.id + " names no edition this release ships");
-    catalog.editions = editions = openEditions(releasesFolder(archive), records);
-  }
+  // the release of each shipped edition (component library step 4), written by tools/room-dist.ts
+  const records: Release[] = JSON.parse(readFileSync(join(release, "server", "room-releases.json"), "utf8"));
+  for (const r of records) if (!own.has(r?.build ?? "")) throw new Error("The release of " + r?.id + " names no edition this release ships");
+  const editions = openEditions(releasesFolder(archive), records);
+  catalog.editions = editions.editions;
   const files = new Map<string, LibraryFile>();
   const serve = (item: RoomRelease, remove = false) => {
     const folder = join(archive, item.digest), inventory = JSON.parse(readFileSync(join(folder, "inventory.json"), "utf8")) as { path: string; sha256: string }[];
@@ -108,11 +104,11 @@ export function openPublicRoomLibrary(release: string, data: string) {
     discard(digest) {
       if (shipped.some(p => p.digest === digest)) throw new Error("A shipped edition is never discarded");
       const item = catalog.releases.find(r => r.digest === digest), gone = join(archive, ".gone-" + digest);
-      if (item) { serve(item, true); remove(digest); for (const other of catalog.releases) if (other.peopleUrl === item.peopleUrl && other.peopleUrl) serve(other); }
+      if (item) { serve(item, true); remove(digest); editions.drop(item.id); for (const other of catalog.releases) if (other.peopleUrl === item.peopleUrl && other.peopleUrl) serve(other); }
       // the receipt first: a start after a kill in between finds a folder nobody asks for, not a receipt without its folder
       for (const name of readdirSync(receipts)) if (readFileSync(join(receipts, name), "utf8").includes(digest)) rmSync(join(receipts, name), { force: true });
       renameSync(join(archive, digest), gone); rmSync(gone, { recursive: true, force: true });
     },
   };
-  return { catalog, files, health: () => ({ editions: catalog.releases.length, kept: catalog.releases.filter(r => r.retained).length, skipped, repaired, ...(editions ? { releases: editions.health() } : {}) }) };
+  return { catalog, files, health: () => ({ editions: catalog.releases.length, kept: catalog.releases.filter(r => r.retained).length, skipped, repaired, releases: editions.health() }) };
 }

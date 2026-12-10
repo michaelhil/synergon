@@ -20,12 +20,13 @@ beforeAll(async () => {
   mkdirSync(join(release, "server"), { recursive: true });
   const built = Bun.spawnSync([process.execPath, "build", join(import.meta.dir, "room-public.ts"), "--target", "bun", "--outfile", join(release, "server", "server.js")]);
   expect(built.exitCode).toBe(0);
-  const { catalog, onDisk } = await loadRoomLibrary(join(root, "library", "build"));
+  const { catalog, onDisk, shipped } = await loadRoomLibrary(join(root, "library", "build"));
   for (const [name, bytes] of onDisk()) { const path = join(releaseLibrary(release), name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); }
   pins = catalog.releases.map(({ id, digest }) => ({ id, digest }));
   people = catalog.releases.find(r => r.people)!.peopleUrl!.split("/")[2]!;
   writeFileSync(join(release, "server", "room-catalog.json"), JSON.stringify(pins));
   writeFileSync(join(release, "server", "room-roles.json"), JSON.stringify(assetRoles()));
+  writeFileSync(join(release, "server", "room-releases.json"), JSON.stringify(shipped));
   mkdirSync(join(release, "server", "standards"));
   cpSync(join(import.meta.dir, "..", "wiki", "85-standards", "checks"), join(release, "server", "standards", "checks"), { recursive: true });
 }, 120_000);

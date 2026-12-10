@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { build } from "../generator/build.ts";
 import { ROOT } from "../tools/timeline.ts";
 import { writeFolder } from "./durable.ts";
-import { body, packageDigest, read, release, type Release } from "../shared/components/src/index.ts";
+import { body, read, release, type Release } from "../shared/components/src/index.ts";
 import { createRoomLibrary, releaseInventory, type Roles } from "./room-installed.ts";
 import { openEditions, releasesFolder } from "./room-releases.ts";
 
@@ -47,14 +47,12 @@ export function assetRoles(): Roles {
   }));
 }
 
-/** The package's digest, which every release records: of the package's own files (shared/components/src). */
-export const PACKAGE = () => packageDigest(join(ROOT, "shared", "components", "src"));
 /** An edition's build frozen as a release (component library step 4): the asset's component.toml and the build's lifted view
  *  (`lifted`, generator/lift.ts), read as one library; its id is the edition, its second key the build's own pin. A build the
  *  package finds an error in is not released, and not installed either. */
 export function editionRelease(o: { asset: string; version: string; lifted: string; build: string; assets?: string }): Release {
   const edition = o.asset + "@" + o.version, lib = read([o.assets ?? join(ROOT, "assets"), o.lifted]);
-  const r = release(lib, o.asset, { id: edition, keys: [edition + "#" + o.build], package: PACKAGE() });
+  const r = release(lib, o.asset, { id: edition, build: edition + "#" + o.build });
   if (Array.isArray(r)) throw new Error(edition + " cannot be released: " + r.map(f => f.where + " " + f.text).join("; "));
   return r;
 }
@@ -130,9 +128,13 @@ export async function loadRoomLibrary(buildDir: string) {
     old: () => readdirSync(archive).filter(d => /^[0-9a-f]{64}$/.test(d) && !shipped.has(d)),
     discard(digest) {
       if (shipped.has(digest)) throw new Error("A current edition is never discarded");
+      // its releases go with it
+      const pin = library.catalog.releases.find(r => r.digest === digest)?.id;
+      if (pin) store.drop(pin);
       library.remove(digest); rmSync(join(archive, digest), { recursive: true, force: true });
     },
   };
-  library.catalog.editions = openEditions(releasesFolder(archive), frozen);
+  const store = openEditions(releasesFolder(archive), frozen);
+  library.catalog.editions = store.editions;
   return Object.assign(library, { shipped: frozen });
 }

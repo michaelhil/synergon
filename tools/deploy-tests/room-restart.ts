@@ -54,6 +54,8 @@ export async function verifyRoomRestart(out: string, start: typeof startBuiltSer
     symlinkSync(join(out, "server", "room-roles.json"), join(next, "server", "room-roles.json"));
     const keep = hosts.filter(r=>r.id!==pin.id);
     writeFileSync(join(next, "server", "room-catalog.json"), JSON.stringify(keep.map(({id,digest})=>({id,digest}))));
+    const frozen = JSON.parse(readFileSync(join(out, "server", "room-releases.json"), "utf8")) as { build?: string }[];
+    writeFileSync(join(next, "server", "room-releases.json"), JSON.stringify(frozen.filter(r => keep.some(k => k.id === r.build))));
     for (const r of keep) symlinkSync(join(out, "server", "library", r.digest), join(next, "server", "library", r.digest));
     server = await start(next, settings);
     if ((await read("/api/health")).revision !== revision) throw new Error("second server did not load the replacement release");

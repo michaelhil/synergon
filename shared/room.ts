@@ -9,7 +9,7 @@ import type { ChairAround } from "../viewer/src/person/chair-binding.ts";
 import type { ChairSeat, StandReport, StationReport } from "./person-report.ts";
 import type { Manifest } from "./manifest.ts";
 import type { KNode } from "./kinematics.ts";
-import type { Release } from "./components/src/release.ts";
+import type { Pin, Release } from "./components/src/release.ts";
 
 export const ROOM_SCHEMA = "synergon-room/2" as const;
 
@@ -171,27 +171,22 @@ export function currentBuild(catalog: Pick<RoomCatalog, "releases" | "shipped">,
   const same = catalog.releases.filter(r => !r.retained && editionOf(r.id) === edition);
   return same.find(r => !catalog.shipped || catalog.shipped.has(r.id)) ?? same.find(r => r.id === pin);
 }
-/** A stored scene's pin of a release (component library step 4): the edition and the release's digest. A scene names one
- *  for every release its builds belong to, beside its record (server/project-store.ts). */
-export interface ScenePin { id: string; digest: string }
 /** The releases of an installation's editions (server/room-releases.ts): each build of an edition frozen with its digest and
- *  a lock; the build's own pin is its second key. */
+ *  a lock; the build's own pin is its second key (`build`). A stored scene names the releases it stands on by their pins
+ *  ({id, digest}), beside its record (server/project-store.ts). */
 export interface RoomEditions {
-  /** Where the releases lie (one <digest>.json each). */
-  folder: string;
   /** A pin verified: its release, or what is wrong with it. */
-  open(pin: ScenePin): { release: Release } | { problem: string };
-  /** The release a build pin stands for (the second key): the one this installation ships, else one it keeps. */
+  open(pin: Pin): { release: Release } | { problem: string };
+  /** The release a build pin stands for (its second key). */
   of(build: string): Release | undefined;
   /** The release of an edition this installation ships, or of the edition that names it as an earlier name (was). */
   current(edition: string): Release | undefined;
-  /** A kept release by its digest. */
-  release(digest: string): Release | undefined;
-  /** Releases kept that this installation does not ship. */
-  old(): string[];
-  /** Deletes a kept release. */
-  discard(digest: string): void;
 }
+/** The releases of an installation that has none: a catalogue made for a test or a package. */
+export const NO_EDITIONS: RoomEditions = {
+  open: pin => ({ problem: pin.id + " " + pin.digest.slice(0, 12) + " is not a release of this installation" }),
+  of: () => undefined, current: () => undefined,
+};
 /** The builds an installation keeps on its disk beside the ones it ships. */
 export interface RoomArchive {
   /** The archive's folder. */
@@ -203,8 +198,8 @@ export interface RoomArchive {
 }
 export interface RoomCatalog {
   archive?: RoomArchive;
-  /** The releases of its editions; absent in an installation made for a test or a package. */
-  editions?: RoomEditions;
+  /** The releases of its editions (NO_EDITIONS in a catalogue made for a test or a package). */
+  editions: RoomEditions;
   /** The pins this release ships (absent: every release that is not retained). */
   shipped?: ReadonlySet<string>;
   transfer?: ProjectTransfer;

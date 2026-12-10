@@ -13,7 +13,7 @@ import { chairMissing } from "../viewer/src/person/chair-binding.ts";
 import { modelAimReport, rigMissing } from "../viewer/src/person/rig-binding.ts";
 import { roomToPackage, packageToRoom } from "../viewer/src/person/standing.ts";
 import { quatRotate } from "../shared/math.ts";
-import { KINDS, roomVector, type RoomCarried } from "../shared/room.ts";
+import { KINDS, NO_EDITIONS, roomVector, type RoomCarried } from "../shared/room.ts";
 import { worldFrames } from "../shared/kinematics.ts";
 import { bodyOf, ergonomics, readPackage, type PersonPackage } from "../shared/person-model.ts";
 import type { RoomCatalog, RoomInstance, RoomPoint, RoomPort, RoomRelease, StandPoints, StandSpot } from "../shared/room.ts";
@@ -169,7 +169,7 @@ function makeCatalog(sources:Map<string,Source>): RoomCatalog {
     const local = (p?:RoomPoint) => p ? roomToPackage(p,spot) : null;
     return standing(resolve({release:spot.release}).info,state,{look:local(targets.look),point:{l:local(targets.left),r:local(targets.right)}});
   };
-  return {releases:[...sources.values()].map(s=>s.release), point(instance,member) {
+  return {editions:NO_EDITIONS,releases:[...sources.values()].map(s=>s.release), point(instance,member) {
     const {info,release} = resolve(instance), frame = worldFrames(info.nodes,instance.pose)[member];
     if (!frame) throw new Error("Unknown member " + member + " on " + instance.id);
     return relative(frame.t,release.anchor);

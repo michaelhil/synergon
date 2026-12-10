@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RoomCatalog, RoomRelease, RoomScene } from "../shared/room.ts";
+import { NO_EDITIONS, type RoomCatalog, type RoomRelease, type RoomScene } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
 import { ROOM_HISTORY } from "./room-model.ts";
 
@@ -17,7 +17,7 @@ const display: RoomRelease = { ...station, id: "display@1#bbb", label: "Display"
   roles: ["display", "freestanding"], variant: "freestanding", seat: false, people: false, joints: [], members: [{ id: "screen", label: "Monitor centre" }] };
 const wide = { ...display, id: "display@2#ccc", version: "2", digest: "ccc", footprint: { min: [-.8, -.25], max: [.8, .25] } } satisfies RoomRelease;
 const wall: RoomRelease = { ...display, id: "wall@1#ddd", asset: "wall-display", roles: ["display", "wall-mounted"], variant: "wall" };
-const catalog: RoomCatalog = {
+const catalog: RoomCatalog = { editions: NO_EDITIONS,
   releases: [station, display, wide, wall],
   point: i => [1, 2, .6 + Number(i.pose.J_slide ?? 0)], eye: () => [0, 0, 1.6],
   defaultPerson: () => ({ style: "clay", sex: "male", tone: "medium", glasses: false, headset: false, preset: null, body: {}, posture: "operating" }),

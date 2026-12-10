@@ -2,7 +2,7 @@ import { expect,test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { bindScene,evaluateFinding,initialSettings,type AssessmentAttachment,type Rule,type RunInputs } from "../shared/assessment.ts";
-import type { RoomCatalog,RoomRelease,RoomScene } from "../shared/room.ts";
+import { NO_EDITIONS, type RoomCatalog, type RoomRelease, type RoomScene } from "../shared/room.ts";
 import { assessmentCommand,evaluate,parseAssessmentRules,validateAssessmentAttachment } from "./assessment.ts";
 import { newRoom } from "./room-model.ts";
 
@@ -15,7 +15,7 @@ function asset(asset:string,member:string,station:boolean):RoomRelease {
     anchor:[0,0,0],footprint:{min:[-.1,-.1],max:[.1,.1]},members:[{id:member,label:"Screen"}],joints:[],modelUrl:"/model",manifestUrl:"/manifest"};
 }
 const station=asset("console","S_mon_screen",true), display=asset("panel","D_screen_center",false);
-const catalog:RoomCatalog={releases:[station,display],point:i=>i.release===station.id?[.6,0,1]:[0,0,1],eye:()=>[0,0,1]};
+const catalog:RoomCatalog={editions:NO_EDITIONS,releases:[station,display],point:i=>i.release===station.id?[.6,0,1]:[0,0,1],eye:()=>[0,0,1]};
 function fixture() {
   const {scene}=newRoom("22789024-3caa-409a-bccc-ea03966308f7","Test fixture",catalog);
   scene.instances=[{id:"station",label:"Station",release:station.id,x:2,y:2,yaw:0,pose:{}},

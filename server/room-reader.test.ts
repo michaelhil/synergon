@@ -5,7 +5,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RoomCatalog, RoomRelease, RoomScene } from "../shared/room.ts";
+import { NO_EDITIONS, type RoomCatalog, type RoomRelease, type RoomScene } from "../shared/room.ts";
 import { contentShapeOk, LIVE, type SceneContent } from "../shared/room-content.ts";
 import { createRoomApi } from "./room-api.ts";
 import { parseRoom, roomCommand, type RoomRecord } from "./room-model.ts";
@@ -18,7 +18,7 @@ function release(asset: string, member: string, station: boolean): RoomRelease {
     modelUrl: "/model", manifestUrl: "/manifest" };
 }
 const station = release("rig-b", "S_mon_screen", true), display = release("floor-display", "S_screen", false);
-const catalog: RoomCatalog = {
+const catalog: RoomCatalog = { editions: NO_EDITIONS,
   releases: [station, display], point: i => i.release === station.id ? [.6, 0, 1] : [0, 0, 1], eye: () => [0, 0, 1],
   defaultPerson: () => ({ style: "clay", sex: "female", tone: "light", glasses: false, headset: false, preset: "Fixture", body: {}, posture: "operating" }),
 };
