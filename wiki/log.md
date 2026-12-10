@@ -2656,3 +2656,26 @@ go; then `bun run deploy --stored --copy-removed`.
 - **Housekeeping reads release digests too**: a release digest in a file names its build, so a build a scene names only
   through its lock is kept.
 - **A cable to a removed part waits** in the form, as the design says, and is no longer refused.
+
+## 2026-12-10 · Component library step 5, piece D: commands and undo on the scene of parts (on the branch, not released)
+
+- **The scene in memory is the scene of parts.** Every edit changes the tree; the flat scene the readers not yet moved
+  take is derived from it and never stored (`server/scene-bridge.ts`, removed by the end of piece E).
+- **New commands** replace `instances.*`: `parts.add`, `parts.move`, `parts.swap`, `parts.remove` (`part` for
+  `instance`), and `workstation.add`, a desk and its seat as one part, the seat's swivel axis `[workstation]
+  seat_setback` (0.10 m, assumed, chair A of the demo) behind the desk's front edge. `parts.move` takes room coordinates,
+  also for an asset inside a workstation. `parts.remove` removes what a part holds (a seat with its person, a workstation
+  with its assets; a workstation's last asset takes it along) as one undo step, and names every person removed;
+  `person.remove` removes a person alone. `measure.clearance` takes `part` and an optional `door` id.
+- **`room.set`** edits the room's parts: `width`, `depth`, `height`, `outline`, `walls` (thickness per wall) and
+  `openings` by id (a partial change, `null` removes, a new id with `kind` adds). Until the drawings read every opening a
+  room holds one door and one window. The form's rules run after every change of the room.
+- **The lock follows every edit**: a new edition adds its entry, a new use of an edition the scene already uses takes the
+  build it stands on, the last use going drops the entry; what an edit did to the lock is kept in its undo step.
+- **Undo works on the tree**: a part or person comes back with its own fields at its place in its parent; an undo is
+  refused with the reason when it would remove a part that now holds something else, when the part's parent has gone
+  (naming the undo to do first), or when a release it would bring back does not open here.
+- **Named versions** are stored as scenes of parts too; a package still carries the flat form until piece K.
+- **A lock entry that does not open** makes the scene open read-only with the reason, as a stored pin that does not
+  verify does; it never counts as a scene on a missing edition.
+- Agent guide, operating Skill and [remote commands](80-reference/remote-commands.md) updated.

@@ -5,7 +5,6 @@ import { isDeepStrictEqual } from "node:util";
 import { PROJECT_FORMAT, type ProjectDependency, type ProjectDetail, type ProjectSnapshot, type ProjectSummary, type NamedVersion, type ReleaseFiles, type ReleaseMode, type SceneLocation, type WorkspaceSummary, type WorkspaceTree } from "../shared/project.ts";
 import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
 import type { Pin } from "../shared/components/src/index.ts";
-import { DESIGN } from "../shared/room-design-names.ts";
 import { currentBuilds, followScene } from "./room-builds.ts";
 import { dropEmbedded, pinNotice, pinsFor, readPins } from "./room-releases.ts";
 import { newRoom, parseRoom, recordOf, RoomError, storedRecord, withDoc, type RoomRecord, type RoomTemplate } from "./room-model.ts";

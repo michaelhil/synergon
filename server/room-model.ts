@@ -6,10 +6,9 @@ import { limitViolation, type JointValue } from "../shared/pose.ts";
 import { doorClearance, footprint } from "../shared/room-geometry.ts";
 import { clean, insideRoom, openingProblem, openingSpan, outlineProblem, resizeRoom, roomShape, type RoomPatch } from "../shared/room-shape.ts";
 import { FLOOR, isAsset, isPerson, PART_ID, reserved, room as roomOf, ROOM, SCENE_FORMAT, sceneTree, type AssetPart, type RoomPart, type SceneDoc, type ScenePart, type WorkstationPart } from "../shared/scene.ts";
-import { formProblems } from "../shared/scene-rules.ts";
 import { IDENTITY, relative } from "../shared/components/src/place.ts";
 import type { Pin } from "../shared/components/src/release.ts";
-import { followedDoc, putPerson, roomSceneOf, sceneDocOf, writeCabling } from "./scene-bridge.ts";
+import { putPerson, roomSceneOf, sceneDocOf, writeCabling } from "./scene-bridge.ts";
 import { lockBuild, sceneProblems } from "./scene-lock.ts";
 import { cablingPrior, foldedIds, held, idOfKey, insertAt, isCablingPrior, keyOf, lockChanged, lockChangeOf, own, priorOf, relock, removePart, restoreCabling, spotOf, tableOf, treePriors,
   type CablingPrior, type LockChange, type TreePrior } from "./scene-edit.ts";
