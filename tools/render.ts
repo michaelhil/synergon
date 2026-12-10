@@ -136,13 +136,15 @@ export class Page {
 export class Browser {
   private constructor(private chrome: Chrome) {}
   get port() { return this.chrome.port; }
-  /** Headless Chrome with its own profile, which ends with this process however that ends (tools/chrome.ts). */
-  static async launch(): Promise<Browser> {
+  /** Headless, muted Chrome with its own profile, which ends with this process however that ends (tools/chrome.ts). It reaches
+   *  this machine only (tools/chrome.ts LOCAL_ONLY); `outside`: also other hosts, for a script that looks at a site elsewhere
+   *  (the public site after a release). */
+  static async launch(o: { outside?: boolean } = {}): Promise<Browser> {
     // Graphics: Metal on macOS (the development machine); on Linux (the CI runner, no GPU) WebGL runs on
     // SwiftShader, which Chrome only allows with --enable-unsafe-swiftshader. Extra flags: SYNERGON_CHROME_FLAGS.
     const gfx = process.platform === "darwin" ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-dev-shm-usage"];
     const extra = (process.env.SYNERGON_CHROME_FLAGS ?? "").split(/\s+/).filter(Boolean);
-    return new Browser(await launchChrome({ binary: findChrome(), flags: ["--headless=new", "--window-size=1600,1000", "--force-device-scale-factor=1", "--hide-scrollbars", ...gfx, "--disable-background-timer-throttling", "--disable-renderer-backgrounding", ...extra, "about:blank"] }));
+    return new Browser(await launchChrome({ binary: findChrome(), outside: o.outside, flags: ["--headless=new", "--mute-audio", "--window-size=1600,1000", "--force-device-scale-factor=1", "--hide-scrollbars", ...gfx, "--disable-background-timer-throttling", "--disable-renderer-backgrounding", ...extra, "about:blank"] }));
   }
   async page(url: string): Promise<Page> {
     const target: any = await (await fetch(`http://127.0.0.1:${this.port}/json/new?${encodeURIComponent(url)}`, { method: "PUT", signal: AbortSignal.timeout(ANSWER_MS) })).json();
