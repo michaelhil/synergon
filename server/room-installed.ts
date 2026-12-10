@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join,posix } from "node:path";
 import { verifyReleaseFiles } from "./room-release-files.ts";
+import { addEmbedded, memoryEditions } from "./room-releases.ts";
 import type { Manifest } from "../shared/manifest.ts";
 import { componentAdjustments } from "../shared/component-adjustments.ts";
 import { assetFromFiles, labelOf, type AssetInfo } from "../shared/asset-info.ts";
@@ -13,7 +14,7 @@ import { chairMissing } from "../viewer/src/person/chair-binding.ts";
 import { modelAimReport, rigMissing } from "../viewer/src/person/rig-binding.ts";
 import { roomToPackage, packageToRoom } from "../viewer/src/person/standing.ts";
 import { quatRotate } from "../shared/math.ts";
-import { KINDS, NO_EDITIONS, roomVector, type RoomCarried } from "../shared/room.ts";
+import { KINDS, roomVector, type RoomCarried, type RoomEditions } from "../shared/room.ts";
 import { worldFrames } from "../shared/kinematics.ts";
 import { bodyOf, ergonomics, readPackage, type PersonPackage } from "../shared/person-model.ts";
 import type { RoomCatalog, RoomInstance, RoomPoint, RoomPort, RoomRelease, StandPoints, StandSpot } from "../shared/room.ts";
@@ -22,7 +23,7 @@ import { LIVE, type SurfaceInfo } from "../shared/room-content.ts";
 import { oneLine } from "../shared/room-cabling.ts";
 
 type Payload = Map<string, Buffer>;
-type Embedded = { pin: string; files: Record<string,string> };
+type Embedded = { pin: string; files: Record<string,string>; release?: unknown };
 const hash = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
 const pinFormat = /^([a-z0-9][a-z0-9._-]{0,95})@([a-zA-Z0-9][a-zA-Z0-9._-]{0,95})#([0-9a-f]{64})$/;
 const required = (files: Payload, path: string) => {
@@ -159,7 +160,7 @@ function prepareSource(pin:string, payload:Payload, at:string, known:Roles) {
 }
 type Source = ReturnType<typeof prepareSource>;
 
-function makeCatalog(sources:Map<string,Source>): RoomCatalog {
+function makeCatalog(sources:Map<string,Source>, editions:RoomEditions): RoomCatalog {
   const resolve = (instance:Pick<RoomInstance,"release">) => {
     const s = sources.get(instance.release);
     if (!s) throw new Error("Install the pinned release " + instance.release);
@@ -169,7 +170,7 @@ function makeCatalog(sources:Map<string,Source>): RoomCatalog {
     const local = (p?:RoomPoint) => p ? roomToPackage(p,spot) : null;
     return standing(resolve({release:spot.release}).info,state,{look:local(targets.look),point:{l:local(targets.left),r:local(targets.right)}});
   };
-  return {editions:NO_EDITIONS,releases:[...sources.values()].map(s=>s.release), point(instance,member) {
+  return {editions,releases:[...sources.values()].map(s=>s.release), point(instance,member) {
     const {info,release} = resolve(instance), frame = worldFrames(info.nodes,instance.pose)[member];
     if (!frame) throw new Error("Unknown member " + member + " on " + instance.id);
     return relative(frame.t,release.anchor);
@@ -243,7 +244,7 @@ function makeCatalog(sources:Map<string,Source>): RoomCatalog {
 export function createRoomLibrary(options: {roles:Roles; retainPayload?:boolean; /** the address the files are served under */ at?:string}) {
   const at = options.at ?? "/library/";
   const sources = new Map<string,Source>(), files:Payload = new Map();
-  const catalog = makeCatalog(sources);
+  const catalog = makeCatalog(sources, memoryEditions());
   const commit = (source:Source) => {
     const r=source.release;
     if (sources.has(r.id)) return;
@@ -286,7 +287,7 @@ export function createRoomLibrary(options: {roles:Roles; retainPayload?:boolean;
         if (!s.redistributable) throw new Error(pin+" has restricted embedded files; link the installed release");
         union.set(pin,s);staged.push(s);
       }
-      return {catalog:makeCatalog(union),commit() { for (const s of staged) commit(s); }};
+      return {catalog:makeCatalog(union,catalog.editions),commit() { for (const s of staged) commit(s); return addEmbedded(catalog.editions,entries).skipped; }};
     },
   };
   /** Every file where it lies on a disk: <digest>/<path>, the person packages inside their station's release. */

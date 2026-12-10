@@ -8,8 +8,9 @@ export type ReleaseFiles = Record<string, string>;
 export interface ProjectTransfer {
   describe(pin: string): { redistributable: boolean };
   pack(pin: string): ReleaseFiles;
-  /** Verify every byte and build an isolated resolver. commit publishes prepared entries without I/O. */
-  prepare(entries: { pin: string; files: ReleaseFiles }[]): { catalog: RoomCatalog; commit(): void };
+  /** Verify every byte and build an isolated resolver. commit publishes prepared entries without I/O, with the release
+   *  records that came with them (server/room-releases.ts addEmbedded), and names the records it skipped. */
+  prepare(entries: { pin: string; files: ReleaseFiles; release?: unknown }[]): { catalog: RoomCatalog; commit(): { pin: string; why: string }[] };
 }
 export interface NamedVersion {
   id: string;
@@ -24,7 +25,8 @@ export interface ProjectSnapshot {
   versions: NamedVersion[];
   assessment?: unknown;
 }
-export type ProjectDependency = { pin: string; mode: "link" } | { pin: string; mode: "embed"; files: ReleaseFiles };
+/** An embedded dependency carries its build's files and, when the build has one, its release record. */
+export type ProjectDependency = { pin: string; mode: "link" } | { pin: string; mode: "embed"; files: ReleaseFiles; release?: unknown };
 export interface ProjectPackage {
   format: typeof PROJECT_FORMAT;
   project: ProjectSnapshot;

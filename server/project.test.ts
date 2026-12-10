@@ -69,7 +69,8 @@ const disk = (dir: string) => readdirSync(dir, { recursive: true }).map(String).
 
 test("moved and renamed two-scene folder, frozen revisions, comparison, offline restore, independent edits, undo, idempotency and copies", async () => {
   const src = installation("original", library),
-    receiver = installation("receiver", createRoomLibrary({ roles }));
+    receiverLib = createRoomLibrary({ roles }),
+    receiver = installation("receiver", receiverLib);
   const record = '# Study\n\nPurpose: independent workstations\n\nArbitrary field = "🟢"\n\nUnstructured notes.\n';
   const project: ProjectDetail = await src.run("create", {
     name: "Study",
@@ -105,7 +106,10 @@ test("moved and renamed two-scene folder, frozen revisions, comparison, offline 
   expect(pkg.dependencies.map((d) => d.mode)).toEqual(["embed", "embed"]);
   expect(JSON.stringify(pkg)).not.toContain(a.id);
   expect(JSON.stringify(pkg.project)).not.toMatch(/"history"|"actor"|"workspace"/);
+  // each embedded build brings its release record along, and the receiver opens it at once (before any restart)
+  for (const d of pkg.dependencies) if (d.mode === "embed") expect([d.pin, (d.release as { build?: string } | undefined)?.build]).toEqual([d.pin, d.pin]);
   const transfer = await receiver.run("import", { package: pkg });
+  for (const d of pkg.dependencies) expect(receiverLib.catalog.editions.of(d.pin)?.build).toBe(d.pin);
   const received = transfer.project as ProjectDetail;
   expect(received.id).toBe(projectId);
   expect(received.markdown).toBe(record);
@@ -124,7 +128,9 @@ test("moved and renamed two-scene folder, frozen revisions, comparison, offline 
   expect((await receiver.room(destA.id, "measure.distance", metric)).metres).toBe(4);
   await receiver.room(destA.id, "undo");
   expect((await receiver.room(destA.id, "measure.distance", metric)).metres).toBe(5);
-  receiver.restart(createRoomLibrary({ roles }));
+  const restarted = createRoomLibrary({ roles });
+  receiver.restart(restarted);
+  for (const d of pkg.dependencies) expect(restarted.catalog.editions.of(d.pin)?.build).toBe(d.pin);
   expect((await receiver.room(destA.id, "measure.distance", metric)).metres).toBe(5);
   expect(await receiver.room(destB.id, "state")).toEqual(beforeB);
   await expect(receiver.run("import", { package: pkg })).rejects.toHaveProperty("code", "project_conflict");

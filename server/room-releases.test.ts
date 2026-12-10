@@ -15,7 +15,7 @@ import { currentBuilds, followScene } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
 import { editionRelease, loadRoomLibrary } from "./room-library.ts";
 import { newRoom, RoomError, type RoomRecord } from "./room-model.ts";
-import { CONVERTED, openEditions, pinNotice, pinsFor, readPins } from "./room-releases.ts";
+import { addEmbedded, CONVERTED, dropEmbedded, memoryEditions, openEditions, pinNotice, pinsFor, readPins } from "./room-releases.ts";
 import { convert } from "../tools/room-releases.ts";
 
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
@@ -35,6 +35,31 @@ function another(asset: string, change: (manifest: string) => string) {
   const { digest } = releaseInventory(payload);
   return { digest, pin: asset + "@1#" + digest, payload };
 }
+
+describe("a project's embedded releases (DESIGN-v7 I2, I5)", () => {
+  test("added in memory, each verified and of its entry's own build; a failing one skipped and named; dropped with its build", () => {
+    const [r, other] = library.shipped as [typeof library.shipped[0], typeof library.shipped[0]];
+    const editions = memoryEditions(), pin = { id: r.id, digest: r.digest };
+    expect("problem" in editions.open(pin)).toBe(true);
+    const tampered = { ...structuredClone(r), type: r.type + "-x" };
+    const added = addEmbedded(editions, [{ pin: r.build! , release: r }, { pin: other.build!, release: r }, { pin: other.build!, release: tampered }, { pin: other.build! }]);
+    expect(added.added).toBe(1);
+    expect(added.skipped.map(s => s.pin)).toEqual([other.build!, other.build!]);
+    expect(added.skipped[0]!.why).toContain("not of " + other.build);
+    expect(editions.open(pin)).toEqual({ release: r });
+    expect([editions.of(r.build!)?.digest, editions.digests(r.build!)]).toEqual([r.digest, [r.digest]]);
+    dropEmbedded(editions, r.build!);
+    expect("problem" in editions.open(pin)).toBe(true);
+  });
+  test("an archive's store keeps embedded releases out of its folder and its drop", () => {
+    const folder = join(root, "embedded-store"), [r] = library.shipped;
+    const store = openEditions(folder, []);
+    addEmbedded(store.editions, [{ pin: r!.build!, release: r }]);
+    store.drop(r!.build!);
+    expect("release" in store.editions.open({ id: r!.id, digest: r!.digest })).toBe(true);
+    expect(readdirSync(folder)).toEqual([]);
+  });
+});
 
 describe("the releases of the editions", () => {
   test("every edition's build is released: its id the edition, its second key the build's pin, and it opens by its pin", () => {

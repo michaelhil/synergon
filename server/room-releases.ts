@@ -43,16 +43,34 @@ export function openEditions(folder: string, shipped: Release[]) {
       byDigest.set(digest, ok.release);
     } catch (e) { skipped++; console.error(JSON.stringify({ skipped: "releases", what: digest, why: String(e instanceof Error ? e.message : e).slice(0, 300) })); }
   }
-  const ships = new Set(shipped.map(r => r.digest)), current = new Map(shipped.map(r => [r.id, r]));
+  const ships = new Set(shipped.map(r => r.digest)), editions = editionsOver(byDigest, shipped);
+  return {
+    editions,
+    /** Deletes the releases of a build that goes (never a shipped one, never a project's embedded one: addEmbedded). */
+    drop(build: string) {
+      for (const [digest, r] of byDigest) if (r.build === build && !ships.has(digest)) { byDigest.delete(digest); rmSync(join(folder, digest + ".json"), { force: true }); }
+    },
+    health: () => ({ releases: byDigest.size, skipped }),
+  };
+}
+
+/** The releases that projects' packages brought along (their embedded.json), by editions: in memory only, added at import
+ *  and at every start (addEmbedded), never written to the archive's release store. */
+const EMBEDDED = new WeakMap<RoomEditions, Map<string, Release>>();
+/** The editions over a set of stored releases and the ones this installation ships, with room for embedded ones. */
+function editionsOver(byDigest: ReadonlyMap<string, Release>, shipped: Release[]): RoomEditions {
+  const ships = new Set(shipped.map(r => r.digest)), current = new Map(shipped.map(r => [r.id, r])), embedded = new Map<string, Release>();
+  const find = (digest: string) => byDigest.get(digest) ?? embedded.get(digest);
+  const all = () => [...byDigest.values(), ...[...embedded.values()].filter(r => !byDigest.has(r.digest))];
   const editions: RoomEditions = {
     open(pin) {
-      const r = byDigest.get(pin.digest);
+      const r = find(pin.digest);
       if (!r) return { problem: pin.id + " " + short(pin.digest) + " is not a release of this installation" };
       return r.id === pin.id ? { release: r } : { problem: "the release " + short(pin.digest) + " is of " + r.id + ", not of " + pin.id };
     },
     of(build) {
-      const all = [...byDigest.values()].filter(r => r.build === build);
-      return all.find(r => ships.has(r.digest)) ?? all.sort((a, b) => a.digest < b.digest ? -1 : 1)[0];
+      const of = all().filter(r => r.build === build);
+      return of.find(r => ships.has(r.digest)) ?? of.sort((a, b) => a.digest < b.digest ? -1 : 1)[0];
     },
     current(edition) {
       const now = current.get(edition);
@@ -62,16 +80,39 @@ export function openEditions(folder: string, shipped: Release[]) {
       const named = shipped.filter(r => r.id.endsWith("@" + version) && (r.names.type[r.type] ?? []).includes(asset));
       return named.length === 1 ? named[0] : undefined;
     },
-    digests: build => [...byDigest.values()].filter(r => r.build === build).map(r => r.digest).sort(),
+    digests: build => all().filter(r => r.build === build).map(r => r.digest).sort(),
   };
-  return {
-    editions,
-    /** Deletes the releases of a build that goes (never a shipped one). */
-    drop(build: string) {
-      for (const [digest, r] of byDigest) if (r.build === build && !ships.has(digest)) { byDigest.delete(digest); rmSync(join(folder, digest + ".json"), { force: true }); }
-    },
-    health: () => ({ releases: byDigest.size, skipped }),
-  };
+  EMBEDDED.set(editions, embedded);
+  return editions;
+}
+/** The editions of an installation with no release store of its own (a catalogue made of installed packages): only what
+ *  projects' packages bring along. */
+export const memoryEditions = (): RoomEditions => editionsOver(new Map(), []);
+
+/** One entry of a project's embedded.json, as far as releases go: the build pin, and the release record that came with it. */
+export interface EmbeddedRecord { pin: string; release?: unknown }
+/** Adds the release records of a project's embedded editions to the editions in memory, so that its scenes lock and open
+ *  their builds (DESIGN-v7 I2, I5): import and every start call it. Each record is verified (open) and must be a release
+ *  of the entry's own build; one that fails is skipped and named, and the scenes that need it open read-only, never on
+ *  another build. Nothing is written. */
+export function addEmbedded(editions: RoomEditions, records: readonly EmbeddedRecord[]): { added: number; skipped: { pin: string; why: string }[] } {
+  const into = EMBEDDED.get(editions), skipped: { pin: string; why: string }[] = [];
+  let added = 0;
+  for (const e of records) {
+    if (e.release === undefined) continue;
+    if (!into) { skipped.push({ pin: e.pin, why: "this installation keeps no embedded releases" }); continue; }
+    const raw = e.release as { id?: unknown; digest?: unknown } | null;
+    const ok = open(raw, { id: typeof raw?.id === "string" ? raw.id : "?", digest: typeof raw?.digest === "string" ? raw.digest : "?" });
+    if ("problem" in ok) { skipped.push({ pin: e.pin, why: ok.problem }); continue; }
+    if (ok.release.build !== e.pin) { skipped.push({ pin: e.pin, why: "the release " + short(ok.release.digest) + " is of the build " + ok.release.build + ", not of " + e.pin }); continue; }
+    into.set(ok.release.digest, ok.release); added++;
+  }
+  return { added, skipped };
+}
+/** Takes the embedded release records of a build that a project no longer brings along (renewEmbedded). */
+export function dropEmbedded(editions: RoomEditions, build: string) {
+  const from = EMBEDDED.get(editions);
+  if (from) for (const [digest, r] of from) if (r.build === build) from.delete(digest);
 }
 
 /** The catalogue as /api/catalog serves it: each build with the digests of the releases whose build it is (when it has

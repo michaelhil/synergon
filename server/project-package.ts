@@ -244,7 +244,9 @@ export function makePackage(
     const choice = modes[pin] ?? (allowed ? mode : "link");
     if (choice === "link") return { pin, mode: "link" };
     if (!allowed) throw restricted(pin);
-    return { pin, mode: "embed", files: catalog.transfer!.pack(pin) };
+    // its release record travels with it, so that the receiving installation can lock and open its scenes on it
+    const release = catalog.editions.of(pin);
+    return { pin, mode: "embed", files: catalog.transfer!.pack(pin), ...(release && { release }) };
   });
   return { format: PROJECT_FORMAT, project: p, dependencies };
 }
@@ -276,7 +278,7 @@ export function inspectPackage(raw: unknown) {
       fields(d, ["mode", "pin"]);
       return { pin: key, mode: "link" };
     }
-    fields(d, ["mode", "pin", "files"]);
+    fields(d, ["mode", "pin", "files", "release"], ["mode", "pin", "files"]);
     if (
       d.mode !== "embed" ||
       !object(d.files) ||
@@ -289,7 +291,8 @@ export function inspectPackage(raw: unknown) {
       )
     )
       throw invalid("Invalid embedded file list for " + key + ".");
-    return { pin: key, mode: "embed", files: d.files as ReleaseFiles };
+    if (d.release !== undefined && !object(d.release)) throw invalid("Invalid release record for " + key + ".");
+    return { pin: key, mode: "embed", files: d.files as ReleaseFiles, ...(d.release !== undefined && { release: d.release }) };
   });
   unique(dependencies, (d) => d.pin, "release declaration");
   return { project, dependencies };
@@ -326,7 +329,7 @@ export function resolvePackage(
       "Use an installation supporting embedded room releases.",
     );
   try {
-    const prepared = entries.length ? catalog.transfer!.prepare(entries) : { catalog, commit() {} };
+    const prepared = entries.length ? catalog.transfer!.prepare(entries) : { catalog, commit: (): { pin: string; why: string }[] => [] };
     for (const scene of [...project.scenes, ...project.versions.map((v) => v.scene)]) {
       for (const item of scene.instances) validateInstance(scene, prepared.catalog, item);
       validatePeople(scene, prepared.catalog);

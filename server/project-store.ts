@@ -7,7 +7,7 @@ import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.
 import type { Pin } from "../shared/components/src/index.ts";
 import { DESIGN } from "../shared/room-design-names.ts";
 import { currentBuilds, followScene } from "./room-builds.ts";
-import { CONVERTED, pinNotice, pinsFor, readPins } from "./room-releases.ts";
+import { CONVERTED, dropEmbedded, pinNotice, pinsFor, readPins } from "./room-releases.ts";
 import { newRoom, parseRoom, RoomError, sceneShapeOk, storedRecord, type RoomRecord, type RoomTemplate } from "./room-model.ts";
 import { isId } from "./names.ts";
 import { LIMITS } from "./limits.ts";
@@ -33,7 +33,7 @@ function nextName(first:string, stem:string, used:string[]) {
   if (!used.length) return first;
   for (let i=used.length+1;;i++) if (!used.includes(stem+" "+i)) return stem+" "+i;
 }
-type EmbeddedRelease = { pin: string; files: ReleaseFiles };
+type EmbeddedRelease = { pin: string; files: ReleaseFiles; release?: unknown };
 function sameFolder(p:Location) {
   const stat=lstatSync(p.dir,{throwIfNoEntry:false});
   return stat?.isDirectory() && stat.dev===p.device && stat.ino===p.inode;
@@ -63,7 +63,7 @@ function atom(file:string, content:string) {
 }
 const write = (file:string,v:unknown) => atom(file,JSON.stringify(v));
 function retainEmbedded(dir:string, dependencies:ProjectDependency[]) {
-  const embedded=dependencies.flatMap(d=>d.mode==="embed"?[{pin:d.pin,files:d.files}]:[]);
+  const embedded=dependencies.flatMap(d=>d.mode==="embed"?[{pin:d.pin,files:d.files,...(d.release!==undefined?{release:d.release}:{})}]:[]);
   if(!embedded.length) return false;
   const file=join(dir,"dependencies","embedded.json");
   const saved:EmbeddedRelease[]=existsSync(file)?JSON.parse(load(file)):[];
@@ -114,7 +114,7 @@ export class ProjectStore {
         const entries=JSON.parse(load(file));
         if (entries.length) {
           if (!catalog.transfer) throw invalid("The installation cannot resolve embedded releases from " + p.folder);
-          catalog.transfer.prepare(entries).commit();
+          for (const s of catalog.transfer.prepare(entries).commit()) this.skip("embedded",p.folder+" "+s.pin,new Error(s.why));
         }
       } catch(e) { this.skip("embedded",p.folder,e); }
     }
@@ -468,7 +468,10 @@ export class ProjectStore {
       const entries:EmbeddedRelease[]=JSON.parse(load(path)), texts=["scenes","versions"].flatMap(sub=>fileIds(join(p.dir,sub)).map(f=>load(join(p.dir,sub,f+".json"))));
       if(existsSync(join(p.dir,"assessment.json"))) texts.push(load(join(p.dir,"assessment.json")));
       const needed=entries.filter(e=>texts.some(t=>t.includes(e.pin)));
-      if(needed.length!==entries.length) { if(needed.length) write(path,needed); else rmSync(path); }
+      if(needed.length!==entries.length) {
+        for (const e of entries) if (!needed.includes(e)) dropEmbedded(this.catalog.editions,e.pin);
+        if(needed.length) write(path,needed); else rmSync(path);
+      }
     }
     return {state:"same" as const,limited:0};
   }
@@ -681,14 +684,15 @@ export class ProjectStore {
         .find(p=>isDeepStrictEqual(this.snapshot(p),{...incoming,id:p.id}));
       if(match) {
         const updated=retainEmbedded(match.dir,dependencies);
-        prepared.commit();
+        for (const s of prepared.commit()) this.skip("embedded",match.folder+" "+s.pin,new Error(s.why));
         return {status:updated?"updated":"unchanged",project:await this.detail(match)};
       }
       if(!a.separateCopy) throw new ProjectError("project_conflict","A different project with ID "+project.id+" already exists.","Choose Import as separate copy to keep both projects.",409);
     }
     const result=existing?{...project,id:randomUUID()}:project;
     this.install(result,folder??this.defaultFolder(result.name),dependencies,existing?project.id:undefined,a.workspace===undefined?DEFAULT_WORKSPACE:this.workspace(a.workspace).id);
-    prepared.commit(); this.refresh();
+    for (const s of prepared.commit()) this.skip("embedded",result.id+" "+s.pin,new Error(s.why));
+    this.refresh();
     return {status:existing?"copied":"imported",project:await this.detail(this.project(result.id))};
   }
 }
