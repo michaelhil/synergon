@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { canonical, open, type Pin, type Release } from "../shared/components/src/index.ts";
-import { sceneReleases, type RoomCatalog, type RoomEditions, type RoomRelease, type RoomScene } from "../shared/room.ts";
+import type { RoomCatalog, RoomEditions, RoomRelease } from "../shared/room.ts";
 
 /** The folder of the releases beside an installation's builds. */
 export const releasesFolder = (archive: string) => join(archive, "releases");
@@ -145,36 +145,12 @@ export function servedReleases(catalog: Pick<RoomCatalog, "releases" | "editions
   return catalog.releases.map(r => { const releases = catalog.editions.digests(r.id); return releases.length ? { ...r, releases } : r; });
 }
 
-/** The pins a scene stands on: for each build it names, the pin it held for that build's release, else the release that
- *  build stands for now. A build without a release (made before releases, or brought by a package) has none, and its own pin
- *  resolves it as before. */
-export function pinsFor(scene: Pick<RoomScene, "instances" | "people">, editions: RoomEditions, held: Pin[] = []): Pin[] {
-  const out = new Map<string, Pin>();
-  for (const build of sceneReleases(scene)) {
-    const kept = held.find(p => { const r = editions.open(p); return "release" in r && r.release.build === build; });
-    const r = kept ? undefined : editions.of(build);
-    if (!kept && !r) continue;
-    const pin = kept ?? { id: r!.id, digest: r!.digest };
-    out.set(pin.digest, pin);
-  }
-  return [...out.values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : a.digest < b.digest ? -1 : 1);
-}
-
-/** A stored file's pins as written: absent, or a list of {id, digest}. An entry not in that shape is kept with an empty
- *  digest, which verifies nothing, so that the scene opens read-only rather than being taken as unpinned. */
-export function readPins(raw: unknown): Pin[] | undefined {
-  if (raw === undefined) return undefined;
-  if (!Array.isArray(raw)) return [{ id: "", digest: "" }];
-  return raw.map(p => p && typeof p === "object" && typeof p.id === "string" && typeof p.digest === "string" && /^[0-9a-f]{64}$/.test(p.digest) && Object.keys(p).length === 2 ? { id: p.id, digest: p.digest } : { id: "", digest: "" });
-}
-/** What a scene's pins say when it is opened: nothing when it can be edited, else the plain notice that opens it read-only.
- *  Every pin it names must open and verify in this installation's release store, and its build must be here (`has`: a
- *  release whose build could not be loaded, REVIEW-D m4). A build no pin covers (a scene stored before releases, a build
- *  without one, an edit by a release that did not know pins) is read by its own pin, as before. */
+/** What a scene's lock says when it is opened: nothing when it can be edited, else the plain notice that opens it read-only.
+ *  Every entry must open and verify in this installation's release store, and its build must be here (`has`: a release
+ *  whose build could not be loaded, REVIEW-D m4). */
 export function pinNotice(pins: Pin[] | undefined, editions: RoomEditions, has: (build: string) => boolean = () => true): string | undefined {
   const problems: string[] = [];
   for (const pin of pins ?? []) {
-    if (pin.digest === "") { problems.push("the scene's release list is damaged"); continue; }
     const r = editions.open(pin);
     if ("problem" in r) problems.push(r.problem);
     else if (r.release.build && !has(r.release.build)) problems.push("the build of " + pin.id + " " + short(pin.digest) + " is not installed here");

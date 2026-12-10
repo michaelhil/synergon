@@ -10,11 +10,12 @@ import { dirname, join } from "node:path";
 import { open } from "../shared/components/src/index.ts";
 import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
-import { currentBuilds, followScene } from "./room-builds.ts";
+import { currentBuilds, followDoc } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
 import { editionRelease, loadRoomLibrary } from "./room-library.ts";
-import { newRoom, RoomError, type RoomRecord } from "./room-model.ts";
-import { addEmbedded, dropEmbedded, memoryEditions, openEditions, pinNotice, pinsFor, readPins } from "./room-releases.ts";
+import { flatOf, newRoom, RoomError, type RoomRecord } from "./room-model.ts";
+import { addEmbedded, dropEmbedded, memoryEditions, openEditions, pinNotice } from "./room-releases.ts";
+import { cablingPrior, priorOf, type CablingPrior, type TreePrior } from "./scene-edit.ts";
 
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
 const root = mkdtempSync(join(tmpdir(), "synergon-releases-"));
@@ -74,14 +75,12 @@ describe("the releases of the editions", () => {
     expect(again.digest).toBe(rig.digest);
   });
   test("a scene names the releases of its builds; a pin that does not verify opens it read-only, with a plain notice", () => {
-    const editions = library.catalog.editions, scene = demo(), pins = pinsFor(scene, editions);
+    const editions = library.catalog.editions, scene = demo(), pins = newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo").doc.lock;
     expect(pins.length).toBe(new Set(sceneReleases(scene).map(b => b.split("#")[0])).size);
     expect(pinNotice(pins, editions)).toBeUndefined();
     const wrong = [{ ...pins[0]!, digest: "0".repeat(64) }], other = [{ ...pins[0]!, id: pins[1]!.id }];
     expect(pinNotice(wrong, editions)).toMatch(/^This scene opens read-only: it names releases this installation cannot verify \(.* is not a release of this installation\)\. Nothing in it has been changed\./);
     expect(pinNotice(other, editions)).toContain("is of " + pins[0]!.id + ", not of " + pins[1]!.id);
-    // a release list out of its shape says so, in words
-    for (const raw of ["x", [{ id: 1 }], [{ ...pins[0], more: 1 }]]) expect(pinNotice(readPins(raw), editions)).toContain("(the scene's release list is damaged)");
     // a stored release file that was changed does not verify, and is left out of the store; a write left half done goes
     const folder = join(root, "tampered"), r = library.shipped[0]!;
     openEditions(folder, [r]);
@@ -140,10 +139,15 @@ describe("following to a new release", () => {
     return scene;
   }
   type Ends = { links: Record<string, { from: { instance: string; port: string }; to: { instance: string; port: string } }> };
+  /** A flat scene followed on the tree: the follow of its scene of parts, and the flat scene it then gives. */
+  function followScene(scene: RoomScene, catalog: RoomCatalog) {
+    const doc = recordFrom({ scene }, catalog.editions).doc, f = followDoc(doc, catalog);
+    return { ...f, scene: f.doc === doc ? scene : flatOf(f.doc, catalog.editions) };
+  }
   const ends = (cabling: unknown, wall: string) => Object.values((cabling as Ends).links).flatMap(l => [l.from, l.to]).filter(e => e.instance === wall).map(e => e.port).sort();
   test("a rename through was is followed: the build, the adjustment, the screen, the look and the cables, each counted once", () => {
     const { catalog, pin, release, old } = renamed(), scene = holding(), wall = scene.instances.find(i => i.release.startsWith("video-wall@1#"))!;
-    const f = followScene(scene, catalog, pinsFor(scene, library.catalog.editions));
+    const f = followScene(scene, catalog);
     const now = f.scene.instances.find(i => i.id === wall.id)!;
     expect([now.release, now.pose]).toEqual([pin, { J_lift: 0.1 }]);
     expect(f.scene.content!.shows![wall.id]).toEqual({ S_display: { source: "page" } });
@@ -151,33 +155,37 @@ describe("following to a new release", () => {
     expect([ends(scene.layers!.cabling, wall.id), ends(f.scene.layers!.cabling, wall.id)]).toEqual([["D_port_power", "D_port_video"], ["D_power_in", "D_video_in"]]);
     expect(f.counts.renamed).toBe(4);   // the screen, the lift, the two ports
     expect(f.counts.moved).toBe(1);
-    expect(f.pins.find(p => p.id === "video-wall@1")).toEqual({ id: "video-wall@1", digest: release.digest });
-    expect(f.pins.some(p => p.digest === old.digest)).toBe(false);
+    expect(f.doc.lock.find(p => p.id === "video-wall@1")).toEqual({ id: "video-wall@1", digest: release.digest });
+    expect(f.doc.lock.some(p => p.digest === old.digest)).toBe(false);
     // the scene it came from is as it was, and following again changes nothing
     expect(scene.instances.find(i => i.id === wall.id)!.pose).toEqual({ J_mount_height: 0.1 });
-    const again = followScene(f.scene, catalog, f.pins);
-    expect([again.scene === f.scene, again.pins]).toEqual([true, f.pins]);
+    expect(followDoc(f.doc, catalog).doc).toBe(f.doc);
     // the same for a stored record with its undo history (what a round writes): a second follow changes nothing
-    const once = currentBuilds(recordFrom({ scene }, catalog.editions), catalog, pinsFor(scene, library.catalog.editions)), twice = currentBuilds(once.record, catalog, once.pins);
-    expect([once.record.scene.version, twice.record === once.record, twice.pins, twice.limited]).toEqual([scene.version + 1, true, once.pins, 0]);
+    const once = currentBuilds(recordFrom({ scene }, catalog.editions), catalog), twice = currentBuilds(once.record, catalog);
+    expect([once.record.scene.version, twice.record === once.record, twice.limited]).toEqual([scene.version + 1, true, 0]);
   });
-  test("the undo history follows the same renames: an undo brings back no name the build does not have", () => {
+  test("the undo history follows the same renames on the tree: an undo brings back no name the build does not have (D2)", () => {
     const { catalog } = renamed(), scene = holding(), wall = scene.instances.find(i => i.release.startsWith("video-wall@1#"))!, person = scene.people.find(p => p.stand)!;
-    const record: RoomRecord = recordFrom({ scene: { ...scene, version: 4 }, history: [
-      { version: 1, command: "content.set", key: "content", before: scene.content! },
-      { version: 2, command: "cabling.set", key: "layer/cabling", before: scene.layers!.cabling },
-      { version: 3, command: "people.aim", key: "person/" + person.id, before: person },
-      { version: 4, command: "poses.set", key: "poses", before: [{ instance: wall.id, pose: { J_mount_height: 0.2 } }] },
+    const doc = recordFrom({ scene: { ...scene, version: 5 } }, catalog.editions).doc, prior = (key: string) => priorOf(doc, key);
+    const asset = prior("part/" + wall.id), removed: TreePrior = { key: "part/wall-old", part: { ...asset.part, label: "Removed wall", pose: { J_mount_height: 0.3 } }, index: 0 };
+    const record: RoomRecord = recordFrom({ scene: { ...scene, version: 5 }, history: [
+      { version: 1, command: "content.set", key: "content", before: doc.content! },
+      { version: 2, command: "layer.set", key: "layer/cabling", before: cablingPrior(doc) },
+      { version: 3, command: "person.set", key: "person/" + person.id, before: [prior("person/" + person.id)] },
+      { version: 4, command: "pose.set", key: "part/" + wall.id, before: [{ ...asset, part: { ...asset.part, pose: { J_mount_height: 0.2 } } }] },
+      // an asset removed since: its adjustments are renamed by its own build's step (D2)
+      { version: 5, command: "parts.remove", key: "part/wall-old", before: [removed] },
     ] as unknown as RoomRecord["history"] }, catalog.editions);
-    const h = currentBuilds(record, catalog, pinsFor(scene, library.catalog.editions)).record.history;
+    const h = currentBuilds(record, catalog).record.history;
     expect((h[0]!.before as RoomScene["content"])!.shows![wall.id]).toEqual({ S_display: { source: "page" } });
-    expect(ends(h[1]!.before, wall.id)).toEqual(["D_power_in", "D_video_in"]);
-    expect((h[2]!.before as typeof person).stand!.aims!.look).toEqual({ instance: wall.id, member: "S_display" });
-    expect((h[3]!.before as { pose: object }[])[0]!.pose).toEqual({ J_lift: 0.2 });
+    expect(Object.values((h[1]!.before as CablingPrior).connections!).flatMap(c => [c.a, c.b]).filter(e => e.part === wall.id).map(e => e.port).sort()).toEqual(["D_power_in", "D_video_in"]);
+    expect(((h[2]!.before as TreePrior[])[0]!.part as { aims: { look: unknown } }).aims.look).toEqual({ instance: wall.id, member: "S_display" });
+    expect(((h[3]!.before as TreePrior[])[0]!.part as { pose: object }).pose).toEqual({ J_lift: 0.2 });
+    expect(((h[4]!.before as TreePrior[])[0]!.part as { pose: object }).pose).toEqual({ J_lift: 0.3 });
   });
   test("a name that is gone without an earlier name is refused, and the scene keeps its build", () => {
     const { catalog } = renamed(false), scene = holding();
-    const e = refusal(() => followScene(scene, catalog, pinsFor(scene, library.catalog.editions)));
+    const e = refusal(() => followScene(scene, catalog));
     expect(e.code).toBe("stays");
     expect(e.message).toContain('video-wall@1 has no property "J_mount_height"');
     expect(e.message).toContain('video-wall@1 has no frame "S_screen"');
@@ -208,7 +216,7 @@ describe("a store", () => {
   test("the public health says yes or no through a round, of a scene that opens read-only and of one it cannot read", async () => {
     const s = await installation();
     const d = s.stored(s.scene);
-    d.pins[0].digest = "f".repeat(64); writeFileSync(s.file(s.scene), JSON.stringify(d));
+    d.record.scene.lock[0].digest = "f".repeat(64); writeFileSync(s.file(s.scene), JSON.stringify(d));
     const other = (await s.post("projects/command", { id: "project.scene", args: { project: s.made.project, template: "demo" } })).scene as string;
     s.api.close();
     const pub = createRoomApi({ dataDir: s.dir, catalog: s.lib.catalog, publicMode: true, houseAfterMs: 100_000 });
@@ -291,11 +299,11 @@ describe("a store", () => {
     await s.api.tidy();
     const stored = s.stored(s.scene), wall = (await s.get("scenes/" + s.scene + "/state")).instances.find((i: { release: string }) => i.release.startsWith("video-wall@1#"));
     expect((await s.post("scenes/" + s.scene + "/command", { id: "parts.move", args: { part: wall.id, x: wall.x + 0.1 } })).ok).toBe(true);
-    expect(s.stored(s.scene).pins).toEqual(stored.pins);
+    expect(s.stored(s.scene).record.scene.lock).toEqual(stored.record.scene.lock);
     expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toBeUndefined();
     // a pin to a release this installation does not have: the scene opens, says why it is read-only, and refuses edits
     const bad = s.stored(s.scene);
-    bad.pins[0].digest = "f".repeat(64); writeFileSync(s.file(s.scene), JSON.stringify(bad));
+    bad.record.scene.lock[0].digest = "f".repeat(64); writeFileSync(s.file(s.scene), JSON.stringify(bad));
     const text = readFileSync(s.file(s.scene), "utf8");
     expect((await s.get("scenes/" + s.scene + "/state")).id).toBe(s.scene);
     expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toContain("This scene opens read-only");
@@ -317,12 +325,12 @@ describe("a store", () => {
     // the one write of a read-only scene: opening the demo resets the visitor's own demo scene to the furnished default, on
     // today's releases (the owner's decision: the demo is a fresh start each time)
     const own = (await s.post("projects/command", { id: "demo.open", args: {} })).scene as string;
-    const ownBad = s.stored(own); ownBad.pins[0].digest = "f".repeat(64); writeFileSync(s.file(own), JSON.stringify(ownBad));
+    const ownBad = s.stored(own); ownBad.record.scene.lock[0].digest = "f".repeat(64); writeFileSync(s.file(own), JSON.stringify(ownBad));
     expect((await s.get("scenes/" + own + "/meta")).readOnly).toContain("This scene opens read-only");
     const reset = await s.post("projects/command", { id: "demo.open", args: { scene: own } });
     expect(reset).toMatchObject({ scene: own, reset: true });
     expect((await s.get("scenes/" + own + "/meta")).readOnly).toBeUndefined();
-    expect(pinNotice(s.stored(own).pins, s.lib.catalog.editions)).toBeUndefined();
+    expect(pinNotice(s.stored(own).record.scene.lock, s.lib.catalog.editions)).toBeUndefined();
     s.api.close();
   }, 120_000);
 

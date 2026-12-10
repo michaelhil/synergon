@@ -207,10 +207,10 @@ function snapshot(x: unknown): ProjectSnapshot {
     // a version may carry the releases it named where it came from (a release that does not know them exports the stored file as
     // it is): they are not part of a package, and go
     fields(v, ["id", "name", "scene", "pins"], ["id", "name", "scene"]);
-    delete v.pins;
     id(v.id);
     name(v.name);
     if (!sceneIds.has(sceneShape(v.scene).id)) throw invalid("A named version references an unknown scene.");
+    delete v.pins;
     return v as unknown as NamedVersion;
   });
   unique(versions, (v) => v.id, "named version ID");

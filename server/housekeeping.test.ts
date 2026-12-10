@@ -8,14 +8,15 @@ import { dirname, join } from "node:path";
 import type { Manifest } from "../shared/manifest.ts";
 import { currentBuild, sceneReleases, type RoomInstance, type RoomScene } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
-import { currentBuilds, followScene } from "./room-builds.ts";
+import { currentBuilds, followDoc } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
 import { assetRoles, loadRoomLibrary } from "./room-library.ts";
 import { openPublicRoomLibrary, releaseLibrary } from "./room-public-library.ts";
 import { addEmbedded, releasesFolder } from "./room-releases.ts";
 import { canonical, releaseDigest, type Release } from "../shared/components/src/index.ts";
 import { readStored, recordFrom } from "./test-stored.ts";
-import { newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
+import { flatOf, newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
+import type { TreePrior } from "./scene-edit.ts";
 
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
 type Catalogue = Pick<Library, "catalog">;
@@ -46,6 +47,11 @@ const pinTo = (s: RoomScene, asset: string, pin: string): RoomScene => {
 };
 const demo = () => newRoom("00000000-0000-4000-8000-0000000000e1", "T", library.catalog, "demo");
 const bare = (s: RoomScene) => { const c = structuredClone(s); c.version = 0; for (const i of c.instances) i.release = ""; for (const p of c.people) { if (p.stand) p.stand.release = ""; if (p.sit) p.sit.release = ""; } return c; };
+/** A flat scene followed on the tree: the follow of its scene of parts, and the flat scene it then gives. */
+function followScene(scene: RoomScene, catalog: typeof library.catalog = library.catalog) {
+  const doc = recordFrom({ scene }, catalog.editions).doc, f = followDoc(doc, catalog);
+  return { ...f, scene: f.doc === doc ? scene : flatOf(f.doc, catalog.editions) };
+}
 const refusal = (f: () => unknown) => { try { f(); } catch (e) { if (e instanceof RoomError) return e; throw e; } throw new Error("accepted"); };
 
 describe("a scene on the current builds", () => {
@@ -63,8 +69,11 @@ describe("a scene on the current builds", () => {
     expect(bare(parseRoom(storedRecord(record).text, library.catalog.editions).scene).instances).toEqual(bare(record.scene).instances);
     expect(refusal(() => roomCommand(record, library.catalog, { id: "undo" })).code).toBe("undo_unavailable");
     expect(currentBuilds(record, library.catalog).record).toBe(record);
-    // a build that is lost already (a damaged archive) does not lock its scenes: they open again on the current one
-    const lost = followScene(pinTo(demo().scene, "rig-b", "rig-b@1#" + "0".repeat(64)), library.catalog).scene;
+    // a build that is lost already (a damaged archive: its release is known, its build did not load) does not lock its
+    // scenes: they open again on the current one
+    const gone = earlier(library, "rig-b", m => { m.title += " (lost)"; }), doc = recordFrom({ scene: pinTo(demo().scene, "rig-b", gone.pin) }, library.catalog.editions).doc;
+    const without = { ...library.catalog, releases: library.catalog.releases.filter(r => r.id !== gone.pin) };
+    const lost = flatOf(followDoc(doc, without).doc, library.catalog.editions);
     expect(bare(lost)).toEqual(bare(demo().scene));
     expect(sceneReleases(lost)).toEqual(sceneReleases(demo().scene));
   });
@@ -75,7 +84,10 @@ describe("a scene on the current builds", () => {
     expect([moved.counts.limited, moved.scene.instances[0]]).toEqual([1, { id: "desk", label: "Desk", release: current(library, "operator-desk").id, x: 4, y: 3, yaw: 30, pose: { J_desk_height: upper } }]);
     const named = earlier(library, "operator-desk", m => { m.title += " (with another joint)"; });
     expect(refusal(() => followScene(add(named.pin, { J_gone: 0.1 }), library.catalog)).message).toContain('desk: operator-desk@1 has no property "J_gone"');
-    expect(refusal(() => followScene(add(named.pin.replace("operator-desk", "old-desk"), {}), library.catalog)).message).toContain("not shipped any more");
+    // an edition this installation no longer ships (a lock entry that opens nothing here, of an edition with no current build)
+    const doc = recordFrom({ scene: add(named.pin, {}) }, library.catalog.editions).doc;
+    doc.lock = [{ ...doc.lock[0]!, id: "old-desk@1" }]; (doc.parts.desk as { is: string }).is = "old-desk@1";
+    expect(refusal(() => followDoc(doc, library.catalog)).message).toContain("not shipped any more");
   });
   test("a person's aim, a screen with content and a cable that would find nothing keep the scene as it is", () => {
     const wall = earlier(library, "video-wall", m => { m.surfaces.push({ ...m.surfaces[0]!, id: "S_second" }); m.title += " (two screens)"; });
@@ -91,26 +103,23 @@ describe("a scene on the current builds", () => {
     expect(refusal(() => followScene(cabled, library.catalog)).message).toContain('station-a: rig-b@1 has no port "D_port_second"');
   });
   test("no undo step brings an earlier build back, none is stuck, and at a state that cannot be moved the history ends", () => {
-    const rig = earlier(library, "rig-b", m => { m.title += " (a)"; }), other = earlier(library, "rig-b", m => { m.title += " (b)"; });
+    const rig = earlier(library, "rig-b", m => { m.title += " (a)"; });
     let r: RoomRecord = recordFrom({ scene: pinTo(demo().scene, "rig-b", rig.pin) }, library.catalog.editions);
     const was = { ...library.catalog, releases: library.catalog.releases.map(x => ({ ...x, retained: x.id !== rig.pin && x.asset === "rig-b" ? true : undefined })) };
     const go = (id: string, args: object) => { r = roomCommand(r, was, { id, args }).record; };
     const joint = current(library, "rig-b").joints.find(j => j.type !== "ball" && !j.locked)!;
     go("parts.move", { part: "station-a", x: 4 }); go("pose.set", { instance: "station-a", member: joint.id, value: joint.upper });
-    // a swap between two builds of one edition, as the interface allowed before
-    const i = r.scene.instances.find(x => x.id === "station-a")!, scene = structuredClone(r.scene); scene.version++; scene.instances.find(x => x.id === "station-a")!.release = other.pin;
-    r = recordFrom({ scene, history: [...r.history, { version: scene.version, command: "parts.swap", key: "instance/station-a", before: structuredClone(i), index: 0 }] }, library.catalog.editions);
     const { record } = currentBuilds(r, library.catalog), text = storedRecord(record).text;
-    for (const pin of [rig.digest, other.digest]) expect(text).not.toContain(pin);
+    for (const pin of [rig.digest, rig.release.digest]) expect(text).not.toContain(pin);
     let u = parseRoom(text, library.catalog.editions), undone = 0;
     for (;; undone++) { const before = u.scene.version; try { u = roomCommand(u, library.catalog, { id: "undo" }).record; } catch (e) { expect((e as RoomError).code).toBe("undo_unavailable"); break; } expect(u.scene.version).toBe(before + 1); }
-    expect(undone).toBe(2);   // the joint and the move (on the tree: their parts name the edition); the swap between two builds is none any more
+    expect(undone).toBe(2);   // the joint and the move, each on the current build
     expect(u.scene.instances.find(x => x.id === "station-a")!.x).toBe(demo().scene.instances.find(x => x.id === "station-a")!.x);
-    // an entry from before step 5 whose build cannot be moved ends the history there (an entry on the tree names editions)
-    const gone: RoomRecord = { ...r, history: r.history.map((e, n) => n === 2 ? { ...e, before: { ...(e.before as RoomInstance), release: "old-rig@1#" + "0".repeat(64) } } : e) };
+    // a prior that cannot follow (an adjustment the current build has no joint for) ends the history there
+    const gone: RoomRecord = { ...r, history: r.history.map((e, n) => n === 1 ? { ...e, before: (e.before as TreePrior[]).map(p => ({ ...p, part: { ...p.part, pose: { J_gone: 0.1 } } })) } : e) };
     const cut = currentBuilds(gone, library.catalog).record;
-    expect([cut.history.length, cut.historyStart]).toEqual([1, 3]);
-    expect(parseRoom(storedRecord(cut).text, library.catalog.editions).scene.version).toBe(4);
+    expect([cut.history.map(e => e.command), cut.historyStart]).toEqual([["builds.current"], 2]);
+    expect(parseRoom(storedRecord(cut).text, library.catalog.editions).scene.version).toBe(3);
   });
   test("a prior adjustment beyond a limit of the current build ends the history there, never set to the limit (REVIEW-D m10)", () => {
     const high = earlier(library, "operator-desk", m => { m.joints.find(j => j.id === "J_desk_height")!.upper = 0.9; m.title += " (higher)"; });
@@ -130,22 +139,17 @@ describe("a scene on the current builds", () => {
   });
 });
 
-test("an edition that only packages brought along: each of its builds is its own, whatever else of the scene moves", () => {
-  const now = current(library, "task-chair"), foreign = (d: string) => ({ ...now, id: "cabin@1#" + d.repeat(64), asset: "cabin", digest: d.repeat(64), retained: undefined });
-  const rig = earlier(library, "rig-b", m => { m.title += " (beside a package)"; }), catalog = { ...library.catalog, shipped: library.catalog.shipped, releases: [...library.catalog.releases, foreign("a"), foreign("b")] };
-  const scene: RoomScene = { ...newRoom("00000000-0000-4000-8000-0000000000e3", "T", library.catalog).scene, instances: ["a", "b"].map((d, n) => ({ id: "cabin-" + d, label: d, release: "cabin@1#" + d.repeat(64), x: 2 + n, y: 3, yaw: 0, pose: {} })) };
-  expect(followScene(scene, catalog).scene).toBe(scene);
-  const mixed = { ...scene, instances: [...scene.instances, { id: "rig", label: "Rig", release: rig.pin, x: 5, y: 3, yaw: 0, pose: {} }] };
-  expect(followScene(mixed, catalog).scene.instances.map(i => i.release)).toEqual([...scene.instances.map(i => i.release), current(library, "rig-b").id]);
-});
 
 describe("a round of housekeeping", () => {
   // each test its own data folder with its own library: the archive must lie in the data folder. The public server's library
   // (a release folder, its archive with receipts), or the local one, which is built from source and takes 5 s.
-  let n = 0, rig: ReturnType<typeof earlier>, desk: ReturnType<typeof earlier>;
+  let n = 0, rig: ReturnType<typeof earlier>, desk: ReturnType<typeof earlier>, wall: ReturnType<typeof earlier>, deskX: ReturnType<typeof earlier>;
   const release = join(root, "release");
   beforeAll(() => {
     rig = earlier(library, "rig-b", m => { m.title += " (a build before)"; }); desk = earlier(library, "operator-desk", m => { m.title += " (unused)"; });
+    // builds with a screen the current ones lack: a scene that aims at it stays on them
+    wall = earlier(library, "video-wall", m => { m.surfaces.push({ ...m.surfaces[0]!, id: "S_second" }); m.title += " (a second screen)"; });
+    deskX = earlier(library, "operator-desk", m => { m.surfaces.push({ ...m.surfaces[0]!, id: "S_extra" }); m.title += " (an extra screen)"; });
     const shipped = library.catalog.releases.filter(r => !r.retained);
     for (const [name, bytes] of library.onDisk()) if (shipped.some(r => name.startsWith(r.digest))) { const path = join(releaseLibrary(release), name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); }
     writeFileSync(join(release, "server", "room-catalog.json"), JSON.stringify(shipped.map(({ id, digest }) => ({ id, digest }))));
@@ -153,7 +157,7 @@ describe("a round of housekeeping", () => {
     writeFileSync(join(release, "server", "room-releases.json"), JSON.stringify(library.shipped));
   });
   /** `damage`: the earlier rig build's release record cannot be read ("release"), or its folder cannot be loaded ("build"). */
-  async function installation(publicMode = false, local = false, damage?: "release" | "build") {
+  async function installation(publicMode = false, local = false, damage?: "release" | "build", more: ReturnType<typeof earlier>[] = []) {
     const dir = join(root, "data-" + n++), folder = join(dir, local ? "library-archive" : "public-library-v1");
     const put = (b: { digest: string; pin: string; payload: Map<string, Buffer>; release: Release }) => {
       for (const [name, bytes] of b.payload) { const path = join(folder, b.digest, name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); }
@@ -162,7 +166,7 @@ describe("a round of housekeeping", () => {
       mkdirSync(join(folder, "pins"), { recursive: true });
       writeFileSync(join(folder, "pins", createHash("sha256").update(b.pin).digest("hex") + ".json"), JSON.stringify({ id: b.pin, digest: b.digest }));
     };
-    put(rig); put(desk);
+    put(rig); put(desk); more.forEach(put);
     if (damage === "release") writeFileSync(join(releasesFolder(folder), rig.release.digest + ".json"), "{\"damaged\":");
     if (damage === "build") writeFileSync(join(folder, rig.digest, "manifest.json"), "{\"damaged\":");
     const lib = local ? await loadRoomLibrary(join(dir, "build")) : openPublicRoomLibrary(release, dir);
@@ -177,7 +181,7 @@ describe("a round of housekeeping", () => {
     const age = (id: string, on = rig) => {
       const d = JSON.parse(readFileSync(file(id), "utf8"));
       const pin = (p: { id: string }) => p.id === on.release.id ? { id: on.release.id, digest: on.release.digest } : p;
-      d.record.scene.lock = d.record.scene.lock.map(pin); if (d.pins) d.pins = d.pins.map(pin);
+      d.record.scene.lock = d.record.scene.lock.map(pin);
       writeFileSync(file(id), JSON.stringify(d)); return readStored(d.record, lib.catalog.editions).scene;
     };
     return { dir, lib, rig, desk, get, post, project, made, scene, file, age, under, api: () => api, archived: (d: string) => existsSync(join(folder, d)),
@@ -186,7 +190,7 @@ describe("a round of housekeeping", () => {
   test("the scenes move, the unused builds go, and so does release B's copy of the projects; done again it changes nothing", async () => {
     const s = await installation(true), before = s.age(s.scene);
     for (const name of ["before-2026-12-02T22-00-00-000Z", ".before-stage"]) { mkdirSync(join(s.dir, name, "projects"), { recursive: true }); writeFileSync(join(s.dir, name, "projects", "old.json"), s.rig.digest); }
-    expect(await s.api().tidy()).toEqual({ moved: 1, limited: 0, pinned: 0, renamed: 0, stay: 0, open: 0, deleted: 2, kept: 0, unread: false, done: true });
+    expect(await s.api().tidy()).toEqual({ moved: 1, limited: 0, renamed: 0, stay: 0, open: 0, deleted: 2, kept: 0, unread: false, done: true });
     const now = await s.get("scenes/" + s.scene + "/state");
     expect(bare(now)).toEqual(bare(before));
     expect(now.version).toBe(1);
@@ -201,7 +205,7 @@ describe("a round of housekeeping", () => {
     expect(s.lib.files.has("/api/library/" + rig.digest + "/manikin/operator-m/operator-m.avatar.json")).toBe(false);
     expect(readdirSync(s.dir).filter(f => f.includes("before-"))).toEqual([]);
     const files = s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"));
-    expect(await s.api().tidy()).toEqual({ moved: 0, limited: 0, pinned: 0, renamed: 0, stay: 0, open: 0, deleted: 0, kept: 0, unread: false, done: true });
+    expect(await s.api().tidy()).toEqual({ moved: 0, limited: 0, renamed: 0, stay: 0, open: 0, deleted: 0, kept: 0, unread: false, done: true });
     expect(s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"))).toEqual(files);
     // what the public health page may say: not how much there was to move
     expect((await s.get("health")).store.house).toEqual({ stay: false, limited: false, kept: 0, unread: false, done: true, scenesOpen: false, round: 2 });
@@ -240,6 +244,39 @@ describe("a round of housekeeping", () => {
     expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toBeUndefined();
     const state = await s.get("scenes/" + s.scene + "/state");
     expect(state.instances.find((i: { id: string }) => i.id === "station-a").release).toBe(current(s.lib, "rig-b").id);
+    s.close();
+  }, 60_000);
+  test("a staying scene's last use of an edition removed, a round, then undo: on the current build, or on its own while the scene stays (DESIGN-v7 I1, D2)", async () => {
+    for (const other of [false, true]) {
+      const s = await installation(false, false, undefined, [wall, deskX]);
+      s.age(s.scene, wall); if (other) s.age(s.scene, deskX);
+      const command = async (id: string, args: object = {}) => { const out = await s.post("scenes/" + s.scene + "/command", { id, args }); expect([id, out.error]).toEqual([id, undefined]); return out; };
+      const state = await s.get("scenes/" + s.scene + "/state"), display = state.instances.find((i: { release: string }) => i.release === wall.pin).id as string;
+      const [first, second] = state.people.filter((p: { stand?: unknown }) => p.stand).map((p: { id: string }) => p.id);
+      // a look at the screen only that build has keeps the scene on it; with `other`, a look at the desk's extra screen too
+      await command("person.set", { person: first, aims: { look: { instance: display, member: "S_second" } } });
+      if (other) await command("person.set", { person: second, aims: { look: { instance: "desk-a", member: "S_extra" } } });
+      expect(await s.api().tidy()).toMatchObject({ stay: 1 });
+      await command("parts.remove", { part: display });
+      const round = await s.api().tidy();
+      await command("undo");
+      const after = await s.get("scenes/" + s.scene + "/state");
+      expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toBeUndefined();
+      // the scene followed: the wall comes back on the current build; it still stays: on its own build, which the history kept
+      expect([other, round.stay, after.instances.find((i: { id: string }) => i.id === display).release]).toEqual([other, other ? 1 : 0, other ? wall.pin : current(s.lib, "video-wall").id]);
+      s.close();
+    }
+  }, 120_000);
+  test("a scene whose only use of an edition is a standing person's drawn_by keeps that build (DESIGN-v6 section 10)", async () => {
+    const s = await installation(), only = (await s.project("project.scene", { project: s.made.project, template: "empty" })).scene as string;
+    expect((await s.post("scenes/" + only + "/command", { id: "person.add", args: { stand: { x: 3, y: 3, heading: 0 } } })).ok).toBe(true);
+    s.age(only);
+    expect(JSON.parse(readFileSync(s.file(only), "utf8")).record.scene.lock.map((p: { digest: string }) => p.digest)).toEqual([s.rig.release.digest]);
+    const reader = (await s.api().fetch(new Request("http://localhost/api/scenes/" + only + "/live"))).body!.getReader();
+    await reader.read();
+    expect(await s.api().tidy()).toMatchObject({ open: 1, deleted: 1, kept: 1 });
+    expect([s.archived(s.rig.digest), s.archived(s.desk.digest)]).toEqual([true, false]);
+    await reader.cancel();
     s.close();
   }, 60_000);
   test("a local installation changes nothing by itself; the public one begins after its time", async () => {

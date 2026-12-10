@@ -7,7 +7,7 @@ import { CABLING, type CablingLayer } from "../shared/room-cabling.ts";
 import { DESIGN } from "../shared/room-design-names.ts";
 import { clean, openingSpan, roomShape } from "../shared/room-shape.ts";
 import { ROOM_SCHEMA, type RoomDimensions, type RoomEditions, type RoomPerson, type RoomScene } from "../shared/room.ts";
-import { FLOOR, isAsset, lockOrder, ROOM, SCENE_FORMAT, wallId, type AssetPart, type OpeningPart, type PersonPart, type RoomPart, type SceneDoc, type ScenePart, type TrayPart, type WallPart } from "../shared/scene.ts";
+import { FLOOR, lockOrder, ROOM, SCENE_FORMAT, wallId, type AssetPart, type OpeningPart, type PersonPart, type RoomPart, type SceneDoc, type ScenePart, type TrayPart, type WallPart } from "../shared/scene.ts";
 import { roomWalls } from "../shared/room-shape.ts";
 import { view, type Builds } from "../shared/scene-view.ts";
 import { insertAt, removePart, spotOf, tableOf, trayClash } from "./scene-edit.ts";
@@ -91,7 +91,7 @@ export function sceneDocOf(scene: RoomScene, editions: RoomEditions): SceneDoc {
   return doc;
 }
 
-// ---- TEMPORARY write-backs (pieces D to E): what a command or the follow still works out on the flat scene, written into
+// ---- TEMPORARY write-backs (pieces D to E): what a command still works out on the flat scene, written into
 // the tree without touching its structure. They go with the bridge.
 
 /** The release a build stands for here, as the pin a new use of it locks. Throws for a build with no release. */
@@ -134,36 +134,4 @@ export function writeCabling(doc: SceneDoc, block: CablingLayer | null) {
   const links = Object.entries(block?.links ?? {});
   if (links.length) doc.connections = Object.fromEntries(links.map(([id, l]) => [id, { a: { part: l.from.instance, port: l.from.port }, b: { part: l.to.instance, port: l.to.port }, carrier: l.cable, ...(l.via && { via: [...l.via] }) }]));
   else delete doc.connections;
-}
-/** A scene of parts after the follow (server/room-builds.ts, which still works on the flat scene until D2): each asset's
- *  pose and release, each person's state, aims and release, the content's screens and the connections' ports as the
- *  followed flat scene has them, and the lock on the releases they stand on now (an entry kept when its build stayed).
- *  The tree's structure and places are kept. */
-export function followedDoc(doc: SceneDoc, flat: RoomScene, editions: RoomEditions): SceneDoc {
-  const d = structuredClone(doc), held = new Map(d.lock.map(p => [p.id, p])), lock = new Map<string, Pin>();
-  const use = (build: string) => {
-    const kept = [...held.values()].find(p => { const r = editions.open(p); return "release" in r && r.release.build === build; });
-    const pin = kept ?? pinOfBuild(editions, build), other = lock.get(pin.id);
-    if (other && other.digest !== pin.digest) throw new Error(pin.id + " would stand on two releases at once.");
-    lock.set(pin.id, pin);
-    return pin.id;
-  };
-  for (const i of flat.instances) {
-    const s = spotOf(d, i.id);
-    if (!s || !isAsset(s.part)) throw new Error("The followed scene has an asset " + i.id + " the tree has not.");
-    s.part.is = use(i.release); s.part.pose = structuredClone(i.pose);
-  }
-  for (const p of flat.people) {
-    const s = spotOf(d, p.id);
-    if (!s || (s.part as PersonPart).kind !== "person") throw new Error("The followed scene has a person " + p.id + " the tree has not.");
-    const q = s.part as PersonPart, spot = p.sit ?? p.stand;
-    q.state = structuredClone(p.state);
-    if (spot) q.drawn_by = use(spot.release);
-    if (spot?.aims) q.aims = structuredClone(spot.aims); else delete q.aims;
-  }
-  if (flat.content) d.content = structuredClone(flat.content); else delete d.content;
-  const links = (flat.layers?.[CABLING] as CablingLayer | undefined)?.links ?? {};
-  for (const [w, c] of Object.entries(d.connections ?? {})) { const l = links[w]; if (l) { c.a.port = l.from.port; c.b.port = l.to.port; } }
-  d.lock = lockOrder([...lock.values()]);
-  return d;
 }

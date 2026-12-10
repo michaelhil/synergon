@@ -367,3 +367,43 @@ function earlier(asset: string) {
   addEmbedded(library.catalog.editions, [{ pin, release }]);
   return { pin, release };
 }
+
+describe("history on the tree: DESIGN-v6 section 7's gate scenes (D2)", () => {
+  const demo = () => newRoom("00000000-0000-4000-8000-0000000000f4", "T", library.catalog, "demo");
+  /** The stored scene as serialised JSON, key order included, without its revision (every undo writes a new one). */
+  const text = (r: RoomRecord) => { const { version: _, ...doc } = r.doc; return JSON.stringify(doc); };
+  const seated = (r: RoomRecord) => {
+    const ws = r.doc.parts["workstation-a"] as WorkstationPart, [chair, seat] = Object.entries(ws.parts).find(([, p]) => p.parts)!;
+    return { chair, person: Object.keys(seat.parts!)[0]! };
+  };
+  test("a workstation moved after an edit to its person, then undo of each in turn, in both orders", () => {
+    for (const personFirst of [true, false]) {
+      let r = demo();
+      const start = text(r), { person } = seated(r);
+      r = run(r, "person.set", { person, label: "Operator, renamed" }).record;
+      const edited = text(r), v1 = r.doc.version;
+      r = run(r, "parts.move", { part: "workstation-a", x: (r.doc.parts["workstation-a"] as WorkstationPart).at.pos[0] + 0.5 }).record;
+      const v2 = r.doc.version, moved = (r.doc.parts["workstation-a"] as WorkstationPart).at.pos[0];
+      if (personFirst) {
+        r = run(r, "undo", { version: v1 }).record;
+        // the person's label is back, and it is still in its chair of the moved workstation
+        expect([seated(r).person, (r.doc.parts["workstation-a"] as WorkstationPart).at.pos[0]]).toEqual([person, moved]);
+        expect(JSON.stringify(r.doc).includes("Operator, renamed")).toBe(false);
+        r = run(r, "undo", { version: v2 }).record;
+      } else {
+        r = run(r, "undo", { version: v2 }).record;
+        expect(text(r)).toBe(edited);
+        r = run(r, "undo", { version: v1 }).record;
+      }
+      expect([personFirst, text(r)]).toEqual([personFirst, start]);
+    }
+  });
+  test("a cascade remove and its one-step undo, compared as serialised JSON", () => {
+    let r = demo();
+    const start = text(r), { person } = seated(r);
+    const out = run(r, "parts.remove", { part: "workstation-a" });
+    expect(out.result.people.map((p: { id: string }) => p.id)).toEqual([person]);
+    r = run(out.record, "undo").record;
+    expect(text(r)).toBe(start);
+  });
+});

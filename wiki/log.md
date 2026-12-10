@@ -2719,3 +2719,18 @@ go; then `bun run deploy --stored --copy-removed`.
   three, and one undo brings them back. Everything stands exactly where it stood, the people are listed in the same order,
   and the desks and chairs keep their ids. [Control-room demo](50-implementation/control-room-demo.md) and the agent guide
   updated.
+
+## 2026-12-10 · Component library step 5, piece D: the REVIEW-D-3 fixes and D2 (on the branch, not released)
+
+- **A scene whose build is not installed here** no longer answers its page's content and discover reads with an internal
+  error: they say the scene is read-only, with the reason, as every other command does.
+- The id rule's text in the agent guide, the operating Skill and [remote commands](80-reference/remote-commands.md) is
+  precise: a tray may take a removed tray's id, a door or window a removed opening's; the hint names an undo only when one
+  on offer brings the id back. A standing person's resting hand with a target is refused, never dropped unseen.
+- [Deployment](50-implementation/deployment.md): repair the release archive before restarting, because a build that fails
+  to load at a start is followed away and then deleted at the first round.
+- **Housekeeping follows a scene on its tree of parts** (D2): every lock entry goes to its edition's current release, with
+  the adjustments, aims, screens and cable ends renamed. The undo history goes the same way, an asset removed since and a
+  person's earlier state included; an earlier state that cannot follow ends the history there.
+- **A scene names its releases only in its lock**: step 4's `pins` beside the record are gone from scene and named-version
+  files, and `store.house.pinned` with them ([workspaces, projects and scenes](50-implementation/workspaces-projects-scenes.md)).
