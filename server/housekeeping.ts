@@ -55,7 +55,8 @@ function differs(want: ReturnType<typeof measure>, got: ReturnType<typeof measur
  *  the marker is written, in one synchronous step (nothing of the server writes in between): the copy must hold exactly what
  *  its manifest says, or it is left for the owner and nothing is converted; and it must be the projects folder as it is now.
  *  A copy of an earlier state (a start that stopped between the copy and the marker, and edits since, under the release
- *  before) is made again: nothing converts before the marker, so the projects are still the data as it was before. A data
+ *  before), or one whose manifest has no sha256 per file (of an earlier kind), is made again: nothing converts before the
+ *  marker, so the projects are still the data as it was before. A data
  *  folder with the marker is converted and never copied again. True when the folder may be converted. */
 export function copyBeforeReleases(dataDir: string, log: (what: object) => void): boolean {
   const marker = join(dataDir, CONVERTED), final = join(dataDir, COPY), stage = join(dataDir, STAGE), from = join(dataDir, "projects");
@@ -70,10 +71,18 @@ export function copyBeforeReleases(dataDir: string, log: (what: object) => void)
         renameSync(stage, final);
         log({ copied: COPY, files: now.files, bytes: now.bytes });
       }
-      const want = JSON.parse(readFileSync(join(final, MANIFEST), "utf8")), got = measure(join(final, "projects"));
+      const want = JSON.parse(readFileSync(join(final, MANIFEST), "utf8"));
+      // a manifest of an earlier kind, without a sha256 per file, cannot say what the copy holds: made again (no marker yet)
+      if (!want.sha256 || typeof want.sha256 !== "object") {
+        if (made) throw new Error("the copy made now has no sha256 in its manifest");
+        log({ copyRemade: COPY, why: "its manifest has no sha256 per file" });
+        rmSync(final, { recursive: true, force: true });
+        continue;
+      }
+      const got = measure(join(final, "projects"));
       if (got.files !== want.files || got.bytes !== want.bytes)
         throw new Error(`the copy holds ${got.files} files and ${got.bytes} bytes, its manifest says ${want.files} and ${want.bytes}`);
-      const wrong = differs({ files: want.files, bytes: want.bytes, sha256: want.sha256 ?? {} }, got);
+      const wrong = differs({ files: want.files, bytes: want.bytes, sha256: want.sha256 }, got);
       if (wrong) throw new Error("the copy does not hold what its manifest says: " + wrong);
       const since = differs(got, now);
       if (!since) { writeFileSync(marker, JSON.stringify({ at: new Date().toISOString(), copy: COPY, checked: true, files: want.files, bytes: want.bytes })); return true; }

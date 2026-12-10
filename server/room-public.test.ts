@@ -265,7 +265,7 @@ describe("damaged and newer files", () => {
       expect({ library: library.skipped, store: store.skipped, repaired: library.repaired }).toEqual({ library: { ...none.library, ...expected.library }, store: { ...none.store, ...expected.store }, repaired: expected.repaired ?? 0 });
       // what could not be read is public, how much the site holds is not
       expect(Object.keys(store).sort()).toEqual(["conversion", "selfCheck", "skipped"]);
-      expect(store.conversion).toEqual({ marker: false, copyChecked: false });   // before the first round: not even how many name no releases
+      expect(store.conversion).toEqual({ marker: false, copyChecked: false, copy: false });   // before the first round: not even how many name no releases
       expect(Object.keys(store.selfCheck).sort()).toEqual(["done", "missingEdition", "readOnly", "round", "unreadable"]);
       expect(store.selfCheck.done).toBe(true);
       expect((await s.get("scenes/" + mine.scene + "/state")).status).toBe(expected.scene ?? 200);

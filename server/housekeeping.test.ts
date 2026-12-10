@@ -177,7 +177,7 @@ describe("a round of housekeeping", () => {
     expect(await s.api().tidy()).toEqual({ moved: 0, limited: 0, pinned: 0, renamed: 0, stay: 0, open: 0, deleted: 0, kept: 0, done: true });
     expect(s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"))).toEqual(files);
     // what the public health page may say: not how much there was to move
-    expect((await s.get("health")).store.house).toEqual({ stay: 0, limited: 0, kept: 0, done: true, round: 2 });
+    expect((await s.get("health")).store.house).toEqual({ stay: 0, limited: 0, kept: 0, done: true, scenesOpen: false, round: 2 });
     s.close();
   }, 60_000);
   test("a local installation changes nothing by itself; the public one begins after its time", async () => {
@@ -189,7 +189,7 @@ describe("a round of housekeeping", () => {
     };
     expect(await wait(false)).toBeUndefined();
     expect(here.archived(here.rig.digest)).toBe(true);
-    expect(await wait(true, 20)).toEqual({ stay: 0, limited: 0, kept: 0, done: true, round: 1 });
+    expect(await wait(true, 20)).toEqual({ stay: 0, limited: 0, kept: 0, done: true, scenesOpen: false, round: 1 });
     expect(here.archived(here.rig.digest)).toBe(false);
   }, 60_000);
   test("a scene someone has open is left alone until they leave, and its build with it", async () => {
