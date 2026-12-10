@@ -62,6 +62,7 @@ export function openEditions(folder: string, shipped: Release[]) {
       const named = shipped.filter(r => r.id.endsWith("@" + version) && (r.names.type[r.type] ?? []).includes(asset));
       return named.length === 1 ? named[0] : undefined;
     },
+    digests: build => [...byDigest.values()].filter(r => r.build === build).map(r => r.digest).sort(),
   };
   return {
     editions,

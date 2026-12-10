@@ -10,6 +10,7 @@ import type { ChairSeat, StandReport, StationReport } from "./person-report.ts";
 import type { Manifest } from "./manifest.ts";
 import type { KNode } from "./kinematics.ts";
 import type { Pin, Release } from "./components/src/release.ts";
+import { compose } from "./components/src/place.ts";
 
 export const ROOM_SCHEMA = "synergon-room/2" as const;
 
@@ -160,6 +161,9 @@ export interface RoomRelease {
   height?: number;
   /** Its S_ screens: id, label and the sheet's width × height in metres (design mode lists them). */
   screens?: { id: string; label: string; size: [number, number] }[];
+  /** The digests of the releases whose build this is (RoomEditions.digests), as the catalogue serves it: a viewer finds a
+   *  scene's lock entry's build by them (shared/scene-view.ts catalogBuilds). */
+  releases?: string[];
 }
 /** The edition of an exact release pin: "desk@1" of "desk@1#<digest>" ("" when the text is no pin). */
 export const editionOf = (pin: string) => pin.slice(0, Math.max(0, pin.lastIndexOf("#")));
@@ -181,11 +185,13 @@ export interface RoomEditions {
   of(build: string): Release | undefined;
   /** The release of an edition this installation ships, or of the edition that names it as an earlier name (was). */
   current(edition: string): Release | undefined;
+  /** The digests of the releases whose build a build pin is, sorted: what a scene's lock entry may name for that build. */
+  digests(build: string): string[];
 }
 /** The releases of an installation that has none: a catalogue made for a test or a package. */
 export const NO_EDITIONS: RoomEditions = {
   open: pin => ({ problem: pin.id + " " + pin.digest.slice(0, 12) + " is not a release of this installation" }),
-  of: () => undefined, current: () => undefined,
+  of: () => undefined, current: () => undefined, digests: () => [],
 };
 /** The builds an installation keeps on its disk beside the ones it ships. */
 export interface RoomArchive {
@@ -236,12 +242,12 @@ export interface RoomCatalog {
   parameter?(instance: Pick<RoomInstance,"release">, key: string): { class: string; unit: string; range: number | null } | undefined;
 }
 
+/** A vector of a placed asset's frame in the room: the package's placement arithmetic (compose), turned by yaw. A zero comes
+ *  back as +0 where the rotation alone would give -0. */
 export function roomVector(yaw:number, local:RoomPoint): RoomPoint {
-  const angle=yaw*Math.PI/180, c=Math.cos(angle), s=Math.sin(angle);
-  return [c*local[0]-s*local[1],s*local[0]+c*local[1],local[2]];
+  return compose({ pos: [0, 0, 0], turn: yaw }, { pos: local }).pos as RoomPoint;
 }
-
+/** A point of a placed asset's frame in the room: the package's compose, bit for bit the formula before step 5. */
 export function roomPoint(instance: Pick<RoomInstance, "x" | "y" | "yaw">, local: RoomPoint): RoomPoint {
-  const [x,y,z]=roomVector(instance.yaw,local);
-  return [instance.x+x, instance.y+y, z];
+  return compose({ pos: [instance.x, instance.y, 0], turn: instance.yaw }, { pos: local }).pos as RoomPoint;
 }

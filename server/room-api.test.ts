@@ -301,3 +301,12 @@ describe("room workspace", () => {
     expect((await measure()).opening.metres).toBeCloseTo(1.2);
   });
 });
+
+describe("the catalogue", () => {
+  test("each build lists the digests of the releases whose build it is, for viewers to resolve a scene's lock", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "synergon-room-test-")); dirs.push(dir);
+    const api = createRoomApi({ dataDir: dir, catalog: { ...catalog, editions: { ...NO_EDITIONS, digests: b => b === station.id ? ["e".repeat(64)] : [] } } }); servers.push(api);
+    const { releases } = await (await api.fetch(new Request("http://localhost/api/catalog"))).json() as { releases: RoomRelease[] };
+    expect(releases.map(r => [r.id, r.releases ?? null])).toEqual([[station.id, ["e".repeat(64)]], [display.id, null], [wide.id, null], [wall.id, null]]);
+  });
+});

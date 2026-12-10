@@ -10,6 +10,7 @@
 import raw from "../assets/manikin/params/runtime-cabling.toml";
 import { stripRuntime } from "./runtime-params.ts";
 import type { RoomPoint, RoomPort, RoomRelease, RoomScene } from "./room.ts";
+import { socket } from "./components/src/place.ts";
 
 export const CABLING = "cabling";
 type Num = { od: number; max: number };
@@ -130,11 +131,8 @@ export const systemOf = (cls: string) => cls.split(".")[0]!;
 export const connectorOf = (cls: string) => cls.split(".").slice(1).join(".");
 /** The port a "D_id" or "D_id#n" names on a release, with the socket number, or undefined. */
 export function portOf(release: RoomRelease | undefined, name: string): { port: RoomPort; n: number } | undefined {
-  const [id, k] = name.split("#"), port = release?.ports?.find(p => p.id === id);
-  if (!port) return undefined;
-  const n = k === undefined ? 1 : Number(k);
-  if (!Number.isInteger(n) || n < 1 || n > port.count || (k !== undefined) !== (port.count > 1)) return undefined;
-  return { port, n };
+  const ports = release?.ports ?? [], s = socket(name, Object.fromEntries(ports.map(p => [p.id, { count: p.count }])));
+  return "fault" in s ? undefined : { port: ports.find(p => p.id === s.port)!, n: s.k };
 }
 /** Every socket name of a port: D_id, or D_id#1 … D_id#n. */
 export const socketsOf = (p: RoomPort) => p.count > 1 ? Array.from({ length: p.count }, (_, i) => p.id + "#" + (i + 1)) : [p.id];
