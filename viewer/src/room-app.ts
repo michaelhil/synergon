@@ -564,7 +564,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     for (const go of [...waiting]) go();
   }
   /** Undo is offered while something can be undone: every event of the stream says it. */
-  function updateUndo(can = undoable) { undoable = can; undo.disabled = !undoable || !scene.version; }
+  function updateUndo(can = undoable) { undoable = can; undo.disabled = !!readOnly || !undoable || !scene.version; }
   // The token of a stream the server ended at its byte budget, given back once: it shows that this page has read everything, so
   // the old stream's place among the visitor's streams is free at once.
   let resume = '';
@@ -645,7 +645,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     const position = scroll.scrollTop, focus = (document.activeElement as HTMLElement | null)?.dataset.focus;
     layoutTab.setAttribute('aria-pressed', String(tab === 'layout')); measureTab.setAttribute('aria-pressed', String(tab === 'measure'));
     assessTab.setAttribute('aria-pressed', String(tab === 'assessment'));
-    undo.disabled = !undoable || !scene.version;
+    undo.disabled = !!readOnly || !undoable || !scene.version;
     scope.update(listed(),view.focusedAsset());
     versionText.textContent = 'Revision ' + scene.version; document.title = scene.name + ' · Synergon';
     selector.scene(scene.name);
