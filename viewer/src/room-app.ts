@@ -477,7 +477,6 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     clearTimeout(noticeTimer);
     if (undo !== undefined) { const shown = notice.firstChild; noticeTimer = setTimeout(() => { if (notice.firstChild === shown) { notice.hidden = true; undoNoticeAt = null; } }, 12_000); }
   }
-  if (readOnly) tell(readOnly, true);
   function command<T>(id: string, args: Args, expectedVersion?: number) {
     return request<Receipt<T>>(api + '/command', { id, args, ...(expectedVersion !== undefined ? { expectedVersion } : {}) });
   }
@@ -1314,11 +1313,13 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   const workspaceTools=mountRoomWorkspaceTools({host:toolbar,cameraHost:drawing,leading:[modeToggle],view,getScene:()=>scene,setMode,select:choose,command,write,notify:tell,apiRoot:api});
   // A link without a view opens the scene in 3D.
   view.setScene(scene,releases); void setMode(readRoomViewLink(location.hash)?.mode ?? '3d').then(()=>workspaceTools.restoreLink()); renderPanel();      // (Undo: the stream's first event)
-  // A demo says so each time it opens; a public scene says once that it is the visitor's own and shared by its link.
-  const note = demo ? 'This demo resets each time you open it from the homepage. Your changes here are not kept.'
+  // A scene that names a release this installation cannot verify says so, and stays said until it is dismissed. A demo says
+  // each time it opens that it resets; a public scene says once that it is the visitor's own and shared by its link.
+  const note = readOnly ? '' : demo ? 'This demo resets each time you open it from the homepage. Your changes here are not kept.'
     : isPublic && firstNote() ? 'This is your scene. Changes save automatically. Anyone with the link can open it.' : '';
   if (note) {
     tell(note); notice.classList.add('rm-notice-top');
     setTimeout(() => { if (notice.querySelector('span')?.textContent === note) notice.hidden = true; notice.classList.remove('rm-notice-top'); }, 12000);
   }
+  if (readOnly) { tell(readOnly, true); notice.classList.add('rm-notice-top'); }
 }
