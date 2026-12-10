@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { open } from "../shared/components/src/index.ts";
 import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
 import { COPY } from "./housekeeping.ts";
@@ -186,8 +186,15 @@ describe("a store", () => {
     for (const p of d.record.scene.people) for (const at of [p.sit, p.stand]) if (at?.release.startsWith("rig-b@1#")) at.release = s.older.pin;
     writeFileSync(s.file(s.scene), JSON.stringify(d));
     const before = readFileSync(s.file(s.scene), "utf8");
+    // a copy that does not hold what its manifest says is left for the owner: nothing is converted
+    mkdirSync(join(s.dir, COPY, "projects"), { recursive: true });
+    writeFileSync(join(s.dir, COPY, "manifest.json"), JSON.stringify({ files: 99, bytes: 1 }));
+    expect(await s.api.tidy()).toMatchObject({ stopped: "copy", moved: 0, pinned: 0 });
+    expect(existsSync(join(s.dir, CONVERTED))).toBe(false);
+    rmSync(join(s.dir, COPY), { recursive: true });
     expect(await s.api.tidy()).toMatchObject({ moved: 1, pinned: 2, stay: 0, deleted: 0, kept: 1, done: true });
     expect(existsSync(join(s.dir, CONVERTED))).toBe(true);
+    expect(JSON.parse(readFileSync(join(s.dir, COPY, "manifest.json"), "utf8"))).toMatchObject({ files: under(join(s.dir, COPY, "projects")).length });
     const copied = under(join(s.dir, COPY)).find(f => f.endsWith("scenes/" + s.scene + ".json"))!;
     expect(readFileSync(copied, "utf8")).toBe(before);
     // from now on every scene names its releases; a named version holds them in its own file
@@ -223,11 +230,17 @@ describe("a store", () => {
     expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toContain("This scene opens read-only");
     const refused = await s.post("scenes/" + s.scene + "/command", { id: "instances.move", args: { instance: wall.id, x: wall.x } });
     expect([refused.ok, refused.error.code]).toEqual([false, "read_only"]);
+    // an assessment is run and read, never saved or configured
+    expect((await s.post("scenes/" + s.scene + "/command", { id: "assessment.run", args: {} })).ok).toBe(true);
+    for (const [id, args] of [["assessment.run", { saveName: "Baseline" }], ["assessment.configure", {}]] as const) {
+      const r = await s.post("scenes/" + s.scene + "/command", { id, args });
+      expect([id, r.ok, r.error?.code]).toEqual([id, false, "read_only"]);
+    }
     expect(await s.api.tidy()).toMatchObject({ stay: 1 });
     expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
     s.api.close();
   }, 120_000);
-  test("the tool, on a copy: what it reads matches the disk, a second run changes nothing; it refuses a folder in use", async () => {
+  test("the tool: what it reads matches the disk, it copies first, a second run changes nothing; it refuses a folder in use", async () => {
     const s = await installation();
     await s.post("projects/command", { id: "project.save", args: { project: s.made.project, scene: s.scene, name: "Then" } });
     // a server holds the folder: the tool is refused, before it reads anything
@@ -240,8 +253,11 @@ describe("a store", () => {
     expect(run.read).toEqual(run.disk);
     expect([run.disk.projects, run.disk.scenes, run.disk.versions]).toEqual([2, 2, 1]);
     expect([run.scenes.converted, run.versions.converted, run.pins.installed, run.pins.released, run.again, run.ok]).toEqual([2, 1, run.pins.builds, run.pins.builds, 0, true]);
-    expect(run.selfCheck).toMatchObject({ unreadable: 0, missingEdition: 0, readOnly: 0, done: true });
-    expect(existsSync(join(s.dir, COPY))).toBe(false);
+    expect([run.unread, run.refusedAgain]).toEqual([[], 0]);
+    expect(run.selfCheck).toMatchObject({ scenes: 2, versions: 1, unreadable: 0, missingEdition: 0, readOnly: 0, done: true });
+    // like the server's first round, it begins with the copy and its manifest, then the marker
+    expect(under(join(s.dir, COPY, "projects")).map(f => readFileSync(f, "utf8")).sort()).toEqual([...before].sort());
+    expect(existsSync(join(s.dir, CONVERTED))).toBe(true);
     const after = under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"));
     expect(after).not.toEqual(before);
     const again = await convert({ data: s.dir, local: true });
@@ -252,5 +268,18 @@ describe("a store", () => {
     writeFileSync(join(s.dir, "projects", "damaged", "project.json"), "{");
     const damaged = await convert({ data: s.dir, local: true });
     expect([damaged.disk.projects, damaged.read.projects, damaged.skipped.projects, damaged.ok]).toEqual([3, 2, 1, false]);
-  }, 180_000);
+    rmSync(join(s.dir, "projects", "damaged"), { recursive: true });
+    // files the store would never read: each listed by its path, and the tool fails
+    const project = dirname(dirname(s.file(s.scene))), scene = readFileSync(s.file(s.scene), "utf8"), rel = (p: string) => relative(join(s.dir, "projects"), p);
+    const odd = [
+      join(s.dir, "projects", "no-project-json", "scenes", "00000000-0000-4000-8000-00000000aa01.json"),   // a project folder without project.json
+      join(s.dir, "projects", ".hidden", "project.json"),                                                    // a project in a dot folder
+      join(project, "scenes", "00000000-0000-4000-8000-00000000aa02.JSON"),                                   // a scene file ending .JSON
+      join(project, "scenes", "nested", "project.json"),                                                      // a project inside another's scenes/
+    ];
+    for (const f of odd) { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, f.endsWith("project.json") ? readFileSync(join(project, "project.json")) : scene); }
+    const strange = await convert({ data: s.dir, local: true });
+    expect([[...strange.unread].sort(), strange.ok]).toEqual([odd.map(rel).sort(), false]);
+    expect(Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "tools", "room-releases.ts"), "--data", s.dir, "--local"]).exitCode).toBe(1);
+  }, 240_000);
 });

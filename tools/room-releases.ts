@@ -1,23 +1,27 @@
-// The one-time rewrite of a store to name releases (component library step 4), for a COPY of a store's folder: to see on real
-// data, before a release, what the server's first round will do. Every stored scene and named version follows to the current
-// releases and comes to name them (its pins), by the same code as the server's housekeeping (server/project-store.ts
-// renewals, server/room-builds.ts). It takes the data folder's lock (a running server holds it) and writes the marker that
-// lets scenes name their releases (server/room-releases.ts CONVERTED); it makes no copy of its own.
+// The one-time rewrite of a store to name releases (component library step 4), meant for a copy of a store's folder: to see on
+// real data, before a release, what the server's first round will do. Every stored scene and named version follows to the
+// current releases and comes to name them (its pins), by the same code as the server's housekeeping (server/project-store.ts
+// renewals, server/room-builds.ts). It takes the data folder's lock (a running server holds it), and it begins as the server's
+// first round does: the copy of the projects with its manifest, checked, then the marker (server/housekeeping.ts
+// copyBeforeReleases). So even on the live folder, with the service stopped, there is a way back.
 //
 //   bun tools/room-releases.ts --data <copy of the rooms folder> --release <release folder>   the public server's layout
 //   bun tools/room-releases.ts --data <copy of a data folder> --local                         a local installation
 //
 // What it prints is comparable with step 0 (work/component-library/step0/COUNTS.md): the projects, scene files, named versions,
-// empty and demo scenes counted on the disk by walking the folder, beside what the store read. It exits 1 when the two differ,
-// when the store or the release store skipped anything, when a second run would change anything, or when the store's own
-// self-check finds a scene it cannot read, one on a build not installed, or one that opens read-only.
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+// empty and demo scenes counted on the disk by walking the folder, beside what the store read. Every file under projects/ is
+// classified: one the store does not read (a project folder without project.json, one in a dot folder or inside another's
+// scenes/, a scene file ending .JSON, anything else) is listed by its path. It exits 1 when any file is unread, when the counts
+// differ, when the store or the release store skipped anything, when a second run would change anything (a scene refused
+// again is counted apart), or when the store's own self-check finds a scene or version it cannot read, one on a build not
+// installed, or one that opens read-only.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { editionOf, sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
 import { lockDataFolder } from "../server/data-lock.ts";
+import { copyBeforeReleases } from "../server/housekeeping.ts";
 import { DEMO_WORKSPACE, ProjectStore } from "../server/project-store.ts";
-import { CONVERTED } from "../server/room-releases.ts";
 
 /** `moved`: of the converted, those that also went to other builds (the rest only came to name their releases). */
 interface Tally { read: number; converted: number; moved: number; unchanged: number; refused: number; unreadable: number }
@@ -34,23 +38,21 @@ function sceneIn(file: string): RoomScene | undefined {
     return scene && Array.isArray(scene.instances) && Array.isArray(scene.people) ? scene : undefined;
   } catch { return undefined; }
 }
-const jsonFiles = (dir: string) => existsSync(dir) ? readdirSync(dir).filter(n => n.endsWith(".json")).map(n => join(dir, n)) : [];
-/** The store counted on the disk, without the store: every folder with a project.json, its scene files and named versions
- *  (a project's own folders are not searched for more projects, the rest is). */
-const OWN = new Set(["scenes", "versions", "dependencies"]);
-function onDisk(projects: string): Counts {
+const all = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? all(join(dir, e.name)) : [join(dir, e.name)]);
+/** The store counted on the disk, without the store: every file named project.json is a project, every .json file (any case)
+ *  in a folder named scenes or versions (any case) a scene or a named version, wherever it lies. */
+function onDisk(files: string[]): Counts {
   const c: Counts = { projects: 0, scenes: 0, versions: 0, empty: 0, demo: 0 };
-  const walk = (dir: string) => {
-    const entries = readdirSync(dir, { withFileTypes: true });
-    if (entries.some(e => e.name === "project.json" && e.isFile())) {
-      c.projects++;
-      let demo = false; try { demo = JSON.parse(readFileSync(join(dir, "project.json"), "utf8")).workspace === DEMO_WORKSPACE; } catch { /* counted, not read */ }
-      for (const f of jsonFiles(join(dir, "scenes"))) { c.scenes++; if (demo) c.demo++; if (sceneIn(f)?.instances.length === 0) c.empty++; }
-      c.versions += jsonFiles(join(dir, "versions")).length;
+  for (const f of files) {
+    const folder = basename(dirname(f)).toLowerCase(), json = f.toLowerCase().endsWith(".json");
+    if (basename(f) === "project.json") c.projects++;
+    else if (json && folder === "versions") c.versions++;
+    else if (json && folder === "scenes") {
+      c.scenes++;
+      if (sceneIn(f)?.instances.length === 0) c.empty++;
+      try { if (JSON.parse(readFileSync(join(dirname(dirname(f)), "project.json"), "utf8")).workspace === DEMO_WORKSPACE) c.demo++; } catch { /* no project of its own */ }
     }
-    for (const e of entries) if (e.isDirectory() && !e.name.startsWith(".") && !OWN.has(e.name.toLowerCase())) walk(join(dir, e.name));
-  };
-  if (existsSync(projects)) walk(projects);
+  }
   return c;
 }
 
@@ -61,13 +63,19 @@ export async function convert(o: { data: string; release?: string; local?: boole
     if (o.release) { const lib = (await import("../server/room-public-library.ts")).openPublicRoomLibrary(resolve(o.release), data); catalog = lib.catalog; releases = lib.health().releases; }
     else if (o.local) catalog = (await (await import("../server/room-library.ts")).loadRoomLibrary(join(data, "build"))).catalog;
     else throw new Error("Give --release <release folder> for the public layout, or --local.");
-    const disk = onDisk(join(data, "projects"));
-    writeFileSync(join(data, CONVERTED), JSON.stringify({ at: new Date().toISOString(), by: "tools/room-releases.ts" }));
+    const root = join(data, "projects"), files = existsSync(root) ? all(root) : [], disk = onDisk(files);
+    if (!copyBeforeReleases(data, what => console.error(JSON.stringify(what)))) throw new Error("The copy of the projects could not be made or checked: nothing was converted.");
     const store = new ProjectStore(data, catalog, () => {}, !!o.release);
+    // every file the store reads: each project's own files, its scenes and named versions, and the list of workspaces
+    const read = new Set<string>([join(root, "workspaces.json")]);
+    for (const p of store.list()) for (const name of ["project.json", "project.md", "assessment.json", join("dependencies", "embedded.json")]) read.add(join(root, p.folder, name));
+    for (const item of store.renewals()) if (item.file) read.add(item.file);
     const installed = new Set(catalog.releases.map(r => r.id));
     const out = {
       disk,
       read: { projects: 0, scenes: 0, versions: 0, empty: 0, demo: 0 } as Counts,
+      /** files under projects/ the store does not read, by path */
+      unread: files.filter(f => !read.has(f)).map(f => relative(root, f)),
       skipped: store.health().skipped,
       releases,
       scenes: tally(), versions: tally(), demo: tally(), other: tally(),
@@ -75,8 +83,9 @@ export async function convert(o: { data: string; release?: string; local?: boole
       /** every build a scene or version names before: installed here, and the release it stands for (its second key) */
       pins: { builds: 0, installed: 0, released: 0 },
       renamed: 0, limited: 0,
-      /** files a second run would write (none), and what the store's self-check finds after */
-      again: 0,
+      /** files a second run would write (none), scenes and versions it refuses again (they stay on their builds), and what the
+       *  store's self-check finds after */
+      again: 0, refusedAgain: 0,
       selfCheck: undefined as unknown,
       ok: false,
     };
@@ -91,12 +100,12 @@ export async function convert(o: { data: string; release?: string; local?: boole
       for (const b of builds) { out.pins.builds++; if (installed.has(b)) out.pins.installed++; if (catalog.editions.of(b)) out.pins.released++; }
       for (const e of new Set(builds.map(editionOf))) { const t = out.editions[e] ??= tally(); t.read++; t[k]++; if (r.state === "moved") t.moved++; }
     }
-    for (const item of store.renewals()) if (item.file && item.renew().state !== "same") out.again++;
+    for (const item of store.renewals()) if (item.file) { const state = item.renew().state; if (state === "stays") out.refusedAgain++; else if (state !== "same") out.again++; }
     await store.selfCheck(0, () => false);
     const check = store.health().selfCheck!;
     out.selfCheck = check;
     out.skipped = store.health().skipped;
-    out.ok = (Object.keys(disk) as (keyof Counts)[]).every(k => disk[k] === out.read[k]) && Object.values(out.skipped).every(n => n === 0) &&
+    out.ok = !out.unread.length && (Object.keys(disk) as (keyof Counts)[]).every(k => disk[k] === out.read[k]) && Object.values(out.skipped).every(n => n === 0) &&
       !releases?.skipped && out.again === 0 && check.unreadable === 0 && check.readOnly === 0 && check.missingEdition === 0;
     return out;
   } finally { unlock(); }
