@@ -258,9 +258,12 @@ async function serverHealth(u: string, revision: string, healthMs: number): Prom
 }
 /** The format of the scene API whose routes sceneChecks reads. */
 export const ROOM_FORMAT = ROOM_SCHEMA;
-/** The public scene API, read only: health format, the shared workspace and one of its scenes, the installed editions, the command
- *  catalogue, the agent guide and the homepage. Every check is required. */
-async function sceneChecks(u: string, server: { format: string; releases: { id: string; digest: string }[] }): Promise<Check[]> {
+/** How long the stored data's check may take after the switch: the server opens every stored scene once, 20 ms apart
+ *  (LIMITS.selfCheckPauseMs; 112 scenes in December 2026). */
+export const SELF_CHECK_MS = 60_000;
+/** The public scene API, read only: health format, the stored data as this release reads it, the shared workspace and one of its
+ *  scenes, the installed editions, the command catalogue, the agent guide and the homepage. Every check is required. */
+async function sceneChecks(u: string, server: { format: string; releases: { id: string; digest: string }[] }, selfCheckMs = SELF_CHECK_MS): Promise<Check[]> {
   const out: Check[] = [];
   const read = async (url: string) => {
     const r = await get(url), body: any = r.status === 200 ? await r.json().catch(() => null) : (await r.arrayBuffer(), null);
@@ -275,6 +278,18 @@ async function sceneChecks(u: string, server: { format: string; releases: { id: 
   await check(`server: api/health reports the format ${server.format}`, u + "api/health", async () => {
     const h = await read(u + "api/health");
     return h.format === server.format ? true : `reports format ${h.format}`;
+  });
+  // the server's own look at every stored scene (server/project-store.ts selfCheck), and the release store (component library
+  // step 4): none it cannot read, none on an edition it lacks, none read-only, no stored release skipped
+  await check("server: every stored scene opens and can be edited, every stored release verifies", u + "api/health", async () => {
+    for (const t = Date.now(); ; await sleep(1000)) {
+      const h = await read(u + "api/health"), c = h?.store?.selfCheck, skipped = h?.library?.releases?.skipped;
+      if (c?.done) {
+        const wrong = [["unreadable", c.unreadable], ["on a missing edition", c.missingEdition], ["read-only", c.readOnly], ["stored releases skipped", skipped]].filter(([, n]) => n !== 0);
+        return wrong.length ? wrong.map(([what, n]) => `${n ?? "no count of"} ${what}`).join(", ") : true;
+      }
+      if (Date.now() - t >= selfCheckMs) return `the stored scenes' check was not done after ${selfCheckMs / 1000} s`;
+    }
   });
   let ws = "", scene = "";
   const listed = await check("server: api/workspaces lists the shared workspace", u + "api/workspaces", async () => {

@@ -20,12 +20,13 @@ const expect = (what: string, cond: boolean, detail = "") => { cond ? pass++ : f
 
 /** A stand-in Synergon server: answers /api/health with `status` and `revision()`, and the read-only scene API that the checks of the live
  *  site ask besides the health: the shared workspace, its tree, one scene's meta, the catalog and the command catalogue. `workspaces` false:
- *  no hierarchy (404), as the server of a release before it. */
+ *  no hierarchy (404), as the server of a release before it. `readOnly`: how many stored scenes its own check finds read-only. */
 const WS = "00000000-0000-4000-8000-000000000001", PROJECT = "6f1c2a3e-5b7d-4c9a-8e0f-1a2b3c4d5e6f", SCENE = "7a2d3b4f-6c8e-4dab-9f10-2b3c4d5e6f70";
-function fakeApi(status: () => number, revision: () => string, workspaces = true) {
+function fakeApi(status: () => number, revision: () => string, workspaces = true, readOnly = 0) {
   return Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
     const p = new URL(req.url).pathname;
-    if (p === "/api/health") return Response.json({ ok: true, revision: revision(), format: version.server?.format, mode: "deployed" }, { status: status() });
+    if (p === "/api/health") return Response.json({ ok: true, revision: revision(), format: version.server?.format, mode: "deployed",
+      library: { releases: { releases: 12, skipped: 0 } }, store: { selfCheck: { unreadable: 0, missingEdition: 0, readOnly, done: true } } }, { status: status() });
     if (p === "/api/catalog") return Response.json({ releases: version.server?.releases.map((r: { id: string; digest: string }) => ({ ...r, modelUrl: `/api/library/${r.digest}/model.glb` })) });
     if (p === "/api/commands") return Response.json({ commands: ["instances.move", "assessment.run"].map(id => ({id})) });
     if (!workspaces) return new Response("not found", { status: 404 });
@@ -135,13 +136,22 @@ writeFileSync(join(oldDist, "version.json"), JSON.stringify(noServer, null, 1) +
   const asked: string[] = [], inner = fakeApi(() => 200, () => version.revision), api = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) { asked.push(`${req.method} ${new URL(req.url).pathname}`); return inner.fetch(req); } });
   const s = serveFolder(dist, "/", { api: `http://127.0.0.1:${api.port}` });
   const r = await run("8. what the checks ask of the server", s, version);
-  const names = ["server: api/health reports the format", "server: api/workspaces", "server: the shared workspace's tree", "server: scene metadata", "server: installed public room editions", "server: public scene command catalogue", "agent guide, homepage"];
+  const names = ["server: api/health reports the format", "server: every stored scene opens", "server: api/workspaces", "server: the shared workspace's tree", "server: scene metadata", "server: installed public room editions", "server: public scene command catalogue", "agent guide, homepage"];
   expect("the hierarchy, a scene's meta, catalog, commands and guide are checked and ok", names.every((n) => r.get(n)?.ok === true), r.checks.map((c) => `${c.what}: ${c.detail}`).join("; "));
   expect("all required checks pass", r.failed.length === 0, r.failed.map((c) => c.what + ": " + c.detail).join("; "));
   expect("the deploy only reads", asked.every((a) => a.startsWith("GET ")), asked.join(", "));
   expect("no scene is opened live or edited", !asked.some((a) => /\/(live|command|mcp|state)$/.test(a)), asked.join(", "));
   expect("no removed address is asked", !asked.some((a) => a.includes("/api/room") || ["/api/live", "/api/command", "/api/mcp"].some((p) => a.endsWith(" " + p))), asked.join(", "));
   s.server.stop(true); api.stop(true); inner.stop(true);
+}
+// 9. a server whose own check finds a stored scene read-only (a release it names does not verify): the deploy goes back
+{
+  const api = fakeApi(() => 200, () => version.revision, true, 1);
+  const s = serveFolder(dist, "/", { api: `http://127.0.0.1:${api.port}` });
+  const r = await run("9. a stored scene that opens read-only", s, version);
+  const c = r.get("server: every stored scene opens");
+  expect("the stored data check fails, is required and says why", c?.ok === false && c.required && c.detail === "1 read-only", c?.detail);
+  s.server.stop(true); api.stop(true);
 }
 // 10. the way back of a failed deploy: never to a release that cannot read what the failed one may have written
 {
