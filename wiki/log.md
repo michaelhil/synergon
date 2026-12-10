@@ -2578,3 +2578,19 @@ Two narrow faults and three smaller points (still on the branch, not released):
 - **The copy**: the health says whether it is there (`copy`), and `--stored` requires it until the owner removes it; then
   `--stored --copy-removed` confirms the removal. A manifest without a SHA-256 per file makes the copy again (no marker yet).
 - **`--stored` says why it waits** ("a round not done: scenes open", a yes or no, never a count).
+
+## 2026-12-10 · Component library step 4: the fifth fix round
+
+A fourth reviewer confirmed round 4 and found the public health still telling the store's size in two ways (still on the
+branch, not released):
+
+- **No public count that grows with the store**: on the public site `store.conversion` says `allConverted` and `refused` as
+  yes or no, and so do `store.house.stay` and `limited` and `selfCheck.readOnly`; a local server keeps the numbers. A
+  restart in the middle of the first round showed how many scenes were left; it no longer can. The health hides counts,
+  not timing (wiki). `--stored` reads either form and says "some refused".
+- **An open scene no longer holds the conversion up**: a scene that only comes to name its releases gets them though it is
+  open (its record does not change); only a real move waits for its visitor.
+- **Tests** for a restart in the middle of the first round and for scenes open during it, against the public health, and a
+  second follow of a stored record changing nothing.
+- **Every browser of `bun run check` reaches only this machine** (a proxy that does not exist for every other host, and
+  request interception in the Playwright check).
