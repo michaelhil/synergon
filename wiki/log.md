@@ -2739,3 +2739,14 @@ go; then `bun run deploy --stored --copy-removed`.
   brings it back with every name on the new build. The history no longer keeps old builds named after a round, and an
   earlier state whose release does not open here ends the history instead of being moved
   ([workspaces, projects and scenes](50-implementation/workspaces-projects-scenes.md)).
+
+## 2026-12-10 · Component library step 5, piece E2: the readers on the scene of parts (on the branch, not released)
+
+- **Every server reader takes the scene's view**, built from the scene of parts; the record holds only the scene of parts
+  and its history.
+- **A cable that waits says why** ([remote commands](80-reference/remote-commands.md)): for a part not in the scene, for a
+  port or socket its build does not have (the package's check of the connection's ends), or `no_place` for a port its
+  build has but cannot place in the room. `layer.list` no longer reports `malformed`.
+- **A saved assessment stores the scene of parts** as it was, and is replayed only on the exact releases its lock names
+  ([assessment](50-implementation/assessment.md)). The golden fixture was written again in that shape, after a probe showed
+  the same report.

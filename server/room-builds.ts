@@ -22,7 +22,7 @@ import { contentShapeOk, type SceneContent } from "../shared/room-content.ts";
 import { editionOf, SEATED, STANDING, type RoomCatalog, type RoomInstance, type RoomPerson, type RoomRelease } from "../shared/room.ts";
 import { isAsset, isPerson, lockOrder, plain, type SceneConnection, type SceneDoc, type ScenePart } from "../shared/scene.ts";
 import { view } from "../shared/scene-view.ts";
-import { flatOf, recordOf, ROOM_HISTORY, RoomError, validateInstance, validatePeople, type RoomRecord } from "./room-model.ts";
+import { draftView, recordOf, ROOM_HISTORY, RoomError, validateInstance, validatePeople, type RoomRecord } from "./room-model.ts";
 import { lockBuild } from "./scene-lock.ts";
 import { idOfKey, isCablingPrior, lockChangeOf, spotOf, treePriors, type TreePrior } from "./scene-edit.ts";
 
@@ -247,7 +247,7 @@ export function followDoc(doc: SceneDoc, catalog: RoomCatalog, removed: Readonly
   }
   // The rules every edit is held to. The people are not solved here: one solve takes up to a second on a cold server, and the
   // current packages are the ones every other person is drawn from.
-  try { const f = flatOf(d, editions); for (const i of f.instances) validateInstance(f, catalog, i); validatePeople(f, catalog); }
+  try { const f = draftView(d, editions); for (const i of f.assets) validateInstance(f, catalog, i); validatePeople(f, catalog); }
   catch (e) { throw stays(e instanceof Error ? e.message : String(e)); }
   return { doc: d, counts: count, renames, ids };
 }

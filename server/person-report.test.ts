@@ -8,6 +8,7 @@ import type { RoomCatalog } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
 import { loadRoomLibrary } from "./room-library.ts";
 import { newRoom, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
+import { viewOf } from "./test-stored.ts";
 
 let dir = "", catalog: RoomCatalog;
 beforeAll(async () => { dir = mkdtempSync(join(tmpdir(), "person-report-")); catalog = (await loadRoomLibrary(join(dir, "build"))).catalog; }, 120_000);
@@ -127,7 +128,7 @@ describe("in a chair, standing, and who is named", () => {
   });
   test("everyone by default, in words only; one part on request; nobody and an unknown name are refused", () => {
     const s = scene("demo"), all = s.call("person.report");
-    expect(all.people.map((p: any) => p.person)).toEqual(s.record.scene.people.map(p => p.id));
+    expect(all.people.map((p: any) => p.person)).toEqual(viewOf(s.record, catalog).people.map(p => p.id));
     expect(Object.keys(all.measured_from)).toEqual(["station", "task chair", "standing"]);
     expect(all.people.every((p: any) => p.numbers === undefined && p.text.length > 100)).toBe(true);
     expect(JSON.stringify(all).length).toBeLessThan(16_000);                                  // seven people; with the numbers it is about 35 KB

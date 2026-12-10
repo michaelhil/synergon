@@ -23,9 +23,10 @@
 // Every change is one design.set command (shared/room-design.ts; one undoable edit of that object).
 import { h } from './dom.ts';
 import { action, icon, iconAction, store, stored } from './room-controls.ts';
-import { DESIGN_CYCLE, DESIGN_LIMITS, ROOM_OBJECT, decisionState, designCounts, designObjects, designOf, designStatus, overdue, settled,
+import { DESIGN, DESIGN_CYCLE, DESIGN_LIMITS, ROOM_OBJECT, decisionState, designCounts, designObjects, designOf, designStatus, overdue, settled,
   type Decision, type DecisionState, type DesignMark, type DesignObject, type DesignPrev, type DesignState, type DesignStatus } from '../../shared/room-design.ts';
 import type { RoomRelease, RoomScene } from '../../shared/room.ts';
+import { designSceneOf } from './room-design-look.ts';
 
 type Args = Record<string, unknown>;
 export interface DesignPanelHost {
@@ -123,7 +124,7 @@ export function createDesignPanel(host: DesignPanelHost) {
   function now() {
     const scene = host.scene(), from = [scene.instances, scene.room, scene.layers, host.releases()];
     if (!last || from.some((x, i) => x !== last!.from[i])) {
-      const objects = designObjects(scene, host.releases()), stored = designOf(scene);
+      const objects = designObjects(designSceneOf(scene), host.releases()), stored = designOf(scene.layers?.[DESIGN]);
       last = { from, objects, stored, items: objects.flatMap(o => o.decisions.map(d => ({ o, d, s: decisionState(stored[o.id], d) }))) };
     }
     return last;

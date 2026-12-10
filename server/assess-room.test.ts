@@ -10,16 +10,19 @@ import { join } from "node:path";
 import { ASSESS } from "../shared/assess/params.ts";
 import { zone } from "../shared/assess/measures.ts";
 import type { CheckReply, Finding } from "../shared/assess/reply.ts";
-import type { RoomCatalog, RoomScene } from "../shared/room.ts";
+import type { RoomCatalog } from "../shared/room.ts";
+import type { SceneView } from "../shared/scene-view.ts";
 import { eyeName, sayValue, worstEye, zoneEdges } from "../viewer/src/assess-geometry.ts";
 import { arc3, inZone3, placeIn, roomShapes, sayLimit, sayMeasured, stamp, summaryEyes, zone3 } from "../viewer/src/assess-room.ts";
 import { CENTRE_PATCH } from "../viewer/src/room-assess-3d.ts";
 import { createViewingCheck } from "./assess.ts";
 import { loadRoomLibrary } from "./room-library.ts";
 import { newRoom } from "./room-model.ts";
+import { viewOf } from "./test-stored.ts";
 
 let catalog: RoomCatalog, reply: CheckReply;
-const demo = (): RoomScene => newRoom("5c1e0a11-0d00-4000-8000-000000000002", "Control room", catalog, "small").scene;
+/** The demo's view: a new scene each time, so a test may change it in place. */
+const demo = (): SceneView => viewOf(newRoom("5c1e0a11-0d00-4000-8000-000000000002", "Control room", catalog, "small"), catalog);
 beforeAll(async () => {
   const dir = mkdtempSync(join(tmpdir(), "synergon-assess-room-"));
   catalog = (await loadRoomLibrary(join(dir, "build"))).catalog;
@@ -223,7 +226,7 @@ test("the long dash, dot of a reference axis: three's fat-line shader has each r
 test("a name written by a person is in no label of the room's drawing", () => {
   const scene = demo(), SENTINEL = "ZZ-SENTINEL-<script>alert(1)</script>\"'&-ZZ";
   scene.name = SENTINEL;
-  for (const i of scene.instances) i.label = SENTINEL + " " + i.id;
+  for (const i of scene.assets) i.label = SENTINEL + " " + i.id;
   for (const p of scene.people) p.label = SENTINEL + " " + p.id;
   const planted = createViewingCheck()(scene, catalog, { id: "assessment.check", args: {} });
   expect(Object.values(planted.labels).every(l => l.startsWith("ZZ-SENTINEL"))).toBe(true);

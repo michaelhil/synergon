@@ -3,13 +3,18 @@
 // the layer.* edits; viewers draw what layer.list returns.
 //
 // Cords run under a raised floor when the scene has one (down at each end, across in the void), else along the floor.
-// Stored (scene.layers.cabling, read leniently): floor {void}, paths {id: {kind, points, section, carries, label?}},
-// links {W001: {from: {instance, port}, to: {instance, port}, cable, via?}}. Derived, never stored: everything else.
+// Stored in the scene of parts (shared/scene.ts): the room's raised_floor {void}, tray parts {way, points, section,
+// carries, label?} and the scene's connections {W001: {a: {part, port}, b: {part, port}, carrier, via?}}; resolveCabling
+// reads them from the scene's view (CablingScene). A cable waits, always saying why, for an end the package's ends()
+// finds fault with, or for a port its build has but cannot place in the room ("no place for the port", DESIGN-v6
+// section 3). Derived, never stored: everything else. CablingLayer below is the edit commands' words (layer.set,
+// layer.connect), TEMPORARY until the layer edits write the tree directly (piece E3).
 // Ports belong to the releases (RoomRelease.ports, D_ datums with a port table); a port with count n is addressed D_id#k.
 // Numbers: assets/manikin/params/runtime-cabling.toml. The cable types' words (name, system, installed or cord) are below.
 import raw from "../assets/manikin/params/runtime-cabling.toml";
 import { stripRuntime } from "./runtime-params.ts";
-import type { RoomPoint, RoomPort, RoomRelease, RoomScene } from "./room.ts";
+import type { RoomInstance, RoomPoint, RoomPort, RoomRelease, RoomScene } from "./room.ts";
+import type { RoomPart, SceneConnection, TrayPart } from "./scene.ts";
 import { socket } from "./components/src/place.ts";
 
 export const CABLING = "cabling";
@@ -202,24 +207,33 @@ export interface CablingView {
   waiting: string[];
   problems: CablingProblem[];
   totals: { cable: string; label: string; count: number; metres: number }[];
-  malformed?: boolean;
 }
 
-/** Everything about a scene's cabling: ports, paths with fill, cables with routes and lengths, problems, totals. */
-export function resolveCabling(scene: Pick<RoomScene, "instances" | "layers">, world: CablingWorld): CablingView {
-  const block = cablingOf(scene), layer = block ?? {}, problems: CablingProblem[] = [];
-  if (!block) problems.push({ code: "malformed", subject: CABLING, message: "The scene's cabling block cannot be read; it is kept as it is.", hint: "Replace it with layer.set." });
-  const voidDepth = layer.floor && fin(layer.floor.void) ? layer.floor.void : 0;
-  const pathEntries = Object.entries(layer.paths ?? {}).filter(([, p]) => plain(p) && Array.isArray(p.points) && p.points.length >= 2 && p.points.every(point));
-  const label = (id: string) => scene.instances.find(i => i.id === id)?.label ?? id;
+/** What the cabling reads of a scene (its view): the placed assets, the room's raised floor, the trays and the connections. */
+export interface CablingScene { assets: readonly RoomInstance[]; room: Pick<RoomPart, "raised_floor">; trays: Record<string, TrayPart>; connections: Record<string, SceneConnection> }
+/** Why a connection waits, from the package's check of its ends against the parts' locked releases (ends()): the end that
+ *  fails, the finding's code and its words. */
+export type CablingWait = { side: "a" | "b"; code: string; text: string };
+/** Everything about a scene's cabling: ports, paths with fill, cables with routes and lengths, problems, totals. A cable
+ *  waits, always with the reason, when `waits` names it (an end the package's ends() finds fault with: a part not in the
+ *  scene, a port or socket its build does not have), or when the port's room point cannot be computed (no place for the
+ *  port: the build has the port but no frame that can be placed; DESIGN-v6 section 3). */
+export function resolveCabling(scene: CablingScene, world: CablingWorld, waits: ReadonlyMap<string, CablingWait> = new Map()): CablingView {
+  const problems: CablingProblem[] = [];
+  const voidDepth = scene.room.raised_floor && fin(scene.room.raised_floor.void) ? scene.room.raised_floor.void : 0;
+  const pathEntries = Object.entries(scene.trays).map(([id, t]) => [id, { kind: t.way, points: t.points, section: t.section, carries: t.carries, ...(t.label !== undefined && { label: t.label }) }] as [string, CablingPath])
+    .filter(([, p]) => Array.isArray(p.points) && p.points.length >= 2 && p.points.every(point));
+  const byId = new Map(scene.assets.map(i => [i.id, i])), label = (id: string) => byId.get(id)?.label ?? id;
+  const links = scene.connections;
 
   // ports and where they are
-  const ports: CablingView["ports"] = [], byKey = new Map<string, CablingView["ports"][number]>();
-  for (const i of scene.instances) {
+  const ports: CablingView["ports"] = [], byKey = new Map<string, CablingView["ports"][number]>(), unplaced = new Set<string>();
+  for (const i of scene.assets) {
     const release = world.release(i.id);
     for (const p of release?.ports ?? []) {
       let at: RoomPoint;
-      try { at = roundPoint(world.point(i.id, p.id)); } catch { continue; }
+      // a port the build has but cannot place in the room: its cables wait, and say why
+      try { at = roundPoint(world.point(i.id, p.id)); } catch { unplaced.add(i.id + "/" + p.id); continue; }
       for (const name of socketsOf(p)) {
         const row = { instance: i.id, label: i.label, port: p.id, name, class: p.class, dir: p.dir, wiring: p.wiring, at, links: [] as string[],
           ...(p.load !== undefined ? { load: p.load } : {}), ...(p.rating !== undefined ? { rating: p.rating } : {}) };
@@ -230,15 +244,17 @@ export function resolveCabling(scene: Pick<RoomScene, "instances" | "layers">, w
 
   // cables: route, length, problems
   const cables: CableRow[] = [], waiting: string[] = [], use = new Map<string, string[]>();
-  for (const [id, l] of Object.entries(layer.links ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
-    if (!plain(l) || !plain(l.from) || !plain(l.to)) continue;
-    const a = byKey.get(l.from.instance + "/" + l.from.port), b = byKey.get(l.to.instance + "/" + l.to.port);
-    const type = CABLE_TYPES[l.cable], nums = N.cables[l.cable];
-    if (!a || !b) {
+  for (const [id, l] of Object.entries(links).sort(([a], [b]) => a.localeCompare(b))) {
+    const a = byKey.get(l.a.part + "/" + l.a.port), b = byKey.get(l.b.part + "/" + l.b.port), why = waits.get(id);
+    const type = CABLE_TYPES[l.carrier], nums = N.cables[l.carrier];
+    if (why || !a || !b) {
       waiting.push(id);
-      const gone = !a ? l.from : l.to, here = scene.instances.some(i => i.id === gone.instance);
-      problems.push({ code: "dangling", subject: id, message: id + " waits for " + (here ? "the port " + gone.port + " of " + label(gone.instance) : gone.instance + ", which is not in the scene") + ".",
-        hint: here ? "Connect it to an existing port, or remove it with layer.set." : "Undo the removal, or remove the cable with layer.set." });
+      const gone = why ? l[why.side] : !a ? l.a : l.b, here = byId.has(gone.part), port = gone.port.split("#")[0]!;
+      const fix = "Connect it to an existing port, or remove it with layer.set.";
+      problems.push(!here ? { code: "dangling", subject: id, message: id + " waits for " + gone.part + ", which is not in the scene.", hint: "Undo the removal, or remove the cable with layer.set." }
+        : why ? { code: "dangling", subject: id, message: id + " waits: " + why.text + ".", hint: fix }
+        : unplaced.has(gone.part + "/" + port) ? { code: "no_place", subject: id, message: id + " waits: no place for the port " + gone.port + " of " + label(gone.part) + " (its build has the port, but no frame of it can be placed in the room).", hint: "Swap " + label(gone.part) + " for a build that places the port, or connect the cable elsewhere." }
+        : { code: "dangling", subject: id, message: id + " waits for the port " + gone.port + " of " + label(gone.part) + ".", hint: fix });
       continue;
     }
     a.links.push(id); b.links.push(id);
@@ -273,8 +289,8 @@ export function resolveCabling(scene: Pick<RoomScene, "instances" | "layers">, w
     const runWithBends = install === "fixed" ? run * (1 + R.bends) : run, total = runWithBends + drops + slack;
     const order = install === "cord" ? R.stock.find(s => s >= total - 1e-9) ?? Math.ceil(total) : undefined;
     if (nums && nums.max > 0 && total > nums.max + 1e-9)
-      flag({ code: "too_long", subject: id, message: id + " (" + (type?.label ?? l.cable) + ") is " + round(total, 1) + " m; it reaches at most " + nums.max + " m.", measured: round(total, 2), limit: nums.max, unit: "m", ...(type?.hint ? { hint: type.hint } : {}) });
-    cables.push({ id, cable: l.cable, label: type?.label ?? l.cable, system, install, from: { ...l.from, label: a.label }, to: { ...l.to, label: b.label },
+      flag({ code: "too_long", subject: id, message: id + " (" + (type?.label ?? l.carrier) + ") is " + round(total, 1) + " m; it reaches at most " + nums.max + " m.", measured: round(total, 2), limit: nums.max, unit: "m", ...(type?.hint ? { hint: type.hint } : {}) });
+    cables.push({ id, cable: l.carrier, label: type?.label ?? l.carrier, system, install, from: { instance: l.a.part, port: l.a.port, label: a.label }, to: { instance: l.b.part, port: l.b.port, label: b.label },
       via, route: route.map(roundPoint), under: route.some(p => p[2] < -1e-6),
       length: { run: round(runWithBends, 2), drops: round(drops, 2), slack: round(slack, 2), total: round(total, 2), ...(order !== undefined ? { order } : {}) }, problems: rowProblems });
   }
@@ -282,7 +298,7 @@ export function resolveCabling(scene: Pick<RoomScene, "instances" | "layers">, w
   // paths: length and fill (installed cables only)
   const paths: CablingView["paths"] = pathEntries.map(([id, p]) => {
     const on = use.get(id) ?? [], area = fin(p.section?.[0]) && fin(p.section?.[1]) ? p.section[0] * p.section[1] * 1e6 : 0;
-    const used = on.reduce((s, cid) => { const od = N.cables[layer.links![cid]!.cable]?.od ?? 0; return s + Math.PI * od * od / 4; }, 0);
+    const used = on.reduce((s, cid) => { const od = N.cables[links[cid]!.carrier]?.od ?? 0; return s + Math.PI * od * od / 4; }, 0);
     const fill = area > 0 ? used / area : 0;
     if (fill > R0.fill_limit + 1e-9) problems.push({ code: "over_fill", subject: id, message: id + " is " + Math.round(fill * 100) + " % full; the design limit is " + Math.round(R0.fill_limit * 100) + " %.",
       measured: round(fill, 3), limit: R0.fill_limit, unit: "ratio", hint: "Add a second path, choose a larger section, or route some cables via another path." });
@@ -299,7 +315,7 @@ export function resolveCabling(scene: Pick<RoomScene, "instances" | "layers">, w
 
   const totals = new Map<string, { cable: string; label: string; count: number; metres: number }>();
   for (const c of cables) { const t = totals.get(c.cable) ?? { cable: c.cable, label: c.label, count: 0, metres: 0 }; t.count++; t.metres = round(t.metres + (c.length.order ?? c.length.total), 1); totals.set(c.cable, t); }
-  return { floor: voidDepth ? { void: voidDepth } : null, ports, paths, cables, waiting, problems, totals: [...totals.values()].sort((a, b) => a.cable.localeCompare(b.cable)), ...(block ? {} : { malformed: true }) };
+  return { floor: voidDepth ? { void: voidDepth } : null, ports, paths, cables, waiting, problems, totals: [...totals.values()].sort((a, b) => a.cable.localeCompare(b.cable)) };
 }
 const R0 = CABLING_RULES;
 
@@ -329,7 +345,7 @@ function nearestPair(line: RoomPoint[], other: RoomPoint[]) {
 
 /** The power drawn below a port: through links from an out port to an in port, the far asset's own load and everything
  *  its own out ports feed (a floor box passes its feed to its sockets). */
-function powerLoads(scene: Pick<RoomScene, "instances">, world: CablingWorld, cables: CableRow[], byKey: Map<string, CablingView["ports"][number]>) {
+function powerLoads(_scene: CablingScene, world: CablingWorld, cables: CableRow[], byKey: Map<string, CablingView["ports"][number]>) {
   const power = cables.filter(c => c.system === "power");
   const downstream = (key: string) => power.flatMap(c => {
     const a = c.from.instance + "/" + c.from.port, b = c.to.instance + "/" + c.to.port;
@@ -368,7 +384,7 @@ export function nextCableId(layer: CablingLayer, taken: string[] = []): string {
  *  asset's), optionally only on `to`. A device's ports get cords; an equipment's feed and its outlets in use get installed
  *  cables to other equipment of another kind (a floor box to the board and the rack). Returns the new links (ids made
  *  here) and what was skipped, with why. The layer is not changed. */
-export function planConnections(scene: Pick<RoomScene, "instances">, world: CablingWorld, layer: CablingLayer, from: string, to?: string) {
+export function planConnections(assets: readonly RoomInstance[], world: CablingWorld, layer: CablingLayer, from: string, to?: string) {
   const draft: CablingLayer = { ...layer, links: { ...layer.links } };
   const made: Record<string, CablingLink> = {}, skipped: { port: string; why: string }[] = [];
   const own = world.release(from), isEquipment = (id: string) => !!world.release(id)?.layer;
@@ -385,7 +401,7 @@ export function planConnections(scene: Pick<RoomScene, "instances">, world: Cabl
     }
     const here = world.point(from, p.id);
     let best: { instance: string; socket: string; port: RoomPort; d: number } | undefined;
-    for (const i of scene.instances) {
+    for (const i of assets) {
       if (i.id === from || (to && i.id !== to) || !isEquipment(i.id)) continue;
       const r = world.release(i.id)!;
       if (install === "fixed" && r.asset === own?.asset) continue;     // a floor box is fed from the board, not from another floor box

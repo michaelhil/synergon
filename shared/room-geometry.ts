@@ -1,5 +1,5 @@
-import { roomPoint, type RoomInstance, type RoomRelease, type RoomScene } from "./room.ts";
-import { clean, openingSpan, type XY } from "./room-shape.ts";
+import { roomPoint, type RoomInstance, type RoomRelease } from "./room.ts";
+import { clean, type OpeningSpan, type XY } from "./room-shape.ts";
 
 export interface DoorGap { metres: number; edges: [string, string]; points: [XY, XY] }
 export interface DoorClearance extends DoorGap { opening: DoorGap & { blockers: string[] } }
@@ -65,15 +65,15 @@ function gap(p: Footprint, lo: number, hi: number, hit?: Intersection): DoorGap 
  * The first point of the approach is always on the threshold. Equal-width openings use the one nearer the wall's start
  * (the western one on a rectangle's south wall). Worked in the doorway's own frame (x along its wall from the wall's
  * first point, y into the room), so the door may be on any wall of the room's outline; points come back in room metres. */
-export function doorClearance(scene: RoomScene, instance: RoomInstance, releases: RoomRelease[]): DoorClearance {
-  const span = openingSpan(scene.room, "door")!, { wall } = span, lo = span.from, hi = span.to;
+export function doorClearance(door: OpeningSpan, assets: readonly RoomInstance[], instance: RoomInstance, releases: RoomRelease[]): DoorClearance {
+  const span = door, { wall } = span, lo = span.from, hi = span.to;
   // a wall running east from the room's origin (a rectangle's south wall) is already the doorway's frame
   const plain = wall.along[0] > 1 - 1e-12 && !wall.a[0] && !wall.a[1];
   const jambs = wall.along[0] > 1 - 1e-9 ? ["door/west-jamb", "door/east-jamb"] : ["door/first-jamb", "door/second-jamb"];
   const toDoor = ([x, y]: XY): XY => [(x - wall.a[0]) * wall.along[0] + (y - wall.a[1]) * wall.along[1], (x - wall.a[0]) * wall.inward[0] + (y - wall.a[1]) * wall.inward[1]];
   const toRoom = ([u, v]: XY): XY => [clean(wall.a[0] + wall.along[0] * u + wall.inward[0] * v), clean(wall.a[1] + wall.along[1] * u + wall.inward[1] * v)];
   const back = <T extends DoorGap>(g: T): T => plain ? g : { ...g, points: [toRoom(g.points[0]), toRoom(g.points[1])] };
-  const footprints = scene.instances.map(item => {
+  const footprints = assets.map(item => {
     const release = releases.find(r => r.id === item.release);
     if (!release) throw new Error("Missing pinned release " + item.release);
     const f = footprint(item, release);

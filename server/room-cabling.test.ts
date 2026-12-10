@@ -5,7 +5,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRoomLibrary } from "./room-library.ts";
-import { newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
+import { cablingView, flatOf, newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
+import { viewOf } from "./test-stored.ts";
 import { sceneShape } from "./project-package.ts";
 import { roomToolList } from "../shared/room-commands.ts";
 import type { RoomCatalog } from "../shared/room.ts";
@@ -51,13 +52,13 @@ describe("editing", () => {
   test("layer.set fixes the too-long cord with HDBaseT in one undoable edit; undo brings it back", () => {
     const start = demo();
     const fixed = run(start, "layer.set", { links: { W011: { ...W011, cable: "video-hdbaset" } } });
-    expect(fixed.recorded).toBe(start.scene.version + 1);
+    expect(fixed.recorded).toBe(start.doc.version + 1);
     expect(fixed.result.cabling.problems).toEqual([]);
     const row = run(fixed.record, "layer.list").result.cables.find((c: any) => c.id === "W011");
     expect(row).toMatchObject({ cable: "video-hdbaset", install: "fixed", via: ["T1"], under: true });
     expect(fixed.record.history.at(-1)!.key).toBe("layer/cabling");
     const undone = run(fixed.record, "undo", {});
-    expect((undone.record.scene.layers as any).cabling.links.W011.cable).toBe("video-hdmi");
+    expect(viewOf(undone.record, catalog).connections.W011!.carrier).toBe("video-hdmi");
   });
   test("layer.connect plans an asset's unconnected ports and numbers new cables after the highest", () => {
     let r = demo();
@@ -98,6 +99,33 @@ describe("editing", () => {
     const back = run(gone.record, "undo", {});
     expect(run(back.record, "layer.list").result.waiting).toEqual([]);
   });
+  test("a cable whose part is still there but whose port its new build lacks waits with the package's finding; a removed part's cable says it is not in the scene", () => {
+    const build = (asset: string) => catalog.releases.find(x => x.id.startsWith(asset + "@") && !x.retained)!;
+    const supervisor = build("supervisor-desk"), operator = build("operator-desk");
+    // the supervisor desk has a video port, the operator desk has none
+    expect(supervisor.ports!.some(p => p.id === "D_port_video")).toBe(true);
+    expect(operator.ports!.some(p => p.id === "D_port_video")).toBe(false);
+    let r = run(demo(), "parts.swap", { part: "desk-a", release: supervisor.id }).record;
+    const made = run(r, "layer.connect", { from: { instance: "desk-a", port: "D_port_video" }, to: { instance: "equipment-rack", port: "D_port_video" }, cable: "video-hdbaset" });
+    const id: string = made.result.connected[0].id;
+    expect(made.result.connected[0].to).toMatchObject({ instance: "desk-a", port: "D_port_video" });
+    const swapped = run(made.record, "parts.swap", { part: "desk-a", release: operator.id });
+    expect(swapped.result.layer.cabling.waiting).toEqual([id]);
+    r = swapped.record;
+    expect(viewOf(r, catalog).byId.has("desk-a")).toBe(true);
+    const list = run(r, "layer.list").result, why = list.problems.find((p: any) => p.subject === id);
+    expect(list.waiting).toEqual([id]);
+    expect(why.message.startsWith(id + " waits: ")).toBe(true);
+    expect(why.message).toContain('has no port "D_port_video"');
+    expect(why.message).toContain("desk-a");
+    expect(why.message).not.toContain("which is not in the scene");
+    // the same through cablingView, the derivation layer.list reads
+    expect(cablingView(viewOf(r, catalog), catalog).problems.find(p => p.subject === id)!.message).toBe(why.message);
+    // a cable whose part is removed still says so
+    const gone = run(r, "parts.remove", { part: "display-a" }).record, after = run(gone, "layer.list").result;
+    expect(after.waiting).toEqual(["W010", "W011", id]);
+    for (const w of ["W010", "W011"]) expect(after.problems.find((p: any) => p.subject === w).message).toBe(w + " waits for display-a, which is not in the scene.");
+  });
   test("moving an asset changes its cables' lengths with no cabling edit", () => {
     const r = demo(), before = run(r, "layer.list").result.cables.find((c: any) => c.id === "W012").length.total;
     const moved = run(r, "parts.move", { part: "wall-display", x: 5 }).record;
@@ -112,7 +140,7 @@ describe("storage, transfer and agents", () => {
     expect(() => parseRoom(JSON.stringify(stored), catalog.editions)).toThrow(expect.objectContaining({ code: "invalid_scene", message: expect.stringContaining(tray + ": points are 2 to") }));
   });
   test("a project transfer keeps the layers block and refuses a malformed one", () => {
-    const scene = demo().scene;
+    const scene = flatOf(demo().doc, catalog.editions);   // a project's scene travels flat (TEMPORARY, the bridge)
     expect(sceneShape(structuredClone(scene)).layers).toEqual(scene.layers);
     expect(() => sceneShape({ ...structuredClone(scene), layers: { cabling: { links: 3 } } })).toThrow(/layers/);
   });

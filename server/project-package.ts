@@ -220,7 +220,7 @@ export function projectPins(p: ProjectSnapshot, assessmentPins: string[]) {
   return [
     ...new Set(
       [...p.scenes, ...p.versions.map((v) => v.scene)]
-        .flatMap((s) => sceneReleases(s))
+        .flatMap((s) => sceneReleases(s.instances, s.people))
         .concat(assessmentPins),
     ),
   ].sort();
@@ -333,7 +333,7 @@ export function resolvePackage(
     const prepared = entries.length ? catalog.transfer!.prepare(entries) : { catalog, commit: (): { pin: string; why: string }[] => [] };
     for (const scene of [...project.scenes, ...project.versions.map((v) => v.scene)]) {
       for (const item of scene.instances) validateInstance(scene, prepared.catalog, item);
-      validatePeople(scene, prepared.catalog);
+      validatePeople({ room: scene.room, assets: scene.instances, people: scene.people }, prepared.catalog);
       for (const p of scene.people) {
         const host = p.seat !== undefined ? scene.instances.find((i) => i.id === p.seat)! : null;
         const eye = host && p.sit ? prepared.catalog.chairEye?.(host, p.sit.release, p.state, {}) : host ? prepared.catalog.eye?.(host, p.state) : prepared.catalog.standEye?.(p.stand!, p.state, {});

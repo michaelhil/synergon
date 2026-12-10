@@ -24,20 +24,24 @@ export function roomSceneOf(doc: SceneDoc, builds: Builds): RoomScene {
     instances: v.assets.map(({ parent: _p, path: _q, ...i }) => i), people: v.people };
   if (doc.lighting) scene.lighting = doc.lighting;
   if (doc.content) scene.content = doc.content;
-  const trays = Object.entries(v.trays), links = Object.entries(doc.connections ?? {});
-  const layers: Record<string, unknown> = {};
-  if (r.raised_floor || trays.length || links.length) {
-    const layer: CablingLayer = {};
-    if (r.raised_floor) layer.floor = { void: r.raised_floor.void };
-    layer.paths = Object.fromEntries(trays.map(([id, { way, label, points, section, carries }]) => [id, { kind: way, ...(label !== undefined && { label }), points, section, carries }]));
-    layer.links = Object.fromEntries(links.map(([id, c]) => [id, { from: { instance: c.a.part, port: c.a.port }, to: { instance: c.b.part, port: c.b.port }, cable: c.carrier, ...(c.via && { via: c.via }) }]));
-    layers[CABLING] = layer;
-  }
+  const layers: Record<string, unknown> = {}, layer = cablingLayerOf(doc);
+  if (layer) layers[CABLING] = layer;
   if (doc.design) layers[DESIGN] = doc.design;
   if (Object.keys(layers).length) scene.layers = layers;
   return scene;
 }
 
+/** The cabling block, as the cabling's edits (layer.*) still take it, of a scene of parts' trays, connections and raised
+ *  floor; null when it has none. A copy: nothing changed in it reaches the tree (writeCabling writes it back). */
+export function cablingLayerOf(doc: SceneDoc): CablingLayer | null {
+  const r = doc.parts[ROOM] as RoomPart, trays = Object.entries(doc.parts).filter((e): e is [string, TrayPart] => (e[1] as TrayPart).kind === "tray"), links = Object.entries(doc.connections ?? {});
+  if (!r.raised_floor && !trays.length && !links.length) return null;
+  const layer: CablingLayer = {};
+  if (r.raised_floor) layer.floor = { void: r.raised_floor.void };
+  layer.paths = Object.fromEntries(trays.map(([id, { way, label, points, section, carries }]) => [id, { kind: way, ...(label !== undefined && { label }), points: points.map(p => [...p] as [number, number, number]), section: [...section], carries: [...carries] }]));
+  layer.links = Object.fromEntries(links.map(([id, c]) => [id, { from: { instance: c.a.part, port: c.a.port }, to: { instance: c.b.part, port: c.b.port }, cable: c.carrier, ...(c.via && { via: [...c.via] }) }]));
+  return layer;
+}
 /** The scene of parts of a flat scene (a template's): its assets at the root, each seated person in its seat, standing
  *  people and trays at the root, its door and window on their walls, measured from each wall's first corner, and the lock
  *  of every release it uses, opened by build. Refuses a build with no release. */

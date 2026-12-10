@@ -8,6 +8,8 @@ import type { Manifest } from "../shared/manifest.ts";
 import { servedAt } from "./room-installed.ts";
 import { assetRoles, loadRoomLibrary, peopleFiles } from "./room-library.ts";
 import { newRoom, roomCommand } from "./room-model.ts";
+import { viewOf } from "./test-stored.ts";
+import { doorOf } from "../shared/scene-view.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "synergon-installed-room-"));
 let library: Awaited<ReturnType<typeof loadRoomLibrary>>;
@@ -67,9 +69,9 @@ test("installed station's off-axis grip and seated eye follow one host through 9
   const p = execute("measure.distance",{from:floor(b),to:{instance:a,member:"D_grip_R"}}).to.point;
   const expected = [2-grip[1]+release.anchor[1],3+grip[0]-release.anchor[0],grip[2]-release.anchor[2]];
   expected.forEach((v,k)=>expect(p[k]).toBeCloseTo(v,5));
-  const independentPose = structuredClone(record.scene.instances.find(i=>i.id === b)!.pose);
+  const independentPose = structuredClone(viewOf(record,catalog).byId.get(b)!.pose);
   execute("pose.set",{instance:a,member:"J_mon_height",value:.045});
-  expect(record.scene.instances.find(i=>i.id === b)?.pose).toEqual(independentPose);
+  expect(viewOf(record,catalog).byId.get(b)?.pose).toEqual(independentPose);
 });
 
 test("seat and monitor surfaces share the functional controls of their placement",()=>{
@@ -107,7 +109,7 @@ test("scoped discovery reports the posed direction and footprint of just the cho
   for(let k=0;k<3;k++) expect((after[k]-before[k])/.02).toBeCloseTo(joint.axisRoom[k],6);
   const edited=call("discover",query);
   expect(edited.instances[0].joints[0].value).toBe(.02);
-  expect(edited.version).toBe(record.scene.version);
+  expect(edited.version).toBe(record.doc.version);
   expect(call("discover",{instance:"station-b",query:"C_seat_pan"}).instances[0].joints.map((j:any)=>j.id)).toContain("J_seat_slide");
   expect(call("discover",{instance:"station-a",query:"J_seat_slide"}).instances[0].joints[0].value).toBe(0);
 });
@@ -119,18 +121,18 @@ test("the operator desk is a desk in the library and the demo room: placed clear
   expect(desk.joints.find(j=>j.id==="J_desk_height")?.label).toBe("Desk: height");
   let record=newRoom("desk","Room",catalog,"small");
   const call=(id:string,args:object)=>{ const reply=roomCommand(record,catalog,{id,args}); record=reply.record; return reply.result as any; };
-  const placed=record.scene.instances.find(i=>i.id==="desk-a")!;
+  const v=viewOf(record,catalog), placed=v.byId.get("desk-a")!;
   // five assets and, with the cabling layer, its equipment: the rack, the board and six floor boxes
-  expect(record.scene.instances).toHaveLength(13);
-  expect(record.scene.instances.filter(i=>catalog.releases.find(r=>r.id===i.release)?.layer==="cabling").map(i=>i.id))
+  expect(v.assets).toHaveLength(13);
+  expect(v.assets.filter(i=>catalog.releases.find(r=>r.id===i.release)?.layer==="cabling").map(i=>i.id))
     .toEqual(["equipment-rack","distribution-board",...[1,2,3,4,5,6].map(n=>"floor-box-"+n)]);
-  expect(record.scene.instances[0].id).toBe("station-a");
+  expect(v.assets[0]!.id).toBe("station-a");
   expect({id:placed.id,release:placed.release,x:placed.x,y:placed.y,yaw:placed.yaw}).toEqual({id:"desk-a",release:desk.id,x:6.9,y:1.4,yaw:0});
   // inside the room, the doorway fully open, no footprint of another object within half a metre
   const {footprint}=await import("../shared/room-geometry.ts");
-  const boxes=record.scene.instances.map(i=>{ const v=footprint(i,catalog.releases.find(r=>r.id===i.release)!).vertices;
+  const boxes=v.assets.map(i=>{ const v=footprint(i,catalog.releases.find(r=>r.id===i.release)!).vertices;
     return {id:i.id,min:[Math.min(...v.map(p=>p[0])),Math.min(...v.map(p=>p[1]))],max:[Math.max(...v.map(p=>p[0])),Math.max(...v.map(p=>p[1]))]}; });
-  const own=boxes.find(b=>b.id==="desk-a")!, {width,depth}=record.scene.room;
+  const own=boxes.find(b=>b.id==="desk-a")!, {width,depth}=v.room;
   expect(own.min[0]).toBeGreaterThan(0); expect(own.min[1]).toBeGreaterThan(0); expect(own.max[0]).toBeLessThan(width); expect(own.max[1]).toBeLessThan(depth);
   // flush floor boxes lie in the floor (floor box 4 under the desk's equipment base)
   for (const other of boxes.filter(b=>b.id!=="desk-a" && !b.id.startsWith("floor-box-"))) {
@@ -138,7 +140,7 @@ test("the operator desk is a desk in the library and the demo room: placed clear
     expect(gap).toBeGreaterThan(.5);
   }
   const door=call("measure.clearance",{part:"desk-a"});
-  expect(door.opening.metres).toBeCloseTo(record.scene.room.door.width,9);
+  expect(door.opening.metres).toBeCloseTo(doorOf(viewOf(record,catalog))!.width,9);
   expect(door.opening.blockers).toEqual([]);
   expect(door.metres).toBeGreaterThan(4);
   // every screen centre can be measured from the seated eye reference
@@ -152,7 +154,7 @@ test("the operator desk is a desk in the library and the demo room: placed clear
   expect(()=>call("person.set",{person:"operator-a",seat:"desk-a"})).toThrow("has no seat for a person");
   expect(()=>call("pose.set",{instance:"desk-a",member:"J_desk_height",value:.01})).toThrow("allowAssumed");
   const {assessmentCommand}=await import("./assessment.ts");
-  const run=assessmentCommand(record.scene,catalog,{id:"assessment.run"},{read:()=>null,write(){}}) as any;
+  const run=assessmentCommand(record.doc,catalog,{id:"assessment.run"},{read:()=>null,write(){}}) as any;
   expect(run.report.findings.some((f:any)=>f.binding.includes("desk-a"))).toBe(false);
   expect(run.report.unassessed.some((u:string)=>u.startsWith("Operator desk"))).toBe(true);
 });
@@ -325,7 +327,7 @@ test("no asset name in general code: the server, shared and viewer code find wha
 test("the furnished rooms take these editions: the editions table's order decides, so a change of it shows here", () => {
   const took = (template: "demo" | "small") => {
     const by = new Map(library.catalog.releases.map(r => [r.id, r.asset + "@" + r.version]));
-    return Object.fromEntries(newRoom("00000000-0000-4000-8000-0000000000e3", "Room", library.catalog, template).scene.instances.filter(i => !/^floor-box-[2-9]$/.test(i.id)).map(i => [i.id, by.get(i.release)]));
+    return Object.fromEntries(viewOf(newRoom("00000000-0000-4000-8000-0000000000e3", "Room", library.catalog, template), library.catalog).assets.filter(i => !/^floor-box-[2-9]$/.test(i.id)).map(i => [i.id, by.get(i.release)]));
   };
   const shared = { "station-a": "rig-b@1", "station-b": "rig-b@1", "display-a": "floor-display@1", "desk-a": "operator-desk@1",
     "equipment-rack": "equipment-rack@1", "distribution-board": "distribution-board@1", "floor-box-1": "floor-box@1" };

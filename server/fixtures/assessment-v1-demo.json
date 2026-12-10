@@ -9,212 +9,324 @@
  },
  "runs": [
   {
-   "id": "ab0f0815-c793-4020-bc1a-840e6adb37ca",
+   "id": "ea6d5bfd-450d-40f1-b0a0-410a0ddec8a6",
    "name": "Golden fixture",
-   "savedAt": "2026-12-01T09:14:38.797Z",
+   "savedAt": "2026-12-10T21:19:30.015Z",
    "inputs": {
     "scene": {
-     "schema": "synergon-room/2",
+     "format": "synergon-scene/1",
      "id": "5c1e0a11-0d00-4000-8000-000000000001",
      "name": "Control room",
      "version": 0,
-     "room": {
-      "width": 8,
-      "depth": 6,
-      "height": 2.8,
-      "door": {
-       "offset": 1,
-       "width": 1.2
+     "lock": [
+      {
+       "id": "distribution-board@1",
+       "digest": "9d66bc6e0f1a0be2ef05dbb146305d41304341360eb5daa2d35d71b03e650542"
       },
-      "window": {
-       "offset": 0.65,
-       "width": 2
+      {
+       "id": "equipment-rack@1",
+       "digest": "fc92a6006ec159b4326b870908b28342d75cf21fd4f631825a3efbeebd65db00"
+      },
+      {
+       "id": "floor-box@1",
+       "digest": "c0b516e850ac5f4ea71a9b1ada8d7bb81a6efb49710cc048dcc10755c5b857d1"
+      },
+      {
+       "id": "floor-display@1",
+       "digest": "07c9187a4a78baac2a01667cd6038676c0bd3191ec40abc8a14b5b867d5b6a4d"
+      },
+      {
+       "id": "operator-desk@1",
+       "digest": "d5ac26eaec7ca345e8707f41e06b3f92894eeb72bc280576d382e6e77fa83c32"
+      },
+      {
+       "id": "rig-b@1",
+       "digest": "3809d21b56765272f209e25fa06872941be68f39a6cb4dca4397d837cd946010"
+      },
+      {
+       "id": "wall-display@2",
+       "digest": "f3ecaf3789fd7cea324f071afd638a732b7a88d4655517c19e8e366c7741bc55"
       }
-     },
-     "instances": [
-      {
-       "id": "station-a",
+     ],
+     "parts": {
+      "room": {
+       "kind": "room",
+       "width": 8,
+       "depth": 6,
+       "height": 2.8,
+       "parts": {
+        "wall-0": {
+         "kind": "wall",
+         "parts": {
+          "door-1": {
+           "kind": "door",
+           "at": {
+            "pos": [
+             1,
+             0,
+             0
+            ]
+           },
+           "width": 1.2
+          }
+         }
+        },
+        "wall-1": {
+         "kind": "wall"
+        },
+        "wall-2": {
+         "kind": "wall",
+         "parts": {
+          "window-1": {
+           "kind": "window",
+           "at": {
+            "pos": [
+             5.35,
+             0,
+             0
+            ]
+           },
+           "width": 2
+          }
+         }
+        },
+        "wall-3": {
+         "kind": "wall"
+        }
+       },
+       "raised_floor": {
+        "void": 0.3
+       }
+      },
+      "station-a": {
+       "is": "rig-b@1",
        "label": "Station A",
-       "release": "rig-b@1#52d9cf2a464ea1831d80354554285f84982e1fa0a10bf79345f90cf53d3f3293",
-       "x": 2.65,
-       "y": 3.6,
-       "yaw": 90,
+       "at": {
+        "pos": [
+         2.65,
+         3.6,
+         0
+        ],
+        "turn": 90,
+        "frame": "D_floor"
+       },
        "pose": {
         "J_mon_height": -0.075
+       },
+       "parts": {
+        "operator-a": {
+         "kind": "person",
+         "label": "Operator A",
+         "state": {
+          "style": "dressed",
+          "sex": "male",
+          "tone": "light",
+          "glasses": true,
+          "headset": true,
+          "preset": "P50 man",
+          "body": {
+           "stature": 1756.2,
+           "mass": 85.5
+          },
+          "posture": "operating"
+         }
+        }
        }
       },
-      {
-       "id": "station-b",
+      "station-b": {
+       "is": "rig-b@1",
        "label": "Station B",
-       "release": "rig-b@1#52d9cf2a464ea1831d80354554285f84982e1fa0a10bf79345f90cf53d3f3293",
-       "x": 5.35,
-       "y": 3.6,
-       "yaw": 90,
+       "at": {
+        "pos": [
+         5.35,
+         3.6,
+         0
+        ],
+        "turn": 90,
+        "frame": "D_floor"
+       },
        "pose": {
         "J_mon_height": -0.075
+       },
+       "parts": {
+        "operator-b": {
+         "kind": "person",
+         "label": "Operator B",
+         "state": {
+          "style": "dressed",
+          "sex": "female",
+          "tone": "light",
+          "glasses": false,
+          "headset": true,
+          "preset": "P5 woman",
+          "body": {
+           "stature": 1525,
+           "mass": 58.3
+          },
+          "posture": "operating"
+         }
+        }
        }
       },
-      {
-       "id": "display-a",
+      "display-a": {
+       "is": "floor-display@1",
        "label": "Freestanding display",
-       "release": "floor-display@1#53dc8fa6a171fd0672a560b8588c38cf1ed5649146ae4e16005e10fd937cfaa5",
-       "x": 7.25,
-       "y": 4.2,
-       "yaw": 23,
+       "at": {
+        "pos": [
+         7.25,
+         4.2,
+         0
+        ],
+        "turn": 23,
+        "frame": "D_floor"
+       },
        "pose": {}
       },
-      {
-       "id": "wall-display",
+      "wall-display": {
+       "is": "wall-display@2",
        "label": "Wall display",
-       "release": "wall-display@2#95d4966eafb6b7138cb1300d2b76a63ac8fddcb8a3fd6a3951319218df2edef6",
-       "x": 4,
-       "y": 6,
-       "yaw": 90,
+       "at": {
+        "pos": [
+         4,
+         6,
+         0
+        ],
+        "turn": 90,
+        "frame": "D_floor"
+       },
        "pose": {
         "J_mount_height": 0.54
        }
       },
-      {
-       "id": "desk-a",
+      "desk-a": {
+       "is": "operator-desk@1",
        "label": "Operator desk",
-       "release": "operator-desk@1#030e510106077513a4c7060d3ad660af86709b820bece5cf741012c9d528760a",
-       "x": 6.9,
-       "y": 1.4,
-       "yaw": 0,
-       "pose": {}
-      },
-      {
-       "id": "equipment-rack",
-       "label": "Equipment rack",
-       "release": "equipment-rack@1#8db88af29e8b8161be64cdada5da94dbe4291ba08730326e3e0d2fa27ee000a7",
-       "x": 0.02,
-       "y": 3,
-       "yaw": 180,
-       "pose": {}
-      },
-      {
-       "id": "distribution-board",
-       "label": "Distribution board",
-       "release": "distribution-board@1#480b83ba4ff51d74692e408b8ecc2d30ec8f54f3e17859f12b93a11f39b7f627",
-       "x": 0.02,
-       "y": 4.6,
-       "yaw": 180,
-       "pose": {}
-      },
-      {
-       "id": "floor-box-1",
-       "label": "Floor box 1",
-       "release": "floor-box@1#af5ff979b8be92c148f783a5a853fabedd3baf4462e08166ccec81834031eaaf",
-       "x": 1.1,
-       "y": 3,
-       "yaw": 0,
-       "pose": {}
-      },
-      {
-       "id": "floor-box-2",
-       "label": "Floor box 2",
-       "release": "floor-box@1#af5ff979b8be92c148f783a5a853fabedd3baf4462e08166ccec81834031eaaf",
-       "x": 2.65,
-       "y": 2.35,
-       "yaw": 0,
-       "pose": {}
-      },
-      {
-       "id": "floor-box-3",
-       "label": "Floor box 3",
-       "release": "floor-box@1#af5ff979b8be92c148f783a5a853fabedd3baf4462e08166ccec81834031eaaf",
-       "x": 5.35,
-       "y": 2.35,
-       "yaw": 0,
-       "pose": {}
-      },
-      {
-       "id": "floor-box-4",
-       "label": "Floor box 4",
-       "release": "floor-box@1#af5ff979b8be92c148f783a5a853fabedd3baf4462e08166ccec81834031eaaf",
-       "x": 7.6,
-       "y": 1.9,
-       "yaw": 0,
-       "pose": {}
-      },
-      {
-       "id": "floor-box-5",
-       "label": "Floor box 5",
-       "release": "floor-box@1#af5ff979b8be92c148f783a5a853fabedd3baf4462e08166ccec81834031eaaf",
-       "x": 7.1,
-       "y": 3.7,
-       "yaw": 0,
-       "pose": {}
-      },
-      {
-       "id": "floor-box-6",
-       "label": "Floor box 6",
-       "release": "floor-box@1#af5ff979b8be92c148f783a5a853fabedd3baf4462e08166ccec81834031eaaf",
-       "x": 4,
-       "y": 5.55,
-       "yaw": 0,
-       "pose": {}
-      }
-     ],
-     "people": [
-      {
-       "id": "operator-a",
-       "label": "Operator A",
-       "seat": "station-a",
-       "state": {
-        "style": "dressed",
-        "sex": "male",
-        "tone": "light",
-        "glasses": true,
-        "headset": true,
-        "preset": "P50 man",
-        "body": {
-         "stature": 1756.2,
-         "mass": 85.5
-        },
-        "posture": "operating"
-       }
-      },
-      {
-       "id": "operator-b",
-       "label": "Operator B",
-       "seat": "station-b",
-       "state": {
-        "style": "dressed",
-        "sex": "female",
-        "tone": "light",
-        "glasses": false,
-        "headset": true,
-        "preset": "P5 woman",
-        "body": {
-         "stature": 1525,
-         "mass": 58.3
-        },
-        "posture": "operating"
-       }
-      },
-      {
-       "id": "standing-1",
-       "label": "Standing person 1",
-       "stand": {
-        "x": 6.22,
-        "y": 1.88,
-        "heading": -15,
-        "release": "rig-b@1#52d9cf2a464ea1831d80354554285f84982e1fa0a10bf79345f90cf53d3f3293",
-        "aims": {
-         "look": {
-          "instance": "desk-a",
-          "member": "S_big_screen_L"
-         },
-         "right_hand": {
-          "mode": "point",
-          "target": {
-           "instance": "desk-a",
-           "member": "S_big_screen_L"
-          }
-         }
-        }
+       "at": {
+        "pos": [
+         6.9,
+         1.4,
+         0
+        ],
+        "turn": 0,
+        "frame": "D_floor"
        },
+       "pose": {}
+      },
+      "equipment-rack": {
+       "is": "equipment-rack@1",
+       "label": "Equipment rack",
+       "at": {
+        "pos": [
+         0.02,
+         3,
+         0
+        ],
+        "turn": 180,
+        "frame": "D_floor"
+       },
+       "pose": {}
+      },
+      "distribution-board": {
+       "is": "distribution-board@1",
+       "label": "Distribution board",
+       "at": {
+        "pos": [
+         0.02,
+         4.6,
+         0
+        ],
+        "turn": 180,
+        "frame": "D_floor"
+       },
+       "pose": {}
+      },
+      "floor-box-1": {
+       "is": "floor-box@1",
+       "label": "Floor box 1",
+       "at": {
+        "pos": [
+         1.1,
+         3,
+         0
+        ],
+        "turn": 0,
+        "frame": "D_floor"
+       },
+       "pose": {}
+      },
+      "floor-box-2": {
+       "is": "floor-box@1",
+       "label": "Floor box 2",
+       "at": {
+        "pos": [
+         2.65,
+         2.35,
+         0
+        ],
+        "turn": 0,
+        "frame": "D_floor"
+       },
+       "pose": {}
+      },
+      "floor-box-3": {
+       "is": "floor-box@1",
+       "label": "Floor box 3",
+       "at": {
+        "pos": [
+         5.35,
+         2.35,
+         0
+        ],
+        "turn": 0,
+        "frame": "D_floor"
+       },
+       "pose": {}
+      },
+      "floor-box-4": {
+       "is": "floor-box@1",
+       "label": "Floor box 4",
+       "at": {
+        "pos": [
+         7.6,
+         1.9,
+         0
+        ],
+        "turn": 0,
+        "frame": "D_floor"
+       },
+       "pose": {}
+      },
+      "floor-box-5": {
+       "is": "floor-box@1",
+       "label": "Floor box 5",
+       "at": {
+        "pos": [
+         7.1,
+         3.7,
+         0
+        ],
+        "turn": 0,
+        "frame": "D_floor"
+       },
+       "pose": {}
+      },
+      "floor-box-6": {
+       "is": "floor-box@1",
+       "label": "Floor box 6",
+       "at": {
+        "pos": [
+         4,
+         5.55,
+         0
+        ],
+        "turn": 0,
+        "frame": "D_floor"
+       },
+       "pose": {}
+      },
+      "standing-1": {
+       "kind": "person",
+       "label": "Standing person 1",
        "state": {
         "style": "dressed",
         "sex": "male",
@@ -227,23 +339,33 @@
          "mass": 85.5
         },
         "posture": "standing"
-       }
-      },
-      {
-       "id": "standing-2",
-       "label": "Standing person 2",
-       "stand": {
-        "x": 6.3,
-        "y": 0.98,
-        "heading": 50,
-        "release": "rig-b@1#52d9cf2a464ea1831d80354554285f84982e1fa0a10bf79345f90cf53d3f3293",
-        "aims": {
-         "look": {
+       },
+       "drawn_by": "rig-b@1",
+       "at": {
+        "pos": [
+         6.22,
+         1.88,
+         0
+        ],
+        "turn": -15
+       },
+       "aims": {
+        "look": {
+         "instance": "desk-a",
+         "member": "S_big_screen_L"
+        },
+        "right_hand": {
+         "mode": "point",
+         "target": {
           "instance": "desk-a",
           "member": "S_big_screen_L"
          }
         }
-       },
+       }
+      },
+      "standing-2": {
+       "kind": "person",
+       "label": "Standing person 2",
        "state": {
         "style": "dressed",
         "sex": "female",
@@ -256,339 +378,347 @@
          "mass": 67.8
         },
         "posture": "standing"
+       },
+       "drawn_by": "rig-b@1",
+       "at": {
+        "pos": [
+         6.3,
+         0.98,
+         0
+        ],
+        "turn": 50
+       },
+       "aims": {
+        "look": {
+         "instance": "desk-a",
+         "member": "S_big_screen_L"
+        }
        }
+      },
+      "T1": {
+       "kind": "tray",
+       "way": "tray",
+       "label": "Data tray",
+       "points": [
+        [
+         0.6,
+         3,
+         -0.15
+        ],
+        [
+         0.6,
+         2.5,
+         -0.15
+        ],
+        [
+         7.55,
+         2.5,
+         -0.15
+        ]
+       ],
+       "section": [
+        0.2,
+        0.054
+       ],
+       "carries": [
+        "data",
+        "video"
+       ]
+      },
+      "T2": {
+       "kind": "tray",
+       "way": "tray",
+       "label": "Power tray",
+       "points": [
+        [
+         0.3,
+         4.6,
+         -0.15
+        ],
+        [
+         0.3,
+         2.2,
+         -0.15
+        ],
+        [
+         7.55,
+         2.2,
+         -0.15
+        ]
+       ],
+       "section": [
+        0.2,
+        0.054
+       ],
+       "carries": [
+        "power"
+       ]
       }
-     ],
-     "layers": {
-      "cabling": {
-       "floor": {
-        "void": 0.3
+     },
+     "connections": {
+      "W001": {
+       "a": {
+        "part": "floor-box-1",
+        "port": "D_port_socket#1"
        },
-       "links": {
-        "W001": {
-         "from": {
-          "instance": "floor-box-1",
-          "port": "D_port_socket#1"
-         },
-         "to": {
-          "instance": "equipment-rack",
-          "port": "D_port_power"
-         },
-         "cable": "power-cord"
-        },
-        "W002": {
-         "from": {
-          "instance": "floor-box-2",
-          "port": "D_port_socket#1"
-         },
-         "to": {
-          "instance": "station-a",
-          "port": "D_port_power"
-         },
-         "cable": "power-cord"
-        },
-        "W003": {
-         "from": {
-          "instance": "floor-box-2",
-          "port": "D_port_data#1"
-         },
-         "to": {
-          "instance": "station-a",
-          "port": "D_port_data"
-         },
-         "cable": "data-cord"
-        },
-        "W004": {
-         "from": {
-          "instance": "floor-box-3",
-          "port": "D_port_socket#1"
-         },
-         "to": {
-          "instance": "station-b",
-          "port": "D_port_power"
-         },
-         "cable": "power-cord"
-        },
-        "W005": {
-         "from": {
-          "instance": "floor-box-3",
-          "port": "D_port_data#1"
-         },
-         "to": {
-          "instance": "station-b",
-          "port": "D_port_data"
-         },
-         "cable": "data-cord"
-        },
-        "W006": {
-         "from": {
-          "instance": "floor-box-4",
-          "port": "D_port_socket#1"
-         },
-         "to": {
-          "instance": "desk-a",
-          "port": "D_port_power"
-         },
-         "cable": "power-cord"
-        },
-        "W007": {
-         "from": {
-          "instance": "floor-box-4",
-          "port": "D_port_data#1"
-         },
-         "to": {
-          "instance": "desk-a",
-          "port": "D_port_data#1"
-         },
-         "cable": "data-cord"
-        },
-        "W008": {
-         "from": {
-          "instance": "floor-box-4",
-          "port": "D_port_data#2"
-         },
-         "to": {
-          "instance": "desk-a",
-          "port": "D_port_data#2"
-         },
-         "cable": "data-cord"
-        },
-        "W009": {
-         "from": {
-          "instance": "floor-box-4",
-          "port": "D_port_data#3"
-         },
-         "to": {
-          "instance": "desk-a",
-          "port": "D_port_data#3"
-         },
-         "cable": "data-cord"
-        },
-        "W010": {
-         "from": {
-          "instance": "floor-box-5",
-          "port": "D_port_socket#1"
-         },
-         "to": {
-          "instance": "display-a",
-          "port": "D_port_power"
-         },
-         "cable": "power-cord"
-        },
-        "W011": {
-         "from": {
-          "instance": "equipment-rack",
-          "port": "D_port_video#1"
-         },
-         "to": {
-          "instance": "display-a",
-          "port": "D_port_video"
-         },
-         "cable": "video-hdmi"
-        },
-        "W012": {
-         "from": {
-          "instance": "floor-box-6",
-          "port": "D_port_socket#1"
-         },
-         "to": {
-          "instance": "wall-display",
-          "port": "D_port_power"
-         },
-         "cable": "power-cord"
-        },
-        "W013": {
-         "from": {
-          "instance": "equipment-rack",
-          "port": "D_port_video#2"
-         },
-         "to": {
-          "instance": "wall-display",
-          "port": "D_port_video"
-         },
-         "cable": "video-hdbaset"
-        },
-        "W014": {
-         "from": {
-          "instance": "distribution-board",
-          "port": "D_port_way#1"
-         },
-         "to": {
-          "instance": "floor-box-1",
-          "port": "D_port_feed"
-         },
-         "cable": "power-fixed"
-        },
-        "W015": {
-         "from": {
-          "instance": "distribution-board",
-          "port": "D_port_way#2"
-         },
-         "to": {
-          "instance": "floor-box-2",
-          "port": "D_port_feed"
-         },
-         "cable": "power-fixed"
-        },
-        "W016": {
-         "from": {
-          "instance": "equipment-rack",
-          "port": "D_port_patch#1"
-         },
-         "to": {
-          "instance": "floor-box-2",
-          "port": "D_port_data#1"
-         },
-         "cable": "data-fixed"
-        },
-        "W017": {
-         "from": {
-          "instance": "distribution-board",
-          "port": "D_port_way#3"
-         },
-         "to": {
-          "instance": "floor-box-3",
-          "port": "D_port_feed"
-         },
-         "cable": "power-fixed"
-        },
-        "W018": {
-         "from": {
-          "instance": "equipment-rack",
-          "port": "D_port_patch#2"
-         },
-         "to": {
-          "instance": "floor-box-3",
-          "port": "D_port_data#1"
-         },
-         "cable": "data-fixed"
-        },
-        "W019": {
-         "from": {
-          "instance": "distribution-board",
-          "port": "D_port_way#4"
-         },
-         "to": {
-          "instance": "floor-box-4",
-          "port": "D_port_feed"
-         },
-         "cable": "power-fixed"
-        },
-        "W020": {
-         "from": {
-          "instance": "equipment-rack",
-          "port": "D_port_patch#3"
-         },
-         "to": {
-          "instance": "floor-box-4",
-          "port": "D_port_data#1"
-         },
-         "cable": "data-fixed"
-        },
-        "W021": {
-         "from": {
-          "instance": "equipment-rack",
-          "port": "D_port_patch#4"
-         },
-         "to": {
-          "instance": "floor-box-4",
-          "port": "D_port_data#2"
-         },
-         "cable": "data-fixed"
-        },
-        "W022": {
-         "from": {
-          "instance": "equipment-rack",
-          "port": "D_port_patch#5"
-         },
-         "to": {
-          "instance": "floor-box-4",
-          "port": "D_port_data#3"
-         },
-         "cable": "data-fixed"
-        },
-        "W023": {
-         "from": {
-          "instance": "distribution-board",
-          "port": "D_port_way#5"
-         },
-         "to": {
-          "instance": "floor-box-5",
-          "port": "D_port_feed"
-         },
-         "cable": "power-fixed"
-        },
-        "W024": {
-         "from": {
-          "instance": "distribution-board",
-          "port": "D_port_way#6"
-         },
-         "to": {
-          "instance": "floor-box-6",
-          "port": "D_port_feed"
-         },
-         "cable": "power-fixed"
-        }
+       "b": {
+        "part": "equipment-rack",
+        "port": "D_port_power"
        },
-       "paths": {
-        "T1": {
-         "kind": "tray",
-         "label": "Data tray",
-         "points": [
-          [
-           0.6,
-           3,
-           -0.15
-          ],
-          [
-           0.6,
-           2.5,
-           -0.15
-          ],
-          [
-           7.55,
-           2.5,
-           -0.15
-          ]
-         ],
-         "section": [
-          0.2,
-          0.054
-         ],
-         "carries": [
-          "data",
-          "video"
-         ]
-        },
-        "T2": {
-         "kind": "tray",
-         "label": "Power tray",
-         "points": [
-          [
-           0.3,
-           4.6,
-           -0.15
-          ],
-          [
-           0.3,
-           2.2,
-           -0.15
-          ],
-          [
-           7.55,
-           2.2,
-           -0.15
-          ]
-         ],
-         "section": [
-          0.2,
-          0.054
-         ],
-         "carries": [
-          "power"
-         ]
-        }
-       }
+       "carrier": "power-cord"
+      },
+      "W002": {
+       "a": {
+        "part": "floor-box-2",
+        "port": "D_port_socket#1"
+       },
+       "b": {
+        "part": "station-a",
+        "port": "D_port_power"
+       },
+       "carrier": "power-cord"
+      },
+      "W003": {
+       "a": {
+        "part": "floor-box-2",
+        "port": "D_port_data#1"
+       },
+       "b": {
+        "part": "station-a",
+        "port": "D_port_data"
+       },
+       "carrier": "data-cord"
+      },
+      "W004": {
+       "a": {
+        "part": "floor-box-3",
+        "port": "D_port_socket#1"
+       },
+       "b": {
+        "part": "station-b",
+        "port": "D_port_power"
+       },
+       "carrier": "power-cord"
+      },
+      "W005": {
+       "a": {
+        "part": "floor-box-3",
+        "port": "D_port_data#1"
+       },
+       "b": {
+        "part": "station-b",
+        "port": "D_port_data"
+       },
+       "carrier": "data-cord"
+      },
+      "W006": {
+       "a": {
+        "part": "floor-box-4",
+        "port": "D_port_socket#1"
+       },
+       "b": {
+        "part": "desk-a",
+        "port": "D_port_power"
+       },
+       "carrier": "power-cord"
+      },
+      "W007": {
+       "a": {
+        "part": "floor-box-4",
+        "port": "D_port_data#1"
+       },
+       "b": {
+        "part": "desk-a",
+        "port": "D_port_data#1"
+       },
+       "carrier": "data-cord"
+      },
+      "W008": {
+       "a": {
+        "part": "floor-box-4",
+        "port": "D_port_data#2"
+       },
+       "b": {
+        "part": "desk-a",
+        "port": "D_port_data#2"
+       },
+       "carrier": "data-cord"
+      },
+      "W009": {
+       "a": {
+        "part": "floor-box-4",
+        "port": "D_port_data#3"
+       },
+       "b": {
+        "part": "desk-a",
+        "port": "D_port_data#3"
+       },
+       "carrier": "data-cord"
+      },
+      "W010": {
+       "a": {
+        "part": "floor-box-5",
+        "port": "D_port_socket#1"
+       },
+       "b": {
+        "part": "display-a",
+        "port": "D_port_power"
+       },
+       "carrier": "power-cord"
+      },
+      "W011": {
+       "a": {
+        "part": "equipment-rack",
+        "port": "D_port_video#1"
+       },
+       "b": {
+        "part": "display-a",
+        "port": "D_port_video"
+       },
+       "carrier": "video-hdmi"
+      },
+      "W012": {
+       "a": {
+        "part": "floor-box-6",
+        "port": "D_port_socket#1"
+       },
+       "b": {
+        "part": "wall-display",
+        "port": "D_port_power"
+       },
+       "carrier": "power-cord"
+      },
+      "W013": {
+       "a": {
+        "part": "equipment-rack",
+        "port": "D_port_video#2"
+       },
+       "b": {
+        "part": "wall-display",
+        "port": "D_port_video"
+       },
+       "carrier": "video-hdbaset"
+      },
+      "W014": {
+       "a": {
+        "part": "distribution-board",
+        "port": "D_port_way#1"
+       },
+       "b": {
+        "part": "floor-box-1",
+        "port": "D_port_feed"
+       },
+       "carrier": "power-fixed"
+      },
+      "W015": {
+       "a": {
+        "part": "distribution-board",
+        "port": "D_port_way#2"
+       },
+       "b": {
+        "part": "floor-box-2",
+        "port": "D_port_feed"
+       },
+       "carrier": "power-fixed"
+      },
+      "W016": {
+       "a": {
+        "part": "equipment-rack",
+        "port": "D_port_patch#1"
+       },
+       "b": {
+        "part": "floor-box-2",
+        "port": "D_port_data#1"
+       },
+       "carrier": "data-fixed"
+      },
+      "W017": {
+       "a": {
+        "part": "distribution-board",
+        "port": "D_port_way#3"
+       },
+       "b": {
+        "part": "floor-box-3",
+        "port": "D_port_feed"
+       },
+       "carrier": "power-fixed"
+      },
+      "W018": {
+       "a": {
+        "part": "equipment-rack",
+        "port": "D_port_patch#2"
+       },
+       "b": {
+        "part": "floor-box-3",
+        "port": "D_port_data#1"
+       },
+       "carrier": "data-fixed"
+      },
+      "W019": {
+       "a": {
+        "part": "distribution-board",
+        "port": "D_port_way#4"
+       },
+       "b": {
+        "part": "floor-box-4",
+        "port": "D_port_feed"
+       },
+       "carrier": "power-fixed"
+      },
+      "W020": {
+       "a": {
+        "part": "equipment-rack",
+        "port": "D_port_patch#3"
+       },
+       "b": {
+        "part": "floor-box-4",
+        "port": "D_port_data#1"
+       },
+       "carrier": "data-fixed"
+      },
+      "W021": {
+       "a": {
+        "part": "equipment-rack",
+        "port": "D_port_patch#4"
+       },
+       "b": {
+        "part": "floor-box-4",
+        "port": "D_port_data#2"
+       },
+       "carrier": "data-fixed"
+      },
+      "W022": {
+       "a": {
+        "part": "equipment-rack",
+        "port": "D_port_patch#5"
+       },
+       "b": {
+        "part": "floor-box-4",
+        "port": "D_port_data#3"
+       },
+       "carrier": "data-fixed"
+      },
+      "W023": {
+       "a": {
+        "part": "distribution-board",
+        "port": "D_port_way#5"
+       },
+       "b": {
+        "part": "floor-box-5",
+        "port": "D_port_feed"
+       },
+       "carrier": "power-fixed"
+      },
+      "W024": {
+       "a": {
+        "part": "distribution-board",
+        "port": "D_port_way#6"
+       },
+       "b": {
+        "part": "floor-box-6",
+        "port": "D_port_feed"
+       },
+       "carrier": "power-fixed"
       }
      }
     },
@@ -763,17 +893,17 @@
     "population": "P50 man",
     "posture": "operating",
     "geometryPins": [
-     "distribution-board@1#480b83ba4ff51d74692e408b8ecc2d30ec8f54f3e17859f12b93a11f39b7f627",
-     "equipment-rack@1#8db88af29e8b8161be64cdada5da94dbe4291ba08730326e3e0d2fa27ee000a7",
-     "floor-box@1#af5ff979b8be92c148f783a5a853fabedd3baf4462e08166ccec81834031eaaf",
-     "floor-display@1#53dc8fa6a171fd0672a560b8588c38cf1ed5649146ae4e16005e10fd937cfaa5",
-     "operator-desk@1#030e510106077513a4c7060d3ad660af86709b820bece5cf741012c9d528760a",
-     "rig-b@1#52d9cf2a464ea1831d80354554285f84982e1fa0a10bf79345f90cf53d3f3293",
-     "wall-display@2#95d4966eafb6b7138cb1300d2b76a63ac8fddcb8a3fd6a3951319218df2edef6"
+     "distribution-board@1#953b3690681968cfae38e055b0c36f2ac75026bd66a6aa62acc89b19f1b83af9",
+     "equipment-rack@1#36a15d4e0d407acfecddd5c1f1c66f9d91d806739a0c9b9bb8303ec1feab1dfa",
+     "floor-box@1#c0cfe68ff83ac9b746dadffcd549e8370c6cd9d66392f08702ceb3a784526ddb",
+     "floor-display@1#1b2c39437f9d34ce254380a01dcb23b2fec058d4884c378c58dd64a9fb8dc2e3",
+     "operator-desk@1#9d0a2ffa9d165292211b200df0d4bfdc6cd7468d38a013848256629bf2993039",
+     "rig-b@1#92032ef8966d70a79ddcbb1f9402f1f19cd56029e488123afd499ad04b5ff1a6",
+     "wall-display@2#3ad212215d7fd384b3a6b393d820eb3bedb427d0a87f2f225ce9c6f3550dff04"
     ],
     "rulePin": "8660d5cc6a23bf43a171e53edee88002adf357f0a85726339a3718093a6f9757",
     "bindingPin": "cd259d973357b1aac804dca9a6fbb6fead6fea65ac2f7a7cc11bc5ff2a5a5880",
-    "inputsPin": "038903205986e776b68a29491a4cbb90ad7177f2f938ae513d251996665d6c8c",
+    "inputsPin": "d82581c920afe1fbc5e805964a8a3c391a63e6c47b7b0d4ee5d6ac82c4ccdd63",
     "findings": [
      {
       "criterion": "osha.display-distance",
@@ -1021,7 +1151,7 @@
      "Operator desk: viewing distances and reach at the desk (no operator at the desk)"
     ]
    },
-   "digest": "54a18f4e80864ba4cf51324de572871c5d89e71010097e9b3ffbd4ee67112c91"
+   "digest": "04d0204619a8d3fdec2b9f1e1fbf8972bb38e93c27fd785513057b50be7a32a5"
   }
  ]
 }

@@ -68,10 +68,10 @@ export const PERSON_SELECTION = "@person/";
 export const PERSON_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 /** The person seated at a station, if any. */
 export const seatedAt = (scene: Pick<RoomScene, "people">, instance: string) => scene.people.find(p => p.seat === instance);
-/** The exact releases a scene depends on: its instances', and those whose person packages draw its standing people and its
+/** The exact builds a scene depends on: its assets', and those whose person packages draw its standing people and its
  *  people on chairs. */
-export function sceneReleases(scene: Pick<RoomScene, "instances" | "people">): string[] {
-  return [...new Set([...scene.instances.map(i => i.release), ...(scene.people ?? []).flatMap(p => p.stand ? [p.stand.release] : p.sit ? [p.sit.release] : [])])];
+export function sceneReleases(assets: readonly { release: string }[], people: readonly RoomPerson[] = []): string[] {
+  return [...new Set([...assets.map(i => i.release), ...people.flatMap(p => p.stand ? [p.stand.release] : p.sit ? [p.sit.release] : [])])];
 }
 export interface RoomScene {
   schema: typeof ROOM_SCHEMA;

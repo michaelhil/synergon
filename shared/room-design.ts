@@ -12,13 +12,14 @@
 // never loses them; and each state keeps the one it replaced (`prev`, one level), so that a note or an owner written over is
 // not lost either. A decision reopened is stored as "open" for what it keeps.
 //
-// Stored (scene.layers.design, read leniently): { "<object id>": { "<decision id>": DesignState } }, the object id an instance
+// Stored (the scene's design block, read leniently): { "<object id>": { "<decision id>": DesignState } }, the object id an instance
 // id or "room". Unchecked decisions are not stored. A confirmation and a deficiency keep the value the decision had when
 // they were given (and its basis, when that is more than the value shown): when it is different now (the desk was moved, the
 // wall changed), the decision counts as unchecked again and says what it was. Values are formatted here, once, with fixed
 // decimals, so that the rounding is the tolerance and the server and the viewer agree.
-import { editionOf, roomPoint, type RoomInstance, type RoomJoint, type RoomRelease, type RoomScene } from "./room.ts";
-import { clean, openingSpan, roomOutline, roomWalls, type RoomWall, type ShapeOpening, type XY } from "./room-shape.ts";
+import { editionOf, roomPoint, type RoomInstance, type RoomJoint, type RoomRelease } from "./room.ts";
+import type { RoomPart } from "./scene.ts";
+import { clean, roomOutline, type OpeningSpan, type RoomWall, type ShapeOpening, type XY } from "./room-shape.ts";
 import type { JointValue } from "./pose.ts";
 import { adjWords } from "./words.ts";
 import { DESIGN, ROOM_OBJECT } from "./room-design-names.ts";
@@ -118,11 +119,16 @@ export function openingDecision(o: ShapeOpening): Decision {
   return { id: o.id, label: o.label ?? o.id, value: m(o.width) + " wide, wall " + o.wall.index + ", " + m(Math.max(0, clean(o.wall.length - o.to))) + " from its left end (seen from inside)", basis: end(o.a) + " – " + end(o.b) };
 }
 
+/** What design mode reads of a scene: the room, its walls and openings, and the placed assets (a scene's view). */
+export interface DesignScene {
+  room: Pick<RoomPart, "width" | "depth" | "height" | "outline" | "raised_floor">;
+  walls: readonly RoomWall[]; openings: readonly (OpeningSpan & { kind: "door" | "window" })[]; assets: readonly RoomInstance[];
+}
 /** Every object of the scene (each placed asset whose build is known, and the room) with its decisions. */
-export function designObjects(scene: Pick<RoomScene, "room" | "instances" | "layers">, releases: readonly RoomRelease[]): DesignObject[] {
+export function designObjects(scene: DesignScene, releases: readonly RoomRelease[]): DesignObject[] {
   const byId = new Map(releases.map(r => [r.id, r]));
-  const room = scene.room, walls = roomWalls(room), objects: DesignObject[] = [];
-  for (const i of scene.instances) {
+  const room = scene.room, walls = scene.walls, objects: DesignObject[] = [];
+  for (const i of scene.assets) {
     const r = byId.get(i.release);
     if (!r) continue;
     const decisions: Decision[] = [
@@ -151,10 +157,11 @@ export function designObjects(scene: Pick<RoomScene, "room" | "instances" | "lay
     { id: "ceiling", label: "Ceiling height", value: m(room.height) },
   ];
   for (const key of ["door", "window"] as const) {
-    const span = openingSpan(room, key);
+    // the room's first door and first window (several of each with piece F)
+    const span = scene.openings.find(o => o.kind === key);
     if (span) decisions.push({ id: key, label: key === "door" ? "Door" : "Window", value: m(span.to - span.from) + " wide, " + span.wall.name + " wall, " + m(span.from) + " from its corner" });
   }
-  const cabling = scene.layers?.cabling, floor = plain(cabling) && plain(cabling.floor) ? cabling.floor.void : undefined;
+  const floor = room.raised_floor?.void;
   if (typeof floor === "number" && Number.isFinite(floor)) decisions.push({ id: "raised-floor", label: "Raised floor", value: m(floor) + " void" });
   objects.push({ id: ROOM_OBJECT, label: "Room", kind: "room", decisions });
   return objects;
@@ -177,8 +184,8 @@ export function prevOf(s: DesignState): DesignPrev {
   return rest as DesignPrev;
 }
 /** Lenient: the stored states, with anything malformed left out (a damaged block never stops a scene). */
-export function designOf(scene: Pick<RoomScene, "layers">): DesignBlock {
-  const block = scene.layers?.[DESIGN], out: DesignBlock = {};
+export function designOf(block: unknown): DesignBlock {
+  const out: DesignBlock = {};
   if (!plain(block)) return out;
   for (const [object, props] of Object.entries(block)) {
     if (!plain(props)) continue;

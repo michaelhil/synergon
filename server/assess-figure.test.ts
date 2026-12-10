@@ -9,15 +9,18 @@ import { join } from "node:path";
 import { inZone } from "../shared/assess/measures.ts";
 import { ASSESS } from "../shared/assess/params.ts";
 import type { CheckReply, Finding } from "../shared/assess/reply.ts";
-import type { RoomCatalog, RoomScene } from "../shared/room.ts";
+import type { RoomCatalog } from "../shared/room.ts";
+import type { SceneView } from "../shared/scene-view.ts";
 import { eyeMark, figureMarks, renderMarks, wordMark, type Mark } from "../viewer/src/assess-figure.ts";
 import { dimensionAnchor, eyePoints, limitMargin, planeAxes, sayValue, sightLine, toRoom, worstEye, zoneEdges } from "../viewer/src/assess-geometry.ts";
 import { createViewingCheck } from "./assess.ts";
 import { loadRoomLibrary } from "./room-library.ts";
 import { newRoom } from "./room-model.ts";
+import { viewOf } from "./test-stored.ts";
 
 let catalog: RoomCatalog, reply: CheckReply;
-const demo = (): RoomScene => newRoom("5c1e0a11-0d00-4000-8000-000000000002", "Control room", catalog, "small").scene;
+/** The demo's view: a new scene each time, so a test may change it in place. */
+const demo = (): SceneView => viewOf(newRoom("5c1e0a11-0d00-4000-8000-000000000002", "Control room", catalog, "small"), catalog);
 beforeAll(async () => {
   const dir = mkdtempSync(join(tmpdir(), "synergon-assess-figure-"));
   catalog = (await loadRoomLibrary(join(dir, "build"))).catalog;
@@ -205,7 +208,7 @@ const SENTINEL = "ZZ-SENTINEL-<script>alert(1)</script>\"'&-ZZ";
 test("a name written by a person reaches the drawing as text only, through textContent", () => {
   const scene = demo();
   scene.name = SENTINEL;
-  for (const i of scene.instances) i.label = SENTINEL + " " + i.id;
+  for (const i of scene.assets) i.label = SENTINEL + " " + i.id;
   for (const p of scene.people) p.label = SENTINEL + " " + p.id;
   const planted = createViewingCheck()(scene, catalog, { id: "assessment.check", args: {} });
   expect(Object.values(planted.labels).every(l => l.startsWith("ZZ-SENTINEL"))).toBe(true);

@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRoomLibrary } from "./room-library.ts";
-import { newRoom, type RoomTemplate } from "./room-model.ts";
+import { flatOf, newRoom, type RoomTemplate } from "./room-model.ts";
 import { lockBuild, lockOffers } from "./scene-lock.ts";
 import { roomSceneOf, sceneDocOf } from "./scene-bridge.ts";
 import { ends } from "../shared/components/src/place.ts";
@@ -28,7 +28,7 @@ const comparable = (s: RoomScene) => {
 
 describe("the bridge", () => {
   for (const template of ["empty", "small", "demo"] as RoomTemplate[]) test(template + ": a well-formed scene of parts, and back unchanged", () => {
-    const flat = newRoom("00000000-0000-4000-8000-0000000000b" + template.length, "T", catalog, template).scene;
+    const flat = flatOf(newRoom("00000000-0000-4000-8000-0000000000b" + template.length, "T", catalog, template).doc, catalog.editions);
     const doc = sceneDocOf(flat, catalog.editions);
     expect(formProblems(doc)).toEqual([]);
     const offers = lockOffers(doc, catalog.editions), tree = sceneTree(doc, offers);
@@ -41,7 +41,7 @@ describe("the bridge", () => {
     expect(seated).toEqual([...seated].sort((a, b) => order.indexOf(a) - order.indexOf(b)));
     expect(back.people.findIndex(p => p.stand)).toBe(back.people.some(p => p.stand) ? seated.length : -1);
   });  test("a cabling path's own kind is kept exactly, both ways (REVIEW-BC-2 b3)", () => {
-    const flat = newRoom("00000000-0000-4000-8000-0000000000c2", "T", catalog, "demo").scene;
+    const flat = flatOf(newRoom("00000000-0000-4000-8000-0000000000c2", "T", catalog, "demo").doc, catalog.editions);
     const paths = (flat.layers!.cabling as { paths: Record<string, { kind: string }> }).paths, ids = Object.keys(paths);
     expect(ids.length).toBeGreaterThan(1);
     paths[ids[0]!]!.kind = "trunking"; paths[ids[1]!]!.kind = "duct";
@@ -51,7 +51,7 @@ describe("the bridge", () => {
     expect(comparable(roomSceneOf(doc, lockBuild(catalog.editions)))).toEqual(comparable(flat));
   });
   test("refuses what it cannot carry over: two parts with one id, a room without a door (REVIEW-BC-2 b2, b4)", () => {
-    const flat = newRoom("00000000-0000-4000-8000-0000000000c1", "T", catalog, "small").scene;
+    const flat = flatOf(newRoom("00000000-0000-4000-8000-0000000000c1", "T", catalog, "small").doc, catalog.editions);
     const clash = structuredClone(flat), person = clash.people[0]!;
     person.id = clash.instances[0]!.id;
     expect(() => sceneDocOf(clash, catalog.editions)).toThrow("Two parts of the scene are called " + person.id);

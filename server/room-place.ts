@@ -1,8 +1,10 @@
 // Where a placed asset may stand: a footprint wholly outside the room is refused (an asset went to x = 400 m without a
 // word, agents review M-11), and an asset added without a position goes to a free place instead of the corner (0, 0).
 import { footprint } from "../shared/room-geometry.ts";
-import { insideRoom, openingSpan, roomOutline, roomWalls, type XY } from "../shared/room-shape.ts";
-import type { RoomCatalog, RoomDimensions, RoomInstance, RoomRelease, RoomScene } from "../shared/room.ts";
+import { insideRoom, roomOutline, type XY } from "../shared/room-shape.ts";
+import type { RoomCatalog, RoomInstance, RoomRelease } from "../shared/room.ts";
+import type { RoomPart } from "../shared/scene.ts";
+import { doorOf, windowOf, type SceneView } from "../shared/scene-view.ts";
 
 const plan = (p: { x: number; y: number; yaw: number }, release: RoomRelease): XY[] => footprint(p as RoomInstance, release).vertices;
 const edges = (p: XY[]) => p.map((a, i) => [a, p[(i + 1) % p.length]!] as const);
@@ -11,7 +13,7 @@ const cross = (a: XY, b: XY, c: XY) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a
 const within = (p: XY, shape: XY[]) => { const s = edges(shape).map(([a, b]) => cross(a, b, p)); return s.every(v => v >= 0) || s.every(v => v <= 0); };
 
 /** True when no part of the footprint is in the room (one that only touches or straddles a wall is not outside). */
-export function outsideRoom(room: RoomDimensions, placed: { x: number; y: number; yaw: number }, release: RoomRelease): boolean {
+export function outsideRoom(room: Pick<RoomPart, "width" | "depth" | "outline">, placed: { x: number; y: number; yaw: number }, release: RoomRelease): boolean {
   const shape = plan(placed, release), outline = roomOutline(room);
   if (shape.some(([x, y]) => insideRoom(room, x, y)) || outline.some(p => within(p, shape))) return false;
   return !edges(shape).some(([a, b]) => edges(outline).some(([c, d]) => cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0));
@@ -34,10 +36,10 @@ const GAP = 0.15, DOOR = 0.9, PERSON = 0.3;
 /** A free place for a new asset: the one nearest the room's middle where its footprint is inside the room, GAP clear of
  *  every other, off the standing people and not before the door. A given x, y or yaw is kept. An asset that hangs on a
  *  wall goes to a wall without an opening there, its back to it. Null: the room has no such place. */
-export function freePlace(scene: RoomScene, catalog: RoomCatalog, release: RoomRelease, given: { x?: number; y?: number; yaw?: number }): { x: number; y: number; yaw: number } | null {
-  const { room } = scene, taken: XY[][] = scene.instances.flatMap(i => { const r = catalog.releases.find(x => x.id === i.release); return r ? [plan(i, r)] : []; });
+export function freePlace(scene: Pick<SceneView, "room" | "walls" | "openings" | "assets" | "people">, catalog: RoomCatalog, release: RoomRelease, given: { x?: number; y?: number; yaw?: number }): { x: number; y: number; yaw: number } | null {
+  const { room } = scene, taken: XY[][] = scene.assets.flatMap(i => { const r = catalog.releases.find(x => x.id === i.release); return r ? [plan(i, r)] : []; });
   for (const p of scene.people) if (p.stand) { const { x, y } = p.stand; taken.push([[x - PERSON, y - PERSON], [x + PERSON, y - PERSON], [x + PERSON, y + PERSON], [x - PERSON, y + PERSON]]); }
-  const door = openingSpan(room, "door")!, inward = ([x, y]: XY): XY => [x + door.wall.inward[0] * DOOR, y + door.wall.inward[1] * DOOR];
+  const door = doorOf(scene)!, inward = ([x, y]: XY): XY => [x + door.wall.inward[0] * DOOR, y + door.wall.inward[1] * DOOR];
   const approach: XY[] = [door.a, door.b, inward(door.b), inward(door.a)];
   const fits = (p: { x: number; y: number; yaw: number }) => {
     const shape = plan(p, release);
@@ -48,8 +50,8 @@ export function freePlace(scene: RoomScene, catalog: RoomCatalog, release: RoomR
   };
   const round = (n: number) => Math.round(n * 100) / 100;
   if (release.variant === "wall" && given.x === undefined && given.y === undefined) {
-    const window = openingSpan(room, "window"), { min, max } = release.footprint, half = (max[1] - min[1]) / 2, middle = (max[1] + min[1]) / 2;
-    for (const w of roomWalls(room).sort((a, b) => b.length - a.length)) {
+    const window = windowOf(scene), { min, max } = release.footprint, half = (max[1] - min[1]) / 2, middle = (max[1] + min[1]) / 2;
+    for (const w of [...scene.walls].sort((a, b) => b.length - a.length)) {
       const yaw = round(Math.atan2(-w.inward[1], -w.inward[0]) * 180 / Math.PI);       // its back (+x) to the wall
       if (given.yaw !== undefined && Math.abs(((given.yaw - yaw) % 360 + 540) % 360 - 180) > 1) continue;
       for (let k = 0; k * 0.1 <= w.length / 2 - half; k++) for (const s of k ? [k * 0.1, -k * 0.1] : [0]) {

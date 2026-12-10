@@ -9,13 +9,15 @@ import { wordOf, type Limits } from "../shared/assess/measures.ts";
 import { ASSESS } from "../shared/assess/params.ts";
 import type { CheckReply } from "../shared/assess/reply.ts";
 import { sayShown, shownValue, stepOf, type ValueUnit } from "../shared/assess/say.ts";
-import type { RoomCatalog, RoomScene } from "../shared/room.ts";
+import type { RoomCatalog } from "../shared/room.ts";
+import type { SceneView } from "../shared/scene-view.ts";
 import { figureMarks, type Mark } from "../viewer/src/assess-figure.ts";
 import { sayValue } from "../viewer/src/assess-geometry.ts";
 import { roomShapes, sayMeasured } from "../viewer/src/assess-room.ts";
 import { createViewingCheck } from "./assess.ts";
 import { loadRoomLibrary } from "./room-library.ts";
 import { newRoom } from "./room-model.ts";
+import { viewOf } from "./test-stored.ts";
 
 const shown = (unit: ValueUnit, value: number, limits: Limits, signed = false) => { const s = shownValue(unit, value, limits, wordOf(value, limits)); return [s, sayShown(unit, s, signed)]; };
 
@@ -64,11 +66,11 @@ beforeAll(async () => {
 }, 120_000);
 
 test("a whole reply: a display moved to just nearer than its distance limit reads the same in the sentence, the figure and the room", () => {
-  const RATIO = "nureg0700r4.12.1.1.3.1-2", demo: RoomScene = newRoom("5c1e0a11-0d00-4000-8000-000000000002", "Control room", catalog, "small").scene;
-  const station = demo.instances.find(i => i.id === "station-b")!, from = demo.instances.find(i => i.id === "display-a")!;
+  const RATIO = "nureg0700r4.12.1.1.3.1-2", demo: SceneView = viewOf(newRoom("5c1e0a11-0d00-4000-8000-000000000002", "Control room", catalog, "small"), catalog);
+  const station = demo.byId.get("station-b")!, from = demo.byId.get("display-a")!;
   // the display slid toward the seat by t (0: where it stands, 1: on the seat's own place)
   const at = (t: number): CheckReply => {
-    const scene = structuredClone(demo), display = scene.instances.find(i => i.id === "display-a")!;
+    const scene = structuredClone(demo), display = scene.byId.get("display-a")!;
     display.x = from.x + (station.x - from.x) * t; display.y = from.y + (station.y - from.y) * t;
     return createViewingCheck()(scene, catalog, { id: "assessment.check", args: { viewer: "station-b", target: "display-a", checks: [RATIO] } });
   };

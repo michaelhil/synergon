@@ -14,7 +14,9 @@ import { assetRoles, loadRoomLibrary } from "./room-library.ts";
 import { openPublicRoomLibrary, releaseLibrary } from "./room-public-library.ts";
 import { addEmbedded, releasesFolder } from "./room-releases.ts";
 import { canonical, releaseDigest, type Release } from "../shared/components/src/index.ts";
-import { readStored, followScene, recordFrom } from "./test-stored.ts";
+import { readStored, followScene, recordFrom, viewOf } from "./test-stored.ts";
+import type { SceneDoc } from "../shared/scene.ts";
+import type { SceneView, ViewAsset } from "../shared/scene-view.ts";
 import { flatOf, newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 import type { TreePrior } from "./scene-edit.ts";
 
@@ -46,6 +48,18 @@ const pinTo = (s: RoomScene, asset: string, pin: string): RoomScene => {
   return c;
 };
 const demo = () => newRoom("00000000-0000-4000-8000-0000000000e1", "T", library.catalog, "demo");
+/** The demo as a flat scene, for the scenes these tests build by hand (recordFrom, followScene). */
+const demoFlat = () => flatOf(demo().doc, library.catalog.editions);
+const view = (r: Pick<RoomRecord, "doc">) => viewOf(r, library.catalog);
+/** A scene of parts without its revision and its lock: what was placed, apart from the builds the lock pins. */
+const bareDoc = (d: SceneDoc) => ({ ...structuredClone(d), version: 0, lock: [] });
+/** A view's assets without their builds. */
+const placed = (v: SceneView) => v.assets.map(a => ({ ...a, release: "" }));
+/** A view's asset as a flat scene's instance (without its place in the tree). */
+const flatAsset = ({ parent: _parent, path: _path, ...a }: ViewAsset) => a;
+/** The builds a flat scene (the state reply) uses. */
+const releasesOf = (s: RoomScene) => sceneReleases(s.instances, s.people);
+const releasesIn = (v: SceneView) => sceneReleases(v.assets, v.people);
 const bare = (s: RoomScene) => { const c = structuredClone(s); c.version = 0; for (const i of c.instances) i.release = ""; for (const p of c.people) { if (p.stand) p.stand.release = ""; if (p.sit) p.sit.release = ""; } return c; };
 /** A flat scene followed on the tree: the follow of its scene of parts, and the flat scene it then gives. */
 const refusal = (f: () => unknown) => { try { f(); } catch (e) { if (e instanceof RoomError) return e; throw e; } throw new Error("accepted"); };
@@ -53,31 +67,34 @@ const refusal = (f: () => unknown) => { try { f(); } catch (e) { if (e instanceo
 describe("a scene on the current builds", () => {
   test("everything placed stays: placement, adjustments, people and their aims, cables; only the pins change, as one revision", () => {
     const rig = earlier(library, "rig-b", m => { m.title += " (earlier)"; }), desk = earlier(library, "operator-desk", m => { m.title += " (earlier)"; });
-    const was = pinTo(pinTo(demo().scene, "rig-b", rig.pin), "operator-desk", desk.pin), before = structuredClone(was);
-    const { record, limited } = currentBuilds(recordFrom({ scene: was }, library.catalog.editions), library.catalog);
+    const was = pinTo(pinTo(demoFlat(), "rig-b", rig.pin), "operator-desk", desk.pin), before = structuredClone(was);
+    const start = recordFrom({ scene: was }, library.catalog.editions), startDoc = structuredClone(start.doc);
+    const { record, limited } = currentBuilds(start, library.catalog);
     expect(limited).toBe(0);
     expect(was).toEqual(before);
-    expect(bare(record.scene)).toEqual(bare(was));
-    expect(sceneReleases(record.scene).every(p => currentBuild(library.catalog, p)!.id === p)).toBe(true);
-    expect([record.scene.version, record.history.map(e => e.command)]).toEqual([1, ["builds.current"]]);
+    expect(start.doc).toEqual(startDoc);
+    expect(bareDoc(record.doc)).toEqual(bareDoc(start.doc));
+    expect(releasesIn(view(start)).every(p => currentBuild(library.catalog, p)!.id === p)).toBe(false);
+    expect(releasesIn(view(record)).every(p => currentBuild(library.catalog, p)!.id === p)).toBe(true);
+    expect([record.doc.version, record.history.map(e => e.command)]).toEqual([1, ["builds.current"]]);
     // it opens, Undo does not offer the move, and a second pass changes nothing
-    expect(parseRoom(storedRecord(record).text, library.catalog.editions).scene).toEqual(readStored(JSON.parse(storedRecord(record).text), library.catalog.editions).scene);
-    expect(bare(parseRoom(storedRecord(record).text, library.catalog.editions).scene).instances).toEqual(bare(record.scene).instances);
+    expect(parseRoom(storedRecord(record).text, library.catalog.editions).doc).toEqual(readStored(JSON.parse(storedRecord(record).text), library.catalog.editions).doc);
+    expect(placed(view(parseRoom(storedRecord(record).text, library.catalog.editions)))).toEqual(placed(view(record)));
     expect(refusal(() => roomCommand(record, library.catalog, { id: "undo" })).code).toBe("undo_unavailable");
     expect(currentBuilds(record, library.catalog).record).toBe(record);
     // a build that is lost already (a damaged archive: its release is known, its build did not load) does not lock its
     // scenes: they open again on the current one
-    const gone = earlier(library, "rig-b", m => { m.title += " (lost)"; }), doc = recordFrom({ scene: pinTo(demo().scene, "rig-b", gone.pin) }, library.catalog.editions).doc;
+    const gone = earlier(library, "rig-b", m => { m.title += " (lost)"; }), doc = recordFrom({ scene: pinTo(demoFlat(), "rig-b", gone.pin) }, library.catalog.editions).doc;
     const without = { ...library.catalog, releases: library.catalog.releases.filter(r => r.id !== gone.pin) };
-    const lost = flatOf(followDoc(doc, without).doc, library.catalog.editions);
-    expect(bare(lost)).toEqual(bare(demo().scene));
-    expect(sceneReleases(lost)).toEqual(sceneReleases(demo().scene));
+    const lost = followDoc(doc, without).doc, unpinned = recordFrom({ scene: demoFlat() }, library.catalog.editions);
+    expect(bareDoc(lost)).toEqual(bareDoc(unpinned.doc));
+    expect(releasesIn(view({ doc: lost }))).toEqual(releasesIn(view(unpinned)));
   });
   test("a value beyond the new limits is set to the limit and counted; what the new build lacks keeps the scene as it is", () => {
     const high = earlier(library, "operator-desk", m => { m.joints.find(j => j.id === "J_desk_height")!.upper = 0.9; });
-    const add = (pin: string, pose: RoomInstance["pose"]): RoomScene => ({ ...newRoom("00000000-0000-4000-8000-0000000000e2", "T", library.catalog).scene, instances: [{ id: "desk", label: "Desk", release: pin, x: 4, y: 3, yaw: 30, pose }] });
+    const add = (pin: string, pose: RoomInstance["pose"]): RoomScene => ({ ...flatOf(newRoom("00000000-0000-4000-8000-0000000000e2", "T", library.catalog).doc, library.catalog.editions), instances: [{ id: "desk", label: "Desk", release: pin, x: 4, y: 3, yaw: 30, pose }] });
     const upper = current(library, "operator-desk").joints.find(j => j.id === "J_desk_height")!.upper, moved = followScene(add(high.pin, { J_desk_height: 0.85 }), library.catalog);
-    expect([moved.counts.limited, moved.scene.instances[0]]).toEqual([1, { id: "desk", label: "Desk", release: current(library, "operator-desk").id, x: 4, y: 3, yaw: 30, pose: { J_desk_height: upper } }]);
+    expect([moved.counts.limited, flatAsset(view(moved).assets[0]!)]).toEqual([1, { id: "desk", label: "Desk", release: current(library, "operator-desk").id, x: 4, y: 3, yaw: 30, pose: { J_desk_height: upper } }]);
     const named = earlier(library, "operator-desk", m => { m.title += " (with another joint)"; });
     expect(refusal(() => followScene(add(named.pin, { J_gone: 0.1 }), library.catalog)).message).toContain('desk: operator-desk@1 has no property "J_gone"');
     // an edition this installation no longer ships (a lock entry that opens nothing here, of an edition with no current build)
@@ -88,7 +105,7 @@ describe("a scene on the current builds", () => {
   test("a person's aim, a screen with content and a cable that would find nothing keep the scene as it is", () => {
     const wall = earlier(library, "video-wall", m => { m.surfaces.push({ ...m.surfaces[0]!, id: "S_second" }); m.title += " (two screens)"; });
     const rig = earlier(library, "rig-b", m => { const d = m.datums.find(d => d.port)!; m.datums.push({ ...structuredClone(d), id: "D_port_second" }); m.title += " (two ports)"; });
-    const scene = pinTo(pinTo(demo().scene, "video-wall", wall.pin), "rig-b", rig.pin);
+    const scene = pinTo(pinTo(demoFlat(), "video-wall", wall.pin), "rig-b", rig.pin);
     expect(followScene(scene, library.catalog).scene).not.toBe(scene);
     const looking = structuredClone(scene); looking.people.find(p => p.stand)!.stand!.aims = { look: { instance: "wall-display", member: "S_second" } };
     expect(refusal(() => followScene(looking, library.catalog)).message).toContain('wall-display: video-wall@1 has no frame "S_second"');
@@ -100,7 +117,7 @@ describe("a scene on the current builds", () => {
   });
   test("no undo step brings an earlier build back, none is stuck, and at a state that cannot be moved the history ends", () => {
     const rig = earlier(library, "rig-b", m => { m.title += " (a)"; });
-    let r: RoomRecord = recordFrom({ scene: pinTo(demo().scene, "rig-b", rig.pin) }, library.catalog.editions);
+    let r: RoomRecord = recordFrom({ scene: pinTo(demoFlat(), "rig-b", rig.pin) }, library.catalog.editions);
     const was = { ...library.catalog, releases: library.catalog.releases.map(x => ({ ...x, retained: x.id !== rig.pin && x.asset === "rig-b" ? true : undefined })) };
     const go = (id: string, args: object) => { r = roomCommand(r, was, { id, args }).record; };
     const joint = current(library, "rig-b").joints.find(j => j.type !== "ball" && !j.locked)!;
@@ -108,14 +125,14 @@ describe("a scene on the current builds", () => {
     const { record } = currentBuilds(r, library.catalog), text = storedRecord(record).text;
     for (const pin of [rig.digest, rig.release.digest]) expect(text).not.toContain(pin);
     let u = parseRoom(text, library.catalog.editions), undone = 0;
-    for (;; undone++) { const before = u.scene.version; try { u = roomCommand(u, library.catalog, { id: "undo" }).record; } catch (e) { expect((e as RoomError).code).toBe("undo_unavailable"); break; } expect(u.scene.version).toBe(before + 1); }
+    for (;; undone++) { const before = u.doc.version; try { u = roomCommand(u, library.catalog, { id: "undo" }).record; } catch (e) { expect((e as RoomError).code).toBe("undo_unavailable"); break; } expect(u.doc.version).toBe(before + 1); }
     expect(undone).toBe(2);   // the joint and the move, each on the current build
-    expect(u.scene.instances.find(x => x.id === "station-a")!.x).toBe(demo().scene.instances.find(x => x.id === "station-a")!.x);
+    expect(view(u).byId.get("station-a")!.x).toBe(view(demo()).byId.get("station-a")!.x);
     // a prior that cannot follow (an adjustment the current build has no joint for) ends the history there
     const gone: RoomRecord = { ...r, history: r.history.map((e, n) => n === 1 ? { ...e, before: (e.before as TreePrior[]).map(p => ({ ...p, part: { ...p.part, pose: { J_gone: 0.1 } } })) } : e) };
     const cut = currentBuilds(gone, library.catalog).record;
     expect([cut.history.map(e => e.command), cut.historyStart]).toEqual([["builds.current"], 2]);
-    expect(parseRoom(storedRecord(cut).text, library.catalog.editions).scene.version).toBe(3);
+    expect(parseRoom(storedRecord(cut).text, library.catalog.editions).doc.version).toBe(3);
   });
   test("a prior adjustment beyond a limit of the current build ends the history there, never set to the limit (REVIEW-D m10)", () => {
     const high = earlier(library, "operator-desk", m => { m.joints.find(j => j.id === "J_desk_height")!.upper = 0.9; m.title += " (higher)"; });
@@ -126,7 +143,7 @@ describe("a scene on the current builds", () => {
     r = go(r, "pose.set", { instance: "desk", member: "J_desk_height", value: upper, allowAssumed: true });
     expect(r.history.map(e => e.command)).toEqual(["parts.add", "pose.set", "pose.set"]);
     const { record } = currentBuilds(r, library.catalog);
-    expect([record.scene.instances[0]!.release, record.scene.instances[0]!.pose]).toEqual([current(library, "operator-desk").id, { J_desk_height: upper }]);
+    expect([view(record).assets[0]!.release, view(record).assets[0]!.pose]).toEqual([current(library, "operator-desk").id, { J_desk_height: upper }]);
     expect([record.history.map(e => e.command), record.historyStart]).toEqual([["builds.current"], record.doc.version - 1]);
   });
   test("placing an asset by an older pin, also of a deleted build, gives the current build", () => {
@@ -178,7 +195,7 @@ describe("a round of housekeeping", () => {
       const d = JSON.parse(readFileSync(file(id), "utf8"));
       const pin = (p: { id: string }) => p.id === on.release.id ? { id: on.release.id, digest: on.release.digest } : p;
       d.record.scene.lock = d.record.scene.lock.map(pin);
-      writeFileSync(file(id), JSON.stringify(d)); return readStored(d.record, lib.catalog.editions).scene;
+      writeFileSync(file(id), JSON.stringify(d)); return flatOf(readStored(d.record, lib.catalog.editions).doc, lib.catalog.editions);   // flat, as the state reply still is
     };
     return { dir, lib, rig, desk, get, post, project, made, scene, file, age, under, api: () => api, archived: (d: string) => existsSync(join(folder, d)),
       restart() { api.close(); api = createRoomApi({ dataDir: dir, catalog: lib.catalog, publicMode }); }, close() { api.close(); } };
@@ -330,7 +347,9 @@ describe("a round of housekeeping", () => {
     const saved = await command("assessment.run", { saveName: "Standing" });
     expect(saved.ok).toBe(true);
     const file = s.under(join(s.dir, "projects")).find(f => f.endsWith("assessment.json"))!, text = readFileSync(file, "utf8");
-    expect(text).toContain(s.rig.digest);
+    // the run stores the scene of parts: its lock names the person's release, never the build itself; the text rule
+    // (a release digest names its build) is what keeps the build
+    expect([text.includes(s.rig.release.digest), text.includes(s.rig.digest)]).toEqual([true, false]);
     expect(await s.api().tidy()).toMatchObject({ moved: 1, stay: 0, kept: 1, done: true });
     // the scene is on the current release now; the run's build stays, and the run is unchanged
     expect(JSON.parse(readFileSync(s.file(only), "utf8")).record.scene.lock.map((p: { digest: string }) => p.digest)).not.toContain(s.rig.release.digest);
@@ -367,9 +386,9 @@ describe("a round of housekeeping", () => {
     const kept = readFileSync(s.file(s.scene), "utf8");
     expect(await s.api().tidy()).toMatchObject({ moved: 1, stay: 1, deleted: 1, kept: 1, done: true });
     expect(readFileSync(s.file(s.scene), "utf8")).toBe(kept);
-    expect(sceneReleases(await s.get("scenes/" + s.scene + "/state"))).toContain(s.rig.pin);
-    expect(sceneReleases(scene)).toContain(s.rig.pin);
-    expect(sceneReleases(await s.get("scenes/" + second + "/state"))).not.toContain(s.rig.pin);
+    expect(releasesOf(await s.get("scenes/" + s.scene + "/state"))).toContain(s.rig.pin);
+    expect(releasesOf(scene)).toContain(s.rig.pin);
+    expect(releasesOf(await s.get("scenes/" + second + "/state"))).not.toContain(s.rig.pin);
     s.close();
   }, 60_000);
   test("a build that is named by a write during the search for names is not deleted", async () => {

@@ -14,7 +14,7 @@ import type { Manifest } from "./manifest.ts";
 import { worldFrames, type KNode } from "./kinematics.ts";
 import { composeTrs, invertTrs } from "./pose.ts";
 import { quatRotate, type Vec3 } from "./math.ts";
-import { roomPoint, roomVector, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRef, type RoomScene, type RoomTarget } from "./room.ts";
+import { roomPoint, roomVector, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRef, type RoomTarget } from "./room.ts";
 
 const DESK = (stripRuntime(rawRig).chair_binding as { desk: { edge_ahead: [number, number]; edge_aside: number; facing: number } }).desk;
 export const DESK_POINTS = ["D_desk_front_edge", "D_desk_surface"];
@@ -52,12 +52,12 @@ function frameIn(of: Placed, into: Placed, member: string): (AroundFrame & { z: 
 const isDesk = (a: Placed) => !!a.roles?.includes("desk") && DESK_POINTS.every(id => a.manifest.datums.some(d => d.id === id));
 
 /** The desk a chair stands at, if any: the nearest whose user-side edge is ahead of the seat ([chair_binding.desk]). */
-export function deskOf(scene: Pick<RoomScene, "instances">, src: SitSource, chair: RoomInstance): RoomInstance | undefined {
+export function deskOf(assets: readonly RoomInstance[], src: SitSource, chair: RoomInstance): RoomInstance | undefined {
   const c = placed(src, chair), seat = c?.frames.D_seat_ref;
   if (!c || !seat) return undefined;
   const forward = quatRotate(seat.q, X);
   let best: { desk: RoomInstance; ahead: number } | undefined;
-  for (const i of scene.instances) {
+  for (const i of assets) {
     if (i.id === chair.id) continue;
     const d = placed(src, i);
     if (!d || !isDesk(d)) continue;
@@ -73,8 +73,8 @@ export function deskOf(scene: Pick<RoomScene, "instances">, src: SitSource, chai
 
 /** A target's point in the chair's model frame: a member's posed frame origin, the middle of a component's box, and for a
  *  screen the direction into it. undefined: the scene has no such instance or member (the aim waits). */
-function memberPoint(scene: Pick<RoomScene, "instances">, src: SitSource, chair: Placed, t: RoomRef, onTop = false): { point: number[]; inward?: number[] } | undefined {
-  const i = scene.instances.find(x => x.id === t.instance), a = i && placed(src, i), f = a?.frames[t.member];
+function memberPoint(assets: readonly RoomInstance[], src: SitSource, chair: Placed, t: RoomRef, onTop = false): { point: number[]; inward?: number[] } | undefined {
+  const i = assets.find(x => x.id === t.instance), a = i && placed(src, i), f = a?.frames[t.member];
   if (!a || !f) return undefined;
   const part = t.member.startsWith("C_") ? a.manifest.components.find(c => c.id === t.member) : undefined, rest = a.rest[t.member];
   let at: number[] = f.t;
@@ -89,10 +89,10 @@ function memberPoint(scene: Pick<RoomScene, "instances">, src: SitSource, chair:
 
 /** The scene around a person's chair, resolved for the chair binding. `person.sit.aims` may name things the scene no
  *  longer has: they come through without a point, and the binding lets the limb rest (and says so). */
-export function sitAround(scene: Pick<RoomScene, "instances">, src: SitSource, chair: RoomInstance, aims: NonNullable<RoomPerson["sit"]>["aims"] = {}): ChairAround {
+export function sitAround(assets: readonly RoomInstance[], src: SitSource, chair: RoomInstance, aims: NonNullable<RoomPerson["sit"]>["aims"] = {}): ChairAround {
   const c = placed(src, chair), out: ChairAround = {};
   if (!c) return out;
-  const deskInstance = deskOf(scene, src, chair), d = deskInstance && placed(src, deskInstance);
+  const deskInstance = deskOf(assets, src, chair), d = deskInstance && placed(src, deskInstance);
   if (deskInstance && d) {
     const edge = frameIn(d, c, "D_desk_front_edge")!, keyboard = frameIn(d, c, "D_keyboard");
     const desk: ChairDesk = { id: deskInstance.id, edge, ...(keyboard ? { keyboard: { id: "D_keyboard", ...keyboard } } : {}),
@@ -111,12 +111,12 @@ export function sitAround(scene: Pick<RoomScene, "instances">, src: SitSource, c
   const look: RoomTarget | undefined = aims.look;
   if (look) {
     if ("person" in look) { const e = src.eyes?.(look.person); out.look = { id: "@person/" + look.person, ...(e ? { point: c.fromRoom(e) } : {}) }; }
-    else { const p = memberPoint(scene, src, c, look); out.look = { id: look.instance + "/" + look.member, ...(p ? { point: p.point } : {}) }; }
+    else { const p = memberPoint(assets, src, c, look); out.look = { id: look.instance + "/" + look.member, ...(p ? { point: p.point } : {}) }; }
   }
   const hand = (h: NonNullable<typeof aims.left_hand> | undefined): ChairHandAim | undefined => {
     if (!h) return undefined;
     if (h.mode === "armrest" || h.mode === "lap") return { mode: h.mode };
-    const p = memberPoint(scene, src, c, h.target, h.mode === "rest");
+    const p = memberPoint(assets, src, c, h.target, h.mode === "rest");
     return { mode: h.mode, id: h.target.instance + "/" + h.target.member, ...(p ?? {}) };
   };
   const l = hand(aims.left_hand), r = hand(aims.right_hand);

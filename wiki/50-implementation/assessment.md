@@ -267,7 +267,10 @@ assessed. Detail, and the layout drawing's separate sight-line estimate:
 below says "the demo", it runs on the small room, the demo when these tests were written; `server/control-room.test.ts`
 holds that the check answers for both seats of the control-room demo.
 
-- `server/assessment-golden.test.ts`: a saved run of the older screening, replayed to an equal report.
+- `server/assessment-golden.test.ts`: a saved run of the older screening, replayed to an equal report. A saved run stores
+  the scene of parts as it was (its lock names the exact releases) and is replayed only on those releases; the fixture
+  was written again in that shape on 2026-12-10 (rooms made of parts), after a probe showed the same report as the
+  fixture before it.
 - `server/assess-measures.test.ts`, `assess-checks.test.ts`, `assess-people.test.ts`: known answers, mirrored and moved
   rooms, exactly on a limit, the drawn zone against the word at 2,000 positions, the pages' own examples.
 - `server/assess-check.test.ts`: the demo's numbers and text, arguments and refusals, public caps before the first

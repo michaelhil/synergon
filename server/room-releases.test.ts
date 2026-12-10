@@ -3,7 +3,7 @@
 // following to a new release passes the names a scene and its undo history hold through the release's earlier names (was),
 // and refuses a name that is gone.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { followScene, recordFrom } from "./test-stored.ts";
+import { followScene, recordFrom, viewOf } from "./test-stored.ts";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -24,7 +24,8 @@ let library: Library;
 beforeAll(async () => { library = await loadRoomLibrary(join(root, "lib", "build")); }, 120_000);
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 const shipped = (asset: string) => library.catalog.releases.find(r => r.asset === asset && r.version === "1" && !r.retained)!;
-const demo = () => newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo").scene;
+/** The demo as a flat scene, for the tests that build on it by hand (TEMPORARY, the bridge). */
+const demo = () => flatOf(newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo").doc, library.catalog.editions);
 const refusal = (f: () => unknown) => { try { f(); } catch (e) { if (e instanceof RoomError) return e; throw e; } throw new Error("accepted"); };
 const under = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? under(join(d, e.name)) : [join(d, e.name)]);
 /** The files of a build of an edition, with another description: another build of it. */
@@ -76,8 +77,8 @@ describe("the releases of the editions", () => {
     expect(again.digest).toBe(rig.digest);
   });
   test("a scene names the releases of its builds; a pin that does not verify opens it read-only, with a plain notice", () => {
-    const editions = library.catalog.editions, scene = demo(), pins = newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo").doc.lock;
-    expect(pins.length).toBe(new Set(sceneReleases(scene).map(b => b.split("#")[0])).size);
+    const editions = library.catalog.editions, room = newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo"), pins = room.doc.lock, v = viewOf(room, library.catalog);
+    expect(pins.length).toBe(new Set(sceneReleases(v.assets, v.people).map(b => b.split("#")[0])).size);
     expect(pinNotice(pins, editions)).toBeUndefined();
     const wrong = [{ ...pins[0]!, digest: "0".repeat(64) }], other = [{ ...pins[0]!, id: pins[1]!.id }];
     expect(pinNotice(wrong, editions)).toMatch(/^This scene opens read-only: it names releases this installation cannot verify \(.* is not a release of this installation\)\. Nothing in it has been changed\./);
@@ -159,7 +160,7 @@ describe("following to a new release", () => {
     expect(followDoc(f.doc, catalog).doc).toBe(f.doc);
     // the same for a stored record with its undo history (what a round writes): a second follow changes nothing
     const once = currentBuilds(recordFrom({ scene }, catalog.editions), catalog), twice = currentBuilds(once.record, catalog);
-    expect([once.record.scene.version, twice.record === once.record, twice.limited]).toEqual([scene.version + 1, true, 0]);
+    expect([once.record.doc.version, twice.record === once.record, twice.limited]).toEqual([scene.version + 1, true, 0]);
   });
   test("the undo history follows the same renames on the tree: an undo brings back no name the build does not have (D2)", () => {
     const { catalog } = renamed(), scene = holding(), wall = scene.instances.find(i => i.release.startsWith("video-wall@1#"))!, person = scene.people.find(p => p.stand)!;

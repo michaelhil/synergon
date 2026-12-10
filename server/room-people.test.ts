@@ -5,7 +5,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRoomLibrary } from "./room-library.ts";
-import { newRoom, parseRoom, storedRecord, roomCommand, type RoomRecord } from "./room-model.ts";
+import { flatOf, newRoom, parseRoom, storedRecord, roomCommand, type RoomRecord } from "./room-model.ts";
+import { viewOf } from "./test-stored.ts";
+import { SCENE_FORMAT } from "../shared/scene.ts";
 import { sceneShape } from "./project-package.ts";
 import { ROOM_SCHEMA, type RoomCatalog } from "../shared/room.ts";
 
@@ -15,16 +17,16 @@ afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 const session = (record: RoomRecord) => {
   let current = record;
   const call = (id: string, args: object = {}) => { const r = roomCommand(current, catalog, { id, args }); current = r.record; return r.result as any; };
-  return { call, get scene() { return current.scene; }, get record() { return current; } };
+  return { call, get view() { return viewOf(current, catalog); }, get record() { return current; } };
 };
 
 test("the demo starts with four people: two seated operators and two standing at the desk, on the floor, eyes at standing height", () => {
   const s = session(newRoom("d2b0c1e4-3f5a-4b6c-8d7e-9f0a1b2c3d4e", "Demo", catalog, "small"));
-  expect(s.scene.schema).toBe(ROOM_SCHEMA);
-  expect(s.scene.people.map(p => [p.id, p.seat ?? "stand"])).toEqual([["operator-a", "station-a"], ["operator-b", "station-b"], ["standing-1", "stand"], ["standing-2", "stand"]]);
-  const [a, b, one, two] = s.scene.people;
+  expect(s.record.doc.format).toBe(SCENE_FORMAT);
+  expect(s.view.people.map(p => [p.id, p.seat ?? "stand"])).toEqual([["operator-a", "station-a"], ["operator-b", "station-b"], ["standing-1", "stand"], ["standing-2", "stand"]]);
+  const [a, b, one, two] = s.view.people;
   expect(b.state.sex).toBe("female");
-  expect(s.scene.people.map(p => p.state.tone)).toEqual(["light", "light", "light", "light"]);       // the owner's choice for the demo
+  expect(s.view.people.map(p => p.state.tone)).toEqual(["light", "light", "light", "light"]);       // the owner's choice for the demo
   expect(one.stand?.aims?.right_hand).toEqual({ mode: "point", target: { instance: "desk-a", member: "S_big_screen_L" } });
   expect(one.state.posture).toBe("standing");
   // the seated eyes as before, both stations measurable
@@ -49,9 +51,9 @@ test("person commands: add seated and standing, move, aim at a screen and a pers
   const added = s.call("person.add", { person: "visitor", label: "Visitor", stand: { x: 2, y: 1.5, heading: 90 }, preset: "P5 woman" }).person;
   expect(added).toMatchObject({ id: "visitor", label: "Visitor", stand: { x: 2, y: 1.5, heading: 90 } });
   expect(added.state.posture).toBe("standing"); expect(added.state.sex).toBe("female");
-  const v1 = s.scene.version;
+  const v1 = s.view.version;
   s.call("person.set", { person: "visitor", stand: { x: 2.5 }, aims: { look: { person: "standing-1" }, left_hand: { mode: "point", target: { instance: "Wall display", member: "S_screen" } } } });
-  const moved = s.scene.people.find(p => p.id === "visitor")!;
+  const moved = s.view.people.find(p => p.id === "visitor")!;
   expect(moved.stand).toMatchObject({ x: 2.5, y: 1.5, heading: 90, aims: { look: { person: "standing-1" }, left_hand: { mode: "point", target: { instance: "wall-display", member: "S_screen" } } } });
   expect(() => s.call("person.set", { person: "visitor", aims: { look: { person: "visitor" } } })).toThrow("itself");
   expect(() => s.call("person.set", { person: "visitor", aims: { left_foot: { mode: "floor" } } })).toThrow("feet");
@@ -60,36 +62,36 @@ test("person commands: add seated and standing, move, aim at a screen and a pers
   // the visitor sits down at a free station and stands up again
   s.call("person.remove", { person: "operator-b" });
   s.call("person.set", { person: "visitor", seat: "station-b" });
-  expect(s.scene.people.find(p => p.id === "visitor")).toMatchObject({ seat: "station-b", state: { posture: "operating" } });
-  expect(s.scene.people.find(p => p.id === "visitor")!.stand).toBeUndefined();
+  expect(s.view.people.find(p => p.id === "visitor")).toMatchObject({ seat: "station-b", state: { posture: "operating" } });
+  expect(s.view.people.find(p => p.id === "visitor")!.stand).toBeUndefined();
   s.call("person.set", { person: "visitor", stand: { x: 3, y: 2 } });
-  expect(s.scene.people.find(p => p.id === "visitor")).toMatchObject({ stand: { x: 3, y: 2 }, state: { posture: "standing" } });
+  expect(s.view.people.find(p => p.id === "visitor")).toMatchObject({ stand: { x: 3, y: 2 }, state: { posture: "standing" } });
   // undo is per person: the visitor's last edit, then operator B's removal (another key) is still undoable
   const undoable = s.call("state").undoable as number[];
-  s.call("undo"); expect(s.scene.people.find(p => p.id === "visitor")!.seat).toBe("station-b");
-  s.call("undo"); expect(s.scene.people.find(p => p.id === "visitor")!.stand?.x).toBe(2.5);
-  s.call("undo"); expect(s.scene.people.some(p => p.id === "operator-b")).toBe(true);
+  s.call("undo"); expect(s.view.people.find(p => p.id === "visitor")!.seat).toBe("station-b");
+  s.call("undo"); expect(s.view.people.find(p => p.id === "visitor")!.stand?.x).toBe(2.5);
+  s.call("undo"); expect(s.view.people.some(p => p.id === "operator-b")).toBe(true);
   expect(undoable.length).toBeGreaterThan(1);
   s.call("undo", { version: v1 + 1 }); s.call("undo", { version: v1 });
-  expect(s.scene.people.find(p => p.id === "visitor")).toBeUndefined();
+  expect(s.view.people.find(p => p.id === "visitor")).toBeUndefined();
   // a standing person's aim at a removed asset waits: the asset can be removed, the aim comes back with undo
   const removed = roomCommand(s.record, catalog, { id: "parts.remove", args: { part: "desk-a" } });
-  expect(removed.record.scene.people.find(p => p.id === "standing-1")!.stand!.aims!.look).toEqual({ instance: "desk-a", member: "S_big_screen_L" });
+  expect(viewOf(removed.record, catalog).people.find(p => p.id === "standing-1")!.stand!.aims!.look).toEqual({ instance: "desk-a", member: "S_big_screen_L" });
   expect((roomCommand(removed.record, catalog, { id: "person.measure", args: { person: "standing-1", to: { instance: "station-a", member: "floor" } } }).result as any).metres).toBeGreaterThan(1);
   // a station goes with the person seated in it (step 5: a part goes with what it holds); the reply names the person, and
   // one undo brings both back, the person in the seat again
-  const seated = s.scene.people.find(p => p.id === "operator-a")!, gone = s.call("parts.remove", { part: "station-a" });
+  const seated = s.view.people.find(p => p.id === "operator-a")!, gone = s.call("parts.remove", { part: "station-a" });
   expect(gone).toMatchObject({ part: { id: "station-a", removed: true }, removed: ["station-a"], people: [{ id: "operator-a", label: "Operator A" }] });
-  expect(s.scene.people.some(p => p.id === "operator-a") || s.scene.instances.some(i => i.id === "station-a")).toBe(false);
+  expect(s.view.people.some(p => p.id === "operator-a") || s.view.assets.some(i => i.id === "station-a")).toBe(false);
   expect(s.record.history.at(-1)).toMatchObject({ command: "parts.remove", key: "part/station-a", keys: ["part/station-a", "person/operator-a"] });
   s.call("undo");
-  expect(s.scene.people.find(p => p.id === "operator-a")).toEqual(seated);
+  expect(s.view.people.find(p => p.id === "operator-a")).toEqual(seated);
   expect(s.call("person.options", { person: "standing-1" }).postures).toEqual(["standing"]);
   expect(s.call("person.options", {}).presets).toContain("P5 woman");
 });
 
 test("a scene of another format is refused, in storage and in a project file; one of a newer release is refused as that", () => {
-  const { scene } = newRoom("0f1e2d3c-4b5a-4968-8776-655443322110", "Now", catalog, "small"), old = { ...scene, schema: "synergon-room/1" };
+  const scene = flatOf(newRoom("0f1e2d3c-4b5a-4968-8776-655443322110", "Now", catalog, "small").doc, catalog.editions), old = { ...scene, schema: "synergon-room/1" };
   // a stored file of the flat form (any release before step 5) is refused as another format: there is no reader of it
   for (const flat of [old, scene]) expect(() => parseRoom(JSON.stringify({ scene: flat, history: [] }), catalog.editions)).toThrow("Unsupported stored scene format");
   expect(() => sceneShape(old)).toThrow("Unsupported scene format");

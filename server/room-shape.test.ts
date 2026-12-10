@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { insideRoom, openingProblem, openingSpan, outlineOutside, outlineProblem, roomArea, roomChords, roomOutline, roomWalls, scaleOutline, wallRuns, type XY } from "../shared/room-shape.ts";
 import { doorClearance } from "../shared/room-geometry.ts";
-import { ROOM_SCHEMA, type RoomDimensions, type RoomRelease, type RoomScene } from "../shared/room.ts";
+import type { RoomDimensions, RoomInstance, RoomRelease } from "../shared/room.ts";
 
 const rect: RoomDimensions = { width: 8, depth: 6, height: 2.8, door: { offset: 1, width: 1.2 }, window: { offset: 0.65, width: 2 } };
 // the control room's outline: eight walls, the door in the middle of the rear wall
@@ -76,15 +76,16 @@ describe("a room with an outline", () => {
 
 describe("the doorway's clearance on any wall", () => {
   const release = { id: "box@1#x", footprint: { min: [-0.5, -0.5], max: [0.5, 0.5] } } as unknown as RoomRelease;
-  const scene = (room: RoomDimensions, x: number, y: number): RoomScene => ({ schema: ROOM_SCHEMA, id: "s", name: "s", version: 0, room, people: [],
-    instances: [{ id: "a", label: "A", release: release.id, x, y, yaw: 0, pose: {} }] });
+  // the room's door and one box standing at x, y
+  const scene = (room: RoomDimensions, x: number, y: number) => ({ door: openingSpan(room, "door")!,
+    assets: [{ id: "a", label: "A", release: release.id, x, y, yaw: 0, pose: {} }] as RoomInstance[] });
   test("on a rectangle's south wall it is what it always was", () => {
-    const s = scene(rect, 1.6, 2), c = doorClearance(s, s.instances[0]!, [release]);
+    const s = scene(rect, 1.6, 2), c = doorClearance(s.door, s.assets, s.assets[0]!, [release]);
     expect(c.metres).toBeCloseTo(1.5, 9); expect(c.opening.metres).toBeCloseTo(1.2, 9);
     expect(c.opening.edges).toEqual(["door/west-jamb", "door/east-jamb"]); expect(c.opening.points).toEqual([[1, 0], [2.2, 0]]);
   });
   test("on an outline's rear wall the points are in room metres", () => {
-    const s = scene(oct, 6.6, 2), c = doorClearance(s, s.instances[0]!, [release]);
+    const s = scene(oct, 6.6, 2), c = doorClearance(s.door, s.assets, s.assets[0]!, [release]);
     expect(c.metres).toBeCloseTo(1.5, 9);
     near(c.opening.points.flat(), [5.4, 0, 7.8, 0]);
     expect(c.opening.edges).toEqual(["door/west-jamb", "door/east-jamb"]);
@@ -92,11 +93,11 @@ describe("the doorway's clearance on any wall", () => {
   test("on a wall that does not run east: a box in the doorway narrows it, measured along that wall", () => {
     // the door on the east wall (wall 2, running north from (13.2, 1.5)), 2 m from its first corner, 2 m wide: y 3.5 to 5.5
     const room: RoomDimensions = { ...oct, door: { wall: 2, offset: 2, width: 2 } };
-    const far = scene(room, 11, 4.5), c = doorClearance(far, far.instances[0]!, [release]);
+    const far = scene(room, 11, 4.5), c = doorClearance(far.door, far.assets, far.assets[0]!, [release]);
     expect(c.metres).toBeCloseTo(13.2 - 11.5, 9); expect(c.opening.metres).toBeCloseTo(2, 9);
     near(c.opening.points.flat(), [13.2, 3.5, 13.2, 5.5]);
     expect(c.opening.edges).toEqual(["door/first-jamb", "door/second-jamb"]);
-    const inDoor = scene(room, 13.2, 4.2), d = doorClearance(inDoor, inDoor.instances[0]!, [release]);
+    const inDoor = scene(room, 13.2, 4.2), d = doorClearance(inDoor.door, inDoor.assets, inDoor.assets[0]!, [release]);
     expect(d.metres).toBe(0);
     expect(d.opening.metres).toBeCloseTo(5.5 - 4.7, 9);      // the box covers y 3.7 to 4.7: the clear part is north of it
     near(d.opening.points.flat(), [13.2, 4.7, 13.2, 5.5]);

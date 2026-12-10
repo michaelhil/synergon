@@ -406,7 +406,7 @@ function demo(context = ctxOf()) {
     try { run(id, args, expectedVersion, c); } catch (e) { if (e instanceof RoomError) return { code: e.code, message: e.message }; throw e; }
     throw new Error(id + " was accepted");
   };
-  return { run, refused, get record() { return record; }, get content() { return record.scene.content; } };
+  return { run, refused, get record() { return record; }, set record(r: RoomRecord) { record = r; }, get content() { return record.doc.content; } };
 }
 const at = (r: { assigned: { screen: string; view?: string }[] }) => r.assigned.map(a => [a.screen, a.view]);
 const keyOf = (d: ReturnType<typeof demo>, source: string) => (d.content!.sources[source] as { run: { key: string } }).run.key;
@@ -448,7 +448,7 @@ describe("content.show", () => {
     expect(r.skipped).toEqual([{ instance: "desk-a", screen: "S_keyboard_touch", why: "faces up" }]);
     expect(r.unplaced).toEqual(["map"]);
     expect(r.run).toBe("run-ext-" + runName(SCENE, keyOf(d, "process-one")));
-    expect(d.record.scene.version).toBe(1);
+    expect(d.record.doc.version).toBe(1);
     expect(d.record.history.at(-1)!.key).toBe("content");
     // A page on the left big screen: the reply names what it showed before.
     const page = d.run("content.show", { instance: "desk-a", screen: "S_big_screen_L", url: "https://example.org/board" });
@@ -543,7 +543,7 @@ describe("content.move, content.clear, content.restart", () => {
     const all = d.run("content.clear", { instance: "desk-a" });
     expect(all.cleared.length).toBe(4);
     expect(all.removedSources).toEqual(["process-one"]);
-    expect(d.record.scene.content).toBeUndefined();
+    expect(d.record.doc.content).toBeUndefined();
     expect(d.refused("content.clear", {}).code).toBe("invalid_args");
     expect(d.refused("content.clear", { screen: "S_screen" }).code).toBe("invalid_args");
   });
@@ -592,7 +592,7 @@ describe("content.set", () => {
     const d = demo();
     d.run("content.set", { content: block() }, 0);
     d.run("content.set", { content: { sources: {}, shows: {} } }, 1);
-    expect(d.record.scene.content).toBeUndefined();
+    expect(d.record.doc.content).toBeUndefined();
     d.run("undo");
     expect(keyOf(d, "process-one")).toBe("k3m7q2w7x5");
   });
@@ -653,7 +653,7 @@ describe("content.list", () => {
   });
   test("a malformed stored block reads as empty and edits start afresh", () => {
     const d = demo();
-    (d.record.scene as any).content = { sources: [], shows: 3 };
+    d.record = { ...d.record, doc: { ...d.record.doc, content: { sources: [], shows: 3 } as never } };
     expect(d.run("content.list").sources).toEqual([]);
     expect(at(d.run("content.show", { instance: "wall-display", url: "https://example.org/" }))).toEqual([["S_screen", undefined]]);
   });
@@ -893,7 +893,7 @@ describe("simulation.start and simulation.stop", () => {
   const shows = (d: ReturnType<typeof demo>) => Object.fromEntries(Object.entries(d.content?.shows ?? {}).flatMap(([i, s]) => Object.entries(s).map(([k, v]) => [i + "/" + k, v.source + ":" + (v.view ?? "")])));
 
   test("a furnished scene starts with built-in pictures", () => {
-    for (const t of ["small", "demo", "empty"] as const) expect(newRoom(SCENE, "Demo", lib.catalog, t).scene.content).toBeUndefined();
+    for (const t of ["small", "demo", "empty"] as const) expect(newRoom(SCENE, "Demo", lib.catalog, t).doc.content).toBeUndefined();
   });
   test("start: the layout's views where the item has them, the rest distributed, screens the layout gives another app left alone; one undoable edit", () => {
     const d = demo(ctx());

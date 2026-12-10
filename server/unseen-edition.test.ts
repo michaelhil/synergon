@@ -4,7 +4,7 @@
 // line of code is added for them. And the furnished rooms, built from the whole library under made-up names, come out the
 // same as from the real one, every person's solve to the last digit: nothing in them was ever found by an asset's name.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { recordFrom } from "./test-stored.ts";
+import { viewOf } from "./test-stored.ts";
 import { withTestReleases } from "./test-editions.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,7 +41,7 @@ const like = (...roles: string[]) => library.catalog.releases.find(r => !r.retai
  *  parts can lock what it places. */
 function released(catalog: RoomCatalog) { catalog.editions = withTestReleases(catalog.editions, catalog); return catalog; }
 function run(record: RoomRecord, catalog: RoomCatalog, id: string, args: object = {}) {
-  const r = roomCommand(record, catalog, { id, args, expectedVersion: record.scene.version });
+  const r = roomCommand(record, catalog, { id, args, expectedVersion: record.doc.version });
   if (r.record) Object.assign(record, r.record);
   return r.result as any;
 }
@@ -97,9 +97,9 @@ describe("a made-up station, seat, desk and display, with only roles and files",
       expect(Object.keys(p.numbers).length).toBeGreaterThan(2);
     }
     // the stool's person is drawn by the station's person packages, named by the person
-    expect(record.scene.people.find(p => p.id === "on-stool")!.sit!.release).toBe(id("console"));
+    expect(viewOf(record, catalog).people.find(p => p.id === "on-stool")!.sit!.release).toBe(id("console"));
     // the viewing check: both seats, the station's own screen read with the records the asset names, the panel from both
-    const reply = createViewingCheck()(record.scene, catalog, { id: "assessment.check", args: {} });
+    const reply = createViewingCheck()(viewOf(record, catalog), catalog, { id: "assessment.check", args: {} });
     expect(reply.seats.map(s => [s.seat, s.person])).toEqual([["console-1", "at-console"], ["stool-1", "on-stool"]]);
     const subjects = new Set(reply.findings.map(f => f.key.subject.eye + " -> " + f.key.subject.target));
     expect([...subjects]).toEqual(expect.arrayContaining(["console-1 -> console-1/S_mon_screen", "console-1 -> panel-1/S_screen", "stool-1 -> panel-1/S_screen"]));
@@ -107,7 +107,7 @@ describe("a made-up station, seat, desk and display, with only roles and files",
     expect(own.rests.basis).toBe("records");
     expect(own.rests.records.map(r => [r.asset, r.key])).toEqual([["console", "stand.monitor_centre"], ["console", "seat.cushion_top_z_rear"], ["console", "seat.eye_cushion_compression"]]);
     // the assessment's bindings: each display at the member its asset names
-    expect(bindScene(record.scene, catalog).filter(b => b.measure === "eye-display").map(b => b.roles.displayCentre)).toEqual([
+    expect(bindScene(viewOf(record, catalog), catalog).filter(b => b.measure === "eye-display").map(b => b.roles.displayCentre)).toEqual([
       { instance: "console-1", member: "S_mon_screen" }, { instance: "panel-1", member: "D_screen_center" }]);
   });
 });
@@ -116,9 +116,9 @@ test("a station that also states seat is never a furnished room's chair", () => 
   const roles = assetRoles(), lib = createRoomLibrary({ roles: Object.fromEntries(Object.entries(roles).map(([a, f]) => [a, f.roles[0] === "station" ? { ...f, roles: [...f.roles, "seat"] } : f])) });
   for (const r of library.catalog.releases.filter(x => !x.retained)) lib.install(r.id, new Map(files.get(r.digest)!));
   released(lib.catalog);
-  const scene = newRoom("00000000-0000-4000-8000-0000000000e4", "Room", lib.catalog, "demo").scene, release = (id: string) => lib.catalog.releases.find(r => r.id === scene.instances.find(i => i.id === id)!.release)!;
+  const room = newRoom("00000000-0000-4000-8000-0000000000e4", "Room", lib.catalog, "demo"), v = viewOf(room, lib.catalog), release = (id: string) => lib.catalog.releases.find(r => r.id === v.byId.get(id)!.release)!;
   for (const chair of ["chair-a", "chair-b", "chair-s"]) expect([chair, release(chair).kind]).toEqual([chair, "furniture"]);
-  expect(run(recordFrom({ scene }, lib.catalog.editions), lib.catalog, "person.report", {}).people.length).toBe(7);
+  expect(run(room, lib.catalog, "person.report", {}).people.length).toBe(7);
 });
 
 describe("the whole library under names the code has never seen", () => {
@@ -139,13 +139,13 @@ describe("the whole library under names the code has never seen", () => {
       // the same scene, each release by its made-up pin, and an asset's name where a reply gives it (a record's asset)
       const names = new Map(library.catalog.releases.filter(r => !r.retained).map(r => [r.asset, catalogAsset(lib.catalog, pins.get(r.id)!)]));
       const rename = (text: string) => { for (const [a, to] of names) text = text.split(`"asset":"${a}"`).join(`"asset":"${to}"`); return text; };
-      expect(JSON.parse(swap(rename(JSON.stringify(real.scene))))).toEqual(plain(unseen.scene));
-      expect(real.scene.people.filter(p => p.seat).length).toBe(template === "demo" ? 5 : 2);
+      expect(JSON.parse(swap(rename(JSON.stringify(seen(real, library.catalog)))))).toEqual(plain(seen(unseen, lib.catalog)));
+      expect(viewOf(real, library.catalog).people.filter(p => p.seat).length).toBe(template === "demo" ? 5 : 2);
       // every person's report, the seated solves included, number for number
       const report = (record: RoomRecord, catalog: RoomCatalog) => run(record, catalog, "person.report", { numbers: true });
       expect(JSON.parse(swap(rename(JSON.stringify(report(real, library.catalog)))))).toEqual(plain(report(unseen, lib.catalog)));
       // the viewing check, its findings and its words
-      const check = (record: RoomRecord, catalog: RoomCatalog) => { const { fingerprint, text, releases, ...rest } = createViewingCheck()(record.scene, catalog, { id: "assessment.check", args: {} }) as any; return rest; };
+      const check = (record: RoomRecord, catalog: RoomCatalog) => { const { fingerprint, text, releases, ...rest } = createViewingCheck()(viewOf(record, catalog), catalog, { id: "assessment.check", args: {} }) as any; return rest; };
       expect(JSON.parse(swap(rename(JSON.stringify(check(real, library.catalog)))))).toEqual(plain(check(unseen, lib.catalog)));
     }
   }, 120_000);
@@ -153,3 +153,6 @@ describe("the whole library under names the code has never seen", () => {
 const catalogAsset = (catalog: RoomCatalog, pin: string) => catalog.releases.find(r => r.id === pin)!.asset;
 /** As the other side is compared: through JSON, as a reply is sent (an undefined field dropped, -0 written 0). */
 const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
+/** What a scene's view holds, without its lock (edition ids and release digests, which no pin swap maps; the assets' and
+ *  people's builds it resolves to are compared) and its tree and index (the same parts again). */
+const seen = (record: RoomRecord, catalog: RoomCatalog) => { const { lock: _l, tree: _t, byId: _b, ...v } = viewOf(record, catalog); return v; };

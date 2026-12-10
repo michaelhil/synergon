@@ -4,10 +4,14 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { assessmentCommands,evidenceSchema,settingsFields } from "../shared/assessment-commands.ts";
 import { check, type Schema } from "../shared/schema.ts";
-import { bindScene,EVALUATOR,evaluateFinding,initialSettings,profiles,
+import { bindScene,EVALUATOR,evaluateFinding,initialSettings,profiles,runView,
   type AssessmentAttachment,type AssessmentReport,type Binding,type Evidence,type ProfileInfo,type Rule,type RunInputs,type SavedRun,type Settings } from "../shared/assessment.ts";
-import type { RoomCatalog,RoomScene } from "../shared/room.ts";
-import { fields as requireFields,sceneShape } from "./project-package.ts";
+import type { RoomCatalog } from "../shared/room.ts";
+import { SCENE_FORMAT, type SceneDoc } from "../shared/scene.ts";
+import { formProblems } from "../shared/scene-rules.ts";
+import { view, type SceneView } from "../shared/scene-view.ts";
+import { lockBuild } from "./scene-lock.ts";
+import { fields as requireFields } from "./project-package.ts";
 import { RoomError,validateInstance,type RoomWire } from "./room-model.ts";
 
 const defaultsPath=resolve(import.meta.dir,"../wiki/85-standards/workstation-screening.md");
@@ -51,14 +55,25 @@ const sourceRules=(path:string)=>{ try {return parseAssessmentRules(readFileSync
   throw new RoomError("assessment_unavailable","The installed standards entry could not be read.","Restore the public workstation-screening.md bundled with this installation.");
 } };
 function rulesFor(rules:Rule[],settings:Settings) {return rules.filter(r=>r.applies!=="customer-drawing"||settings.profile==="customer-layout");}
-function geometryPins(scene:RoomScene) {return [...new Set(scene.instances.map(i=>i.release))].sort();}
-
-export function evaluate(inputs:RunInputs,catalog:RoomCatalog):AssessmentReport {
-  const {scene,rules,bindings}=inputs;
+function geometryPins(scene:SceneView) {return [...new Set(scene.assets.map(i=>i.release))].sort();}
+/** A run's scene read on this installation. A saved run (a replay, an import) is read on exactly the releases its lock
+ *  names, refused when one of them does not open here or its build is not installed (never another build of the edition).
+ *  The open scene (`live`) is read as it is drawn (lockBuild): a scene that opens read-only because an entry does not
+ *  verify is assessed on the build it is drawn with, and its run is never saved (the store refuses the write). */
+function readRun(doc:SceneDoc,catalog:RoomCatalog,live=false):SceneView {
+  if (!live) for (const pin of Array.isArray(doc.lock)?doc.lock:[]) if (!("release" in catalog.editions.open(pin)))
+    throw new RoomError("missing_release","Saved assessment requires exact release "+pin.id+" ("+pin.digest+")","Supply the pinned release on this installation.");
+  const scene=live?view(doc,lockBuild(catalog.editions)):runView(doc,catalog);
   for (const pin of geometryPins(scene)) if (!catalog.releases.some(r=>r.id===pin)) {
     throw new RoomError("missing_release","Saved assessment requires exact release "+pin,"Supply the pinned release on this installation.");
   }
-  const findings=rules.flatMap(rule=>bindings.filter(b=>b.measure===rule.measure).map(b=>evaluateFinding(rule,b,inputs,catalog)));
+  return scene;
+}
+
+/** A run's report. `scene`: its view, when the caller read it (the open scene's); else the saved run's, read exactly. */
+export function evaluate(inputs:RunInputs,catalog:RoomCatalog,scene:SceneView=readRun(inputs.scene,catalog)):AssessmentReport {
+  const {rules,bindings}=inputs;
+  const findings=rules.flatMap(rule=>bindings.filter(b=>b.measure===rule.measure).map(b=>evaluateFinding(rule,b,inputs,catalog,scene)));
   const person=scene.people.find(p=>p.seat!==undefined)?.state;
   return {evaluator:EVALUATOR,sceneId:scene.id,revision:scene.version,profile:inputs.settings.profile,
     population:person ? person.preset??"Individual operator, custom body" : null,posture:person?.posture??null,geometryPins:geometryPins(scene),
@@ -66,7 +81,7 @@ export function evaluate(inputs:RunInputs,catalog:RoomCatalog):AssessmentReport 
     bindingPin:assessmentPin(bindings),inputsPin:assessmentPin(inputs),findings,
     unassessed:["Control reach","Seat adjustment","Other operators and postures","Full exit route, occupancy and door operation",
       // a desk has no operator of its own yet: its screens are not bound to the seated person of another station
-      ...(scene.instances.some(i=>catalog.releases.find(r=>r.id===i.release)?.kind==="desk") ? ["Operator desk: viewing distances and reach at the desk (no operator at the desk)"] : [])]};
+      ...(scene.assets.some(i=>catalog.releases.find(r=>r.id===i.release)?.kind==="desk") ? ["Operator desk: viewing distances and reach at the desk (no operator at the desk)"] : [])]};
 }
 function validateSettings(settings:Settings) { ensure(!check(settingsSchema,settings),"Malformed project assessment settings."); }
 const refSchema=schemaObject({instance:text,member:text});
@@ -75,8 +90,10 @@ function validateInput(inputs:RunInputs) {
   ensure(object(inputs) && object(inputs.scene) && Number.isSafeInteger(inputs.scene.version) && inputs.scene.version>=0,"Invalid saved scene revision.");
   try {
     requireFields(inputs,["scene","settings","rules","bindings","evidence","observation"]);
-    sceneShape(inputs.scene);
-  } catch(e) {ensure(false,"Invalid frozen scene or assessment inputs: "+(e instanceof Error?e.message:String(e)));}
+    ensure(inputs.scene.format===SCENE_FORMAT && typeof inputs.scene.id==="string","Unsupported frozen scene format. Expected "+SCENE_FORMAT+".");
+    const problems=formProblems(inputs.scene);
+    ensure(!problems.length,"Invalid frozen scene: "+problems.slice(0,3).join("; "));
+  } catch(e) {if (e instanceof RoomError) throw e; ensure(false,"Invalid frozen scene or assessment inputs: "+(e instanceof Error?e.message:String(e)));}
   validateSettings(inputs.settings);
   ensure(Array.isArray(inputs.rules) && inputs.rules.length>0,"Missing saved criteria.");
   inputs.rules.forEach(validateRule);
@@ -104,7 +121,8 @@ function validateRun(run:SavedRun,sceneIds:string[]) {
   ensure(sceneIds.includes(inputs.scene.id),"Assessment references an absent scene "+inputs.scene.id);
   ensure(object(report) && Array.isArray(report.findings) && Array.isArray(report.unassessed) && report.evaluator===EVALUATOR &&
     report.revision===inputs.scene.version && report.sceneId===inputs.scene.id && report.profile===inputs.settings.profile,"Unsupported or inconsistent saved assessment report.");
-  ensure(same(report.geometryPins,geometryPins(inputs.scene)) && report.inputsPin===assessmentPin(inputs) &&
+  // the report's geometry pins are the builds the scene's lock stands for: the replay works them out again (verifyRun)
+  ensure(Array.isArray(report.geometryPins) && report.inputsPin===assessmentPin(inputs) &&
     report.rulePin===assessmentPin({rules:inputs.rules,customer:inputs.settings.profile==="customer-layout"?inputs.settings.customer:null}) &&
     report.bindingPin===assessmentPin(inputs.bindings),"Saved inputs disagree with their recorded pins.");
   ensure(digest===assessmentPin({...metadata,inputs,report}),"Saved assessment digest mismatch.");
@@ -123,8 +141,9 @@ export function validateAssessmentAttachment(data:unknown,sceneIds:string[]):str
 export function verifyAssessmentReplay(data:unknown,catalog:RoomCatalog):void {
   const attachment=data as AssessmentAttachment;
   for(const run of attachment.runs) {
-    for(const instance of run.inputs.scene.instances) validateInstance(run.inputs.scene,catalog,instance);
-    ensure(same(run.inputs.bindings,bindScene(run.inputs.scene,catalog)),"Saved bindings differ from their pinned geometry.");
+    const scene=readRun(run.inputs.scene,catalog);
+    for(const asset of scene.assets) validateInstance(scene,catalog,asset);
+    ensure(same(run.inputs.bindings,bindScene(scene,catalog)),"Saved bindings differ from their pinned geometry.");
     verifyRun(run,catalog);
   }
 }
@@ -137,7 +156,8 @@ function verifyRun(run:SavedRun,catalog:RoomCatalog) {
 interface Store {read:()=>unknown;write:(data:AssessmentAttachment)=>void}
 interface Options {standardsPath?:string;publicMode?:boolean}
 type Args=Partial<Settings>&{expectedSettingsPin?:string;saveName?:string;id?:string;evidence?:Evidence[];observation?:string};
-export function assessmentCommand(scene:RoomScene,catalog:RoomCatalog,wire:RoomWire,store:Store,options:Options={}) {
+/** `scene`: the open scene of parts, its id the portable one (what a saved run names and stores). */
+export function assessmentCommand(scene:SceneDoc,catalog:RoomCatalog,wire:RoomWire,store:Store,options:Options={}) {
   const spec=assessmentCommands.find(c=>c.id===wire.id);
   ensure(spec,"Unknown assessment command.");
   const args=(wire.args===undefined?{}:wire.args) as Args;
@@ -168,10 +188,11 @@ export function assessmentCommand(scene:RoomScene,catalog:RoomCatalog,wire:RoomW
     const report=verifyRun(run,catalog);
     return {report,saved:{id:run.id,name:run.name},replayed:true};
   }
+  const live=readRun(scene,catalog,true);
   const inputs:RunInputs={scene:structuredClone(scene),settings:structuredClone(data.settings),rules:rulesFor(publicRules(),data.settings),
-    bindings:bindScene(scene,catalog),evidence:args.evidence??[],observation:args.observation??""};
+    bindings:bindScene(live,catalog),evidence:args.evidence??[],observation:args.observation??""};
   validateEvidence(inputs.evidence,inputs.bindings);
-  const report=evaluate(inputs,catalog);
+  const report=evaluate(inputs,catalog,live);
   if (!args.saveName) return {report,saved:null,replayed:false};
   const original={id:randomUUID(),name:args.saveName.trim(),savedAt:new Date().toISOString(),inputs,report};
   const saved={...original,digest:assessmentPin(original)};

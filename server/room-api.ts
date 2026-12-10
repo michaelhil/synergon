@@ -9,7 +9,8 @@ import { ROOM_SCHEMA, type RoomCatalog } from "../shared/room.ts";
 import { LIMITS } from "./limits.ts";
 import { NameError, isId } from "./names.ts";
 import { RateWindow } from "./http-guards.ts";
-import { RoomError, canUndo, demoParts, roomCommand, type ContentCtx, type RoomRecord, type RoomWire, type SeenStore } from "./room-model.ts";
+import { RoomError, canUndo, demoParts, flatOf, roomCommand, sceneView, type ContentCtx, type RoomRecord, type RoomWire, type SeenStore } from "./room-model.ts";
+import type { SceneView } from "../shared/scene-view.ts";
 import { LIVE, LIVE_PATTERNS, SEEN_STATES, type LiveApps, type SeenReport } from "../shared/room-content.ts";
 import { loadLiveApps } from "./live-apps.ts";
 import { PROJECT_BODY_BYTES } from "../shared/project.ts";
@@ -108,10 +109,10 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   const seen = new Map<string, SeenStore>(), lastSeen = new Map<string, number>();
   const viewersOf = (id: string) => listeners.get(id)?.send.size ?? 0;
   /** A change as every viewer gets it: the whole scene, and `undoable`, whether Undo has something to take back now. */
-  const snapshot = (record: RoomRecord) => new LiveEvent("id: " + record.scene.version + "\nevent: snapshot\ndata: " + JSON.stringify({ ...record.scene, undoable: canUndo(record) }) + "\n\n", true);
+  const snapshot = (record: RoomRecord) => new LiveEvent("id: " + record.doc.version + "\nevent: snapshot\ndata: " + JSON.stringify({ ...flatOf(record.doc, catalog.editions), undoable: canUndo(record) }) + "\n\n", true);
   const ends = new Set<() => void>();
   function live(req: Request, record: RoomRecord) {
-    const room = record.scene, out = new LiveEncoder(takes(req.headers.get("accept-encoding"))("gzip"));
+    const room = record.doc, out = new LiveEncoder(takes(req.headers.get("accept-encoding"))("gzip"));
     let stop: (why: "left" | "slow" | "budget" | "restart") => void;
     const left = () => stop("left");
     // What waits for this viewer's connection. It is handed over one event at a time, when the connection takes more: given
@@ -182,7 +183,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
       ...(out.gzip ? { "content-encoding": "gzip" } : {}) } });
   }
   function publish(record: RoomRecord) {
-    const group = listeners.get(record.scene.id);
+    const group = listeners.get(record.doc.id);
     if (!group?.send.size) return;
     const e = group.last = snapshot(record);
     for (const send of [...group.send]) send(e);
@@ -196,15 +197,15 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   const missing = () => new RequestError(404, "no_scene", "Unknown scene.");
   /** The scene's builds that are not installed here, its assets' and its people's, each with the part that names it: the
    *  one list both the opening rule below and `blind` go by (REVIEW-D-3 m-3). */
-  const absent = (scene: RoomRecord["scene"]) => [...scene.instances.map(i => [i.id, i.release] as const),
+  const absent = (record: RoomRecord) => { const scene = sceneView(record.doc, catalog.editions); return [...scene.assets.map(i => [i.id, i.release] as const),
     ...scene.people.flatMap(p => [p.sit?.release, p.stand?.release].filter((b): b is string => !!b).map(b => [p.id, b] as const))]
-    .filter(([, build]) => !catalog.releases.some(r => r.id === build));
+    .filter(([, build]) => !catalog.releases.some(r => r.id === build)); };
   const installed = (id: string) => {
     if (!projects.owns(id)) throw missing();
     const stored = projects.open(id);
     // a scene that opens read-only says why (a lock entry with no build here among the reasons: REVIEW-D m4), and is served
     // as far as it can be drawn; an editable one needs every build
-    const [lost] = projects.notice(stored) ? [] : absent(stored.record.scene);
+    const [lost] = projects.notice(stored) ? [] : absent(stored.record);
     if (lost) throw new RoomError("missing_release", lost[0] + " needs the exact release " + lost[1], "Restore this release to the installation before opening the room.");
     return stored;
   };
@@ -215,7 +216,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   const blind = (stored: ReturnType<typeof installed>, command: string) => {
     if (command === "state" || command === "history.list") return;
     const why = projects.notice(stored);
-    if (why && absent(stored.record.scene).length)
+    if (why && absent(stored.record).length)
       throw new RoomError("read_only", why, "Only state and history.list answer until those builds are installed here. Make a copy of the scene on an installation that has them.");
   };
   // Live lighting values (a simulation's): at most 10 a second per scene.
@@ -227,7 +228,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   };
   // What people reach costs a solve for each of them: on the public site an allowance of its own, counted in people.
   const reportedBy = new RateWindow(LIMITS.reportedPeoplePerMinutePerVisitor, 60_000), reportedAll = new RateWindow(LIMITS.reportedPeoplePerMinuteTotal, 60_000);
-  const mayReport = (scene: RoomRecord["scene"], args: unknown, visitor = "") => {
+  const mayReport = (scene: SceneView, args: unknown, visitor = "") => {
     const named = obj(args) ? args.person : undefined, people = named === undefined ? scene.people.length : Array.isArray(named) ? named.length : 1;
     reportedBy.sweep();
     for (let n = 0; n < people; n++) if (!reportedBy.hit(visitor) || !reportedAll.hit("*"))
@@ -245,13 +246,13 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
       blind(stored, wire.id);
       if (wire.id === "lighting.set" && obj(wire.args) && wire.args.live === true && !liveAllowed(id))
         throw new RoomError("rate_limited", "At most 10 live lighting values a second per scene.", "Send fewer updates, or combine them.");
-      if (publicMode && wire.id === "person.report") mayReport(current.scene, wire.args, visitor);
+      if (publicMode && wire.id === "person.report") mayReport(sceneView(current.doc, catalog.editions), wire.args, visitor);
       const { record, result, recorded, live } = roomCommand(current, catalog, wire, viewersOf(id), contentCtx(id, self));
       const changed = recorded !== null || (live && record !== current);
-      return { changed: changed ? projects.save(stored, record) : null, receipt: { ok: true, version: record.scene.version, recorded, result } };
+      return { changed: changed ? projects.save(stored, record) : null, receipt: { ok: true, version: record.doc.version, recorded, result } };
     } catch (e) {
       if (!(e instanceof RoomError)) throw e;
-      return { changed: null, receipt: { ok: false, version: current.scene.version, error: e.wire() } };
+      return { changed: null, receipt: { ok: false, version: current.doc.version, error: e.wire() } };
     }
   };
   // The viewing check: its memo and public allowance live as long as this API; made on its first call.
@@ -264,10 +265,10 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
       try {
         blind(stored, wire.id);
         viewingCheck ??= createViewingCheck({ checksDir: checksPath, publicMode });
-        return { ok: true, version: record.scene.version, recorded: null, result: viewingCheck(record.scene, catalog, wire, visitor) };
+        return { ok: true, version: record.doc.version, recorded: null, result: viewingCheck(sceneView(record.doc, catalog.editions), catalog, wire, visitor) };
       } catch (e) {
         if (!(e instanceof RoomError)) throw e;
-        return { ok: false, version: record.scene.version, error: e.wire() };
+        return { ok: false, version: record.doc.version, error: e.wire() };
       }
     }
     if (wire.id.startsWith("assessment.")) {
@@ -284,12 +285,13 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
         } };
         try {
           blind(stored, wire.id);
-          const scene = { ...record.scene, id: projects.portableId(id) };
+          // a saved run stores the scene of parts as it is, under its portable id (shared/assessment.ts RunInputs)
+          const scene = { ...record.doc, id: projects.portableId(id) };
           const result = assessmentCommand(scene,catalog,wire,storage,{ standardsPath,publicMode });
           return {ok:true,version:scene.version,recorded:null,result};
         } catch (e) {
           if (!(e instanceof RoomError)) throw e;
-          return { ok:false,version:record.scene.version,error:e.wire() };
+          return { ok:false,version:record.doc.version,error:e.wire() };
         }
       }
     }
@@ -306,7 +308,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     const viewer = seen.get(id)?.get(data.viewer);
     if (!viewer) return fail(404, "no_viewer", "No open live stream has this viewer token.", "Open the scene's live stream and use the token of its viewer event.");
     const entries = Object.entries(data.screens);
-    const shows = projects.read(id).scene.content;
+    const shows = projects.read(id).doc.content;
     const reports: Record<string, SeenReport> = {};
     for (const [key, value] of entries) {
       const [instance, screen, extra] = key.split("/");
@@ -371,10 +373,11 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
         const liveConnections = viewersOf(id);
         if (action === "discover" || action === "content") blind(stored, action === "discover" ? "discover" : "content.list");
         // a scene that names a release this installation cannot verify opens read-only, and its page says why
-        if (action === "meta") { const readOnly = projects.readOnly(id); return json({id, name:record.scene.name, version:record.scene.version, liveConnections, ...projects.location(id), ...(readOnly ? { readOnly } : {})}); }
+        if (action === "meta") { const readOnly = projects.readOnly(id); return json({id, name:record.doc.name, version:record.doc.version, liveConnections, ...projects.location(id), ...(readOnly ? { readOnly } : {})}); }
         if (action === "discover") return json(roomCommand(record, catalog, { id: "discover", args: Object.fromEntries(url.searchParams) },liveConnections).result);
         if (action === "content") return json(roomCommand(record, catalog, { id: "content.list", args: Object.fromEntries(url.searchParams) }, liveConnections, contentCtx(id, url.origin)).result);
-        return action === "live" ? live(req, record) : json(record.scene);
+        // TEMPORARY (the bridge, until piece E4 sends the tree): the flat scene
+        return action === "live" ? live(req, record) : json(flatOf(record.doc, catalog.editions));
       }
       if (req.method !== "POST") return method();
       if (action === "seen") return report(id, await body(req, LIVE.maxReportBytes));

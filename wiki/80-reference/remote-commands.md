@@ -211,7 +211,8 @@ cord and it has the trays T1 and T2. In the control-room demo the too-long cord 
 
 - **Refusals:** `unknown_layer`, `unknown_port`, `unknown_path`, `unknown_cable`, `unknown_cable_type`, `port_in_use`,
   `incompatible` (two systems, directions that do not meet, or a cable of another system), `path_in_use` (a removed path
-  still named in a cable's `via`), `invalid_cabling` (the block's shape), `malformed` (a stored block that cannot be read).
+  still named in a cable's `via`), `invalid_cabling` (the block's shape). A stored scene with a malformed cabling part does not open (the tree's rules), so `layer.list` no longer reports `malformed`.
+- **Waiting cables** (`waiting`, and a problem each): `dangling` says why, for a part not in the scene (undo brings it back) or for a port or socket its build does not have (the package's check of the connection's ends against the part's locked release); `no_place` for a port the build has but cannot place in the room.
 - `parts.remove` and `parts.swap` add `layer.cabling.waiting` when cables now wait; Undo brings them back.
 
 ## Viewing check

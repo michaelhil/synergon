@@ -2,8 +2,9 @@ import { testEditions } from "./test-editions.ts";
 import { expect,test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { bindScene,evaluateFinding,initialSettings,type AssessmentAttachment,type Rule,type RunInputs } from "../shared/assessment.ts";
-import { NO_EDITIONS, type RoomCatalog, type RoomRelease, type RoomScene } from "../shared/room.ts";
+import { bindScene,evaluateFinding,initialSettings,runView,type AssessmentAttachment,type Rule,type RunInputs } from "../shared/assessment.ts";
+import { NO_EDITIONS, type RoomCatalog, type RoomRelease } from "../shared/room.ts";
+import type { AssetPart, PersonPart, SceneDoc } from "../shared/scene.ts";
 import { assessmentCommand,evaluate,parseAssessmentRules,validateAssessmentAttachment } from "./assessment.ts";
 import { newRoom } from "./room-model.ts";
 
@@ -18,15 +19,19 @@ function asset(asset:string,member:string,station:boolean):RoomRelease {
 const station=asset("console","S_mon_screen",true), display=asset("panel","D_screen_center",false);
 const catalog:RoomCatalog={editions:NO_EDITIONS,releases:[station,display],point:i=>i.release===station.id?[.6,0,1]:[0,0,1],eye:()=>[0,0,1]};
 catalog.editions = testEditions(catalog);   // one release per build: a scene can lock what it places
+// the scene of parts: a station with its seated operator and a detached display, each locked on its build's release
+const part=(r:RoomRelease,label:string,x:number,parts?:AssetPart["parts"]):AssetPart=>({is:r.asset+"@1",label,at:{pos:[x,2,0],turn:0,frame:"D_floor"},pose:{},...(parts&&{parts})});
+const operator:PersonPart={kind:"person",label:"Operator",state:{sex:"female",style:"clay",tone:"light",glasses:false,headset:false,preset:"Fixture",body:{},posture:"operating"}};
 function fixture() {
-  const {scene}=newRoom("22789024-3caa-409a-bccc-ea03966308f7","Test fixture",catalog);
-  scene.instances=[{id:"station",label:"Station",release:station.id,x:2,y:2,yaw:0,pose:{}},
-    {id:"detached",label:"Detached display",release:display.id,x:2.5,y:2,yaw:0,pose:{}}];
-  scene.people=[{id:"operator",label:"Operator",seat:"station",state:{sex:"female",style:"clay",tone:"light",glasses:false,headset:false,preset:"Fixture",body:{},posture:"operating"}}];
+  const {doc}=newRoom("22789024-3caa-409a-bccc-ea03966308f7","Test fixture",catalog);
+  const scene:SceneDoc={...doc,lock:[station,display].map(r=>({id:r.asset+"@1",digest:catalog.editions.of(r.id)!.digest})),
+    parts:{...doc.parts,station:part(station,"Station",2,{operator}),detached:part(display,"Detached display",2.5)}};
   const settings={...initialSettings,jurisdiction:"us-general-industry",task:"seated-display-reading",exitAccess:"yes"} as const;
-  const inputs:RunInputs={scene,settings,rules,bindings:bindScene(scene,catalog),evidence:[],observation:""};
+  const inputs:RunInputs={scene:structuredClone(scene),settings,rules,bindings:bindScene(runView(scene,catalog),catalog),evidence:[],observation:""};
   return inputs;
 }
+const person=(s:SceneDoc)=>(s.parts.station as AssetPart).parts!.operator!;
+const placed=(s:SceneDoc,id:string)=>s.parts[id] as AssetPart;
 test("independent synthetic 0.50 m minimum and desk-at-ankle counterexample",()=>{
   const inputs=fixture(), mounted=inputs.bindings[0],detached=inputs.bindings[1];
   const synthetic:Rule={...screen,id:"fixture.synthetic",minimum:.5,maximum:undefined};
@@ -51,9 +56,9 @@ test("source checks, excluded tasks, unknowns, unsupported posture, missing role
   expect(result().status).toBe("open");
   inputs.settings.task="unknown";expect(result().reason).toContain("Confirm");
   inputs.settings.task="other";expect(result().status).toBe("excluded");
-  inputs.settings.task="seated-display-reading";inputs.scene.people[0].state.posture="RELAXED_STAND";
+  inputs.settings.task="seated-display-reading";person(inputs.scene).state.posture="RELAXED_STAND";
   expect(result().reason).toContain("operating posture");
-  inputs.scene.people[0].state.posture="operating";delete binding.roles.eye;expect(result().reason).toContain("Missing role: eye");
+  person(inputs.scene).state.posture="operating";delete binding.roles.eye;expect(result().reason).toContain("Missing role: eye");
   const manual=rules.find(r=>r.measure==="observation")!;inputs.observation="South window reflected at noon.";
   expect(evaluateFinding(manual,inputs.bindings.at(-1)!,inputs,catalog)).toMatchObject({status:"manual",observation:inputs.observation});
   expect(()=>parseAssessmentRules(entry.replace('units = "m"','units = "cm"'))).toThrow();
@@ -73,22 +78,22 @@ test("unchanged criterion binds mounted and detached displays and customer edit 
   const b=evaluate(inputs,catalog);expect(customer(b).status).toBe("outside limit");expect(customer(b).clause).toBe("Drawing brief R2");
   expect(a.findings.filter(f=>f.criterion!==customer(a).criterion)).toEqual(b.findings.filter(f=>f.criterion!==customer(b).criterion));
   expect(a.rulePin).not.toBe(b.rulePin);
-  inputs.scene.instances[1].x=3.5;
+  placed(inputs.scene,"detached").at.pos[0]=3.5;
   const c=evaluate(inputs,catalog);expect(c.findings[1].nominal).toBe(1.5);
-  inputs.scene.instances[1].x=2.5;expect(evaluate(inputs,catalog)).toEqual(b);
+  placed(inputs.scene,"detached").at.pos[0]=2.5;expect(evaluate(inputs,catalog)).toEqual(b);
 });
 test("immutable saved assessment replays without current rule file; transfer validates inputs, digest and exact pins",()=>{
   const {scene,settings}=fixture();
   let attachment:AssessmentAttachment|undefined;
   const store={read:()=>attachment,write:(a:AssessmentAttachment)=>{attachment=a;}};
-  const command=(s:RoomScene,id:string,args={},options={})=>assessmentCommand(s,catalog,{id,args},store,options) as any;
+  const command=(s:SceneDoc,id:string,args={},options={})=>assessmentCommand(s,catalog,{id,args},store,options) as any;
   const info=command(scene,"assessment.profiles");expect(info.profiles.length).toBe(2);
   command(scene,"assessment.configure",{...settings,expectedSettingsPin:info.settingsPin});
   const saved=command(scene,"assessment.run",{saveName:"Baseline"});
   expect(validateAssessmentAttachment(attachment,[scene.id])).toEqual([display.id,station.id].sort());
-  const foreign=structuredClone(attachment!);foreign.runs[0].inputs.scene.instances[0].x=0;
+  const foreign=structuredClone(attachment!);placed(foreign.runs[0].inputs.scene,"station").at.pos[0]=0;
   expect(()=>validateAssessmentAttachment(foreign,[scene.id])).toThrow();
-  const altered=structuredClone(scene);altered.instances=[];altered.people=[];altered.version++;
+  const altered=structuredClone(scene);delete altered.parts.station;delete altered.parts.detached;altered.lock=[];altered.version++;
   expect(command(altered,"assessment.replay",{id:saved.saved.id},{standardsPath:"/absent"}).report).toEqual(saved.report);
   expect(()=>assessmentCommand(scene,{...catalog,releases:[display]},{id:"assessment.replay",args:{id:saved.saved.id}},store)).toThrow("exact release");
   expect(()=>command(scene,"assessment.configure",{customer:{minimum:.8,reference:"Internal"}},{publicMode:true})).toThrow("local");
