@@ -36,3 +36,14 @@ export function withReleases<C extends RoomCatalog>(catalog: C): C {
   out.editions = testEditions(out);
   return out;
 }
+/** An installation's editions with a test release for each build of its catalogue that has none: a build a test installs
+ *  by hand (a changed copy, say) stands for one an installation's library would bring with its release. */
+export function withTestReleases(base: RoomEditions, catalog: Pick<RoomCatalog, "releases">): RoomEditions {
+  const extra = testEditions(catalog);
+  return {
+    open: pin => { const r = base.open(pin); return "release" in r ? r : extra.open(pin); },
+    of: build => base.of(build) ?? extra.of(build),
+    current: edition => base.current(edition) ?? extra.current(edition),
+    digests: build => base.digests(build).length ? base.digests(build) : extra.digests(build),
+  };
+}

@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join,posix } from "node:path";
 import { verifyReleaseFiles } from "./room-release-files.ts";
-import { addEmbedded, memoryEditions } from "./room-releases.ts";
+import { addEmbedded, memoryEditions, stagedEditions } from "./room-releases.ts";
 import type { Manifest } from "../shared/manifest.ts";
 import { componentAdjustments } from "../shared/component-adjustments.ts";
 import { assetFromFiles, labelOf, type AssetInfo } from "../shared/asset-info.ts";
@@ -287,7 +287,7 @@ export function createRoomLibrary(options: {roles:Roles; retainPayload?:boolean;
         if (!s.redistributable) throw new Error(pin+" has restricted embedded files; link the installed release");
         union.set(pin,s);staged.push(s);
       }
-      return {catalog:makeCatalog(union,catalog.editions),commit() { for (const s of staged) commit(s); return addEmbedded(catalog.editions,entries).skipped; }};
+      return {catalog:makeCatalog(union,stagedEditions(catalog.editions,entries)),commit() { for (const s of staged) commit(s); return addEmbedded(catalog.editions,entries).skipped; }};
     },
   };
   /** Every file where it lies on a disk: <digest>/<path>, the person packages inside their station's release. */

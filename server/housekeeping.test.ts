@@ -12,8 +12,10 @@ import { currentBuilds, followScene } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
 import { assetRoles, loadRoomLibrary } from "./room-library.ts";
 import { openPublicRoomLibrary, releaseLibrary } from "./room-public-library.ts";
-import { CONVERTED } from "./room-releases.ts";
-import { newRoom, parseRoom, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
+import { addEmbedded, releasesFolder } from "./room-releases.ts";
+import { canonical, releaseDigest, type Release } from "../shared/components/src/index.ts";
+import { readStored } from "./test-stored.ts";
+import { newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
 type Catalogue = Pick<Library, "catalog">;
@@ -30,7 +32,11 @@ function earlier(lib: Library, asset: string, change: (m: Manifest) => void, ver
   const { digest } = releaseInventory(payload), pin = asset + "@" + version + "#" + digest;
   lib.install(pin, payload);
   lib.catalog.releases.find(r => r.id === pin)!.retained = true;
-  return { pin, digest, payload };
+  // its release, as the archive's release store keeps one for every build it has (the current one's, of this build)
+  const release = { ...structuredClone(lib.catalog.editions.of(now.id)!), build: pin } as Release;
+  release.digest = releaseDigest(release);
+  addEmbedded(lib.catalog.editions, [{ pin, release }]);
+  return { pin, digest, payload, release };
 }
 const pinTo = (s: RoomScene, asset: string, pin: string): RoomScene => {
   const p = (x: string) => x.startsWith(asset + "@1#") ? pin : x, c = structuredClone(s);
@@ -53,7 +59,8 @@ describe("a scene on the current builds", () => {
     expect(sceneReleases(record.scene).every(p => currentBuild(library.catalog, p)!.id === p)).toBe(true);
     expect([record.scene.version, record.history.map(e => e.command)]).toEqual([1, ["builds.current"]]);
     // it opens, Undo does not offer the move, and a second pass changes nothing
-    expect(parseRoom(JSON.stringify(record)).scene).toEqual(record.scene);
+    expect(parseRoom(storedRecord(record, library.catalog.editions).text, library.catalog.editions).scene).toEqual(readStored(JSON.parse(storedRecord(record, library.catalog.editions).text), library.catalog.editions).scene);
+    expect(bare(parseRoom(storedRecord(record, library.catalog.editions).text, library.catalog.editions).scene).instances).toEqual(bare(record.scene).instances);
     expect(refusal(() => roomCommand(record, library.catalog, { id: "undo" })).code).toBe("undo_unavailable");
     expect(currentBuilds(record, library.catalog).record).toBe(record);
     // a build that is lost already (a damaged archive) does not lock its scenes: they open again on the current one
@@ -93,16 +100,16 @@ describe("a scene on the current builds", () => {
     // a swap between two builds of one edition, as the interface allowed before
     const i = r.scene.instances.find(x => x.id === "station-a")!, scene = structuredClone(r.scene); scene.version++; scene.instances.find(x => x.id === "station-a")!.release = other.pin;
     r = { scene, history: [...r.history, { version: scene.version, command: "instances.swap", key: "instance/station-a", before: structuredClone(i), index: 0 }] };
-    const { record } = currentBuilds(r, library.catalog), text = JSON.stringify(record);
+    const { record } = currentBuilds(r, library.catalog), text = storedRecord(record, library.catalog.editions).text;
     for (const pin of [rig.digest, other.digest]) expect(text).not.toContain(pin);
-    let u = parseRoom(text), undone = 0;
+    let u = parseRoom(text, library.catalog.editions), undone = 0;
     for (;; undone++) { const before = u.scene.version; try { u = roomCommand(u, library.catalog, { id: "undo" }).record; } catch (e) { expect((e as RoomError).code).toBe("undo_unavailable"); break; } expect(u.scene.version).toBe(before + 1); }
     expect(undone).toBe(2);   // the joint and the move; the swap between two builds is none any more
     expect(u.scene.instances.find(x => x.id === "station-a")!.x).toBe(demo().scene.instances.find(x => x.id === "station-a")!.x);
     const gone: RoomRecord = { ...r, history: r.history.map((e, n) => n === 1 ? { ...e, before: { ...(e.before as RoomInstance), release: "old-rig@1#" + "0".repeat(64) } } : e) };
     const cut = currentBuilds(gone, library.catalog).record;
     expect([cut.history.length, cut.historyStart]).toEqual([2, 2]);
-    expect(parseRoom(JSON.stringify(cut)).scene.version).toBe(4);
+    expect(parseRoom(storedRecord(cut, library.catalog.editions).text, library.catalog.editions).scene.version).toBe(4);
   });
   test("placing an asset by an older pin, also of a deleted build, gives the current build", () => {
     const pin = current(library, "task-chair").id, added = roomCommand(demo(), library.catalog, { id: "instances.add", args: { release: "task-chair@1#" + "0".repeat(64) } });
@@ -130,19 +137,18 @@ describe("a round of housekeeping", () => {
     for (const [name, bytes] of library.onDisk()) if (shipped.some(r => name.startsWith(r.digest))) { const path = join(releaseLibrary(release), name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); }
     writeFileSync(join(release, "server", "room-catalog.json"), JSON.stringify(shipped.map(({ id, digest }) => ({ id, digest }))));
     writeFileSync(join(release, "server", "room-roles.json"), JSON.stringify(assetRoles()));
-    writeFileSync(join(release, "server", "room-releases.json"), "[]");
+    writeFileSync(join(release, "server", "room-releases.json"), JSON.stringify(library.shipped));
   });
   async function installation(publicMode = false, local = false) {
     const dir = join(root, "data-" + n++), folder = join(dir, local ? "library-archive" : "public-library-v1");
-    const put = (b: { digest: string; pin: string; payload: Map<string, Buffer> }) => {
+    const put = (b: { digest: string; pin: string; payload: Map<string, Buffer>; release: Release }) => {
       for (const [name, bytes] of b.payload) { const path = join(folder, b.digest, name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); }
+      mkdirSync(releasesFolder(folder), { recursive: true }); writeFileSync(join(releasesFolder(folder), b.release.digest + ".json"), canonical(b.release));
       if (local) { writeFileSync(join(folder, b.digest, ".pin"), b.pin); rmSync(join(folder, b.digest, "inventory.json")); return; }
       mkdirSync(join(folder, "pins"), { recursive: true });
       writeFileSync(join(folder, "pins", createHash("sha256").update(b.pin).digest("hex") + ".json"), JSON.stringify({ id: b.pin, digest: b.digest }));
     };
     put(rig); put(desk);
-    // converted to releases already (server/room-releases.test.ts follows the first round): no copy of the projects is made
-    writeFileSync(join(dir, CONVERTED), "{}");
     const lib = local ? await loadRoomLibrary(join(dir, "build")) : openPublicRoomLibrary(release, dir);
     let api = createRoomApi({ dataDir: dir, catalog: lib.catalog, publicMode });
     const post = async (path: string, body: unknown) => (await api.fetch(new Request("http://localhost/api/" + path, { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1" }, body: JSON.stringify(body) }))).json() as Promise<any>;
@@ -151,8 +157,13 @@ describe("a round of housekeeping", () => {
     const made = await project("workspace.create", { template: "demo" }), scene: string = made.scene;
     const under = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? under(join(d, e.name)) : [join(d, e.name)]);
     const file = (id: string) => under(join(dir, "projects")).find(f => f.endsWith("scenes/" + id + ".json"))!;
-    /** The scene as a release before stored it: pinned to the earlier rig. */
-    const age = (id: string, pin = rig.pin) => { const d = JSON.parse(readFileSync(file(id), "utf8")); d.record.scene = pinTo(d.record.scene, "rig-b", pin); writeFileSync(file(id), JSON.stringify(d)); return d.record.scene as RoomScene; };
+    /** The scene as a release before stored it: its lock on the earlier rig's release. Returns it as read. */
+    const age = (id: string, on = rig) => {
+      const d = JSON.parse(readFileSync(file(id), "utf8"));
+      const pin = (p: { id: string }) => p.id === on.release.id ? { id: on.release.id, digest: on.release.digest } : p;
+      d.record.scene.lock = d.record.scene.lock.map(pin); if (d.pins) d.pins = d.pins.map(pin);
+      writeFileSync(file(id), JSON.stringify(d)); return readStored(d.record, lib.catalog.editions).scene;
+    };
     return { dir, lib, rig, desk, get, post, project, made, scene, file, age, under, api: () => api, archived: (d: string) => existsSync(join(folder, d)),
       restart() { api.close(); api = createRoomApi({ dataDir: dir, catalog: lib.catalog, publicMode }); }, close() { api.close(); } };
   }
@@ -251,7 +262,7 @@ describe("a round of housekeeping", () => {
     const s = await installation(), second = (await s.project("project.scene", { project: s.made.project, template: "demo" })).scene as string;
     s.age(second); const scene = s.age(s.scene);
     // an adjustment that the current build does not have
-    const d = JSON.parse(readFileSync(s.file(s.scene), "utf8")); d.record.scene.instances.find((i: RoomInstance) => i.id === "station-a").pose.J_gone = 0.1; writeFileSync(s.file(s.scene), JSON.stringify(d));
+    const d = JSON.parse(readFileSync(s.file(s.scene), "utf8")); d.record.scene.parts["station-a"].pose.J_gone = 0.1; writeFileSync(s.file(s.scene), JSON.stringify(d));
     const kept = readFileSync(s.file(s.scene), "utf8");
     expect(await s.api().tidy()).toMatchObject({ moved: 1, stay: 1, deleted: 1, kept: 1, done: true });
     expect(readFileSync(s.file(s.scene), "utf8")).toBe(kept);

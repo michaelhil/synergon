@@ -13,9 +13,6 @@ import { sceneReleases, type RoomCatalog, type RoomEditions, type RoomRelease, t
 
 /** The folder of the releases beside an installation's builds. */
 export const releasesFolder = (archive: string) => join(archive, "releases");
-/** Written into a data folder when its stored scenes are first converted to name releases (server/housekeeping.ts): from then
- *  on every scene written names them; before, none does. */
-export const CONVERTED = "releases-converted.json";
 const short = (d: string) => d.slice(0, 12);
 const FILE = /^[0-9a-f]{64}\.json$/;
 
@@ -108,6 +105,18 @@ export function addEmbedded(editions: RoomEditions, records: readonly EmbeddedRe
     into.set(ok.release.digest, ok.release); added++;
   }
   return { added, skipped };
+}
+/** The editions of an installation with a package's release records staged on top, for writing its scenes before the
+ *  import commits (which adds them for good, addEmbedded). */
+export function stagedEditions(base: RoomEditions, records: readonly EmbeddedRecord[]): RoomEditions {
+  const extra = memoryEditions();
+  addEmbedded(extra, records);
+  return {
+    open: pin => { const r = extra.open(pin); return "release" in r ? r : base.open(pin); },
+    of: build => base.of(build) ?? extra.of(build),
+    current: edition => base.current(edition) ?? extra.current(edition),
+    digests: build => [...new Set([...base.digests(build), ...extra.digests(build)])].sort(),
+  };
 }
 /** Takes the embedded release records of a build that a project no longer brings along (renewEmbedded). */
 export function dropEmbedded(editions: RoomEditions, build: string) {

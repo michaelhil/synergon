@@ -23,9 +23,9 @@ const expect = (what: string, cond: boolean, detail = "") => { cond ? pass++ : f
  *  no hierarchy (404), as the server of a release before it. `stored`: its health's counts of the stored data (default: all 0,
  *  every count reported, the first round of housekeeping done and checked after). */
 const WS = "00000000-0000-4000-8000-000000000001", PROJECT = "6f1c2a3e-5b7d-4c9a-8e0f-1a2b3c4d5e6f", SCENE = "7a2d3b4f-6c8e-4dab-9f10-2b3c4d5e6f70";
-// the public site's health: no count that grows with the store, yes or no instead (selfCheck.readOnly, house.stay and limited,
-// conversion.allConverted and refused); a local server gives the numbers
-const STORED = { library: { releases: { releases: 12, skipped: 0 } }, store: { skipped: { projects: false, scenes: false, workspaces: false, embedded: false }, selfCheck: { unreadable: false, missingEdition: false, readOnly: false, round: 1, done: true }, house: { stay: false, limited: false, kept: 0, done: true, scenesOpen: false, round: 1 }, conversion: { marker: true, copyChecked: true, copy: true, allConverted: true, refused: false } } };
+// the public site's health: no count that grows with the store, yes or no instead (selfCheck.readOnly, house.stay and
+// limited); a local server gives the numbers
+const STORED = { library: { releases: { releases: 12, skipped: 0 } }, store: { skipped: { projects: false, scenes: false, workspaces: false, embedded: false }, selfCheck: { unreadable: false, missingEdition: false, readOnly: false, round: 1, done: true }, house: { stay: false, limited: false, kept: 0, done: true, scenesOpen: false, round: 1 } } };
 function fakeApi(status: () => number, revision: () => string, workspaces = true, stored: object = STORED) {
   return Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
     const p = new URL(req.url).pathname;
@@ -177,32 +177,18 @@ for (const [name, stored, ok, detail, back] of [
   expect("passes after the round and its check", ok.ok && ok.detail === "ok", ok.detail);
   expect("fails while the check after the round has not run", !wait.ok && /was not done after 3 s/.test(wait.detail), wait.detail);
   good.stop(true); early.stop(true);
-  // a round that converted nothing, or refused a scene, or a release that does not report the conversion: each fails, by name
+  // a round that stopped, or one in which a scene stays on its build, or a release that does not report a count: each fails, by name
   const store = STORED.store;
   for (const [name, st, detail] of [
-    ["the copy could not be made (nothing converted)", { ...store, house: { stay: false, limited: false, kept: 0, done: false, stopped: "copy", scenesOpen: false, round: 1 }, conversion: { marker: false, copyChecked: false, copy: true, refused: false } },
-      "store.house.done false, store.house.stopped \"copy\", store.conversion.marker false, store.conversion.copyChecked false, store.conversion.allConverted \"not reported\""],
-    ["a scene refused", { ...store, house: { ...store.house, stay: true }, conversion: { ...store.conversion, refused: true } },
-      "store.house.stay: some stay on their builds, store.conversion.refused: some refused (run tools/room-releases.ts on a copy of the data to see which)"],
-    ["not every scene names its releases after the round", { ...store, conversion: { ...store.conversion, allConverted: false } }, "store.conversion.allConverted false"],
-    ["a local server's numbers: one refused, one not converted", { ...store, selfCheck: { ...store.selfCheck, readOnly: 0 }, house: { ...store.house, stay: 1 }, conversion: { marker: true, copyChecked: true, copy: true, unpinned: 1, refused: 1 } },
-      "store.house.stay 1, store.conversion.unpinned 1, store.conversion.refused 1"],
-    ["a release without the conversion's report", { ...store, selfCheck: { unreadable: 0, missingEdition: 0, round: 1, done: true }, conversion: undefined },
-      "store.selfCheck.readOnly not reported, store.conversion.marker \"not reported\", store.conversion.copyChecked \"not reported\", store.conversion.copy \"not reported\", store.conversion.allConverted \"not reported\", store.conversion.refused \"not reported\""],
-    ["the copy removed, without --copy-removed", { ...store, conversion: { ...store.conversion, copy: false } }, "store.conversion.copy false"],
+    ["a round that stopped on an error", { ...store, house: { ...store.house, done: false, stopped: "error" } }, "store.house.done false, store.house.stopped \"error\""],
+    ["a scene stays on its build", { ...store, house: { ...store.house, stay: true } }, "store.house.stay: some stay on their builds"],
+    ["a local server's numbers: one stays", { ...store, selfCheck: { ...store.selfCheck, readOnly: 0 }, house: { ...store.house, stay: 1 } }, "store.house.stay 1"],
+    ["a release without the read-only count", { ...store, selfCheck: { unreadable: 0, missingEdition: 0, round: 1, done: true } }, "store.selfCheck.readOnly not reported"],
   ] as const) {
     const api = fakeApi(() => 200, () => version.revision, true, { ...STORED, store: st });
     const c = await verifyStored(`http://127.0.0.1:${api.port}/`, 3000);
     expect(`fails: ${name}`, !c.ok && c.detail === detail, c.detail);
     api.stop(true);
-  }
-  // the copy removed on the owner's word, said with --copy-removed: passes; with the copy still there it does not
-  {
-    const gone = fakeApi(() => 200, () => version.revision, true, { ...STORED, store: { ...store, conversion: { ...store.conversion, copy: false } } }), there = fakeApi(() => 200, () => version.revision);
-    const a = await verifyStored(`http://127.0.0.1:${gone.port}/`, 3000, { copyRemoved: true }), b = await verifyStored(`http://127.0.0.1:${there.port}/`, 3000, { copyRemoved: true });
-    expect("--copy-removed passes once the copy is gone", a.ok && a.detail === "ok", a.detail);
-    expect("--copy-removed fails while the copy is there", !b.ok && b.detail === "store.conversion.copy true", b.detail);
-    gone.stop(true); there.stop(true);
   }
   // a round not done because scenes are open: it waits, says why (yes or no, no count), and fails when the time is up
   {

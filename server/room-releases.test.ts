@@ -1,22 +1,19 @@
 // Releases of the editions (component library step 4): every build frozen with a digest and a lock, its own pin its second
 // key; a stored scene names its releases, verified when it is opened (one that fails opens it read-only, and nothing changes);
 // following to a new release passes the names a scene and its undo history hold through the release's earlier names (was),
-// and refuses a name that is gone; the first round copies the projects once, then names releases; the tool for a copy.
+// and refuses a name that is gone.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import { open } from "../shared/components/src/index.ts";
 import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
-import { COPY, keepHouse } from "./housekeeping.ts";
-import { ProjectStore } from "./project-store.ts";
 import { createRoomApi } from "./room-api.ts";
 import { currentBuilds, followScene } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
 import { editionRelease, loadRoomLibrary } from "./room-library.ts";
 import { newRoom, RoomError, type RoomRecord } from "./room-model.ts";
-import { addEmbedded, CONVERTED, dropEmbedded, memoryEditions, openEditions, pinNotice, pinsFor, readPins } from "./room-releases.ts";
-import { convert } from "../tools/room-releases.ts";
+import { addEmbedded, dropEmbedded, memoryEditions, openEditions, pinNotice, pinsFor, readPins } from "./room-releases.ts";
 
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
 const root = mkdtempSync(join(tmpdir(), "synergon-releases-"));
@@ -187,11 +184,9 @@ describe("following to a new release", () => {
 });
 
 describe("a store", () => {
-  /** A local installation with a demo scene and, beside its builds, an earlier build of the rig (`older`). */
+  /** A local installation with a demo scene. */
   async function installation() {
-    const dir = mkdtempSync(join(root, "data-")), build = join(dir, "build"), older = another("rig-b", m => { const j = JSON.parse(m); j.title += " (a build before)"; return JSON.stringify(j); });
-    for (const [name, bytes] of older.payload) { const path = join(dir, "library-archive", older.digest, name); mkdirSync(join(path, ".."), { recursive: true }); writeFileSync(path, bytes); }
-    writeFileSync(join(dir, "library-archive", older.digest, ".pin"), older.pin); rmSync(join(dir, "library-archive", older.digest, "inventory.json"), { force: true });
+    const dir = mkdtempSync(join(root, "data-")), build = join(dir, "build");
     cpSync(join(root, "lib", "build"), build, { recursive: true });
     const lib = await loadRoomLibrary(build);
     const api = createRoomApi({ dataDir: dir, catalog: lib.catalog });
@@ -200,109 +195,19 @@ describe("a store", () => {
     const made = await post("projects/command", { id: "workspace.create", args: { template: "demo" } });
     const file = (id: string) => under(join(dir, "projects")).find(f => f.endsWith("scenes/" + id + ".json"))!;
     const stored = (id: string) => JSON.parse(readFileSync(file(id), "utf8"));
-    return { dir, lib, older, api, post, get, made, scene: made.scene as string, file, stored };
+    return { dir, lib, api, post, get, made, scene: made.scene as string, file, stored };
   }
-  test("the first round copies the projects once, then scenes name their releases; the copy's builds are kept while it is there", async () => {
-    const s = await installation();
-    await s.api.selfCheck();   // the look at the start, as the server makes it
-    expect(s.api.health().conversion).not.toHaveProperty("unpinned");   // before the marker: it would say how many scenes there are
-    // before the first round nothing names a release: a scene made, an edit, a version saved
-    expect(s.stored(s.scene).pins).toBeUndefined();
-    await s.post("projects/command", { id: "project.save", args: { project: s.made.project, scene: s.scene, name: "Then" } });
-    const version = under(join(s.dir, "projects")).find(f => f.includes("/versions/"))!;
-    expect(Object.keys(JSON.parse(readFileSync(version, "utf8")))).toEqual(["id", "name", "scene"]);
-    // the scene as the earlier rig build left it
-    const d = s.stored(s.scene);
-    for (const i of d.record.scene.instances) if (i.release.startsWith("rig-b@1#")) i.release = s.older.pin;
-    for (const p of d.record.scene.people) for (const at of [p.sit, p.stand]) if (at?.release.startsWith("rig-b@1#")) at.release = s.older.pin;
-    writeFileSync(s.file(s.scene), JSON.stringify(d));
-    const before = readFileSync(s.file(s.scene), "utf8");
-    // a copy that does not hold what its manifest says is left for the owner: nothing is converted
-    mkdirSync(join(s.dir, COPY, "projects"), { recursive: true });
-    writeFileSync(join(s.dir, COPY, "manifest.json"), JSON.stringify({ files: 99, bytes: 1, sha256: {} }));
-    expect(await s.api.tidy()).toMatchObject({ stopped: "copy", moved: 0, pinned: 0 });
-    expect(existsSync(join(s.dir, CONVERTED))).toBe(false);
-    expect(s.api.health().conversion).toMatchObject({ marker: false, copyChecked: false, converted: 0, moved: 0, refused: 0 });
-    rmSync(join(s.dir, COPY), { recursive: true });
-    // a copy whose file changed, its size the same: the manifest's sha256 says so, and nothing is converted
-    const { copyBeforeReleases } = await import("./housekeeping.ts"), logged: any[] = [], log = (w: object) => logged.push(w);
-    const sceneIn = (dir: string) => under(dir).find(f => f.endsWith("scenes/" + s.scene + ".json"))!;
-    const copy = mkdtempSync(join(root, "copy-")); cpSync(join(s.dir, "projects"), join(copy, "projects"), { recursive: true });
-    expect(copyBeforeReleases(copy, log)).toBe(true);   // made, checked, marker
-    expect(JSON.parse(readFileSync(join(copy, COPY, "manifest.json"), "utf8")).sha256[relative(join(copy, "projects"), sceneIn(join(copy, "projects"))).split("\\").join("/")]).toMatch(/^[0-9a-f]{64}$/);
-    rmSync(join(copy, CONVERTED));
-    const inCopy = sceneIn(join(copy, COPY, "projects")), text = readFileSync(inCopy, "utf8");
-    writeFileSync(inCopy, text.replace(/"version":(\d)/, (_, d) => `"version":${(+d + 1) % 10}`));
-    expect(copyBeforeReleases(copy, log)).toBe(false);
-    expect(existsSync(join(copy, CONVERTED))).toBe(false);
-    // a manifest of an earlier kind, without a sha256 per file: the copy is made again
-    writeFileSync(inCopy, text);
-    const manifest = JSON.parse(readFileSync(join(copy, COPY, "manifest.json"), "utf8"));
-    writeFileSync(join(copy, COPY, "manifest.json"), JSON.stringify({ files: manifest.files, bytes: manifest.bytes }));
-    expect(copyBeforeReleases(copy, log)).toBe(true);
-    expect(logged.some(w => w.why === "its manifest has no sha256 per file")).toBe(true);
-    expect(Object.keys(JSON.parse(readFileSync(join(copy, COPY, "manifest.json"), "utf8")).sha256).length).toBe(manifest.files);
-    rmSync(join(copy, CONVERTED));
-    // a copy of an earlier state (a start that stopped before the marker, then edits under the release before): made again
-    writeFileSync(inCopy, text);
-    writeFileSync(sceneIn(join(copy, "projects")), text.replace(/"name":"([^"]*)"/, '"name":"$1 edited"'));
-    expect(copyBeforeReleases(copy, log)).toBe(true);
-    expect(logged.some(w => "copyRemade" in w)).toBe(true);
-    expect(readFileSync(sceneIn(join(copy, COPY, "projects")), "utf8")).toBe(readFileSync(sceneIn(join(copy, "projects")), "utf8"));
-    expect(JSON.parse(readFileSync(join(copy, CONVERTED), "utf8"))).toMatchObject({ checked: true, copy: COPY });
-    rmSync(copy, { recursive: true });
-    // during the round and the check after it, the health never says how many scenes name no releases: the look that began
-    // before the marker says nothing, the one after it says 0
-    const seen = new Set<unknown>(), round = s.api.tidy();
-    for (let done = false; !done; await Bun.sleep(2)) {
-      const h: any = s.api.health(); seen.add(h.conversion.unpinned);
-      done = h.house?.round === 2 && h.selfCheck?.round === 2 && h.selfCheck.done;
-    }
-    expect(await round).toMatchObject({ moved: 1, pinned: 2, stay: 0, deleted: 0, kept: 1, done: true });
-    expect([...seen].sort()).toEqual([0, undefined]);
-    expect(existsSync(join(s.dir, CONVERTED))).toBe(true);
-    expect(s.api.health().conversion).toMatchObject({ marker: true, copyChecked: true, copy: true, unpinned: 0, converted: 3, moved: 1, refused: 0 });
-    expect(JSON.parse(readFileSync(join(s.dir, COPY, "manifest.json"), "utf8"))).toMatchObject({ files: under(join(s.dir, COPY, "projects")).length });
-    const copied = under(join(s.dir, COPY)).find(f => f.endsWith("scenes/" + s.scene + ".json"))!;
-    expect(readFileSync(copied, "utf8")).toBe(before);
-    // from now on every scene names its releases; a named version holds them in its own file
-    const pins = s.stored(s.scene).pins;
-    expect(pins.length).toBeGreaterThan(5);
-    expect(pinNotice(pins, s.lib.catalog.editions)).toBeUndefined();
-    expect(Object.keys(JSON.parse(readFileSync(version, "utf8")))).toEqual(["id", "name", "scene", "pins"]);
-    expect(existsSync(version.replace(".json", ".pins.json"))).toBe(false);
-    // going back to the copy: the scene put back opens on the build it names, kept for it
-    const now = readFileSync(s.file(s.scene), "utf8");
-    writeFileSync(s.file(s.scene), before);
-    expect((await s.get("scenes/" + s.scene + "/state")).instances.some((i: { release: string }) => i.release === s.older.pin)).toBe(true);
-    writeFileSync(s.file(s.scene), now);
-    // with the copy removed (on the owner's word) its builds go, and no copy is ever made again: the data is converted
-    rmSync(join(s.dir, COPY), { recursive: true });
-    expect(await s.api.tidy()).toMatchObject({ moved: 0, deleted: 1, kept: 0, done: true });
-    expect(s.api.health().conversion).toMatchObject({ marker: true, copyChecked: true, copy: false });
-    expect(existsSync(join(s.dir, COPY))).toBe(false);
-    expect(s.stored(s.scene).pins).toEqual(pins);
-    s.api.close();
-  }, 120_000);
-  /** The scene as the earlier rig build left it: something to move, not only pins. */
-  const aged = (s: Awaited<ReturnType<typeof installation>>, id: string) => {
-    const d = s.stored(id);
-    for (const i of d.record.scene.instances) if (i.release.startsWith("rig-b@1#")) i.release = s.older.pin;
-    for (const p of d.record.scene.people) for (const at of [p.sit, p.stand]) if (at?.release.startsWith("rig-b@1#")) at.release = s.older.pin;
-    writeFileSync(s.file(id), JSON.stringify(d));
-  };
-  /** Everything the public health says of the conversion and the round, as it is asked every 2 ms until `until`. */
+  /** Everything the public health says of the round and the stored data, as it is asked every 2 ms until `until`. */
   async function watch(api: ReturnType<typeof createRoomApi>, until: (h: any) => boolean) {
     const seen: unknown[] = [];
-    for (let h: any = api.health(); ; await Bun.sleep(2), h = api.health()) { seen.push(h.conversion, h.house, h.selfCheck, h.skipped); if (until(h)) return seen; }
+    for (let h: any = api.health(); ; await Bun.sleep(2), h = api.health()) { seen.push(h.house, h.selfCheck, h.skipped); if (until(h)) return seen; }
   }
   /** A public health says no number that grows with the store: yes or no, but the round, the builds kept and the stop. */
   const noCount = (seen: unknown[]) => seen.every(x => x === undefined || typeof x === "boolean" || Object.entries(x as object).every(([k, v]) => typeof v === "boolean" || ["round", "kept", "stopped"].includes(k)));
-  test("the public health says yes or no through a round on a lost build, and of a scene it cannot read", async () => {
+  test("the public health says yes or no through a round, of a scene that opens read-only and of one it cannot read", async () => {
     const s = await installation();
-    const d = s.stored(s.scene), lost = "rig-b@1#" + "0".repeat(64);
-    for (const i of d.record.scene.instances) if (i.release.startsWith("rig-b@1#")) i.release = lost;
-    writeFileSync(s.file(s.scene), JSON.stringify(d));
+    const d = s.stored(s.scene);
+    d.pins[0].digest = "f".repeat(64); writeFileSync(s.file(s.scene), JSON.stringify(d));
     const other = (await s.post("projects/command", { id: "project.scene", args: { project: s.made.project, template: "demo" } })).scene as string;
     s.api.close();
     const pub = createRoomApi({ dataDir: s.dir, catalog: s.lib.catalog, publicMode: true, houseAfterMs: 100_000 });
@@ -310,8 +215,8 @@ describe("a store", () => {
     const round = pub.tidy(), seen = await watch(pub, h => h.house?.round === 1 && h.selfCheck?.round === 1 && h.selfCheck.done === true);
     expect(await round).toMatchObject({ stay: 1, done: true });
     expect(noCount(seen)).toBe(true);
-    expect(pub.health().selfCheck).toMatchObject({ missingEdition: true, unreadable: false, readOnly: false });
-    expect([pub.health().conversion, pub.health().house?.stay]).toEqual([{ marker: true, copyChecked: true, copy: true, allConverted: false, refused: true }, true]);
+    expect(pub.health().selfCheck).toMatchObject({ missingEdition: false, unreadable: false, readOnly: true });
+    expect(pub.health().house?.stay).toBe(true);
     pub.close();
     // a scene file that is not JSON: the store skips it and its look cannot read it; the public health says only that there is one
     writeFileSync(s.file(other), "{");
@@ -319,81 +224,17 @@ describe("a store", () => {
     void again.selfCheck();
     const seen2 = await watch(again, h => h.selfCheck?.done === true);
     expect(noCount(seen2)).toBe(true);
-    expect(again.health().selfCheck).toMatchObject({ unreadable: true, missingEdition: true });
+    expect(again.health().selfCheck).toMatchObject({ unreadable: true, readOnly: true });
     expect(typeof again.health().skipped.scenes).toBe("boolean");
     again.close();
   }, 120_000);
-  test("the public health says no count of the store, also after a restart in the middle of the first round", async () => {
-    const s = await installation();
-    for (let n = 0; n < 5; n++) await s.post("projects/command", { id: "project.scene", args: { project: s.made.project, template: "demo" } });
-    s.api.close();
-    const files = () => under(join(s.dir, "projects")).filter(f => f.includes("/scenes/")), pinned = () => files().filter(f => JSON.parse(readFileSync(f, "utf8")).pins).length;
-    // the first round, stopped after three scenes (the service killed): the marker is written, some scenes converted, not all
-    let n = 0;
-    const killed = await keepHouse({ dataDir: s.dir, catalog: s.lib.catalog, store: new ProjectStore(s.dir, s.lib.catalog, () => {}, true), viewers: () => 0, stopped: () => ++n > 3, log: () => {} });
-    expect([killed.done, existsSync(join(s.dir, CONVERTED)), pinned() > 0, pinned() < files().length]).toEqual([false, true, true, true]);
-    // the restart: its look at the start begins after the marker, and the public health says whether all converted, not how many did not
-    const pub = createRoomApi({ dataDir: s.dir, catalog: s.lib.catalog, publicMode: true });
-    void pub.selfCheck();
-    const first = await watch(pub, h => h.selfCheck?.done === true);
-    expect(noCount(first)).toBe(true);
-    expect(pub.health().conversion).toEqual({ marker: true, copyChecked: true, copy: true, allConverted: false });
-    // the round after it converts the rest; through the round and the check after it, still no count
-    const round = pub.tidy(), after = await watch(pub, h => h.house?.round === 1 && h.selfCheck?.round === 1 && h.selfCheck.done === true);
-    await round;
-    expect(noCount(after)).toBe(true);
-    expect(pinned()).toBe(files().length);
-    expect(pub.health().conversion).toEqual({ marker: true, copyChecked: true, copy: true, allConverted: true, refused: false });
-    pub.close();
-  }, 120_000);
-  test("scenes open during the first round: pins are written all the same, a move waits; the public health says yes or no", async () => {
-    const s = await installation(), other = (await s.post("projects/command", { id: "project.scene", args: { project: s.made.project, template: "demo" } })).scene as string;
-    aged(s, s.scene);   // something to move
-    s.api.close();
-    const pub = createRoomApi({ dataDir: s.dir, catalog: s.lib.catalog, publicMode: true, houseAfterMs: 100_000 });
-    void pub.selfCheck();
-    const hold = async (id: string) => { const r = (await pub.fetch(new Request("http://localhost/api/scenes/" + id + "/live"))).body!.getReader(); await r.read(); return r; };
-    const movers = await hold(s.scene), current = await hold(other), before = readFileSync(s.file(s.scene), "utf8");
-    const round = pub.tidy(), seen = await watch(pub, h => h.house?.round === 1 && h.selfCheck?.round === 1 && h.selfCheck.done === true);
-    expect(await round).toMatchObject({ open: 1, moved: 0, stay: 0, done: false });
-    expect(noCount(seen)).toBe(true);
-    // the scene that only needed its pins has them though it is open; the one with a move waits, unchanged
-    expect(s.stored(other).pins?.length).toBeGreaterThan(0);
-    expect(readFileSync(s.file(s.scene), "utf8")).toBe(before);
-    expect(pub.health().house).toMatchObject({ done: false, scenesOpen: true, stay: false });
-    expect(pub.health().conversion).toMatchObject({ allConverted: false, refused: false });
-    // once its visitor leaves, the next round moves it
-    await movers.cancel();
-    const next = pub.tidy(), seen2 = await watch(pub, h => h.house?.round === 2 && h.selfCheck?.round === 2 && h.selfCheck.done === true);
-    expect(await next).toMatchObject({ open: 0, moved: 1, done: true });
-    expect(noCount(seen2)).toBe(true);
-    expect(pub.health().conversion).toMatchObject({ allConverted: true, refused: false });
-    await current.cancel();
-    pub.close();
-  }, 120_000);
-  test("the conversion never moves a scene off a build that is gone: refused, counted, unchanged", async () => {
-    const s = await installation();
-    const d = s.stored(s.scene), lost = "rig-b@1#" + "0".repeat(64);
-    for (const i of d.record.scene.instances) if (i.release.startsWith("rig-b@1#")) i.release = lost;
-    writeFileSync(s.file(s.scene), JSON.stringify(d));
-    const text = readFileSync(s.file(s.scene), "utf8");
-    await s.api.selfCheck();
-    expect(s.api.health().selfCheck).toMatchObject({ missingEdition: 1 });
-    expect(await s.api.tidy()).toMatchObject({ stay: 1, done: true });
-    expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
-    expect(s.api.health().conversion).toMatchObject({ refused: 1 });
-    s.api.close();
-    // the tool: its look before says so, the scene is refused with why, and it fails
-    rmSync(join(s.dir, CONVERTED)); rmSync(join(s.dir, COPY), { recursive: true });
-    const run = await convert({ data: s.dir, local: true });
-    expect([run.before.missingEdition, run.pins.installed < run.pins.builds, run.scenes.refused, run.ok]).toEqual([1, true, 1, false]);
-    expect(run.refused).toEqual([{ file: relative(join(s.dir, "projects"), s.file(s.scene)), why: expect.stringContaining("stands on a build this installation does not have (" + lost) }]);
-    expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
-  }, 120_000);
+
+
+
   test("an edit keeps a scene's releases, and a pin that does not verify makes it read-only", async () => {
     const s = await installation();
     await s.api.tidy();
-    const stored = s.stored(s.scene), wall = stored.record.scene.instances.find((i: { release: string }) => i.release.startsWith("video-wall@1#"));
+    const stored = s.stored(s.scene), wall = (await s.get("scenes/" + s.scene + "/state")).instances.find((i: { release: string }) => i.release.startsWith("video-wall@1#"));
     expect((await s.post("scenes/" + s.scene + "/command", { id: "instances.move", args: { instance: wall.id, x: wall.x + 0.1 } })).ok).toBe(true);
     expect(s.stored(s.scene).pins).toEqual(stored.pins);
     expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toBeUndefined();
@@ -417,7 +258,6 @@ describe("a store", () => {
     expect([save.ok, save.error?.code]).toEqual([false, "read_only"]);
     expect(under(join(s.dir, "projects")).filter(f => f.includes("/versions/")).length).toBe(versions);
     expect(await s.api.tidy()).toMatchObject({ stay: 1 });
-    expect(s.api.health().conversion).toMatchObject({ refused: 1 });
     expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
     // the one write of a read-only scene: opening the demo resets the visitor's own demo scene to the furnished default, on
     // today's releases (the owner's decision: the demo is a fresh start each time)
@@ -430,85 +270,5 @@ describe("a store", () => {
     expect(pinNotice(s.stored(own).pins, s.lib.catalog.editions)).toBeUndefined();
     s.api.close();
   }, 120_000);
-  test("the tool: what it reads matches the disk, it copies first, a second run changes nothing; it refuses a folder in use", async () => {
-    const s = await installation();
-    await s.post("projects/command", { id: "project.save", args: { project: s.made.project, scene: s.scene, name: "Then" } });
-    // a server holds the folder: the tool is refused, before it reads anything
-    const busy = Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "tools", "room-releases.ts"), "--data", s.dir, "--local"]);
-    expect([busy.exitCode, busy.stderr.toString()]).toEqual([1, expect.stringContaining("uses the data folder")]);
-    s.api.close();
-    const before = under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"));
-    const run = await convert({ data: s.dir, local: true });
-    // the example a new installation opens with, the demo scene, and its named version
-    expect(run.read).toEqual(run.disk);
-    expect([run.disk.projects, run.disk.scenes, run.disk.versions]).toEqual([2, 2, 1]);
-    expect([run.scenes.converted, run.versions.converted, run.pins.installed, run.pins.released, run.again, run.ok]).toEqual([2, 1, run.pins.builds, run.pins.builds, 0, true]);
-    expect([run.unread, run.refusedAgain, run.refused]).toEqual([[], 0, []]);
-    expect(run.before).toMatchObject({ unreadable: 0, missingEdition: 0, readOnly: 0, done: true });
-    // the tool reads numbers also from a store of the public layout, whose health says yes or no
-    const pubStore = new ProjectStore(s.dir, s.lib.catalog, () => {}, true);
-    await pubStore.selfCheck(0, () => false);
-    expect([pubStore.health().selfCheck?.readOnly, pubStore.selfCheckCounts()]).toEqual([false, expect.objectContaining({ readOnly: 0, missingEdition: 0, unreadable: 0, done: true })]);
-    expect(run.entries).toEqual({ all: 3, folders: 2, files: 1 });   // two project folders and workspaces.json
-    expect(run.selfCheck).toMatchObject({ scenes: 2, versions: 1, unreadable: 0, missingEdition: 0, readOnly: 0, done: true });
-    // like the server's first round, it begins with the copy and its manifest, then the marker
-    expect(under(join(s.dir, COPY, "projects")).map(f => readFileSync(f, "utf8")).sort()).toEqual([...before].sort());
-    expect(existsSync(join(s.dir, CONVERTED))).toBe(true);
-    const after = under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"));
-    expect(after).not.toEqual(before);
-    const again = await convert({ data: s.dir, local: true });
-    expect([again.scenes.unchanged, again.versions.unchanged, again.scenes.converted, again.versions.converted, again.ok]).toEqual([2, 1, 0, 0, true]);
-    expect(under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"))).toEqual(after);
-    // a project the store cannot read is counted on the disk, not read, and the tool says so
-    mkdirSync(join(s.dir, "projects", "damaged"));
-    writeFileSync(join(s.dir, "projects", "damaged", "project.json"), "{");
-    const damaged = await convert({ data: s.dir, local: true });
-    expect([damaged.disk.projects, damaged.read.projects, damaged.skipped.projects, damaged.ok]).toEqual([3, 2, 1, false]);
-    rmSync(join(s.dir, "projects", "damaged"), { recursive: true });
-    // a scene refused (a release it names does not verify here): the tool fails, and names it with why
-    const good = readFileSync(s.file(s.scene), "utf8"), bad = JSON.parse(good);
-    bad.pins[0].digest = "f".repeat(64); writeFileSync(s.file(s.scene), JSON.stringify(bad));
-    const refused = await convert({ data: s.dir, local: true });
-    expect([refused.scenes.refused, refused.refusedAgain, refused.ok]).toEqual([1, 1, false]);
-    expect(refused.refused).toEqual([{ file: relative(join(s.dir, "projects"), s.file(s.scene)), why: expect.stringContaining("This scene opens read-only") }]);
-    expect(Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "tools", "room-releases.ts"), "--data", s.dir, "--local"]).exitCode).toBe(1);
-    writeFileSync(s.file(s.scene), good);
-    // a named version or a scene file whose assets or people are not as a stored scene's must be: not read, listed with why, the
-    // report written all the same, the store's look counts it as not read (and so not converted), and the file is left as it is
-    const versions = join(dirname(dirname(s.file(s.scene))), "versions"), named = join(versions, readdirSync(versions)[0]!), kept = readFileSync(named, "utf8");
-    const withNull = (() => { const d = JSON.parse(good); d.record.scene.instances.push(null); return JSON.stringify(d); })();
-    for (const [file, text] of [[named, '{"scene":{"nope":1}}'], [named, '{"scene":{"instances":[null],"people":[]}}'], [named, '{"scene":{"instances":[],"people":[null]}}'],
-      [named, '{"scene":{"instances":[{"release":5}],"people":[]}}'], [s.file(s.scene), withNull]] as const) {
-      writeFileSync(file, text);
-      const malformed = await convert({ data: s.dir, local: true }), kind = file === named ? malformed.versions : malformed.scenes;
-      expect([text, kind.unreadable, malformed.again, (malformed.selfCheck as { unreadable: number }).unreadable, malformed.ok]).toEqual([text, 1, 0, 1, false]);
-      expect(malformed.refused).toEqual([{ file: relative(join(s.dir, "projects"), file), why: expect.stringContaining("could not be read") }]);
-      expect(readFileSync(file, "utf8")).toBe(text);   // left as it is, for whoever repairs it
-      if (text.includes("[null]}")) {   // and on the command line: the report, and exit 1
-        const printed = Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "tools", "room-releases.ts"), "--data", s.dir, "--local"]);
-        expect([printed.exitCode, JSON.parse(printed.stdout.toString()).refused.length]).toEqual([1, 1]);
-      }
-      writeFileSync(named, kept); writeFileSync(s.file(s.scene), good);
-    }
-    // the store's own look (the health): such a version is not read, so not counted as naming its releases either
-    {
-      writeFileSync(named, '{"scene":{"instances":[{"release":5}],"people":[]}}');
-      const look = new ProjectStore(s.dir, s.lib.catalog, () => {}, false);
-      await look.selfCheck(0, () => false);
-      expect([look.selfCheckCounts()?.unreadable, look.unpinned()]).toEqual([1, 1]);
-      writeFileSync(named, kept);
-    }
-    // files the store would never read: each listed by its path, and the tool fails
-    const project = dirname(dirname(s.file(s.scene))), scene = readFileSync(s.file(s.scene), "utf8"), rel = (p: string) => relative(join(s.dir, "projects"), p);
-    const odd = [
-      join(s.dir, "projects", "no-project-json", "scenes", "00000000-0000-4000-8000-00000000aa01.json"),   // a project folder without project.json
-      join(s.dir, "projects", ".hidden", "project.json"),                                                    // a project in a dot folder
-      join(project, "scenes", "00000000-0000-4000-8000-00000000aa02.JSON"),                                   // a scene file ending .JSON
-      join(project, "scenes", "nested", "project.json"),                                                      // a project inside another's scenes/
-    ];
-    for (const f of odd) { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, f.endsWith("project.json") ? readFileSync(join(project, "project.json")) : scene); }
-    const strange = await convert({ data: s.dir, local: true });
-    expect([[...strange.unread].sort(), strange.ok]).toEqual([odd.map(rel).sort(), false]);
-    expect(Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "tools", "room-releases.ts"), "--data", s.dir, "--local"]).exitCode).toBe(1);
-  }, 240_000);
+
 });

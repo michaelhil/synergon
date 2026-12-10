@@ -62,7 +62,6 @@ describe("a malformed file is reported, never thrown on", () => {
     ["a lock that is no list", s => { s.lock = { id: "desk@1" }; }, /^lock is a list of/],
     ["a null lock entry", s => { s.lock.push(null); }, /^lock: each entry is \{ id, digest \}/],
     ["a connection to a tray", s => { s.connections.W001.b = { part: "T1", port: "D_port_data" }; }, /connections\.W001: b: "T1" is an untyped part/],
-    ["a connection to no part", s => { s.connections.W001.a.part = "desk-z"; }, /connections\.W001: a: "desk-z" is not a part/],
     ["an outline of numbers", s => { s.parts.room.outline = [1, 2, 3, 4]; }, /room: Each outline point is \[x, y\] in metres/],
     ["an outline that is a text", s => { s.parts.room.outline = "abcd"; }, /room: The outline needs 3 to 32 points/],
     ["an outline with a null point", s => { s.parts.room.outline = [[0, 0], null, [8, 6], [0, 6]]; }, /room: Each outline point is \[x, y\] in metres/],
@@ -76,6 +75,13 @@ describe("a malformed file is reported, never thrown on", () => {
     if (!found.some(p => want.test(p))) throw new Error(what + ": " + JSON.stringify(found));
     expect(() => view(s, () => undefined)).not.toThrow();
   });
+});
+
+test("a cable whose part was removed waits: the form keeps it, as aims and shows (DESIGN-v6 section 7)", () => {
+  const s = scene(); delete s.parts["station-a"];
+  s.connections!.W001!.b.part = "station-a";
+  expect(formProblems(s)).toEqual([]);
+  expect(view(s, () => undefined).connections.W001!.b.part).toBe("station-a");
 });
 
 describe("the view", () => {

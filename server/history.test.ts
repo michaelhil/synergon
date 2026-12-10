@@ -1,6 +1,7 @@
 // The undo history's bounds (campaign B1): a public scene is never locked by its own history, the stored file stays small, and
 // what is stored opens in the releases before this one. Both wrong ways to do it (data review S7) are held here as refused.
 import { testEditions } from "./test-editions.ts";
+import { readStored, storedForm } from "./test-stored.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -42,51 +43,51 @@ describe("the undo history of a stored scene", () => {
     expect(kept).toBeGreaterThan(50); expect(kept).toBeLessThan(ROOM_HISTORY);
     expect(record.historyStart).toBe(250 - kept);
     s.restart();
-    const before = s.stored().record.scene.layers.cabling, undone = await s.command("undo");
+    const before = s.stored().record.scene.parts, undone = await s.command("undo");
     expect([undone.ok, undone.version]).toEqual([true, 251]);
-    expect(s.stored().record.scene.layers.cabling).not.toEqual(before);
+    expect(s.stored().record.scene.parts).not.toEqual(before);
     expect((await s.command("undo", { version: 3 })).error.code).toBe("undo_unavailable");
   });
   test("ordinary edits keep all of their 200 undo steps, and nothing is added to such a file", async () => {
     let r = newRoom("00000000-0000-4000-8000-0000000000b1", "T", catalog);
     r = roomCommand(r, catalog, { id: "instances.add", args: { release: box.id, instance: "box-a", x: 1, y: 1 } }).record;
     for (let n = 0; n < 210; n++) r = roomCommand(r, catalog, { id: "instances.move", args: { instance: "box-a", x: 1 + n / 100 } }).record;
-    const { record, text } = storedRecord(r);
+    const { record, text } = storedRecord(r, catalog.editions);
     expect(record).toBe(r);
     expect(record.history.length).toBe(ROOM_HISTORY);
-    expect(JSON.parse(text)).toEqual(JSON.parse(JSON.stringify(r)));
-    expect(parseRoom(text).historyStart).toBeUndefined();
+    expect(JSON.parse(text)).toEqual(JSON.parse(JSON.stringify(storedForm(r, catalog.editions))));
+    expect(parseRoom(text, catalog.editions).historyStart).toBeUndefined();
   });
   test("the newest 20 edits are kept whatever they weigh", () => {
     let r = newRoom("00000000-0000-4000-8000-0000000000b2", "T", catalog);
-    for (let n = 0; n < 30; n++) r = storedRecord(edit(r, 60, n)).record;
+    for (let n = 0; n < 30; n++) r = storedRecord(edit(r, 60, n), catalog.editions).record;
     expect(size(r.history.at(-1))).toBeGreaterThan(HISTORY_BYTES / HISTORY_KEEP);
     expect([r.history.length, r.historyStart]).toEqual([HISTORY_KEEP, 10]);
-    expect(parseRoom(storedRecord(r).text).scene.version).toBe(30);
+    expect(parseRoom(storedRecord(r, catalog.editions).text, catalog.editions).scene.version).toBe(30);
   });
   test("refused design 1: dropping the oldest entries without historyStart makes the scene unreadable, here and in every earlier release", () => {
     let r = newRoom("00000000-0000-4000-8000-0000000000b3", "T", catalog);
     for (let n = 0; n < 120; n++) r = edit(r, 6, n);
-    const { record, text } = storedRecord(r), { historyStart: _, ...without } = JSON.parse(text);
+    const { record, text } = storedRecord(r, catalog.editions), { historyStart: _, ...without } = JSON.parse(text);
     expect(record.history.length).toBeLessThan(120);
-    expect(() => parseRoom(JSON.stringify(without))).toThrow(/incomplete/);
+    expect(() => parseRoom(JSON.stringify(without), catalog.editions)).toThrow(/incomplete/);
     // and with it the scene goes on for as many edits as anyone makes
-    let next = parseRoom(text);
-    for (let n = 0; n < 250; n++) next = parseRoom(storedRecord(edit(next, 1, n)).text);
+    let next = parseRoom(text, catalog.editions);
+    for (let n = 0; n < 250; n++) next = parseRoom(storedRecord(edit(next, 1, n), catalog.editions).text, catalog.editions);
     expect(next.scene.version).toBe(370);
   });
   test("refused design 2: not counting the history without capping it stores 18 MB for one scene", () => {
     let uncapped = newRoom("00000000-0000-4000-8000-0000000000b4", "T", catalog), capped = uncapped;
-    for (let n = 0; n < ROOM_HISTORY; n++) { uncapped = edit(uncapped, 60, n); capped = storedRecord(edit(capped, 60, n)).record; }
+    for (let n = 0; n < ROOM_HISTORY; n++) { uncapped = edit(uncapped, 60, n); capped = storedRecord(edit(capped, 60, n), catalog.editions).record; }
     expect(size(uncapped)).toBeGreaterThan(15 * 1024 * 1024);
     expect(size(capped)).toBeLessThan(2.5 * 1024 * 1024);      // 20 entries of the largest block a command takes, and the scene
     expect(uncapped.scene).toEqual(capped.scene);
   });
   test("a scene the release before had locked (its history counted against the limit) takes edits again", async () => {
     const s = await publicScene(), start = s.stored();
-    let r: RoomRecord = start.record;
+    let r: RoomRecord = readStored(start.record, catalog.editions);
     for (let n = 0; n < 190; n++) r = edit(r, 6, n);
-    writeFileSync(s.file, JSON.stringify({ ...start, sourceRevision: r.scene.version, record: r }));
+    writeFileSync(s.file, JSON.stringify({ ...start, sourceRevision: r.scene.version, record: storedForm(r, catalog.editions) }));
     expect(statSync(s.file).size).toBeGreaterThan(1024 * 1024);
     expect((await s.command("undo")).ok).toBe(true);
     expect((await s.command("layer.set", { floor: { void: 0.3 } })).ok).toBe(true);
@@ -94,13 +95,13 @@ describe("the undo history of a stored scene", () => {
   });
   test("the public limit still holds for the scene itself, and such a scene may be made smaller", async () => {
     const s = await publicScene(), start = s.stored();
-    const scene: RoomScene = { ...start.record.scene, instances: [{ id: "huge", label: "x".repeat(LIMITS.sceneBytes), release: box.id, x: 1, y: 1, yaw: 0, pose: {} }, { id: "box-a", label: "Box", release: box.id, x: 3, y: 3, yaw: 0, pose: {} }] };
-    writeFileSync(s.file, JSON.stringify({ ...start, record: { scene, history: [] } }));
+    const scene: RoomScene = { ...readStored(start.record, catalog.editions).scene, instances: [{ id: "huge", label: "x".repeat(LIMITS.sceneBytes), release: box.id, x: 1, y: 1, yaw: 0, pose: {} }, { id: "box-a", label: "Box", release: box.id, x: 3, y: 3, yaw: 0, pose: {} }] };
+    writeFileSync(s.file, JSON.stringify({ ...start, record: storedForm({ scene, history: [] }, catalog.editions) }));
     expect((await s.command("instances.move", { instance: "box-a", x: 3.55555 })).error.code).toBe("scene_limit");
     expect((await s.command("instances.remove", { instance: "huge" })).ok).toBe(true);
     expect((await s.command("instances.move", { instance: "box-a", x: 3.5 })).ok).toBe(true);
     const many = { ...scene, instances: Array.from({ length: LIMITS.sceneInstances }, (_, n) => ({ id: "box-" + n, label: "Box", release: box.id, x: 1 + n % 60 / 10, y: 1 + n % 40 / 10, yaw: 0, pose: {} })) };
-    writeFileSync(s.file, JSON.stringify({ ...start, record: { scene: many, history: [] } }));
+    writeFileSync(s.file, JSON.stringify({ ...start, record: storedForm({ scene: many, history: [] }, catalog.editions) }));
     expect((await s.command("instances.add", { release: box.id, x: 2, y: 2 })).error.code).toBe("scene_limit");
     expect((await s.command("instances.move", { instance: "box-1", x: 2 })).ok).toBe(true);
   });

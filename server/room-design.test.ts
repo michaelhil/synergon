@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRoomLibrary } from "./room-library.ts";
-import { newRoom, parseRoom, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
+import { newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 import { sceneShape } from "./project-package.ts";
 import { roomToolList } from "../shared/room-commands.ts";
 import { wallGaps } from "../shared/room-design.ts";
@@ -247,9 +247,9 @@ describe("storage, transfer and agents", () => {
     let r = demo();
     const item = r.scene.instances[0]!;
     r = run(r, "design.set", { object: item.id, to: "confirmed" }).record;
-    const back = parseRoom(JSON.stringify(r));
+    const back = parseRoom(storedRecord(r, catalog.editions).text, catalog.editions);
     expect(back.scene.layers).toEqual(r.scene.layers);
-    const broken = parseRoom(JSON.stringify({ ...r, scene: { ...r.scene, layers: { design: { [item.id]: { placement: { s: "confirmed" } }, room: 3 } } } }));
+    const broken = parseRoom(storedRecord({ ...r, scene: { ...r.scene, layers: { design: { [item.id]: { placement: { s: "confirmed" } }, room: 3 } } } }, catalog.editions).text, catalog.editions);
     expect(run(broken, "design.list").result.statuses.open).toBe(r.scene.instances.length + 1);
   });
   test("a project transfer keeps the design layer", () => {

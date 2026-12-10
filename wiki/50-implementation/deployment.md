@@ -167,7 +167,7 @@ stored in the repository.
    200 (the server's code is in the release folder but never served). For a release with a server:
    `api/health` must report the deployed revision within 20 s, asked every second (a 404, or a 502 or
    another revision after 20 s, is a failure); then, asked every second until it is done (at most 10 min), every count of the stored data must be there and 0 (`store.skipped`, `store.selfCheck`, `library.releases.skipped`); only a release switched back to may lack a count that came after it (named in the receipt).
-   After a release that converts the stored data, run `bun run deploy --stored` (read only): it waits for the first round of housekeeping that is done or stopped and the check after it, and requires the same counts, the round not stopped, nothing refused (`store.house.stay`), and under `store.conversion` the marker, the copy checked, the copy there and every stored scene and version naming its releases (`allConverted`). While it waits it says why (for example "a round not done: scenes open"; never a count). The public health says yes or no, never how many: "some refused" means run the tool on a copy of the data to see which. Every browser of `bun run check` reaches only this machine (`tools/chrome.ts` `LOCAL_ONLY`).
+   After a release, run `bun run deploy --stored` (read only): it waits for the first round of housekeeping that is done or stopped and the check after it, and requires the same counts, the round done and not stopped, and nothing staying on its builds (`store.house.stay`). While it waits it says why (for example "a round not done: scenes open"; never a count). The public health says yes or no, never how many. Every browser of `bun run check` reaches only this machine (`tools/chrome.ts` `LOCAL_ONLY`).
    Each check is tried three times a second apart. If one
    fails, the link goes back to the previous release, that release is checked, and the command ends with
    an error; the failed release stays on the server to be looked at. The link does **not** go back when the failed release may
@@ -205,15 +205,10 @@ begins ten minutes after its start.
 minutes with the check). `bun run deploy --rollback` and the older release folders are gone since 2026-12-02. The stored scenes
 have followed to the newer builds of the assets by then, and follow back to the older commit's builds the same way. The copy of
 the project folders from before the first such move (`before-<time>/`) goes ten minutes after the start of release E.
-**Going back from the release of step 4 (releases)** is one of two things. *Redeploying the release before it* changes no
-stored file: it reads a converted scene like any other (it ignores `pins`), edits it and writes it back without them; step 4's
-release names them again at its next round. Only a package it exports of a converted project carries the versions' `pins`,
-which its own import refuses (step 4's release imports it). *The copy* `copy-before-releases/` holds every scene and version
-as before the first conversion: with the service stopped, its `projects/` replaces the live one (edits since are lost). Its
-builds are kept while it is there, so a restored scene opens; the marker `releases-converted.json` stays, and the next round
-converts again without a new copy. The copy goes on the owner's word after the next release; from then on `bun run deploy --stored` fails by design (`store.conversion.copy false`), and `bun run deploy --stored --copy-removed` confirms the removal (it then requires the copy gone).
-
-**Before that release**, run `bun tools/room-releases.ts` on a copy of the data ([how](workspaces-projects-scenes.md#housekeeping)); it must exit 0. A file it lists as unread that a crash left (`scenes/.write-<id>`, an unfinished write: the scene file beside it is whole; or `workspaces.json.damaged-<time>`, kept when a damaged list was replaced) is removed on the live data with the service stopped, after a look at it; then run the tool again on a fresh copy. Anything else it lists, or a scene it refuses, is a question for the owner before the release.
+**Going back across step 5 (rooms made of parts)** is not possible with the stored data: step 5 stores every scene as a
+scene of parts (`synergon-scene/1`), which no earlier release reads. Step 5 converts no stored data: the owner's data is
+wiped and the templates rebuilt at its release (component library step 5, piece I). Step 4's one-time conversion (the copy
+`copy-before-releases/`, its marker, `tools/room-releases.ts` and `deploy --stored --copy-removed`) went with it.
 
 **When it does not go back by itself.** The failed release's `version.json` `writes` names something that the previous one's
 `reads` does not: a scene saved in between could not be opened there. The deploy says so before the switch, and the failed

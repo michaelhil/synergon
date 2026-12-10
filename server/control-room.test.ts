@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRoomLibrary } from "./room-library.ts";
-import { newRoom, parseRoom, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
+import { newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 import { sceneShape } from "./project-package.ts";
 import { createViewingCheck } from "./assess.ts";
 import { footprint } from "../shared/room-geometry.ts";
@@ -42,7 +42,7 @@ describe("the demo: a control room", () => {
     expect((door.a[0] + door.b[0]) / 2).toBeCloseTo(room.width / 2, 9);
     expect(door.b[0] - door.a[0]).toBeCloseTo(2.4, 9);
     expect(room.window).toBeNull();
-    expect(parseRoom(JSON.stringify(demo())).scene.room).toEqual(room);
+    expect(parseRoom(storedRecord(demo(), catalog.editions).text, catalog.editions).scene.room).toEqual(room);
     expect(sceneShape(JSON.parse(JSON.stringify(scene))).room).toEqual(room);
   });
   test("everything stands where the owner's clock puts it", () => {
@@ -198,7 +198,9 @@ describe("the demo: a control room", () => {
     const r = catalog.chairSeat!(chair, p.sit!.release, p.state, sitAround(record.scene, { asset: i => catalog.asset!(i) }, chair, p.sit!.aims)).report as any;
     expect([r.contact.desk, r.hands.left.on, r.hands.right.on, r.gaze.at]).toEqual([null, "D_armrest_L", "D_armrest_R", "straight ahead"]);
     // the scene stores, parses and transfers with its people on chairs
-    expect(parseRoom(JSON.stringify(record)).scene.people).toEqual(record.scene.people);
+    // (in the room's order: seats in the tree's order, then the standing; step 5's declared difference)
+    const byId = (people: typeof record.scene.people) => [...people].sort((x, y) => x.id < y.id ? -1 : 1);
+    expect(byId(parseRoom(storedRecord(record, catalog.editions).text, catalog.editions).scene.people)).toEqual(byId(record.scene.people));
     expect(sceneShape(structuredClone(record.scene)).people).toEqual(record.scene.people);
   });
   test("the small room is still there as a template of its own", () => {

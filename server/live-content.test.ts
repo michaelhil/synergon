@@ -973,7 +973,7 @@ describe("simulation.start and simulation.stop", () => {
     record.scene.content = { sources: { page: { kind: "page", url: url("EX-04"), label: "fieldwork.mightwork.ai" }, "page-2": { kind: "page", url: url("GC-02"), label: "x" },
       "page-3": { kind: "page", url: "https://ife.no/", label: "ife.no" } },
       shows: { "station-a": { S_mon_screen: { source: "page" } }, "station-b": { S_mon_screen: { source: "page-2" } }, "display-a": { S_screen: { source: "page-3" } } } };
-    const text = storedRecord(record).text, a = parseRoom(text).scene.content!, b = parseRoom(text).scene.content!;
+    const text = storedRecord(record, lib.catalog.editions).text, a = parseRoom(text, lib.catalog.editions).scene.content!, b = parseRoom(text, lib.catalog.editions).scene.content!;
     expect(a).toEqual(b);
     expect(Object.keys(a.sources).sort()).toEqual(["page-3", "quarry-yard"]);
     expect(a.sources["quarry-yard"]).toMatchObject({ kind: "app", app: "fieldwork", item: "quarry-yard", run: { key: expect.stringMatching(/^[a-z2-7]{10}$/) } });

@@ -12,7 +12,7 @@ import {
 } from "../shared/project.ts";
 import { ROOM_SCHEMA, ROOM_PEOPLE_MAX, PERSON_ID, sceneReleases, type RoomCatalog, type RoomLighting, type RoomScene } from "../shared/room.ts";
 import { contentShapeOk } from "../shared/room-content.ts";
-import { validateInstance, validatePeople, validateLighting, parseRoom } from "./room-model.ts";
+import { checkFlatScene, validateInstance, validatePeople, validateLighting } from "./room-model.ts";
 import { cleanName, isId } from "./names.ts";
 
 export class ProjectError extends Error {
@@ -185,8 +185,8 @@ export function sceneShape(x: unknown): RoomScene {
   }
   if (x.content !== undefined && !contentShapeOk(x.content)) throw invalid("Invalid live screen content.");
   if (x.layers !== undefined && (!object(x.layers) || Object.values(x.layers).some(l => !object(l)) || cablingOf({ layers: x.layers as Record<string, unknown> }) === null)) throw invalid("Invalid scene layers.");
-  // parseRoom checks dimensional bounds, finite transforms, poses, occupancy and unique instance IDs.
-  parseRoom(JSON.stringify({ scene: { ...x, version: 0 }, history: [] }));
+  // checks dimensional bounds, finite transforms, poses, occupancy and unique instance IDs (flat until piece K's /2)
+  checkFlatScene({ ...(x as unknown as RoomScene), version: 0 });
   return x as unknown as RoomScene;
 }
 function snapshot(x: unknown): ProjectSnapshot {

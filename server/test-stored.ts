@@ -1,0 +1,12 @@
+// For tests only: a stored scene file's record written or read by hand, as a test of the store needs it. TEMPORARY with
+// the flat scene in memory (step 5, pieces D to E): the record a test edits is flat, the one stored is the scene of parts.
+// The product never imports this file.
+import type { RoomEditions, RoomScene } from "../shared/room.ts";
+import { parseRoom, type RoomRecord } from "./room-model.ts";
+import { sceneDocOf } from "./scene-bridge.ts";
+
+/** A record as a file holds it, with its whole history (storedRecord would bound it, as a write does). */
+export const storedForm = (r: { scene: RoomScene; history: unknown[]; historyStart?: number }, editions: RoomEditions) =>
+  ({ scene: sceneDocOf(r.scene, editions), ...(r.historyStart !== undefined && { historyStart: r.historyStart }), history: r.history });
+/** A file's record as the store reads it. */
+export const readStored = (raw: unknown, editions: RoomEditions): RoomRecord => parseRoom(JSON.stringify(raw), editions);

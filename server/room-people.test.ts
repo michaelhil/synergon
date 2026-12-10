@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRoomLibrary } from "./room-library.ts";
-import { newRoom, parseRoom, roomCommand, type RoomRecord } from "./room-model.ts";
+import { newRoom, parseRoom, storedRecord, roomCommand, type RoomRecord } from "./room-model.ts";
 import { sceneShape } from "./project-package.ts";
 import { ROOM_SCHEMA, type RoomCatalog } from "../shared/room.ts";
 
@@ -84,7 +84,8 @@ test("person commands: add seated and standing, move, aim at a screen and a pers
 
 test("a scene of another format is refused, in storage and in a project file; one of a newer release is refused as that", () => {
   const { scene } = newRoom("0f1e2d3c-4b5a-4968-8776-655443322110", "Now", catalog, "small"), old = { ...scene, schema: "synergon-room/1" };
-  expect(() => parseRoom(JSON.stringify({ scene: old, history: [] }))).toThrow("Unsupported stored scene format");
+  // a stored file of the flat form (any release before step 5) is refused as another format: there is no reader of it
+  for (const flat of [old, scene]) expect(() => parseRoom(JSON.stringify({ scene: flat, history: [] }), catalog.editions)).toThrow("Unsupported stored scene format");
   expect(() => sceneShape(old)).toThrow("Unsupported scene format");
   expect(sceneShape(structuredClone(scene)).schema).toBe(ROOM_SCHEMA);
   expect(() => sceneShape({ ...scene, crowd: [] })).toThrow("newer Synergon");

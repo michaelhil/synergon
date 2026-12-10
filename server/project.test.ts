@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { createRoomApi } from "./room-api.ts";
 import { assetRoles, loadRoomLibrary } from "./room-library.ts";
 import { createRoomLibrary, releaseInventory } from "./room-installed.ts";
+import { withTestReleases } from "./test-editions.ts";
 import type { ProjectPackage, ProjectDetail } from "../shared/project.ts";
 
 const root = mkdtempSync(join(tmpdir(), "synergon-transfer-")), roles = assetRoles();
@@ -152,7 +153,8 @@ test("linked and mixed packages require the exact local pin, including a release
   const linked: ProjectPackage = await app.run("export", { project: p.id, defaultMode: "link" });
   expect(linked.dependencies).toEqual([one, two].sort().map((pin) => ({ pin, mode: "link" })));
   const destLib = createRoomLibrary({ roles });
-  destLib.catalog.transfer!.prepare([{ pin: two, files: library.catalog.transfer!.pack(two) }]).commit();
+  // the destination has the build and its release, as an installation's library brings them
+  destLib.catalog.transfer!.prepare([{ pin: two, files: library.catalog.transfer!.pack(two), release: library.catalog.editions.of(two) }]).commit();
   const dest = installation("linked-target", destLib);
   await expect(dest.run("import", { package: linked })).rejects.toThrow(one);
   // Only the example project that every new installation starts with.
@@ -300,6 +302,8 @@ test("refused or interrupted transfers leave catalog and existing files intact; 
   await expect(target.run("import", { package: bad })).rejects.toThrow(/restricted/);
   expect(targetLib.catalog.releases).toHaveLength(0);
   targetLib.install(restricted, raw);
+  // the authorized copy comes with its release, as from an installation's library
+  targetLib.catalog.editions = withTestReleases(targetLib.catalog.editions, targetLib.catalog);
   bad.dependencies[0] = { pin: restricted, mode: "link" };
   const accepted = await target.run("import", { package: bad });
   expect(accepted.status).toBe("imported");

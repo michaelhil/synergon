@@ -251,7 +251,7 @@ describe("damaged and newer files", () => {
     ["an empty receipt of an edition no longer shipped", () => { retained("floor-box@1", box()); for (const f of readdirSync(join(archive, "pins"))) if (!pins.some(p => pinFile(p.id) === f)) truncateSync(join(archive, "pins", f), 0); }, { library: { receipts: 1 } }],
     ["a flipped byte and an empty receipt of editions this release ships: put right from the release", () => { const [a, b] = pins; flip(join(archive, a!.digest, "model.glb")); truncateSync(join(archive, "pins", pinFile(b!.id)), 0); }, { repaired: 2 }],
     ["an empty scene file", () => truncateSync(sceneFile(), 0), { store: { scenes: true }, scene: 422, scenes: 1 }],
-    ["a scene of a newer format", () => { const f = sceneFile(), d = JSON.parse(readFileSync(f, "utf8")); d.record.scene.schema = "synergon-room/3"; writeFileSync(f, JSON.stringify(d)); }, { store: { scenes: true }, scene: 422, scenes: 1 }],
+    ["a scene of a newer format", () => { const f = sceneFile(), d = JSON.parse(readFileSync(f, "utf8")); d.record.scene.format = "synergon-scene/2"; writeFileSync(f, JSON.stringify(d)); }, { store: { scenes: true }, scene: 422, scenes: 1 }],
     ["one project's empty project.json", () => truncateSync(under(projects).find(f => f.endsWith("project.json") && f.includes("My project"))!, 0), { store: { projects: true }, scene: 404, scenes: -1 }],
     ["an empty workspaces.json", () => truncateSync(join(projects, "workspaces.json"), 0), { store: { workspaces: true } }],
   ];
@@ -265,8 +265,7 @@ describe("damaged and newer files", () => {
       const { library, store } = health;
       expect({ library: library.skipped, store: store.skipped, repaired: library.repaired }).toEqual({ library: { ...none.library, ...expected.library }, store: { ...none.store, ...expected.store }, repaired: expected.repaired ?? 0 });
       // what could not be read is public, how much the site holds is not
-      expect(Object.keys(store).sort()).toEqual(["conversion", "selfCheck", "skipped"]);
-      expect(store.conversion).toEqual({ marker: false, copyChecked: false, copy: false });   // before the first round: not even how many name no releases
+      expect(Object.keys(store).sort()).toEqual(["selfCheck", "skipped"]);
       expect(Object.keys(store.selfCheck).sort()).toEqual(["done", "missingEdition", "readOnly", "round", "unreadable"]);
       expect(store.selfCheck.done).toBe(true);
       expect([typeof store.selfCheck.unreadable, typeof store.selfCheck.missingEdition, typeof store.selfCheck.readOnly]).toEqual(["boolean", "boolean", "boolean"]);

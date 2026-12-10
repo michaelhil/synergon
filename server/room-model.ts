@@ -4,11 +4,15 @@ import { check, Refusal } from "../shared/schema.ts";
 import { AIM_LIMBS, type PersonAims } from "../shared/person-aims.ts";
 import { limitViolation, type JointValue } from "../shared/pose.ts";
 import { doorClearance, footprint } from "../shared/room-geometry.ts";
-import { insideRoom, openingProblem, openingSpan, outlineProblem, scaleOutline } from "../shared/room-shape.ts";
+import { insideRoom, openingProblem, openingSpan, outlineProblem, scaleOutline, shapeProblems } from "../shared/room-shape.ts";
+import { room as roomOf, SCENE_FORMAT, type SceneDoc } from "../shared/scene.ts";
+import { formProblems } from "../shared/scene-rules.ts";
+import { roomSceneOf, sceneDocOf } from "./scene-bridge.ts";
+import { lockBuild } from "./scene-lock.ts";
 import { operatorFields,type OperatorPatch } from "../shared/room-person.ts";
 import { roomCommands } from "../shared/room-commands.ts";
 import { currentBuild, hasRole, ROOM_SCHEMA, ROOM_PEOPLE_MAX, PERSON_ID, STANDING, SEATED, seatedAt, roomPoint, effectiveLighting, DEFAULT_LIGHTING, LIGHTING_LIMITS,
-  type RoomLighting, type RoomCatalog, type RoomDimensions, type RoomInstance, type RoomPerson, type RoomPoint, type RoomPort, type RoomRef, type RoomRelease, type RoomScene,
+  type RoomLighting, type RoomCatalog, type RoomEditions, type RoomDimensions, type RoomInstance, type RoomPerson, type RoomPoint, type RoomPort, type RoomRef, type RoomRelease, type RoomScene,
   type RoomTarget, type SitAims, type StandAims, type StandHand, type StandPoints, type StandSpot } from "../shared/room.ts";
 import { sitAround, type SitSource } from "../shared/room-sit.ts";
 import { chairFindings, MEASURED_FROM, REPORT_BY, REPORT_PARTS, standFindings, stationFindings, type Findings, type Solved } from "../shared/person-report.ts";
@@ -263,7 +267,7 @@ const DESIGN_PREFIX = layerKey(DESIGN) + "/", designKey = (object: string) => DE
  *  build (`release`, a string), a label, a place and a valid pose; each person an object with an ID of its own, a label, a
  *  body and a posture, either at a seat (a placed asset no one else sits at) or standing, and the build it stands or sits on a
  *  string. The one test of a scene's parts: a stored scene (parseRoom), a named version (server/project-store.ts renewVersion
- *  and its self-check) and the conversion tool (tools/room-releases.ts). A scene that fails it is not read, never half read. */
+ *  and its self-check). A scene that fails it is not read, never half read. */
 export function sceneShapeOk(d: unknown): d is Pick<RoomScene, "instances" | "people"> {
   const s = d as { instances?: unknown; people?: unknown } | null;
   if (!s || typeof s !== "object" || !Array.isArray(s.instances) || !Array.isArray(s.people) || s.people.length > ROOM_PEOPLE_MAX) return false;
@@ -287,23 +291,35 @@ export function sceneShapeOk(d: unknown): d is Pick<RoomScene, "instances" | "pe
   }
   return true;
 }
-export function parseRoom(text: string): RoomRecord {
-  const r: RoomRecord = JSON.parse(text);
-  if (r?.scene?.schema !== ROOM_SCHEMA) throw new RoomError("unsupported_format", "Unsupported stored scene format. Expected " + ROOM_SCHEMA + ".", "Open a room created with this installation's room editor.");
-  const d = r.scene;
+/** A stored scene: its scene of parts (synergon-scene/1: the format word, the form's rules, the room's walls and openings)
+ *  and its undo history. Until the commands work on the tree (step 5, piece D), the record in memory holds the flat scene
+ *  the readers take, derived from the stored one (server/scene-bridge.ts) and never stored. */
+export function parseRoom(text: string, editions: RoomEditions): RoomRecord {
+  const raw = JSON.parse(text) as { scene?: SceneDoc; history?: Change[]; historyStart?: number } | null;
+  const d = raw?.scene;
+  if (!d || typeof d !== "object" || d.format !== SCENE_FORMAT) throw new RoomError("unsupported_format", "Unsupported stored scene format. Expected " + SCENE_FORMAT + ".", "Open a scene made by this release of Synergon.");
   const malformed = () => new RoomError("invalid_scene", "The stored room or its history is incomplete.", "Recover a complete copy of this scene.");
-  if (typeof d.id !== "string" || typeof d.name !== "string" || !d.room?.door || d.room.window === undefined ||
-    !Array.isArray(d.instances) || !Number.isSafeInteger(d.version) || d.version < 0 || !Array.isArray(r.history) ||
-    (!Number.isSafeInteger(r.historyStart ?? 0) || (r.historyStart ?? 0) < 0 || (r.historyStart ?? 0) > d.version) ||
-    r.history.length !== Math.min(d.version - (r.historyStart ?? 0), ROOM_HISTORY) ||
-    r.history.some((entry, n) => !validHistoryEntry(entry, d.version - r.history.length + n + 1)))
+  const history = raw!.history, start = raw!.historyStart ?? 0;
+  if (typeof d.id !== "string" || typeof d.name !== "string" || !Number.isSafeInteger(d.version) || d.version < 0 || !Array.isArray(history) ||
+    !Number.isSafeInteger(start) || start < 0 || start > d.version || history.length !== Math.min(d.version - start, ROOM_HISTORY) ||
+    history.some((entry, n) => !validHistoryEntry(entry, d.version - history.length + n + 1)))
     throw malformed();
+  const problems = formProblems(d), r = problems.length ? undefined : roomOf(d), shape = r ? shapeProblems(r) : [];
+  if (problems.length || shape.length) throw new RoomError("invalid_scene", "The stored scene is not a well-formed scene of parts: " + [...problems, ...shape].slice(0, 3).join("; ") + ".", "Recover a complete copy of this scene.");
+  let scene: RoomScene;
+  try { scene = roomSceneOf(d, lockBuild(editions)); } catch { throw malformed(); }
+  checkFlatScene(scene);
+  return { scene, history: history as Change[], ...(raw!.historyStart !== undefined && { historyStart: raw!.historyStart }) };
+}
+/** TEMPORARY (goes with the bridge, piece E): the checks of a flat scene, as readers take it. A failing one is malformed. */
+export function checkFlatScene(d: RoomScene) {
+  const malformed = () => new RoomError("invalid_scene", "The stored room or its history is incomplete.", "Recover a complete copy of this scene.");
+  if (typeof d.id !== "string" || typeof d.name !== "string" || !d.room?.door || d.room.window === undefined || !Array.isArray(d.instances)) throw malformed();
   try { validateRoom(d.room); } catch { throw malformed(); }
   if (!sceneShapeOk(d)) throw malformed();
   if (d.lighting !== undefined) try { validateLighting(d.lighting, d.room.height); } catch { throw malformed(); }
   // A malformed `content` block (contentShapeOk false) is kept as it is: the scene opens and its screens wait.
   migrateFieldworkPages(d);
-  return r;
 }
 
 /** Fieldwork's views were web pages until 2026-12-05 (`https://fieldwork.mightwork.ai/?room=…&view=…&embed=1`, drawn from
@@ -702,14 +718,18 @@ function undoable(record: RoomRecord) {
 export const canUndo = (record: RoomRecord) => undoable(record).length > 0;
 /** A record as it is stored: its JSON text, with the oldest undo entries dropped beyond the limits above. `historyStart`
  *  moves with them (version minus entries kept): without it this release and every earlier one refuse the scene. */
-export function storedRecord(record: RoomRecord): { record: RoomRecord; text: string } {
+export function storedRecord(record: RoomRecord, editions: RoomEditions): { record: RoomRecord; text: string } {
   const entries = record.history.map(e => JSON.stringify(e));
   let bytes = 0, from = entries.length;
   while (from > 0 && ((bytes += Buffer.byteLength(entries[from - 1]!)) <= HISTORY_BYTES || entries.length - from < HISTORY_KEEP)) from--;
   const kept: RoomRecord = from ? { ...record, history: record.history.slice(from), historyStart: record.scene.version - (entries.length - from) } : record;
-  const { history: _, ...rest } = kept;
+  // what is stored is the scene of parts; the flat scene in memory is never written (server/scene-bridge.ts)
+  let scene: SceneDoc;
+  try { scene = sceneDocOf(kept.scene, editions); }
+  catch (e) { throw new RoomError("no_release", e instanceof Error ? e.message : String(e), "Place assets of editions this installation has a release of."); }
+  const head = { scene, ...(kept.historyStart !== undefined && { historyStart: kept.historyStart }) };
   // the entries' texts are used again: a scene with a long history is written out once, not twice
-  return { record: kept, text: JSON.stringify(rest).slice(0, -1) + ",\"history\":[" + entries.slice(from).join(",") + "]}" };
+  return { record: kept, text: JSON.stringify(head).slice(0, -1) + ",\"history\":[" + entries.slice(from).join(",") + "]}" };
 }
 function guard(record: RoomRecord, expected: unknown, keys: string[]) {
   if (expected === undefined) return;

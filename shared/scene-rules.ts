@@ -99,8 +99,9 @@ export function formProblems(scene: SceneDoc): string[] {
     if (!uses.has(pin.id)) out.push("lock: " + pin.id + " is used by no part");
   }
   for (const u of uses) if (!locked.has(u)) out.push(u + " is used, and the lock has no entry for it");
-  // each connection's ends: { part, port } of a part that exists and is an asset (the ports against the releases, later)
-  for (const f of ends(t, scene.connections)) out.push(f.text);
+  // each connection's ends: { part, port } of an asset (the ports against the releases, later). A cable whose part was
+  // removed waits, as aims and shows do (DESIGN-v6 section 7): the cabling layer reports it, the form does not refuse it.
+  for (const f of ends(t, scene.connections)) if (f.code !== "no-part") out.push(f.text);
   const connections: unknown = scene.connections ?? {};
   for (const [w, c] of Object.entries(plain(connections) ? connections : {}) as [string, any][]) {
     if (!CABLING_PATTERNS.link.test(w)) out.push("connections." + w + ": a connection's id is W and 3 to 5 digits");

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRoomLibrary } from "./room-library.ts";
-import { newRoom, parseRoom, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
+import { newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 import { sceneShape } from "./project-package.ts";
 import { roomToolList } from "../shared/room-commands.ts";
 import type { RoomCatalog } from "../shared/room.ts";
@@ -106,13 +106,10 @@ describe("editing", () => {
 });
 
 describe("storage, transfer and agents", () => {
-  test("a stored scene with a malformed cabling block still opens; layer.list says so", () => {
-    const r = demo();
-    const text = JSON.stringify({ ...r, scene: { ...r.scene, layers: { cabling: { paths: "broken" } } } });
-    const back = parseRoom(text);
-    const list = run(back, "layer.list").result;
-    expect(list.malformed).toBe(true);
-    expect(list.problems[0].code).toBe("malformed");
+  test("a stored scene with a malformed tray is refused with the reason: in the scene of parts a tray is a part, checked as any", () => {
+    const stored = JSON.parse(storedRecord(demo(), catalog.editions).text), tray = Object.keys(stored.scene.parts).find(id => stored.scene.parts[id].kind === "tray")!;
+    stored.scene.parts[tray].points = "broken";
+    expect(() => parseRoom(JSON.stringify(stored), catalog.editions)).toThrow(expect.objectContaining({ code: "invalid_scene", message: expect.stringContaining(tray + ": points are 2 to") }));
   });
   test("a project transfer keeps the layers block and refuses a malformed one", () => {
     const scene = demo().scene;

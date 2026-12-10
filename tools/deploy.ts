@@ -1,8 +1,7 @@
 // bun run deploy [--dry-run] [--allow-lint] [--allow-dirty] [--no-images] [--force-check "<name>,<name>"]
-// bun run deploy --stored            read only: after the first round of housekeeping of the live release (the conversion of the
-//                                    stored data), wait for it and the server's check after it, and check the stored data:
-//                                    every scene and version converted, nothing refused, the copy checked and there, every count 0
-// bun run deploy --stored --copy-removed   the same once the owner has removed the copy before releases: it must be gone
+// bun run deploy --stored            read only: after the first round of housekeeping of the live release, wait for it and the
+//                                    server's check after it, and check the stored data: every scene and version opens, nothing
+//                                    stays on its build or is refused, every count 0
 // bun run deploy --prepared          upload, switch and check a dist/ that a `--dry-run` of the same commit has just built
 //                                    and checked (the CI runs the two as separate steps, so that the deploy key is on disk
 //                                    only while the network part runs; security review S9)
@@ -75,7 +74,7 @@ interface Step { step: string; seconds: number; ok: boolean; note?: string }
 
 const args = process.argv.slice(2), flag = (n: string) => args.includes(n);
 const dryRun = flag("--dry-run"), allowLint = flag("--allow-lint"), allowDirty = flag("--allow-dirty"), noImages = flag("--no-images"), prepared = flag("--prepared");
-const known = ["--dry-run", "--allow-lint", "--allow-dirty", "--no-images", "--config", "--prepared", "--force-check", "--stored", "--copy-removed"];
+const known = ["--dry-run", "--allow-lint", "--allow-dirty", "--no-images", "--config", "--prepared", "--force-check", "--stored"];
 const configArg = args.includes("--config") ? args[args.indexOf("--config") + 1] : undefined;
 const forcedArg = args.includes("--force-check") ? args[args.indexOf("--force-check") + 1] ?? "" : undefined, forced = (forcedArg ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 /** The distribution to publish (another one only in tools/deploy-tests/switch-back.test.sh). */
@@ -291,26 +290,14 @@ export function storedData(h: any, all = false): { done: boolean; wrong: string[
   for (const [what, n] of counts) if (n === undefined) (all ? wrong : unreported).push(all ? `${what} not reported` : what); else if (n !== 0 && n !== false) wrong.push(`${what} ${JSON.stringify(n)}`);
   return { done: c === undefined || c.done === true, wrong, unreported };
 }
-/** What the health says of the conversion of the stored data to name releases, after a round of housekeeping (server/room-api.ts
- *  health `store.conversion` and `store.house`): the round is done and did not stop, it refused nothing, the marker is there, the
- *  copy was checked before it, the copy is there (its folder and manifest) and the look after the round found every stored scene
- *  and version naming its releases. The public site says yes or no where a local server gives numbers (`allConverted` for
- *  `unpinned` 0, `refused` and `house.stay` as true or false); either is read. Each missing field is wrong. `copyRemoved`: the
- *  owner has removed the copy (after the next release, on the owner's word); then it must be gone, and `--stored` says so only
- *  with `--copy-removed`. Some refused: the owner runs the tool on a copy of the data to see which (tools/room-releases.ts). */
-export function conversionDone(h: any, copyRemoved = false): string[] {
-  const house = h?.store?.house, c = h?.store?.conversion, wrong: string[] = [];
-  const none = (what: string, v: unknown, some: string) => v === 0 || v === false ? undefined : v === true ? `${what}: ${some}` : `${what} ${JSON.stringify(v ?? "not reported")}`;
+/** What the health says of the last round of housekeeping (server/room-api.ts health `store.house`): done, not stopped, and
+ *  nothing stays on its build (the public site says yes or no, a local server a number; either is read). Each missing field
+ *  is wrong. */
+export function roundDone(h: any): string[] {
+  const house = h?.store?.house, wrong: string[] = [];
   if (house?.done !== true) wrong.push(`store.house.done ${JSON.stringify(house?.done ?? "not reported")}`);
   if (house?.stopped !== undefined) wrong.push(`store.house.stopped ${JSON.stringify(house.stopped)}`);
-  const stay = none("store.house.stay", house?.stay, "some stay on their builds");
-  if (stay) wrong.push(stay);
-  for (const [what, want] of [["marker", true], ["copyChecked", true], ["copy", !copyRemoved]] as const)
-    if (c?.[what] !== want) wrong.push(`store.conversion.${what} ${JSON.stringify(c?.[what] ?? "not reported")}`);
-  if (c?.allConverted !== true && c?.unpinned !== 0)
-    wrong.push(c?.allConverted === false ? "store.conversion.allConverted false" : c?.unpinned !== undefined ? `store.conversion.unpinned ${JSON.stringify(c.unpinned)}` : 'store.conversion.allConverted "not reported"');
-  const refused = none("store.conversion.refused", c?.refused, "some refused (run tools/room-releases.ts on a copy of the data to see which)");
-  if (refused) wrong.push(refused);
+  if (house?.stay !== 0 && house?.stay !== false) wrong.push(house?.stay === true ? "store.house.stay: some stay on their builds" : `store.house.stay ${JSON.stringify(house?.stay ?? "not reported")}`);
   return wrong;
 }
 /** Asks for the health every second until `ready` says it is the one to judge, then judges it. `waiting`: why it is not ready
@@ -338,14 +325,13 @@ export function storedWaiting(h: any): string | undefined {
   if (c?.round !== house.round || c?.done !== true) return "the check after the round is running";
   return undefined;
 }
-/** After the first round of housekeeping of a release (the conversion of the stored data, ten minutes after its start): waits
- *  for a round that is done or stopped and the server's look at the data after it (`store.house.round`, `store.selfCheck.round`),
- *  then the same checks as after the switch, every count required, and the conversion's (conversionDone). Read only.
- *  `bun run deploy --stored`, in the release runbook; `--copy-removed` once the owner has removed the copy. */
-export async function verifyStored(u: string, ms = STORED_MS, o: { copyRemoved?: boolean; say?: (line: string) => void } = {}): Promise<Check> {
+/** After the first round of housekeeping of a release (ten minutes after its start): waits for a round that is done or stopped
+ *  and the server's look at the data after it (`store.house.round`, `store.selfCheck.round`), then the same checks as after the
+ *  switch, every count required, and the round's (roundDone). Read only. `bun run deploy --stored`, in the release runbook. */
+export async function verifyStored(u: string, ms = STORED_MS, o: { say?: (line: string) => void } = {}): Promise<Check> {
   const r = await judgeStored(u, ms, h => h?.store?.house?.round >= 1 && (h.store.house.done === true || h.store.house.stopped !== undefined) && h.store.selfCheck?.round === h.store.house.round && h.store.selfCheck.done === true,
-    "the first round of housekeeping and the check after it", h => { const s = storedData(h, true); return { wrong: [...s.wrong, ...conversionDone(h, o.copyRemoved)], unreported: [] }; }, storedWaiting, o.say);
-  return { what: "server: after its first round of housekeeping, every stored scene and version converted, opens and can be edited, every stored release verifies", url: u + "api/health", ok: r === true || typeof r === "object", detail: r === true ? "ok" : typeof r === "object" ? r.note : r, required: true };
+    "the first round of housekeeping and the check after it", h => { const s = storedData(h, true); return { wrong: [...s.wrong, ...roundDone(h)], unreported: [] }; }, storedWaiting, o.say);
+  return { what: "server: after its first round of housekeeping, every stored scene and version opens and can be edited, every stored release verifies", url: u + "api/health", ok: r === true || typeof r === "object", detail: r === true ? "ok" : typeof r === "object" ? r.note : r, required: true };
 }
 /** The public scene API, read only: health format, the stored data as this release reads it, the shared workspace and one of its
  *  scenes, the installed editions, the command catalogue, the agent guide and the homepage. Every check is required. */
@@ -621,7 +607,7 @@ export async function publish(cfg: Config, checked: ReturnType<typeof requireRec
 if (import.meta.main) {
   const cfg = loadConfig();
   if (flag("--stored")) {
-    const c = await verifyStored(cfg.publicUrl, STORED_MS, { copyRemoved: flag("--copy-removed"), say: line => console.log(line) });
+    const c = await verifyStored(cfg.publicUrl, STORED_MS, { say: line => console.log(line) });
     console.log(`${c.ok ? "ok  " : "FAIL"} ${c.what}: ${c.detail}`);
     process.exit(c.ok ? 0 : 1);
   }

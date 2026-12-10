@@ -2643,3 +2643,16 @@ housekeeping kept the checked copy of every stored scene and converted them: `bu
 stored scene and version converted, opens and can be edited, every stored release verifies, nothing refused). The demo
 room opens editable, seated, with live content on its screens. The copy stays on the server until the owner says it may
 go; then `bun run deploy --stored --copy-removed`.
+
+## 2026-12-10 · Component library step 5, piece D: scenes are stored as scenes of parts (on the branch, not released)
+
+- **The store writes and reads the scene of parts** (`synergon-scene/1`). Any other form is refused as an unsupported
+  format. Until the commands work on the tree, the scene in memory stays flat and is converted at the store's boundary
+  (`server/scene-bridge.ts`, removed by the end of piece E). Save returns the scene as it reads it back. An import writes its
+  scenes against the package's own release records.
+- **Step 4's one-time conversion is gone**: the copy before releases, its marker, the health's `store.conversion`,
+  `tools/room-releases.ts` and `deploy --stored --copy-removed`. Step 5 converts no stored data. `deploy --stored` stays as
+  the check after a release's first round: every stored scene opens, nothing stays on its builds, every count is 0.
+- **Housekeeping reads release digests too**: a release digest in a file names its build, so a build a scene names only
+  through its lock is kept.
+- **A cable to a removed part waits** in the form, as the design says, and is no longer refused.
