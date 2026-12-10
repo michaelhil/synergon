@@ -2623,3 +2623,13 @@ narrow faults (still on the branch, not released):
   Every context of the browsers check now routes WebSockets to this machine only, and its self-test tries the network
   address, so it can fail. Every page is kept silent by a script before its own (WebKit has no mute switch).
 - **`--stored` requires each kind of skipped file** on the release deployed; an empty `store.skipped` passed.
+
+## 2026-12-10 · Component library step 4: final review, and the package rebased
+
+A seventh reviewer found the gate met (still on the branch, not released). Two follow-ups:
+
+- **A person's body is tested exactly as before step 4.** The shared scene test had refused a body that is not an object,
+  which `parseRoom` accepted before; 650,108 one-at-a-time changes to stored scenes now give the same verdict as the
+  release before.
+- **The package copy names Leitbild `71254c490`.** Leitbild step 8 was released first, so the package's step 4 commits
+  were rebased onto Leitbild `4480fb4b0`. The files are byte-identical, and so is the digest in `copied-from.json`.
