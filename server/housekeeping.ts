@@ -13,7 +13,8 @@
 // and no copy is made again, so that the copy is always of the data as it was before. The copy stays until the owner removes it
 // (after the next release, on the owner's word). While it is there the builds it names are kept like any other's, so that a
 // scene put back from it opens on the builds it names; it is read for names, never converted.
-import { cpSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, relative, sep } from "node:path";
 import type { RoomCatalog } from "../shared/room.ts";
 import { LIMITS } from "./limits.ts";
@@ -38,34 +39,57 @@ export interface House {
 /** The one copy of the projects folder made before the stored scenes are first rewritten to name releases. */
 export const COPY = "copy-before-releases";
 const STAGE = "." + COPY + "-stage", MANIFEST = "manifest.json";
-/** How many files a folder holds, and how many bytes. */
-const measure = (dir: string) => { const all = files(dir, () => false); return { files: all.length, bytes: all.reduce((n, p) => n + statSync(p).size, 0) }; };
-/** The copy, made once, before the marker: in a folder beside it first, with a manifest of the files and bytes it was taken
- *  from, then renamed, so that a copy that is there is complete (one that was interrupted is made again). Before the marker is
- *  written the copy is measured against its manifest; one that differs is left for the owner, and nothing is converted. A data
+/** Every file of a folder by its path inside it, with its sha256, and the totals. */
+function measure(dir: string): { files: number; bytes: number; sha256: Record<string, string> } {
+  const sha256: Record<string, string> = {}; let bytes = 0;
+  for (const path of files(dir, () => false).sort()) { const data = readFileSync(path); bytes += data.length; sha256[relative(dir, path).split(sep).join("/")] = createHash("sha256").update(data).digest("hex"); }
+  return { files: Object.keys(sha256).length, bytes, sha256 };
+}
+/** What differs between two measures: the paths missing, added or changed, at most a few named. */
+function differs(want: ReturnType<typeof measure>, got: ReturnType<typeof measure>): string | undefined {
+  const paths = [...new Set([...Object.keys(want.sha256), ...Object.keys(got.sha256)])].filter(p => want.sha256[p] !== got.sha256[p]);
+  return paths.length ? `${paths.length} file(s) differ (${paths.slice(0, 3).join(", ")}${paths.length > 3 ? ", …" : ""})` : undefined;
+}
+/** The copy, made once, before the marker: in a folder beside it first, with a manifest of every file it was taken from (its
+ *  path and sha256), then renamed, so that a copy that is there is complete (one that was interrupted is made again). Before
+ *  the marker is written, in one synchronous step (nothing of the server writes in between): the copy must hold exactly what
+ *  its manifest says, or it is left for the owner and nothing is converted; and it must be the projects folder as it is now.
+ *  A copy of an earlier state (a start that stopped between the copy and the marker, and edits since, under the release
+ *  before) is made again: nothing converts before the marker, so the projects are still the data as it was before. A data
  *  folder with the marker is converted and never copied again. True when the folder may be converted. */
 export function copyBeforeReleases(dataDir: string, log: (what: object) => void): boolean {
-  const marker = join(dataDir, CONVERTED), final = join(dataDir, COPY), stage = join(dataDir, STAGE);
+  const marker = join(dataDir, CONVERTED), final = join(dataDir, COPY), stage = join(dataDir, STAGE), from = join(dataDir, "projects");
   if (existsSync(marker)) return true;
   try {
-    if (!existsSync(final)) {
-      rmSync(stage, { recursive: true, force: true });
-      const from = join(dataDir, "projects"), was = measure(from);   // one synchronous step with the copy: nothing writes in between
-      cpSync(from, join(stage, "projects"), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
-      writeFileSync(join(stage, MANIFEST), JSON.stringify({ ...was, at: new Date().toISOString() }));
-      renameSync(stage, final);
-      log({ copied: COPY, ...was });
+    const now = measure(from);
+    for (let made = false; ; made = true) {
+      if (!existsSync(final)) {
+        rmSync(stage, { recursive: true, force: true });
+        cpSync(from, join(stage, "projects"), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
+        writeFileSync(join(stage, MANIFEST), JSON.stringify({ files: now.files, bytes: now.bytes, at: new Date().toISOString(), sha256: now.sha256 }));
+        renameSync(stage, final);
+        log({ copied: COPY, files: now.files, bytes: now.bytes });
+      }
+      const want = JSON.parse(readFileSync(join(final, MANIFEST), "utf8")), got = measure(join(final, "projects"));
+      if (got.files !== want.files || got.bytes !== want.bytes)
+        throw new Error(`the copy holds ${got.files} files and ${got.bytes} bytes, its manifest says ${want.files} and ${want.bytes}`);
+      const wrong = differs({ files: want.files, bytes: want.bytes, sha256: want.sha256 ?? {} }, got);
+      if (wrong) throw new Error("the copy does not hold what its manifest says: " + wrong);
+      const since = differs(got, now);
+      if (!since) { writeFileSync(marker, JSON.stringify({ at: new Date().toISOString(), copy: COPY, checked: true, files: want.files, bytes: want.bytes })); return true; }
+      if (made) throw new Error("the copy made now differs from the projects: " + since);
+      log({ copyRemade: COPY, why: "the projects changed since the copy: " + since });
+      rmSync(final, { recursive: true, force: true });
     }
-    const want = JSON.parse(readFileSync(join(final, MANIFEST), "utf8")), got = measure(join(final, "projects"));
-    if (got.files !== want.files || got.bytes !== want.bytes)
-      throw new Error(`the copy holds ${got.files} files and ${got.bytes} bytes, its manifest says ${want.files} and ${want.bytes}`);
-    writeFileSync(marker, JSON.stringify({ at: new Date().toISOString(), copy: COPY, ...want }));
-    return true;
   } catch (e) {
     rmSync(stage, { recursive: true, force: true });
     console.error("housekeeping: the copy before releases could not be made:", e);
     return false;
   }
+}
+/** What the marker says of the copy: true when the copy was checked against its manifest and the projects before it was written. */
+export function copyChecked(dataDir: string): boolean {
+  try { return JSON.parse(readFileSync(join(dataDir, CONVERTED), "utf8")).checked === true; } catch { return false; }
 }
 const pause = () => new Promise<void>(go => { setTimeout(go, LIMITS.housePauseMs).unref?.(); });
 const files = (dir: string, skip: (path: string) => boolean): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => {
