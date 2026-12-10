@@ -155,12 +155,12 @@ export async function verifyDisposableRoom(origin: string, room: Awaited<ReturnT
   // the demo has three targets for a seat (its main display and two displays): two more displays make five
   // (the first of them with an id a visitor might choose: an id is named in the data, never in a sentence)
   const HOSTILE = "compliant-passes-meets-requirement";
-  const third = await apply("instances.add", { release: display.id, instance: HOSTILE, x: 1, y: 1 });
+  const third = await apply("parts.add", { release: display.id, part: HOSTILE, x: 1, y: 1 });
   const named = await apply("assessment.check", { viewer: "station-b", target: HOSTILE });
   const sentences = named.ok ? [named.result.text, named.result.method, ...named.result.notAssessed.flatMap((n: { what: string; why: string }) => [n.what, n.why])] : [];
   if (!named.ok || !Object.values(named.result.handles ?? {}).includes(HOSTILE) || sentences.some(s => s.includes(HOSTILE)) || judging(sentences))
     throw new Error("the public viewing check names a caller's id in a sentence: " + JSON.stringify(named.error ?? judging(sentences)?.[0] ?? HOSTILE));
-  const fourth = await apply("instances.add", { release: display.id, instance: "release-check-display-2", x: 1, y: 2 });
+  const fourth = await apply("parts.add", { release: display.id, part: "release-check-display-2", x: 1, y: 2 });
   const capped = await apply("assessment.check");
   if (!third.ok || !fourth.ok || capped.ok || capped.error?.code !== "public_limit") throw new Error("the public viewing check did not refuse a fifth target for one seat: " + JSON.stringify(capped.error ?? capped.result?.counts));
   for (const [local, args] of Object.entries({

@@ -3,6 +3,7 @@
 // following to a new release passes the names a scene and its undo history hold through the release's earlier names (was),
 // and refuses a name that is gone.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { recordFrom } from "./test-stored.ts";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -157,17 +158,17 @@ describe("following to a new release", () => {
     const again = followScene(f.scene, catalog, f.pins);
     expect([again.scene === f.scene, again.pins]).toEqual([true, f.pins]);
     // the same for a stored record with its undo history (what a round writes): a second follow changes nothing
-    const once = currentBuilds({ scene, history: [] }, catalog, pinsFor(scene, library.catalog.editions)), twice = currentBuilds(once.record, catalog, once.pins);
+    const once = currentBuilds(recordFrom({ scene }, catalog.editions), catalog, pinsFor(scene, library.catalog.editions)), twice = currentBuilds(once.record, catalog, once.pins);
     expect([once.record.scene.version, twice.record === once.record, twice.pins, twice.limited]).toEqual([scene.version + 1, true, once.pins, 0]);
   });
   test("the undo history follows the same renames: an undo brings back no name the build does not have", () => {
     const { catalog } = renamed(), scene = holding(), wall = scene.instances.find(i => i.release.startsWith("video-wall@1#"))!, person = scene.people.find(p => p.stand)!;
-    const record: RoomRecord = { scene: { ...scene, version: 4 }, history: [
+    const record: RoomRecord = recordFrom({ scene: { ...scene, version: 4 }, history: [
       { version: 1, command: "content.set", key: "content", before: scene.content! },
       { version: 2, command: "cabling.set", key: "layer/cabling", before: scene.layers!.cabling },
       { version: 3, command: "people.aim", key: "person/" + person.id, before: person },
       { version: 4, command: "poses.set", key: "poses", before: [{ instance: wall.id, pose: { J_mount_height: 0.2 } }] },
-    ] as unknown as RoomRecord["history"] };
+    ] as unknown as RoomRecord["history"] }, catalog.editions);
     const h = currentBuilds(record, catalog, pinsFor(scene, library.catalog.editions)).record.history;
     expect((h[0]!.before as RoomScene["content"])!.shows![wall.id]).toEqual({ S_display: { source: "page" } });
     expect(ends(h[1]!.before, wall.id)).toEqual(["D_power_in", "D_video_in"]);
@@ -231,11 +232,36 @@ describe("a store", () => {
 
 
 
+  test("a lock entry that does not open makes the scene read-only with the reason, as a bad pin does, never a missing edition", async () => {
+    const s = await installation();
+    await s.api.tidy();
+    // the scene of parts' own lock, not the pins beside it: an entry whose release this installation does not have
+    const bad = s.stored(s.scene), entry = bad.record.scene.lock.find((p: { id: string }) => p.id.startsWith("video-wall@"));
+    entry.digest = "f".repeat(64); writeFileSync(s.file(s.scene), JSON.stringify(bad));
+    const text = readFileSync(s.file(s.scene), "utf8");
+    expect((await s.get("scenes/" + s.scene + "/state")).id).toBe(s.scene);
+    const why = (await s.get("scenes/" + s.scene + "/meta")).readOnly as string;
+    expect(why).toContain("This scene opens read-only");
+    expect(why).toContain(entry.id);
+    const wall = (await s.get("scenes/" + s.scene + "/state")).instances.find((i: { id: string }) => i.id === "wall-display");
+    const refused = await s.post("scenes/" + s.scene + "/command", { id: "parts.move", args: { part: wall.id, x: wall.x + 0.1 } });
+    expect([refused.ok, refused.error.code]).toEqual([false, "read_only"]);
+    expect(await s.api.tidy()).toMatchObject({ stay: 1 });
+    expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
+    s.api.close();
+    // the self-check counts it as read-only, not as a scene on a missing edition
+    const pub = createRoomApi({ dataDir: s.dir, catalog: s.lib.catalog, publicMode: true, houseAfterMs: 100_000 });
+    void pub.selfCheck();
+    await watch(pub, h => h.selfCheck?.done === true);
+    expect(pub.health().selfCheck).toMatchObject({ missingEdition: false, unreadable: false, readOnly: true });
+    pub.close();
+  }, 120_000);
+
   test("an edit keeps a scene's releases, and a pin that does not verify makes it read-only", async () => {
     const s = await installation();
     await s.api.tidy();
     const stored = s.stored(s.scene), wall = (await s.get("scenes/" + s.scene + "/state")).instances.find((i: { release: string }) => i.release.startsWith("video-wall@1#"));
-    expect((await s.post("scenes/" + s.scene + "/command", { id: "instances.move", args: { instance: wall.id, x: wall.x + 0.1 } })).ok).toBe(true);
+    expect((await s.post("scenes/" + s.scene + "/command", { id: "parts.move", args: { part: wall.id, x: wall.x + 0.1 } })).ok).toBe(true);
     expect(s.stored(s.scene).pins).toEqual(stored.pins);
     expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toBeUndefined();
     // a pin to a release this installation does not have: the scene opens, says why it is read-only, and refuses edits
@@ -244,7 +270,7 @@ describe("a store", () => {
     const text = readFileSync(s.file(s.scene), "utf8");
     expect((await s.get("scenes/" + s.scene + "/state")).id).toBe(s.scene);
     expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toContain("This scene opens read-only");
-    const refused = await s.post("scenes/" + s.scene + "/command", { id: "instances.move", args: { instance: wall.id, x: wall.x } });
+    const refused = await s.post("scenes/" + s.scene + "/command", { id: "parts.move", args: { part: wall.id, x: wall.x } });
     expect([refused.ok, refused.error.code]).toEqual([false, "read_only"]);
     // an assessment is run and read, never saved or configured
     expect((await s.post("scenes/" + s.scene + "/command", { id: "assessment.run", args: {} })).ok).toBe(true);

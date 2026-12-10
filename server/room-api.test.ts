@@ -65,29 +65,29 @@ describe("room workspace", () => {
     expect(demo.instances.map(i => i.release)).toEqual([station.id, station.id, display.id, wall.id]);
     expect(demo.people[0]?.seat).toBe("station-a");
     expect((await ws.state()).instances).toEqual([]);
-    expect((await ws.command("instances.add", { release: station.asset })).error.code).toBe("missing_release");
-    expect((await ws.command("instances.add", { instance: "left", release: station.id, pose: { J_missing: .3 } })).error.code).toBe("unknown_member");
-    for (const instance of ["left", "right"]) expect((await ws.command("instances.add", { instance, release: station.id })).ok).toBe(true);
-    const ambiguous = await ws.command("instances.move", { instance: "station", x: 99 });
+    expect((await ws.command("parts.add", { release: station.asset })).error.code).toBe("missing_release");
+    expect((await ws.command("parts.add", { part: "left", release: station.id, pose: { J_missing: .3 } })).error.code).toBe("unknown_member");
+    for (const instance of ["left", "right"]) expect((await ws.command("parts.add", { part: instance, release: station.id })).ok).toBe(true);
+    const ambiguous = await ws.command("parts.move", { part: "station", x: 99 });
     expect(ambiguous.error.candidates.map((i: any) => i.id)).toEqual(["left", "right"]);
     const found = await ws.command("discover", { query: "monitor" });
     expect(found.result.instances.map((i: any) => i.members.map((m: any) => [m.instance, m.id])))
       .toEqual([[["left", "D_monitor"]], [["right", "D_monitor"]]]);
-    expect((await ws.command("instances.swap", { instance: "left", release: "not-installed" })).version).toBe(2);
+    expect((await ws.command("parts.swap", { part: "left", release: "not-installed" })).version).toBe(2);
   });
 
   test("independent edits commute, no-op/refused edits are atomic and restart retains scoped undo", async () => {
     const app = setup(), ws = await app.create();
-    await ws.command("instances.add", { instance: "left", release: station.id, x: 0, y: 0, pose: { J_slide: .15 } });
-    await ws.command("instances.add", { instance: "right", release: station.id, x: 0, y: 0, label: "Right desk" });
+    await ws.command("parts.add", { part: "left", release: station.id, x: 0, y: 0, pose: { J_slide: .15 } });
+    await ws.command("parts.add", { part: "right", release: station.id, x: 0, y: 0, label: "Right desk" });
     const replies = await Promise.all([
-      ws.command("instances.move", { instance: "left", x: 1 }, 2),
-      ws.command("instances.move", { instance: "right", y: 2 }, 2),
+      ws.command("parts.move", { part: "left", x: 1 }, 2),
+      ws.command("parts.move", { part: "right", y: 2 }, 2),
     ]);
     expect(replies.every(r => r.ok)).toBe(true);
-    expect((await ws.command("instances.move", { instance: "left", y: 1 }, 2)).error.code).toBe("stale");
-    expect((await ws.command("instances.swap", { instance: "left", release: display.id })).error.message).toContain("J_slide");
-    expect((await ws.command("instances.move", { instance: "right", y: 2 })).recorded).toBeNull();
+    expect((await ws.command("parts.move", { part: "left", y: 1 }, 2)).error.code).toBe("stale");
+    expect((await ws.command("parts.swap", { part: "left", release: display.id })).error.message).toContain("J_slide");
+    expect((await ws.command("parts.move", { part: "right", y: 2 })).recorded).toBeNull();
     expect((await ws.command("room.set", { width: .5 })).error.code).toBe("invalid_args");
     expect((await ws.state()).version).toBe(4);
     app.restart();
@@ -97,9 +97,9 @@ describe("room workspace", () => {
     expect(state.instances[0].pose.J_slide).toBe(.15);
     expect((await ws.command("undo", { version: replies[0].recorded })).ok).toBe(false);
     await ws.command("pose.set", { instance: "left", member: "J_slide", value: null });
-    const swapped = await ws.command("instances.swap", { instance: "left", release: wide.id });
-    expect(swapped.result.instance.id).toBe("left");
-    expect(swapped.result.instance.release).toBe(wide.id);
+    const swapped = await ws.command("parts.swap", { part: "left", release: wide.id });
+    expect(swapped.result.part.id).toBe("left");
+    expect(swapped.result.part.release).toBe(wide.id);
     const old = await ws.command("undo", { version: 1 });
     expect(old.error.code).toBe("undo_unavailable");
     await ws.command("undo", { version: swapped.recorded });
@@ -108,8 +108,8 @@ describe("room workspace", () => {
 
   test("known independent coordinates, seated eye and aim reference integrity", async () => {
     const ws = await setup().create();
-    await ws.command("instances.add", { instance: "a", release: station.id, x: 0, y: 0, yaw: 90 });
-    await ws.command("instances.add", { instance: "b", release: display.id, x: 3, y: 4 });
+    await ws.command("parts.add", { part: "a", release: station.id, x: 0, y: 0, yaw: 90 });
+    await ws.command("parts.add", { part: "b", release: display.id, x: 3, y: 4 });
     const floor = { instance: "a", member: "floor" }, screen = { instance: "a", member: "D_monitor" };
     expect((await ws.command("measure.distance", { from: floor, to: { instance: "b", member: "floor" } })).result.metres).toBe(5);
     const pt = (await ws.command("measure.distance", { from: floor, to: screen })).result.to.point;
@@ -119,11 +119,16 @@ describe("room workspace", () => {
     await ws.command("person.add", { person: "p", seat: "a", aims: { look: "D_monitor", left_hand: { mode: "touch", target: "D_monitor" } } });
     const at = (await ws.command("person.measure", { to: screen })).result.metres;
     expect(at).toBeCloseTo(Math.sqrt(6));
-    await ws.command("instances.move", { instance: "a", x: 7, y: 2, yaw: -155 });
+    await ws.command("parts.move", { part: "a", x: 7, y: 2, yaw: -155 });
     expect((await ws.command("person.measure", { to: screen })).result.metres).toBeCloseTo(at, 9);
+    // a seat goes with the person in it, named in the reply; one undo brings both back
+    const removal = await ws.command("parts.remove", { part: "a" });
+    expect(removal.result.people).toMatchObject([{ id: "p" }]);
+    expect((await ws.state()).people).toEqual([]);
+    await ws.command("undo", { version: removal.recorded });
     const before = await ws.state();
-    expect((await ws.command("instances.swap", { instance: "a", release: display.id })).error.message).toContain("occupied seat");
-    expect((await ws.command("instances.remove", { instance: "a" })).error.code).toBe("occupied");
+    expect(before.people.map(p => p.seat)).toEqual(["a"]);
+    expect((await ws.command("parts.swap", { part: "a", release: display.id })).error.message).toContain("occupied seat");
     expect((await ws.command("person.set", { person: "p", aims: { look: "unknown" } })).ok).toBe(false);
     expect(await ws.state()).toEqual(before);
     await ws.command("person.set", { person: "p", aims: { look: null } });
@@ -132,8 +137,8 @@ describe("room workspace", () => {
 
   test("deterministic retained-history boundary and stale guard after trimming", async () => {
     const ws = await setup().create();
-    await ws.command("instances.add", { instance: "a", release: station.id });
-    for (let i = 1; i <= ROOM_HISTORY + 2; ++i) await ws.command("instances.move", { instance: "a", x: 1 + i / 100 });
+    await ws.command("parts.add", { part: "a", release: station.id });
+    for (let i = 1; i <= ROOM_HISTORY + 2; ++i) await ws.command("parts.move", { part: "a", x: 1 + i / 100 });
     expect((await ws.command("undo", { version: 1 })).error.code).toBe("undo_unavailable");
     expect((await ws.command("room.set", { height: 5 }, 0)).error.code).toBe("stale");
     const height = await ws.command("room.set", { height: 5 }, ROOM_HISTORY);
@@ -142,7 +147,7 @@ describe("room workspace", () => {
 
   test("component edits, resets and undo stay scoped across reloads", async () => {
     const app=setup(), ws=await app.create();
-    for (const instance of ["left","right"]) await ws.command("instances.add",{instance,release:station.id});
+    for (const instance of ["left","right"]) await ws.command("parts.add",{part: instance,release:station.id});
     const first=await ws.command("pose.apply",{instance:"left",values:{J_slide:0.2}});
     const second=await ws.command("pose.apply",{instance:"right",values:{J_slide:0.7}});
     expect(second.version).toBe(first.version+1);
@@ -163,7 +168,7 @@ describe("room workspace", () => {
 
   test("SSE snapshots on subscribe/reconnect and an agent can undo a browser edit", async () => {
     const app = setup(), ws = await app.create();
-    await ws.command("instances.add", { instance: "display", release: display.id, x: 0, y: 0 });
+    await ws.command("parts.add", { part: "display", release: display.id, x: 0, y: 0 });
     const reader = (await app.get(ws.path + "/live")).body!.getReader();
     const scene = async (r: typeof reader) => {
       const text = new TextDecoder().decode((await r.read()).value);
@@ -176,8 +181,8 @@ describe("room workspace", () => {
     const init = await ws.mcp("initialize", { protocolVersion: "2025-06-18" });
     expect(init.result.protocolVersion).toBe("2025-06-18");
     const list = (await ws.mcp("tools/list")).result.tools;
-    expect(list.find((s: any) => s.name === "instances_move").inputSchema.properties.expectedVersion).toBeDefined();
-    const move = await ws.command("instances.move", { instance: "display", x: 1.5 });
+    expect(list.find((s: any) => s.name === "parts_move").inputSchema.properties.expectedVersion).toBeDefined();
+    const move = await ws.command("parts.move", { part: "display", x: 1.5 });
     expect((await scene(reader)).instances[0].x).toBe(1.5);
     const result = await ws.mcp("tools/call", { name: "undo", arguments: { version: move.recorded, expectedVersion: move.version } });
     expect(result.result.structuredContent.ok).toBe(true);
@@ -191,24 +196,24 @@ describe("room workspace", () => {
 
   test("failed dependencies during undo and concurrent same-instance writes leave a consistent revision", async () => {
     const ws = await setup().create();
-    const added = await ws.command("instances.add", { instance: "desk", release: station.id });
+    const added = await ws.command("parts.add", { part: "desk", release: station.id });
     await ws.command("person.add", { person: "p", seat: "desk", aims: { look: "D_monitor" } });
     const occupied = await ws.command("undo", { version: added.recorded });
     expect(occupied.error.code).toBe("occupied");
     expect(occupied.version).toBe(2);
     const unseat = await ws.command("person.remove", { person: "p" });
-    await ws.command("instances.remove", { instance: "desk" });
+    await ws.command("parts.remove", { part: "desk" });
     expect((await ws.command("undo", { version: unseat.recorded })).ok).toBe(false);
     expect((await ws.state()).people).toEqual([]);
     await ws.command("undo", { version: 4 });
-    const changes = await Promise.all([1, 2].map(x => ws.command("instances.move", { instance: "desk", x }, 5)));
+    const changes = await Promise.all([1, 2].map(x => ws.command("parts.move", { part: "desk", x }, 5)));
     expect(changes.map(r => r.ok).sort()).toEqual([false, true]);
     expect((await ws.state()).version).toBe(6);
   });
 
   test("reopening a missing release identifies the pin and does not substitute a newer one", async () => {
     const app = setup(), ws = await app.create();
-    await ws.command("instances.add", { instance: "display", release: display.id });
+    await ws.command("parts.add", { part: "display", release: display.id });
     const missing = createRoomApi({ dataDir: app.dir, catalog: { ...catalog, releases: [station, wide, wall] } });
     try {
       const res = await missing.fetch(new Request("http://localhost/api/" + ws.path + "/state"));
@@ -226,7 +231,7 @@ describe("room workspace", () => {
     const path = "scenes/" + first.scene;
     const fresh = await (await app.get(path + "/state")).json() as RoomScene;
     expect(fresh.instances.length).toBe(4);
-    const removed = await (await app.post(path + "/command", { id: "instances.remove", args: { instance: fresh.instances.at(-1)!.id } })).json() as any;
+    const removed = await (await app.post(path + "/command", { id: "parts.remove", args: { part: fresh.instances.at(-1)!.id } })).json() as any;
     expect(removed.ok).toBe(true);
     const again = await call({ scene: first.scene });
     expect([again.scene, again.reset]).toEqual([first.scene, true]);
@@ -250,7 +255,7 @@ describe("room workspace", () => {
     expect(set.result.lighting.screens.intensity).toBe(2);
     expect((await ws.command("lighting.set", { ceiling: { countX: 9 } })).error.code).toBe("invalid_args");
     expect((await ws.command("lighting.set", { ceiling: { height: 3.5 } })).error.code).toBe("invalid_args");
-    await ws.command("instances.add", { instance: "left", release: station.id });
+    await ws.command("parts.add", { part: "left", release: station.id });
     const own = await ws.command("lighting.set", { instance: "left", lamps: { colour: "#00ff00", intensity: 2 } });
     expect(own.result.lighting.instances.left).toEqual({ colour: "#00ff00", intensity: 2 });
     expect((await ws.command("lighting.set", { instance: "left", lamps: { colour: null, intensity: null } })).result.lighting.instances).toBeUndefined();
@@ -284,18 +289,18 @@ describe("room workspace", () => {
 
   test("door approach and clipped opening handle jamb overlap, rotation, successive blockers and undo", async () => {
     const ws = await setup().create();
-    await ws.command("instances.add", { instance: "display", release: display.id, x: 1.6, y: 1 });
-    const measure = async () => (await ws.command("measure.clearance", { instance: "display" })).result;
+    await ws.command("parts.add", { part: "display", release: display.id, x: 1.6, y: 1 });
+    const measure = async () => (await ws.command("measure.clearance", { part: "display" })).result;
     const first = await measure();
     expect(first.metres).toBeCloseTo(.75); expect(first.opening.metres).toBeCloseTo(1.2);
-    await ws.command("instances.move", { instance: "display", y: .75 });
+    await ws.command("parts.move", { part: "display", y: .75 });
     expect((await measure()).metres).toBeCloseTo(.5);
-    const blocked = await ws.command("instances.move", { instance: "display", x: .8, y: 0 });
+    const blocked = await ws.command("parts.move", { part: "display", x: .8, y: 0 });
     const gap = await measure();
     expect(gap.opening.metres).toBeCloseTo(.9); expect(gap.opening.points[0][0]).toBeCloseTo(1.3);
     expect(gap.metres).toBe(0); expect(gap.opening.blockers).toEqual(["display"]);
     expect(gap.opening.edges).toEqual(["display/footprint.max-x", "door/east-jamb"]);
-    await ws.command("instances.add", { instance: "other", release: display.id, x: 2.2, y: 0, yaw: 90 });
+    await ws.command("parts.add", { part: "other", release: display.id, x: 2.2, y: 0, yaw: 90 });
     expect((await measure()).opening.metres).toBeCloseTo(.65);
     await ws.command("undo", { version: blocked.recorded });
     expect((await measure()).opening.metres).toBeCloseTo(.95);

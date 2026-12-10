@@ -2,6 +2,7 @@
 // players, app pages and run ids, strict validation of a content block, distribution of an item's views over an
 // asset's screens, and run names. The server's commands, routes and reports are tested further down by package B.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { recordFrom } from "./test-stored.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -537,7 +538,7 @@ describe("content.move, content.clear, content.restart", () => {
     expect(d.run("content.clear", { instance: "desk-a", screen: "S_big_screen_L" })).toEqual({ cleared: [{ instance: "desk-a", screen: "S_big_screen_L" }], removedSources: [] });
     expect(d.run("content.clear", { source: "page" })).toEqual({ cleared: [{ instance: "wall-display", screen: "S_screen" }], removedSources: ["page"] });
     d.run("content.show", { instance: "display-a", source: "process-one" });
-    const removed = d.run("instances.remove", { instance: "display-a" });
+    const removed = d.run("parts.remove", { part: "display-a" });
     expect(removed.content.waiting).toEqual([{ instance: "display-a", screen: "S_screen" }]);
     expect(d.run("content.clear", { instance: "display-a" }).cleared).toEqual([{ instance: "display-a", screen: "S_screen" }]);
     const all = d.run("content.clear", { instance: "desk-a" });
@@ -603,7 +604,7 @@ describe("instances and waiting shows", () => {
     const d = demo();
     d.run("content.show", { instance: "desk-a", item: "process-one" });
     const shows = structuredClone(d.content!.shows["desk-a"]);
-    const r = d.run("instances.remove", { instance: "desk-a" });
+    const r = d.run("parts.remove", { part: "desk-a" });
     expect(r.content.waiting.map((w: any) => w.screen).sort()).toEqual(Object.keys(shows).sort());
     expect(d.content!.shows["desk-a"]).toEqual(shows);
     const list = d.run("content.list");
@@ -614,15 +615,15 @@ describe("instances and waiting shows", () => {
     expect(d.run("content.list").waiting).toEqual([]);
     expect(d.run("content.list", { instance: "desk-a" }).screens.filter((s: any) => s.shows).length).toBe(5);
     // A move of the desk is not a content edit: the shows follow it.
-    expect(d.run("instances.move", { instance: "desk-a", x: 5 }).content).toBeUndefined();
+    expect(d.run("parts.move", { part: "desk-a", x: 5 }).content).toBeUndefined();
   });
   test("swapping a display to a release without that screen makes its show wait", () => {
     const d = demo();
     d.run("content.show", { instance: "display-a", url: "https://example.org/" });
     const newer = lib.catalog.releases.find(r => r.asset === "floor-display" && r.version === "2")!;
-    expect(d.run("instances.swap", { instance: "display-a", release: newer.id }).content).toBeUndefined();   // it has S_screen too
+    expect(d.run("parts.swap", { part: "display-a", release: newer.id }).content).toBeUndefined();   // it has S_screen too
     const rig = lib.catalog.releases.find(r => r.asset === "rig-b")!;
-    expect(d.run("instances.swap", { instance: "display-a", release: rig.id }).content).toEqual({ waiting: [{ instance: "display-a", screen: "S_screen" }] });
+    expect(d.run("parts.swap", { part: "display-a", release: rig.id }).content).toEqual({ waiting: [{ instance: "display-a", screen: "S_screen" }] });
     expect(d.content!.shows["display-a"].S_screen).toEqual({ source: "page" });
     d.run("undo");
     expect(d.run("content.list").waiting).toEqual([]);
@@ -973,7 +974,7 @@ describe("simulation.start and simulation.stop", () => {
     record.scene.content = { sources: { page: { kind: "page", url: url("EX-04"), label: "fieldwork.mightwork.ai" }, "page-2": { kind: "page", url: url("GC-02"), label: "x" },
       "page-3": { kind: "page", url: "https://ife.no/", label: "ife.no" } },
       shows: { "station-a": { S_mon_screen: { source: "page" } }, "station-b": { S_mon_screen: { source: "page-2" } }, "display-a": { S_screen: { source: "page-3" } } } };
-    const text = storedRecord(record, lib.catalog.editions).text, a = parseRoom(text, lib.catalog.editions).scene.content!, b = parseRoom(text, lib.catalog.editions).scene.content!;
+    const text = storedRecord(recordFrom(record, lib.catalog.editions)).text, a = parseRoom(text, lib.catalog.editions).scene.content!, b = parseRoom(text, lib.catalog.editions).scene.content!;
     expect(a).toEqual(b);
     expect(Object.keys(a.sources).sort()).toEqual(["page-3", "quarry-yard"]);
     expect(a.sources["quarry-yard"]).toMatchObject({ kind: "app", app: "fieldwork", item: "quarry-yard", run: { key: expect.stringMatching(/^[a-z2-7]{10}$/) } });

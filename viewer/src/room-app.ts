@@ -189,7 +189,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     },
     // view-only: a drag on an asset or a person pans the plan
     onPersonPlace: readOnly ? undefined : (id, spot) => { void write('person.set', { person: id, stand: spot }, placementVersion).then(ok => { if (!ok) view.setScene(scene, releases); }); },
-    onPlace: readOnly ? undefined : (id, placement) => { void write('instances.move', { instance: id, ...placement }, placementVersion).then(ok => { if (!ok) view.setScene(scene, releases); }); },
+    onPlace: readOnly ? undefined : (id, placement) => { void write('parts.move', { part: id, ...placement }, placementVersion).then(ok => { if (!ok) view.setScene(scene, releases); }); },
     onError: message => tell(message, true),
   }, { api: apiRoot(first.id) });
   stage.addEventListener('pointerdown', () => { placementVersion = scene.version; }, true);
@@ -754,7 +754,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       // Keep this identity across a retry if the first reply was interrupted.
       addId ||= 'item-' + crypto.randomUUID();
       const id = addId, before = scene.version;
-      if (scene.instances.some(i => i.id === id) || await write('instances.add', { instance: id, label: newLabel.trim() || automaticName, release: asset.id }, before)) {
+      if (scene.instances.some(i => i.id === id) || await write('parts.add', { part: id, label: newLabel.trim() || automaticName, release: asset.id }, before)) {
         addId = ''; newLabel = ''; library = false;
         // cabling equipment is drawn only in the cabling view: show it, so that what was added can be seen
         if (asset.layer === CABLING && !view.layers().has(CABLING)) workspaceTools.showCabling(true);
@@ -769,7 +769,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     const dims = h('div','rm-slider-list');
     for(const key of ['width','depth','height'] as const) {
       // a rectangle's width cannot go below its openings; an outline's box scales, and the server says when an opening no longer fits
-      const value=room[key], low=key==='width'&&!room.outline?Math.max(...[room.door,room.window].map(o=>o?o.offset+o.width:0),.01):.01;
+      const value=room[key], low=key==='width'&&!room.outline?Math.max(...[room.door,room.window].map(o=>!o?0:o.wall===undefined||o.wall===0?o.offset+o.width:o.wall===2?o.width:0),.01):.01;
       dims.append(sceneSlider({key,label:{width:'Width',depth:'Depth',height:'Height'}[key],value,unit:'m',step:.01,
         low,high:Math.max(low+.01,2*value),min:key==='width'?low:undefined},'room',
         n=>write('room.set',{[key]:n},shownAt),(draft,n)=>{
@@ -789,7 +789,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
         const high=span.wall.length-opening[axis==='offset'?'width':'offset'];
         sliders.append(sceneSlider({key:axis,label:axis==='offset'?'Offset':'Width',value:opening[axis],unit:'m',step:.01,
           low,high,min:axis==='offset'?0:undefined,max:high},'room/'+key,
-          n=>write('room.set',{[key]:{...opening,[axis]:n}},shownAt),(draft,n)=>{draft.room[key]![axis]=n;}));
+          n=>write('room.set',{openings:{[opening.id!]:{[axis]:n}}},shownAt),(draft,n)=>{draft.room[key]![axis]=n;}));
       }
       // a rectangle's openings are measured from the west corner; an outline's along the wall from its first corner
       const origin=room.outline||opening.wall!==undefined?'offset along the wall, counter-clockwise':'offset from west corner';
@@ -863,7 +863,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       const turn=key==='yaw';
       placement.append(sceneSlider({key,label:turn?'Turn':key.toUpperCase(),value:item[key],unit:turn?'°':'m',step:turn?1:.01,
         low:turn?-180:0,high:turn?180:scene.room[key==='x'?'width':'depth']},prefix+'placement',
-        n=>write('instances.move',{instance:item.id,[key]:n},shownAt),
+        n=>write('parts.move',{part:item.id,[key]:n},shownAt),
         (draft,n)=>{draft.instances.find(i=>i.id===item.id)![key]=n;},
         n=>{const now=scene.instances.find(i=>i.id===item.id);if(now)view.previewPlacement({...now,[key]:n});}));
     }
@@ -889,9 +889,9 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     if (release.seat) controls.append(roomOperatorControls({...personContext(()=>shownAt),item,release}));
     const versions = select('Installed release', releases.filter(r => !r.retained || r.id === release.id).map(r => ({ value: r.id, label: shortRelease(r) })), release.id);
     const swap = action('Swap release', () => {
-      void write('instances.swap', { instance: item.id, release: versions.value }, shownAt).then(ok => { if (!ok) { versions.value = item.release; swap.disabled = true; } });
+      void write('parts.swap', { part: item.id, release: versions.value }, shownAt).then(ok => { if (!ok) { versions.value = item.release; swap.disabled = true; } });
     }); swap.disabled = true; versions.onchange = () => { swap.disabled = versions.value === item.release; };
-    const remove = action('Remove object', () => void write('instances.remove', { instance: item.id }, shownAt), 'remove', 'rm-danger');
+    const remove = action('Remove object', () => void write('parts.remove', { part: item.id }, shownAt), 'remove', 'rm-danger');
     controls.append(details(prefix + 'release', 'Asset release', [field('Installed release', versions), h('div', 'rm-object-actions', swap, remove)], 'v' + release.version));
     if (isolated) {
       controls.append(details(prefix+'placement','Room placement',[placement]));
@@ -1259,7 +1259,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   function readClearance(item: RoomInstance, target: HTMLElement) {
     const read = ++clearanceRead, version = scene.version;
     target.setAttribute('aria-live', 'polite'); if (!target.firstChild) target.textContent = 'Measuring…';
-    void command<Clearance>('measure.clearance', { instance: item.id }).then(({ result, version: readVersion }) => {
+    void command<Clearance>('measure.clearance', { part: item.id }).then(({ result, version: readVersion }) => {
       if (read !== clearanceRead || version !== readVersion) return;
       const stat = (label: string, value: Span) => {
         const reading = h('strong', null, metres(value.metres)); reading.title = value.metres + ' m';

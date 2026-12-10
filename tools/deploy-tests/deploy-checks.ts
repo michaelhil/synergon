@@ -31,7 +31,7 @@ function fakeApi(status: () => number, revision: () => string, workspaces = true
     const p = new URL(req.url).pathname;
     if (p === "/api/health") return Response.json({ ok: true, revision: revision(), format: version.server?.format, mode: "deployed", ...stored }, { status: status() });
     if (p === "/api/catalog") return Response.json({ releases: version.server?.releases.map((r: { id: string; digest: string }) => ({ ...r, modelUrl: `/api/library/${r.digest}/model.glb` })) });
-    if (p === "/api/commands") return Response.json({ commands: ["instances.move", "assessment.run"].map(id => ({id})) });
+    if (p === "/api/commands") return Response.json({ commands: ["parts.move", "assessment.run"].map(id => ({id})) });
     if (!workspaces) return new Response("not found", { status: 404 });
     if (p === "/api/workspaces") return Response.json({ workspaces: [{ id: WS, name: "Shared" }] });
     if (p === `/api/workspaces/${WS}`) return Response.json({ id: WS, name: "Shared", projects: [{ id: PROJECT, name: "Control room", scenes: [{ id: SCENE, name: "Control room" }] }] });

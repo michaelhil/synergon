@@ -2,7 +2,7 @@
 // the flat scene in memory (step 5, pieces D to E): the record a test edits is flat, the one stored is the scene of parts.
 // The product never imports this file.
 import type { RoomEditions, RoomScene } from "../shared/room.ts";
-import { parseRoom, type RoomRecord } from "./room-model.ts";
+import { parseRoom, recordOf, type RoomRecord } from "./room-model.ts";
 import { sceneDocOf } from "./scene-bridge.ts";
 
 /** A record as a file holds it, with its whole history (storedRecord would bound it, as a write does). */
@@ -10,3 +10,6 @@ export const storedForm = (r: { scene: RoomScene; history: unknown[]; historySta
   ({ scene: sceneDocOf(r.scene, editions), ...(r.historyStart !== undefined && { historyStart: r.historyStart }), history: r.history });
 /** A file's record as the store reads it. */
 export const readStored = (raw: unknown, editions: RoomEditions): RoomRecord => parseRoom(JSON.stringify(raw), editions);
+/** A record from a flat scene a test builds by hand (its scene of parts through the bridge), with the history it gives. */
+export const recordFrom = (r: { scene: RoomScene; history?: unknown[]; historyStart?: number }, editions: RoomEditions): RoomRecord =>
+  recordOf(sceneDocOf(r.scene, editions), (r.history ?? []) as RoomRecord["history"], editions, r.historyStart);

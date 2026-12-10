@@ -14,7 +14,7 @@ import { assetRoles, loadRoomLibrary } from "./room-library.ts";
 import { openPublicRoomLibrary, releaseLibrary } from "./room-public-library.ts";
 import { addEmbedded, releasesFolder } from "./room-releases.ts";
 import { canonical, releaseDigest, type Release } from "../shared/components/src/index.ts";
-import { readStored } from "./test-stored.ts";
+import { readStored, recordFrom } from "./test-stored.ts";
 import { newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
@@ -52,15 +52,15 @@ describe("a scene on the current builds", () => {
   test("everything placed stays: placement, adjustments, people and their aims, cables; only the pins change, as one revision", () => {
     const rig = earlier(library, "rig-b", m => { m.title += " (earlier)"; }), desk = earlier(library, "operator-desk", m => { m.title += " (earlier)"; });
     const was = pinTo(pinTo(demo().scene, "rig-b", rig.pin), "operator-desk", desk.pin), before = structuredClone(was);
-    const { record, limited } = currentBuilds({ scene: was, history: [] }, library.catalog);
+    const { record, limited } = currentBuilds(recordFrom({ scene: was }, library.catalog.editions), library.catalog);
     expect(limited).toBe(0);
     expect(was).toEqual(before);
     expect(bare(record.scene)).toEqual(bare(was));
     expect(sceneReleases(record.scene).every(p => currentBuild(library.catalog, p)!.id === p)).toBe(true);
     expect([record.scene.version, record.history.map(e => e.command)]).toEqual([1, ["builds.current"]]);
     // it opens, Undo does not offer the move, and a second pass changes nothing
-    expect(parseRoom(storedRecord(record, library.catalog.editions).text, library.catalog.editions).scene).toEqual(readStored(JSON.parse(storedRecord(record, library.catalog.editions).text), library.catalog.editions).scene);
-    expect(bare(parseRoom(storedRecord(record, library.catalog.editions).text, library.catalog.editions).scene).instances).toEqual(bare(record.scene).instances);
+    expect(parseRoom(storedRecord(record).text, library.catalog.editions).scene).toEqual(readStored(JSON.parse(storedRecord(record).text), library.catalog.editions).scene);
+    expect(bare(parseRoom(storedRecord(record).text, library.catalog.editions).scene).instances).toEqual(bare(record.scene).instances);
     expect(refusal(() => roomCommand(record, library.catalog, { id: "undo" })).code).toBe("undo_unavailable");
     expect(currentBuilds(record, library.catalog).record).toBe(record);
     // a build that is lost already (a damaged archive) does not lock its scenes: they open again on the current one
@@ -92,28 +92,29 @@ describe("a scene on the current builds", () => {
   });
   test("no undo step brings an earlier build back, none is stuck, and at a state that cannot be moved the history ends", () => {
     const rig = earlier(library, "rig-b", m => { m.title += " (a)"; }), other = earlier(library, "rig-b", m => { m.title += " (b)"; });
-    let r: RoomRecord = { ...demo(), scene: pinTo(demo().scene, "rig-b", rig.pin) };
+    let r: RoomRecord = recordFrom({ scene: pinTo(demo().scene, "rig-b", rig.pin) }, library.catalog.editions);
     const was = { ...library.catalog, releases: library.catalog.releases.map(x => ({ ...x, retained: x.id !== rig.pin && x.asset === "rig-b" ? true : undefined })) };
     const go = (id: string, args: object) => { r = roomCommand(r, was, { id, args }).record; };
     const joint = current(library, "rig-b").joints.find(j => j.type !== "ball" && !j.locked)!;
-    go("instances.move", { instance: "station-a", x: 4 }); go("pose.set", { instance: "station-a", member: joint.id, value: joint.upper });
+    go("parts.move", { part: "station-a", x: 4 }); go("pose.set", { instance: "station-a", member: joint.id, value: joint.upper });
     // a swap between two builds of one edition, as the interface allowed before
     const i = r.scene.instances.find(x => x.id === "station-a")!, scene = structuredClone(r.scene); scene.version++; scene.instances.find(x => x.id === "station-a")!.release = other.pin;
-    r = { scene, history: [...r.history, { version: scene.version, command: "instances.swap", key: "instance/station-a", before: structuredClone(i), index: 0 }] };
-    const { record } = currentBuilds(r, library.catalog), text = storedRecord(record, library.catalog.editions).text;
+    r = recordFrom({ scene, history: [...r.history, { version: scene.version, command: "parts.swap", key: "instance/station-a", before: structuredClone(i), index: 0 }] }, library.catalog.editions);
+    const { record } = currentBuilds(r, library.catalog), text = storedRecord(record).text;
     for (const pin of [rig.digest, other.digest]) expect(text).not.toContain(pin);
     let u = parseRoom(text, library.catalog.editions), undone = 0;
     for (;; undone++) { const before = u.scene.version; try { u = roomCommand(u, library.catalog, { id: "undo" }).record; } catch (e) { expect((e as RoomError).code).toBe("undo_unavailable"); break; } expect(u.scene.version).toBe(before + 1); }
-    expect(undone).toBe(2);   // the joint and the move; the swap between two builds is none any more
+    expect(undone).toBe(2);   // the joint and the move (on the tree: their parts name the edition); the swap between two builds is none any more
     expect(u.scene.instances.find(x => x.id === "station-a")!.x).toBe(demo().scene.instances.find(x => x.id === "station-a")!.x);
-    const gone: RoomRecord = { ...r, history: r.history.map((e, n) => n === 1 ? { ...e, before: { ...(e.before as RoomInstance), release: "old-rig@1#" + "0".repeat(64) } } : e) };
+    // an entry from before step 5 whose build cannot be moved ends the history there (an entry on the tree names editions)
+    const gone: RoomRecord = { ...r, history: r.history.map((e, n) => n === 2 ? { ...e, before: { ...(e.before as RoomInstance), release: "old-rig@1#" + "0".repeat(64) } } : e) };
     const cut = currentBuilds(gone, library.catalog).record;
-    expect([cut.history.length, cut.historyStart]).toEqual([2, 2]);
-    expect(parseRoom(storedRecord(cut, library.catalog.editions).text, library.catalog.editions).scene.version).toBe(4);
+    expect([cut.history.length, cut.historyStart]).toEqual([1, 3]);
+    expect(parseRoom(storedRecord(cut).text, library.catalog.editions).scene.version).toBe(4);
   });
   test("placing an asset by an older pin, also of a deleted build, gives the current build", () => {
-    const pin = current(library, "task-chair").id, added = roomCommand(demo(), library.catalog, { id: "instances.add", args: { release: "task-chair@1#" + "0".repeat(64) } });
-    expect((added.result as { instance: RoomInstance }).instance.release).toBe(pin);
+    const pin = current(library, "task-chair").id, added = roomCommand(demo(), library.catalog, { id: "parts.add", args: { release: "task-chair@1#" + "0".repeat(64) } });
+    expect((added.result as { part: RoomInstance }).part.release).toBe(pin);
   });
 });
 

@@ -83,13 +83,13 @@ test("moved and renamed two-scene folder, frozen revisions, comparison, offline 
     a = project.scenes[0];
   const second: ProjectDetail = await src.run("scene", { project: projectId, name: "South" });
   const b = second.scenes.find((s) => s.id !== a.id)!;
-  await src.room(a.id, "instances.add", { instance: "left", release: one, x: 0, y: 0 });
-  await src.room(a.id, "instances.add", { instance: "right", release: one, x: 3, y: 4 });
-  await src.room(b.id, "instances.add", { instance: "wall", release: two, x: 7 });
+  await src.room(a.id, "parts.add", { part: "left", release: one, x: 0, y: 0 });
+  await src.room(a.id, "parts.add", { part: "right", release: one, x: 3, y: 4 });
+  await src.room(b.id, "parts.add", { part: "wall", release: two, x: 7 });
   expect((await src.room(a.id, "measure.distance", metric)).metres).toBe(5);
   const saved = await src.run("save", { project: projectId, scene: a.id, name: "Surveyed", expectedVersion: 2 });
   const version = saved.versions[0].id;
-  await src.room(a.id, "instances.move", { instance: "right", x: 0 });
+  await src.room(a.id, "parts.move", { part: "right", x: 0 });
   const later = await src.run("save", { project: projectId, scene: a.id, name: "Adjusted" });
   const other = later.versions.find((v: any) => v.id !== version).id;
   expect((await src.run("compare", { project: projectId, version, other })).changes).toEqual([
@@ -125,7 +125,7 @@ test("moved and renamed two-scene folder, frozen revisions, comparison, offline 
   expect((await receiver.run("export", { project: projectId })).project).toEqual(pkg.project);
   await receiver.run("restore", { project: projectId, version, expectedVersion: 0 });
   expect((await receiver.room(destA.id, "measure.distance", metric)).metres).toBe(5);
-  await receiver.room(destA.id, "instances.move", { instance: "right", x: 0 });
+  await receiver.room(destA.id, "parts.move", { part: "right", x: 0 });
   expect((await receiver.room(destA.id, "measure.distance", metric)).metres).toBe(4);
   await receiver.room(destA.id, "undo");
   expect((await receiver.room(destA.id, "measure.distance", metric)).metres).toBe(5);
@@ -147,9 +147,9 @@ test("linked and mixed packages require the exact local pin, including a release
   const app = installation("linked-source", library),
     p = await app.run("create", { name: "Pins" }),
     ws = p.scenes[0].id;
-  await app.room(ws, "instances.add", { instance: "screen", release: one });
+  await app.room(ws, "parts.add", { part: "screen", release: one });
   await app.run("save", { project: p.id, scene: p.scenes[0].id, name: "First edition" });
-  await app.room(ws, "instances.swap", { instance: "screen", release: two });
+  await app.room(ws, "parts.swap", { part: "screen", release: two });
   const linked: ProjectPackage = await app.run("export", { project: p.id, defaultMode: "link" });
   expect(linked.dependencies).toEqual([one, two].sort().map((pin) => ({ pin, mode: "link" })));
   const destLib = createRoomLibrary({ roles });
@@ -188,7 +188,7 @@ test("restoring a named version keeps today's design decisions", async () => {
   const app = installation("design-restore", library);
   const project: ProjectDetail = await app.run("create", { name: "Design", sceneName: "North" });
   const scene = project.scenes[0].id;
-  await app.room(scene, "instances.add", { instance: "left", release: one, x: 1, y: 1 });
+  await app.room(scene, "parts.add", { part: "left", release: one, x: 1, y: 1 });
   const saved = await app.run("save", { project: project.id, scene, name: "Before" });
   await app.room(scene, "design.set", { object: "left", decisions: ["model"], to: "confirmed", by: "Ana" });
   const { scene: now } = await app.room(scene, "state");
@@ -200,8 +200,8 @@ test("restoring a named version keeps today's design decisions", async () => {
 test("an embedded re-import restores a previously linked release for the same workspace across restart", async () => {
   const source = installation("link-recovery-source", library);
   const p = await source.run("create", { name: "Link recovery" });
-  await source.room(p.scenes[0].id, "instances.add", { instance: "display", release: one });
-  await source.room(p.scenes[0].id, "instances.add", { instance: "second", release: two });
+  await source.room(p.scenes[0].id, "parts.add", { part: "display", release: one });
+  await source.room(p.scenes[0].id, "parts.add", { part: "second", release: two });
   const linked = await source.run("export", { project: p.id, modes: { [one]: "link" } });
   const embedded = await source.run("export", { project: p.id, modes: { [two]: "link" } });
   const target = installation("link-recovery-target", library);
@@ -223,8 +223,8 @@ test("an embedded re-import restores a previously linked release for the same wo
 test("refused or interrupted transfers leave catalog and existing files intact; restricted releases can travel as links", async () => {
   const src = installation("adversarial-source", library),
     p = await src.run("create", { name: "Checked" });
-  await src.room(p.scenes[0].id, "instances.add", { instance: "first", release: one });
-  await src.room(p.scenes[0].id, "instances.add", { instance: "second", release: two });
+  await src.room(p.scenes[0].id, "parts.add", { part: "first", release: one });
+  await src.room(p.scenes[0].id, "parts.add", { part: "second", release: two });
   const pkg = (await src.run("export", { project: p.id })) as ProjectPackage;
   const targetLib = createRoomLibrary({ roles }),
     target = installation("protected", targetLib);
@@ -351,7 +351,7 @@ test("offline copy replays a saved operator assessment and preserves its indepen
   await source.run("save", { project: p.id, scene: scene.id, name: "Seated operator" });
   for (const p of (await source.room(scene.id, "state", {})).scene.people) await source.room(scene.id, "person.remove", { person: p.id });
   for (const instance of ["station-a", "station-b", "display-a", "wall-display"])
-    await source.room(scene.id, "instances.remove", { instance });
+    await source.room(scene.id, "parts.remove", { part: instance });
   const pkg = await source.run("export", { project: p.id });
   const receiver = installation("assessed-after", createRoomLibrary({ roles }));
   const received = (await receiver.run("import", { package: pkg })).project;

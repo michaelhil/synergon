@@ -1,0 +1,151 @@
+// Editing a scene of parts (synergon-scene/1, component library step 5): where a part is in the tree, its own fields, moving
+// it in and out of its parent's parts at an index, and the lock kept to the rule (DESIGN-v6 section 1, rule 4): one entry per
+// release id the tree uses, every use locked, every entry used. The commands (server/room-model.ts) and their undo
+// (history on the tree, DESIGN-v6 section 7 and DESIGN-v7 B1, I1, I2) are built on these. Pure: nothing here reads the
+// library or throws a command's refusal.
+import type { Pin } from "../shared/components/src/release.ts";
+import { isAsset, isPerson, ROOM, type RoomPart, type SceneConnection, type SceneDoc, type ScenePart, type TrayPart } from "../shared/scene.ts";
+
+type Table = Record<string, ScenePart>;
+/** Where a part is: the table that holds it, its parent (absent: the root) and its index in that table. */
+export interface Spot { id: string; part: ScenePart; parent?: string; index: number; holder: Table }
+const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+const sub = (p: ScenePart): Table | undefined => { const parts = (p as { parts?: unknown }).parts; return plain(parts) ? parts as Table : undefined; };
+
+/** Where a part is in the tree, or undefined. */
+export function spotOf(doc: Pick<SceneDoc, "parts">, id: string): Spot | undefined {
+  const walk = (holder: Table, parent?: string): Spot | undefined => {
+    let index = 0;
+    for (const [k, p] of Object.entries(holder)) {
+      if (k === id) return { id, part: p, index, holder, ...(parent !== undefined && { parent }) };
+      const inner = plain(p) ? sub(p) : undefined, found = inner && walk(inner, k);
+      if (found) return found;
+      index++;
+    }
+    return undefined;
+  };
+  return walk(doc.parts);
+}
+/** Every id in the tree, folded to lower case: ids are unique ignoring case. */
+export function foldedIds(doc: Pick<SceneDoc, "parts">): Set<string> {
+  const out = new Set<string>(), walk = (holder: Table) => { for (const [k, p] of Object.entries(holder)) { out.add(k.toLowerCase()); const inner = plain(p) ? sub(p) : undefined; if (inner) walk(inner); } };
+  walk(doc.parts);
+  return out;
+}
+/** A part's own fields: everything but the parts it holds, as a copy. */
+export function own(part: ScenePart): Record<string, unknown> {
+  const { parts: _, ...rest } = part as ScenePart & { parts?: unknown };
+  return structuredClone(rest);
+}
+/** The history key of a part: person/<id> for a person, part/<id> for every other part. */
+export const keyOf = (id: string, part: ScenePart) => (isPerson(part) ? "person/" : "part/") + id;
+export const idOfKey = (key: string) => key.slice(key.indexOf("/") + 1);
+/** The parts and people a part holds, deepest last, each with its key, in walk order. */
+export function held(part: ScenePart): { id: string; key: string; part: ScenePart }[] {
+  const out: { id: string; key: string; part: ScenePart }[] = [];
+  const walk = (p: ScenePart) => { for (const [k, q] of Object.entries(sub(p) ?? {})) { out.push({ id: k, key: keyOf(k, q), part: q }); walk(q); } };
+  walk(part);
+  return out;
+}
+/** Puts a part into a table at an index (clamped), keeping the order of the others: the table is rebuilt in place, as JSON
+ *  keeps keys in insertion order (ids start with a letter). */
+export function insertAt(holder: Table, id: string, part: ScenePart, index: number) {
+  const entries = Object.entries(holder).filter(([k]) => k !== id);
+  for (const [k] of entries) delete holder[k];
+  delete holder[id];
+  entries.splice(Math.max(0, Math.min(index, entries.length)), 0, [id, part]);
+  for (const [k, v] of entries) holder[k] = v;
+}
+/** The table a part's children go in (made when it has none): the root for no parent. */
+export function tableOf(doc: Pick<SceneDoc, "parts">, parent: string | undefined): Table | undefined {
+  if (parent === undefined) return doc.parts;
+  const s = spotOf(doc, parent);
+  if (!s) return undefined;
+  const p = s.part as ScenePart & { parts?: Table };
+  return p.parts ??= {};
+}
+/** Takes a part (and all it holds) out of the tree; an emptied table of parts goes too, so that a seat whose person left
+ *  stores no empty `parts`. */
+export function removePart(doc: Pick<SceneDoc, "parts">, id: string): Spot | undefined {
+  const s = spotOf(doc, id);
+  if (!s) return undefined;
+  delete s.holder[id];
+  if (s.parent !== undefined && !Object.keys(s.holder).length) {
+    const p = spotOf(doc, s.parent)?.part as (ScenePart & { parts?: Table }) | undefined;
+    if (p && p.parts === s.holder) delete p.parts;
+  }
+  return s;
+}
+
+/** A part or a person as it was before an edit, in a history entry: its own fields (without the parts it holds), its parent
+ *  (absent: the root) and its index there. `part` null: it was not in the scene. */
+export interface TreePrior { key: string; part: Record<string, unknown> | null; parent?: string; index: number }
+/** The prior state of a key in a scene: as it is there now. */
+export function priorOf(doc: Pick<SceneDoc, "parts">, key: string): TreePrior {
+  const s = spotOf(doc, idOfKey(key));
+  return s ? { key, part: own(s.part), ...(s.parent !== undefined && { parent: s.parent }), index: s.index } : { key, part: null, index: -1 };
+}
+/** A history entry's before, read leniently: a list of priors, each with a part/ or person/ key. */
+export function treePriors(before: unknown): TreePrior[] | undefined {
+  if (!Array.isArray(before) || !before.length) return undefined;
+  for (const p of before) if (!plain(p) || typeof p.key !== "string" || !/^(part|person)\//.test(p.key) || !(p.part === null || plain(p.part)) ||
+    !Number.isSafeInteger(p.index) || (p.parent !== undefined && typeof p.parent !== "string")) return undefined;
+  return before as TreePrior[];
+}
+
+/** The release ids the tree uses: each asset's `is` and each person's `drawn_by`, in walk order. */
+export function uses(doc: Pick<SceneDoc, "parts">): string[] {
+  const out = new Set<string>();
+  const walk = (holder: Table) => {
+    for (const p of Object.values(holder)) {
+      if (!plain(p)) continue;
+      if (isAsset(p)) out.add(p.is);
+      else if (isPerson(p) && typeof p.drawn_by === "string") out.add(p.drawn_by);
+      const inner = sub(p);
+      if (inner) walk(inner);
+    }
+  };
+  walk(doc.parts);
+  return [...out];
+}
+/** What a change did to the lock: the entries it added and those it dropped (DESIGN-v7 I1, "Lock entries in history"). */
+export interface LockChange { added: Pin[]; dropped: Pin[] }
+const byId = (a: Pin, b: Pin) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+/** The lock kept to rule 4 after a change of the tree: an entry whose last use went is dropped; a use the lock holds no
+ *  entry for takes `pick`'s (a new use's chosen release, or on undo the entry the history carried). Entries already held are
+ *  never changed: a new use of a locked edition takes the locked build. `missing`: uses `pick` had no entry for. */
+export function relock(doc: SceneDoc, pick: (edition: string) => Pin | undefined): LockChange & { missing: string[] } {
+  const used = new Set(uses(doc)), dropped: Pin[] = [], added: Pin[] = [], missing: string[] = [];
+  const lock = (Array.isArray(doc.lock) ? doc.lock : []).filter(p => used.has(p.id) || (dropped.push(p), false));
+  for (const e of used) if (!lock.some(p => p.id === e)) {
+    const pin = pick(e);
+    if (pin && pin.id === e) { lock.push({ id: pin.id, digest: pin.digest }); added.push(pin); } else missing.push(e);
+  }
+  doc.lock = lock.sort(byId);
+  return { added, dropped, missing };
+}
+export const lockChanged = (c: LockChange) => c.added.length > 0 || c.dropped.length > 0;
+/** A history entry's lock record, read leniently. */
+export function lockChangeOf(raw: unknown): LockChange | undefined {
+  const pins = (x: unknown) => Array.isArray(x) && x.every(p => plain(p) && typeof p.id === "string" && typeof p.digest === "string");
+  return plain(raw) && pins(raw.added) && pins(raw.dropped) ? raw as unknown as LockChange : undefined;
+}
+
+/** The cabling of a scene as a history entry holds it (layer.set's key `layer/cabling`): the room's raised floor, each tray
+ *  with its index at the root, and the connections. Trays and connections are written only by layer.set. */
+export interface CablingPrior { raised_floor?: { void: number }; trays: { id: string; index: number; part: TrayPart }[]; connections?: Record<string, SceneConnection> }
+export function cablingPrior(doc: SceneDoc): CablingPrior {
+  const r = doc.parts[ROOM] as RoomPart | undefined, trays: CablingPrior["trays"] = [];
+  Object.entries(doc.parts).forEach(([id, p], index) => { if ((p as TrayPart).kind === "tray") trays.push({ id, index, part: structuredClone(p as TrayPart) }); });
+  return { ...(r?.raised_floor && { raised_floor: { ...r.raised_floor } }), trays, ...(doc.connections && { connections: structuredClone(doc.connections) }) };
+}
+export const isCablingPrior = (x: unknown): x is CablingPrior => plain(x) && Array.isArray(x.trays) &&
+  x.trays.every(t => plain(t) && typeof t.id === "string" && Number.isSafeInteger(t.index) && plain(t.part));
+/** The cabling put back as a prior held it: every tray at its index, the connections and the raised floor. */
+export function restoreCabling(doc: SceneDoc, prior: CablingPrior | null) {
+  const r = doc.parts[ROOM] as RoomPart;
+  for (const [id, p] of Object.entries(doc.parts)) if ((p as TrayPart).kind === "tray") delete doc.parts[id];
+  for (const t of [...prior?.trays ?? []].sort((a, b) => a.index - b.index)) insertAt(doc.parts, t.id, structuredClone(t.part), t.index);
+  if (prior?.raised_floor) r.raised_floor = { ...prior.raised_floor }; else delete r.raised_floor;
+  if (prior?.connections && Object.keys(prior.connections).length) doc.connections = structuredClone(prior.connections); else delete doc.connections;
+}

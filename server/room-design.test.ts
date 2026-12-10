@@ -3,6 +3,7 @@
 // assigning and reopening, the note and owner kept through every state, a confirmation that no longer matches, undo per object, edits of different objects at
 // the same version, history entry sizes, transfer and the MCP tools.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { recordFrom } from "./test-stored.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -150,11 +151,11 @@ describe("design.set", () => {
     const item = r.scene.instances[0]!;
     r = run(r, "design.set", { object: item.id, decisions: ["placement"], to: "confirmed" }).record;
     const before = decision(r, item.id, "placement").value;
-    r = run(r, "instances.move", { instance: item.id, x: item.x + 0.25, y: item.y + 0.25 }).record;
+    r = run(r, "parts.move", { part: item.id, x: item.x + 0.25, y: item.y + 0.25 }).record;
     expect(decision(r, item.id, "placement")).toMatchObject({ s: "open", was: before, had: "confirmed" });
     expect(one(r, item.id).status).toBe("changed");
     // moved back where it was confirmed: confirmed again
-    r = run(r, "instances.move", { instance: item.id, x: item.x, y: item.y }).record;
+    r = run(r, "parts.move", { part: item.id, x: item.x, y: item.y }).record;
     expect(decision(r, item.id, "placement").s).toBe("confirmed");
   });
   test("deficient and not applicable: stored with a note, the statuses follow, not applicable counts as settled", () => {
@@ -185,17 +186,17 @@ describe("design.set", () => {
     let r = demo();
     const item = r.scene.instances.find(i => !r.scene.people.some(p => p.seat === i.id))!;
     r = run(r, "design.set", { object: item.id, decisions: ["model"], to: "deficient", note: "Too old" }).record;
-    const gone = run(r, "instances.remove", { instance: item.id });
+    const gone = run(r, "parts.remove", { part: item.id });
     expect(gone.result.design).toEqual({ kept: 1, unsettled: 1 });
     r = gone.record;
     expect(run(r, "design.list").result.removed).toEqual([{ id: item.id, kept: 1, unsettled: 1 }]);
-    expect(refused(r, "instances.add", { release: item.release, instance: item.id })).toBe("duplicate_instance");
+    expect(refused(r, "parts.add", { release: item.release, part: item.id })).toBe("duplicate_part");
     expect(refused(r, "design.set", { object: item.id, to: "confirmed" })).toBe("removed");
     const back = run(r, "undo").record;
     expect(decision(back, item.id, "model")).toMatchObject({ s: "deficient", note: "Too old" });
     r = run(r, "design.set", { object: item.id, to: "open" }).record;
     expect(run(r, "design.list").result.removed).toBeUndefined();
-    expect(refused(r, "instances.add", { release: item.release, instance: item.id })).toBe("accepted");
+    expect(refused(r, "parts.add", { release: item.release, part: item.id })).toBe("accepted");
   });
   test("a room change reopens the room's confirmed ceiling and leaves its floor", () => {
     let r = demo();
@@ -226,7 +227,7 @@ describe("history and concurrency", () => {
     r = run(r, "design.set", { object: "room", to: "confirmed" }, v).record;
     expect(run(r, "design.list").result.statuses.done).toBe(3);
     const w = r.scene.version;
-    r = run(r, "instances.move", { instance: a!.id, x: a!.x + 0.1 }, w).record;
+    r = run(r, "parts.move", { part: a!.id, x: a!.x + 0.1 }, w).record;
     expect(refused(r, "design.set", { object: a!.id, decisions: ["placement"], to: "confirmed" }, w)).toBe("stale");
     expect(refused(r, "design.set", { object: b!.id, decisions: ["placement"], to: "open" }, w)).toBe("accepted");
   });
@@ -247,9 +248,9 @@ describe("storage, transfer and agents", () => {
     let r = demo();
     const item = r.scene.instances[0]!;
     r = run(r, "design.set", { object: item.id, to: "confirmed" }).record;
-    const back = parseRoom(storedRecord(r, catalog.editions).text, catalog.editions);
+    const back = parseRoom(storedRecord(r).text, catalog.editions);
     expect(back.scene.layers).toEqual(r.scene.layers);
-    const broken = parseRoom(storedRecord({ ...r, scene: { ...r.scene, layers: { design: { [item.id]: { placement: { s: "confirmed" } }, room: 3 } } } }, catalog.editions).text, catalog.editions);
+    const broken = parseRoom(storedRecord(recordFrom({ ...r, scene: { ...r.scene, layers: { design: { [item.id]: { placement: { s: "confirmed" } }, room: 3 } } } }, catalog.editions)).text, catalog.editions);
     expect(run(broken, "design.list").result.statuses.open).toBe(r.scene.instances.length + 1);
   });
   test("a project transfer keeps the design layer", () => {

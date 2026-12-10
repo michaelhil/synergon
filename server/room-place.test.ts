@@ -30,21 +30,21 @@ function overlap(a: [number, number][], b: [number, number][]) {
 
 describe("moving and adding by numbers", () => {
   test("wholly outside is refused in plain words; partly outside, touching a wall and turning are not", () => {
-    const r = demo(), e = refusal(() => run(r, "instances.move", { instance: "station-a", x: 400 }));
+    const r = demo(), e = refusal(() => run(r, "parts.move", { part: "station-a", x: 400 }));
     expect([e.code, e.message]).toEqual(["outside_room", "Station A would stand wholly outside the room at x 400, y " + r.scene.instances.find(i => i.id === "station-a")!.y + "."]);
     expect(e.hint).toContain("x 0 to " + r.scene.room.width);
-    expect(refusal(() => run(r, "instances.add", { release: pick("operator-desk").id, x: -5, y: 2 })).code).toBe("outside_room");
+    expect(refusal(() => run(r, "parts.add", { release: pick("operator-desk").id, x: -5, y: 2 })).code).toBe("outside_room");
     // the cut-off corner of the demo's eight-walled room is outside too
-    expect(refusal(() => run(r, "instances.move", { instance: "display-a", x: 0.1, y: 0.1 })).code).toBe("outside_room");
+    expect(refusal(() => run(r, "parts.move", { part: "display-a", x: 0.1, y: 0.1 })).code).toBe("outside_room");
     const small = demo("small");
-    expect(run(small, "instances.move", { instance: "desk-a", x: 8, y: 1.4 }).recorded).toBe(1);
-    expect(run(small, "instances.move", { instance: "desk-a", yaw: 45 }).recorded).toBe(1);
+    expect(run(small, "parts.move", { part: "desk-a", x: 8, y: 1.4 }).recorded).toBe(1);
+    expect(run(small, "parts.move", { part: "desk-a", yaw: 45 }).recorded).toBe(1);
   });
   test("an asset left outside by a smaller room can be turned back in, and Undo is never refused for its place", () => {
-    let r = run(demo("empty"), "instances.add", { release: pick("task-chair").id, instance: "chair", x: 7, y: 5 }).record;
-    r = run(r, "room.set", { width: 4, depth: 3, door: { offset: 1, width: 1.2 }, window: null }).record;
-    expect(refusal(() => run(r, "instances.move", { instance: "chair", x: 6.5 })).code).toBe("outside_room");
-    const back = run(r, "instances.move", { instance: "chair", x: 2, y: 2 }).record;
+    let r = run(demo("empty"), "parts.add", { release: pick("task-chair").id, part: "chair", x: 7, y: 5 }).record;
+    r = run(r, "room.set", { width: 4, depth: 3, openings: { "door-1": { offset: 1, width: 1.2 }, "window-1": null } }).record;
+    expect(refusal(() => run(r, "parts.move", { part: "chair", x: 6.5 })).code).toBe("outside_room");
+    const back = run(r, "parts.move", { part: "chair", x: 2, y: 2 }).record;
     expect(run(back, "undo", {}).record.scene.instances[0]).toMatchObject({ x: 7, y: 5 });
   });
   test("a narrow room inside a large footprint, and a footprint that only crosses a corner, are not outside", () => {
@@ -59,31 +59,31 @@ describe("moving and adding by numbers", () => {
 describe("adding without a place", () => {
   test("every asset of the library finds a free place in the furnished demo, inside the room and over nothing", () => {
     for (const release of catalog.releases.filter(r => !r.retained && r.asset !== "video-wall")) {
-      const r = demo(), added = run(r, "instances.add", { release: release.id }), item = (added.result as { instance: RoomInstance }).instance;
+      const r = demo(), added = run(r, "parts.add", { release: release.id }), item = (added.result as { part: RoomInstance }).part;
       expect([release.asset, inside(added.record, item)]).toEqual([release.asset, true]);
       for (const other of r.scene.instances) expect([release.asset, other.id, overlap(boxes(r, item), boxes(r, other))]).toEqual([release.asset, other.id, false]);
     }
   });
   test("one after another they do not stand in each other, until the room is full and says so", () => {
     let r = demo("empty"), n = 0, e: RoomError | undefined;
-    for (; n < 100 && !e; n++) try { r = run(r, "instances.add", { release: pick("operator-desk").id, instance: "desk-" + n }).record; } catch (x) { e = x as RoomError; }
+    for (; n < 100 && !e; n++) try { r = run(r, "parts.add", { release: pick("operator-desk").id, part: "desk-" + n }).record; } catch (x) { e = x as RoomError; }
     expect(r.scene.instances.length).toBeGreaterThan(4);
     expect([e!.code, e!.message]).toEqual(["no_free_place", "The room has no free place for " + pick("operator-desk").label + "."]);
     for (const a of r.scene.instances) for (const b of r.scene.instances) if (a.id < b.id) expect(overlap(boxes(r, a), boxes(r, b))).toBe(false);
     // a named place is always taken as it is
-    expect(run(r, "instances.add", { release: pick("operator-desk").id, x: 4, y: 3 }).recorded).toBe(r.scene.version + 1);
+    expect(run(r, "parts.add", { release: pick("operator-desk").id, x: 4, y: 3 }).recorded).toBe(r.scene.version + 1);
   });
   test("the door stays free; a given x, y or yaw is kept", () => {
     let r = demo("empty");
-    for (let n = 0; n < 40; n++) try { r = run(r, "instances.add", { release: pick("task-chair").id, instance: "chair-" + n }).record; } catch { break; }
+    for (let n = 0; n < 40; n++) try { r = run(r, "parts.add", { release: pick("task-chair").id, part: "chair-" + n }).record; } catch { break; }
     const door = r.scene.room.door;
     for (const i of r.scene.instances) expect(overlap(boxes(r, i), [[door.offset, 0], [door.offset + door.width, 0], [door.offset + door.width, 0.9], [door.offset, 0.9]])).toBe(false);
-    const fixed = (run(demo(), "instances.add", { release: pick("task-chair").id, x: 2.5, yaw: 30 }).result as { instance: RoomInstance }).instance;
+    const fixed = (run(demo(), "parts.add", { release: pick("task-chair").id, x: 2.5, yaw: 30 }).result as { part: RoomInstance }).part;
     expect([fixed.x, fixed.yaw]).toEqual([2.5, 30]);
   });
   test("a display that hangs on a wall goes to a wall, its back to it, clear of the door and the window", () => {
     const r = demo("empty"), wall = catalog.releases.find(x => x.asset === "wall-display" && !x.retained)!, place = freePlace(r.scene, catalog, wall, {})!;
-    const added = run(r, "instances.add", { release: wall.id }), item = (added.result as { instance: RoomInstance }).instance;
+    const added = run(r, "parts.add", { release: wall.id }), item = (added.result as { part: RoomInstance }).part;
     expect(item).toMatchObject(place);
     const corners = boxes(r, item), { width, depth } = r.scene.room;
     const onWall = Math.min(...corners.flatMap(([x, y]) => [Math.abs(x), Math.abs(y), Math.abs(width - x), Math.abs(depth - y)]));
@@ -93,7 +93,7 @@ describe("adding without a place", () => {
     expect(west.x + wall.footprint.max[0] * -1).toBeCloseTo(0, 2);
   });
   test("finding a place in a large, full room takes milliseconds", () => {
-    let r = run(demo("empty"), "room.set", { width: 60, depth: 60, window: null }).record;
+    let r = run(demo("empty"), "room.set", { width: 60, depth: 60, openings: { "window-1": null } }).record;
     const chair = pick("task-chair");
     r = { ...r, scene: { ...r.scene, instances: Array.from({ length: 300 }, (_, n) => ({ id: "c" + n, label: "C", release: chair.id, x: 1 + n % 20 * 3, y: 1 + Math.floor(n / 20) * 4, yaw: n, pose: {} })) } };
     const t = performance.now();

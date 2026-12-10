@@ -87,7 +87,7 @@ describe("limits through every door", () => {
     const s = await start(data("reads")), scene = await newDemo(s), who = "198.51.102.1", path = "scenes/" + scene + "/command";
     const statuses: number[] = [], reads: number[] = [];
     for (let n = 0; n < 62; n++, await Bun.sleep(110)) {
-      statuses.push((await s.post(path, { id: "instances.move", args: { instance: "desk-a", x: 3 + n / 1000 } }, who)).status);
+      statuses.push((await s.post(path, { id: "parts.move", args: { part: "desk-a", x: 3 + n / 1000 } }, who)).status);
       // three viewers of the release before, each asking for `state` after the change
       if (n < 60) for (const id of ["state", "state", "content.list"]) reads.push((await s.post(path, { id, args: {} }, who)).status);
     }
@@ -151,7 +151,7 @@ describe("the live channel", () => {
   test.concurrent("compressed, the same changes are a small part of the budget, and every viewer ends with the same scene", async () => {
     const s = await start(data("gzip")), scene = await newDemo(s), zipped = await open(s, scene, "198.51.105.1", { encoding: "gzip" }), plain = await open(s, scene, "198.51.105.2");
     expect([zipped.encoding, plain.encoding]).toEqual(["gzip", null]);
-    for (let n = 0; n < 60; n++, await Bun.sleep(25)) await s.post("scenes/" + scene + "/command", { id: "instances.move", args: { instance: "desk-a", x: 3 + n / 100 } }, ip());
+    for (let n = 0; n < 60; n++, await Bun.sleep(25)) await s.post("scenes/" + scene + "/command", { id: "parts.move", args: { part: "desk-a", x: 3 + n / 100 } }, ip());
     expect(await until(() => plain.ended)).toBe(true);
     expect(zipped.ended).toBe(false);
     const snapshots = zipped.text.split("event: snapshot\ndata: ").slice(1).map(t => JSON.parse(t.split("\n\n")[0]!));

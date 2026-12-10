@@ -134,7 +134,7 @@ try {
   for (let n = 0; n < 200 && !readdirSync(temp).includes("Freestanding-display.png"); n++) await Bun.sleep(100);
   assert.equal(readFileSync(join(temp, "Freestanding-display.png")).readUInt32BE(0), 0x89504e47);
   const object = original.result.scene.instances.find((i: { id: string }) => i.id === "display-a");
-  const moved = await command("instances.move", { instance: object.id, x: object.x - 2 });
+  const moved = await command("parts.move", { part: object.id, x: object.x - 2 });
   assert(moved.ok);
   await wait(page, `document.querySelector('.rm-version').textContent.includes('${moved.version}')`);
   const tracked = (await sharedView()).state;
@@ -204,7 +204,7 @@ try {
   );
   assert.equal(after.result.scene.instances.length, before.result.scene.instances.length);
   assert((await command("undo", {})).ok);
-  assert((await command("instances.remove", { instance: "display-a" })).ok);
+  assert((await command("parts.remove", { part: "display-a" })).ok);
   await wait(
     focusedPage,
     "!document.querySelector('.rv-stage')?.dataset.focusedAsset && document.querySelector('.rv-stage')?.dataset.view==='3d'",
@@ -219,7 +219,7 @@ try {
     if (!listed.result.cables.length) {
       const floorBox = releases.find((r) => r.layer === "cabling" && r.asset === "floor-box" && !r.retained);
       assert(floorBox, "The library offers the cabling layer's floor box");
-      assert((await command("instances.add", { instance: "check-box", label: "Check floor box", release: floorBox.id, x: 2.65, y: 2.4, yaw: 0 })).ok);
+      assert((await command("parts.add", { part: "check-box", label: "Check floor box", release: floorBox.id, x: 2.65, y: 2.4, yaw: 0 })).ok);
       const connected = await command("layer.connect", { from: "station-a", to: "check-box" });
       assert(connected.ok && connected.result.connected.length >= 1, JSON.stringify(connected.error ?? connected.result));
       listed = await command("layer.list", {}); added = true;
@@ -247,7 +247,7 @@ try {
     await wait(cab, `document.querySelector('.rv-stage').dataset.view==='plan' && ${state}.plan.systems.length && ${state}.equipment.plan.includes('${box.id}')`);
     assert.deepEqual([...(await cab.evaluate(state)).plan.systems].sort(), systems);
     // a cabling edit while shown is read again (the scene's version changed)
-    const move = await command("instances.move", { instance: box.id, x: box.x + .1 });
+    const move = await command("parts.move", { part: box.id, x: box.x + .1 });
     assert(move.ok);
     await wait(cab, `${state}.version===${move.version}`);
     await cab.evaluate(`${button}.click()`);
@@ -261,7 +261,7 @@ try {
     assert.deepEqual(JSON.parse(new URLSearchParams(new URL(await linked.evaluate("window.__copied")).hash.slice(1)).get("view")!).layers, ["cabling"]);
     assert.equal((await command("state", {})).version, move.version, "The cabling view changed the scene");
     await linked.close(); await cab.close();
-    assert((await command(added ? "instances.remove" : "undo", added ? { instance: "check-box" } : {})).ok);
+    assert((await command(added ? "parts.remove" : "undo", added ? { part: "check-box" } : {})).ok);
   }
   // "New scene" asks for a name only, prefilled with the next default, and opens the new, empty scene.
   await page.evaluate("document.querySelector('.hy-scene summary').click()");
@@ -321,7 +321,7 @@ try {
   assert.equal((await workspaceList()).length, known, "The demo appeared in the workspace list");
   const demoPath = await home.evaluate("location.pathname"), demoApi = site + demoPath.replace("/workspaces/", "/api/scenes/");
   const removed = (await (await fetch(demoApi + "/command", { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1" },
-    body: JSON.stringify({ id: "instances.remove", args: { instance: "display-a" } }) })).json()) as any;
+    body: JSON.stringify({ id: "parts.remove", args: { part: "display-a" } }) })).json()) as any;
   assert(removed.ok);
   await home.call("Page.navigate", { url: site + "/" });
   await wait(home, "document.querySelector('#home-demo')");

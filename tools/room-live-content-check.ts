@@ -208,7 +208,7 @@ try {
   const looked = await until(A, `document.querySelector('.rv-stage').dataset.focusedAsset === 'desk-a' && (() => { const d = window.__synergonLive(); return ${JSON.stringify(desk)}.some(k => d[k]?.displayed); })()`, 6000);
   step(!!again && /face away/.test(again) && !!looked, "after a distribution out of sight the notice says the screens face away, and Look turns the view to them", (again ?? "").replace(/\s+/g, " "));
   const other = (await command("state", {})).result.scene.instances.find((i: { id: string }) => i.id === "station-b");
-  await command("instances.move", { instance: "station-b", x: other.x + 0.01 });
+  await command("parts.move", { part: "station-b", x: other.x + 0.01 });
   const hidden = await until(A, `document.querySelector('.rm-notice').hidden`, 3000);
   await until(A, `(() => { const d = window.__synergonLive(); return ${JSON.stringify(desk)}.every(k => d[k]?.state === 'showing'); })()`, 10_000);
   step(!!undone && typeof undoBody?.args?.version === "number" && !!again && !!hidden,
@@ -361,7 +361,7 @@ try {
   await press(A, `document.querySelector('[aria-label="Operator’s eye"]')`);
   await until(A, `document.querySelector('.rv-orbit').dataset.camera !== 'operator'`, 3000);
 
-  // 6. a second browser follows content.move and instances.move within 2 s; no frame reloads in either
+  // 6. a second browser follows content.move and parts.move within 2 s; no frame reloads in either
   const B = await browsers[1]!.page(site + "/workspaces/" + sceneId + "?person_idle=0");
   if (process.env.THROTTLE) await B.call("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
   await B.viewport(1280, 860);
@@ -379,11 +379,11 @@ try {
   const deskBefore = await transforms(A);
   const state = await command("state", {});
   const deskRow = state.result.scene.instances.find((i: { id: string }) => i.id === "desk-a");
-  await command("instances.move", { instance: "desk-a", x: deskRow.x - 0.3 });
+  await command("parts.move", { part: "desk-a", x: deskRow.x - 0.3 });
   const movedA = await until(A, `JSON.stringify([...document.querySelectorAll('.rv-frames iframe')].map(f => f.style.transform)) !== ${JSON.stringify(deskBefore)}`, 2000);
   await sleep(300);
   step(!!followed && !!movedA && await loads(A) === loadsA && await loads(B) === loadsB,
-    "a second browser follows content.move within 2 s; instances.move moves the frames; no frame reloads", `${tMove} ms; loads A ${loadsA}→${await loads(A)}, B ${loadsB}→${await loads(B)}`);
+    "a second browser follows content.move within 2 s; parts.move moves the frames; no frame reloads", `${tMove} ms; loads A ${loadsA}→${await loads(A)}, B ${loadsB}→${await loads(B)}`);
 
   // 6b. a show moved to a screen that shows nothing takes its frame along: the same element, not loaded again; and back
   const wallKey = "wall-display/S_screen", spareKey = "display-a/S_screen", frameOf = (k: string) => `document.querySelector('.rv-frames iframe[data-key="${k}"]')`;

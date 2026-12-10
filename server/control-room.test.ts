@@ -42,7 +42,7 @@ describe("the demo: a control room", () => {
     expect((door.a[0] + door.b[0]) / 2).toBeCloseTo(room.width / 2, 9);
     expect(door.b[0] - door.a[0]).toBeCloseTo(2.4, 9);
     expect(room.window).toBeNull();
-    expect(parseRoom(storedRecord(demo(), catalog.editions).text, catalog.editions).scene.room).toEqual(room);
+    expect(parseRoom(storedRecord(demo()).text, catalog.editions).scene.room).toEqual(room);
     expect(sceneShape(JSON.parse(JSON.stringify(scene))).room).toEqual(room);
   });
   test("everything stands where the owner's clock puts it", () => {
@@ -84,7 +84,8 @@ describe("the demo: a control room", () => {
   test("seven people: two seated in the rigs, the supervisor and an operator at each operator desk seated in task chairs, two standing at the wall display", () => {
     const { scene } = demo();
     expect(scene.people.map(p => [p.id, p.seat ?? "standing", p.state.posture])).toEqual([["operator-a", "station-a", "operating"], ["operator-b", "station-b", "operating"],
-      ["supervisor", "chair-s", "seated"], ["operator-c", "chair-b", "seated"], ["operator-d", "chair-a", "seated"], ["standing-1", "standing", "standing"], ["standing-2", "standing", "standing"]]);
+      // the seated in the tree's order of their seats (step 5), then the standing
+      ["operator-d", "chair-a", "seated"], ["operator-c", "chair-b", "seated"], ["supervisor", "chair-s", "seated"], ["standing-1", "standing", "standing"], ["standing-2", "standing", "standing"]]);
     for (const p of scene.people) if (p.stand) expect([p.id, insideRoom(scene.room, p.stand.x, p.stand.y)]).toEqual([p.id, true]);
     // a person on a chair is drawn and measured from a station's person packages; the chair's release carries none
     const station = scene.instances.find(i => i.id === "station-a")!.release;
@@ -191,40 +192,45 @@ describe("the demo: a control room", () => {
     expect([rig.seat, rig.sit, rig.state.posture]).toEqual(["station-b", undefined, "operating"]);
     expect(call("undo", {}).scene?.people ?? record.scene.people).toBeDefined();
     expect(record.scene.people.find(p => p.id === added.id)).toMatchObject({ seat: "chair-b", sit: { release: added.sit.release } });
-    // an occupied chair cannot be removed; a chair moved away from its desk leaves the hands on the armrests
-    expect(refused(record, "instances.remove", { instance: "chair-b" })).toMatch(/occupied|sits/);
-    call("instances.move", { instance: "chair-b", x: 9.0, y: 4.2 });
+    // a chair goes with the person on it, named in the reply, and one undo brings both back (step 5); a chair moved away from
+    // its desk leaves the hands on the armrests
+    const occupant = record.scene.people.find(q => q.seat === "chair-b")!;
+    expect(run(record, "parts.remove", { part: "chair-b" }).result.people).toEqual([{ id: occupant.id, label: occupant.label }]);
+    call("parts.move", { part: "chair-b", x: 9.0, y: 4.2 });
     const p = record.scene.people.find(q => q.id === added.id)!, chair = record.scene.instances.find(i => i.id === "chair-b")!;
     const r = catalog.chairSeat!(chair, p.sit!.release, p.state, sitAround(record.scene, { asset: i => catalog.asset!(i) }, chair, p.sit!.aims)).report as any;
     expect([r.contact.desk, r.hands.left.on, r.hands.right.on, r.gaze.at]).toEqual([null, "D_armrest_L", "D_armrest_R", "straight ahead"]);
     // the scene stores, parses and transfers with its people on chairs
     // (in the room's order: seats in the tree's order, then the standing; step 5's declared difference)
     const byId = (people: typeof record.scene.people) => [...people].sort((x, y) => x.id < y.id ? -1 : 1);
-    expect(byId(parseRoom(storedRecord(record, catalog.editions).text, catalog.editions).scene.people)).toEqual(byId(record.scene.people));
+    expect(byId(parseRoom(storedRecord(record).text, catalog.editions).scene.people)).toEqual(byId(record.scene.people));
     expect(sceneShape(structuredClone(record.scene)).people).toEqual(record.scene.people);
   });
   test("the small room is still there as a template of its own", () => {
     const { scene } = newRoom("00000000-0000-4000-8000-0000000000d2", "Small", catalog, "small");
-    expect([scene.room.width, scene.room.depth, scene.room.outline, scene.room.window]).toEqual([8, 6, undefined, { offset: 0.65, width: 2 }]);
+    expect([scene.room.width, scene.room.depth, scene.room.outline, scene.room.window]).toEqual([8, 6, undefined, { id: "window-1", wall: 2, offset: 5.35, width: 2 }]);
     expect(scene.people).toHaveLength(4);
   });
 });
 
 describe("room.set with an outline", () => {
-  test("a wider box scales the outline; the door keeps its offset along its wall", () => {
+  test("a wider box scales the outline; the door keeps its place, its centre on the wall's new line", () => {
     const wider = run(demo(), "room.set", { width: 26.4 }).record.scene.room;
     expect(wider.outline![1]).toEqual([23.4, 0]);
-    expect(wider.door).toEqual({ wall: 0, offset: 3.9, width: 2.4 });
-    expect(refused(demo(), "room.set", { width: 6 })).toMatch(/invalid_args.*(fit within the wall|outside the room)/);
+    // the rear wall's first corner moved from x 1.5 to 3: the door's centre (x 6.6) stays, its offset is measured again
+    expect(wider.door).toEqual({ id: "door-1", wall: 0, offset: 2.4, width: 2.4 });
+    expect(refused(demo(), "room.set", { width: 6 })).toMatch(/invalid_args.*(does not fit wall-0|outside the room)/);
   });
   test("an outline alone brings its own box; null returns to the rectangle; a window can be given and removed", () => {
     const empty = newRoom("00000000-0000-4000-8000-0000000000d3", "Empty", catalog);
-    const l = run(empty, "room.set", { outline: [[0, 0], [9, 0], [9, 4], [5, 4], [5, 7], [0, 7]], window: null }).record;
+    // another number of walls names every opening's wall in the same change
+    expect(refused(empty, "room.set", { outline: [[0, 0], [9, 0], [9, 4], [5, 4], [5, 7], [0, 7]], openings: { "window-1": null } })).toMatch(/door-1/);
+    const l = run(empty, "room.set", { outline: [[0, 0], [9, 0], [9, 4], [5, 4], [5, 7], [0, 7]], openings: { "door-1": { wall: "wall-0" }, "window-1": null } }).record;
     expect([l.scene.room.width, l.scene.room.depth, l.scene.room.window]).toEqual([9, 7, null]);
-    const back = run(l, "room.set", { outline: null, window: { offset: 1, width: 2 } }).record.scene.room;
-    expect([back.outline, back.width, back.depth, back.window]).toEqual([undefined, 9, 7, { offset: 1, width: 2 }]);
+    const back = run(l, "room.set", { outline: null, openings: { "door-1": { wall: "wall-0" }, "window-1": { kind: "window", wall: "wall-2", offset: 6, width: 2 } } }).record.scene.room;
+    expect([back.outline, back.width, back.depth, back.window]).toEqual([undefined, 9, 7, { id: "window-1", wall: 2, offset: 6, width: 2 }]);
     // the L's walls in its order: south, east, north (the east part), east again (the step), north, west
-    const onWall = run(l, "room.set", { door: { wall: 4, offset: 1, width: 1.2 }, window: { wall: 1, offset: 1, width: 1.5 } }).record.scene.room;
+    const onWall = run(l, "room.set", { openings: { "door-1": { wall: "wall-4", offset: 1, width: 1.2 }, "window-1": { kind: "window", wall: "wall-1", offset: 1, width: 1.5 } } }).record.scene.room;
     expect([openingSpan(onWall, "door")!.wall.name, openingSpan(onWall, "door")!.a]).toEqual(["north", [4, 7]]);
     expect(openingSpan(onWall, "window")!.wall.name).toBe("east");
     expect(run(l, "undo").record.scene.room).toEqual(empty.scene.room);
@@ -233,9 +239,12 @@ describe("room.set with an outline", () => {
     const empty = newRoom("00000000-0000-4000-8000-0000000000d4", "Empty", catalog);
     expect(refused(empty, "room.set", { outline: [[0, 0], [0, 7], [9, 7], [9, 0]] })).toMatch(/counter-clockwise/);
     expect(refused(empty, "room.set", { outline: [[1, 0], [9, 0], [9, 7], [1, 7]] })).toMatch(/span the room's box/);
-    expect(refused(empty, "room.set", { outline: [[0, 0], [9, 0], [9, 7], [0, 7]], door: { wall: 7, offset: 0, width: 1 } })).toMatch(/wall number from 0 to 3/);
-    expect(refused(empty, "room.set", { door: { offset: 1, width: 1.2 }, window: { wall: 0, offset: 1.5, width: 2 } })).toMatch(/overlap/);
+    expect(refused(empty, "room.set", { outline: [[0, 0], [9, 0], [9, 7], [0, 7]], openings: { "door-1": { wall: "wall-7", offset: 0, width: 1 } } })).toMatch(/wall-7/);
+    expect(refused(empty, "room.set", { openings: { "door-1": { offset: 1, width: 1.2 }, "window-1": { wall: "wall-0", offset: 1.5, width: 2 } } })).toMatch(/overlap/);
+    // one door and one window until the drawings read every opening (b1)
+    expect(refused(empty, "room.set", { openings: { "door-2": { kind: "door", wall: "wall-1", offset: 1, width: 1 } } })).toMatch(/one_door: A room holds one door and one window until the drawings read every opening/);
+    expect(refused(empty, "room.set", { openings: { "window-2": { kind: "window", wall: "wall-1", offset: 1, width: 1 } } })).toMatch(/one_window/);
     // a person left outside a new outline
-    expect(refused(demo(), "room.set", { outline: [[0, 0], [13.2, 0], [13.2, 12.2], [6, 12.2], [6, 6], [0, 6]] })).toMatch(/outside the room/);
+    expect(refused(demo(), "room.set", { outline: [[0, 0], [13.2, 0], [13.2, 12.2], [6, 12.2], [6, 6], [0, 6]], openings: { "door-1": { wall: "wall-0" } } })).toMatch(/outside the room/);
   });
 });

@@ -149,7 +149,7 @@ The agent guide `/llms.txt` has a section *Live screen content* with worked exam
 | `content.restart {source}` | A fresh run (a new key); undo rejoins the earlier one |
 | `content.set {content}` | Replaces the whole block in one edit, for example a setup copied from another scene; `expectedVersion` required |
 
-The placement of the screens themselves uses the existing commands (`instances.add`, `instances.move`, `instances.swap`, `instances.remove`, `pose.set` for a tilt), which every viewer already follows and which are undoable. A removed or swapped asset keeps its shows: they wait, the reply says so (`content.waiting`), and Undo brings them back.
+The placement of the screens themselves uses the existing commands (`parts.add`, `parts.move`, `parts.swap`, `parts.remove`, `pose.set` for a tilt), which every viewer already follows and which are undoable. A removed or swapped asset keeps its shows: they wait, the reply says so (`content.waiting`), and Undo brings them back.
 
 **Checking what the screens show.** Each open viewer gets a private token on its live stream and reports, at most once a second, one closed state per screen (`starting`, `showing`, `waiting`, `ended`, `refused`, `not_answering`, `awaiting_click`, `not_allowed`, `off`) with the run id the page itself reported and the view the scene gives that screen. No free text crosses this channel. `content.list` shows the reports of the last 60 seconds per screen, each under a short alias of the viewer (never the token), with `viewers`, the number of open live streams. Because any visitor's browser can send reports, the guide says "the open viewers report", not proof. With no viewer open nothing can be confirmed.
 

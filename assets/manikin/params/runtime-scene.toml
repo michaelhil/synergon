@@ -21,6 +21,11 @@ fit_tolerance = { value = 1e-9, unit = "m", range = 0, class = "invented", tier 
 outline_points = { value = [3, 32], unit = "count", range = 0, class = "invented", tier = "layout", evidence = "The fewest and the most corners of a room's outline (shared/room-shape.ts OUTLINE_LIMITS.points before step 5): a triangle at least; 32 walls are more than any control room drawn so far needs." }
 outline_side = { value = 0.2, unit = "m", range = 0.05, class = "invented", tier = "layout", evidence = "The shortest wall of a room's outline (shared/room-shape.ts OUTLINE_LIMITS.side before step 5): shorter is a drawing slip, not a wall." }
 
+# ---- a workstation (workstation.add, step 5): a desk and its seat as one part ---------------------------------------------
+
+[workstation]
+seat_setback = { value = 0.10, unit = "m", range = 0.05, class = "assumed", basis = "by_eye", tier = "layout", evidence = "A workstation's seat is placed with its swivel axis this far behind the desk's front edge (D_desk_front_edge), on the edge's line across the desk, facing the desk: as the demo's chair A at operator desk A ([demo.place] chair_a, the median man seated at work). A person seated there is then 0.02 to 0.05 m from the edge; move the seat with parts.move for another person." }
+
 # ---- the small room (8 x 6 m; owner: the several-people feature, 2026-11-29) ---------------------------------------------
 # The operator desk (desk-a) stands with its back to the east wall: its front edge at x 6.78, its two big screens' centres at
 # x 7.72, y 0.84 and 1.96, 1.44 m up. Two people stand in front of it, side by side, each turned partly toward the other and

@@ -379,7 +379,7 @@ async function sceneChecks(u: string, server: { format: string; releases: { id: 
   });
   await check("server: public scene command catalogue", u + "api/commands", async () => {
     const { commands } = await read(u + "api/commands");
-    return Array.isArray(commands) && ["instances.move", "assessment.run"].every((id) => commands.some((c: any) => c.id === id)) &&
+    return Array.isArray(commands) && ["parts.move", "assessment.run"].every((id) => commands.some((c: any) => c.id === id)) &&
       commands.every((c: any) => !c.id.startsWith("project.")) ? true : "room or assessment commands missing, or project commands in the scene catalogue";
   });
   await check("agent guide, homepage and public screening source", u + "llms.txt", async () => {
@@ -408,7 +408,7 @@ function printPlannedChecks(cfg: Config, glbPath: string, pages: string[], sourc
   if (server) {
     for (const [what, url] of [[`format ${ROOM_FORMAT}`, u + "api/health"], ["the shared workspace alone", u + "api/workspaces"], ["its projects, at least one scene", u + "api/workspaces/<shared id>"],
       ["the scene's workspace and project", u + "api/scenes/<scene id>/meta"], [`the editions pinned in ${source}, files under /api/library/`, u + "api/catalog"],
-      ["instances.move and assessment.run, no project.* command", u + "api/commands"], ["describes /api/scenes/", u + "llms.txt"], ["loads /release-entry.js?v=<tag>", u], ["200 with the criteria", u + "standards/workstation-screening.md"]])
+      ["parts.move and assessment.run, no project.* command", u + "api/commands"], ["describes /api/scenes/", u + "llms.txt"], ["loads /release-entry.js?v=<tag>", u], ["200 with the criteria", u + "standards/workstation-screening.md"]])
       say(`  would check: GET ${url}  → ${what} (read only)`);
   }
   else say(`  (no api/health check: ${source} has no server entry)`);

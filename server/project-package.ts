@@ -77,11 +77,12 @@ export function sceneShape(x: unknown): RoomScene {
   name(x.name);
   if (!Number.isSafeInteger(x.version) || (x.version as number) < 0) throw invalid("Invalid source scene revision.");
   fields(x.room, ["width", "height", "depth", "door", "window", "outline"], ["width", "height", "depth", "door", "window"]);
-  fields(x.room.door, ["width", "offset", "wall"], ["width", "offset"]);
-  if (x.room.window !== null) fields(x.room.window, ["width", "offset", "wall"], ["width", "offset"]);
+  // id: the opening's id in the scene of parts (TEMPORARY with the flat scene, step 5 pieces D to K)
+  fields(x.room.door, ["width", "offset", "wall", "id"], ["width", "offset"]);
+  if (x.room.window !== null) fields(x.room.window, ["width", "offset", "wall", "id"], ["width", "offset"]);
   for (const i of array(x.instances, 10000, "instances")) {
     fields(i, ["id", "label", "release", "x", "y", "yaw", "pose"]);
-    if (typeof i.id !== "string" || !/^[a-z0-9][a-z0-9_-]{0,79}$/.test(i.id))
+    if (typeof i.id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(i.id))
       throw invalid("Invalid scene-local instance ID.");
     name(i.label);
     pin(i.release);

@@ -17,7 +17,10 @@ export const ROOM_SCHEMA = "synergon-room/2" as const;
 /** An opening in a wall. Without `wall`: the door on the south wall and the window on the north wall, the offset measured
  *  east from the west corner. With `wall` (a wall number of the outline, see shared/room-shape.ts): on that wall, the
  *  offset measured along it from its first point. */
-export interface RoomOpening { offset: number; width: number; wall?: number }
+export interface RoomOpening { offset: number; width: number; wall?: number;
+  /** The opening's id in the scene of parts (TEMPORARY, the bridge, until the room panel reads the room's shape, piece G):
+   *  what room.set names it by. */
+  id?: string }
 export interface RoomDimensions {
   /** the room's box in metres: an outline spans it exactly */
   width: number; depth: number; height: number;

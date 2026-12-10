@@ -2,7 +2,7 @@
 // step 4: releases). A scene places exact builds (<asset>@1#<build digest>) and names the release each stands for (its pins,
 // server/room-releases.ts). Following is the one way to newer releases, and it is explicit: every placed asset goes to the
 // release its edition ships now, by the shared package's follow (shared/components/src/release.ts), by the rules of
-// instances.swap otherwise: the placement, the ID and the explicit adjustments stay. What the scene holds of the asset (its
+// parts.swap otherwise: the placement, the ID and the explicit adjustments stay. What the scene holds of the asset (its
 // adjustments, the members people look at, point at or touch, the screens that show content, the ports cables end at) passes
 // through the new release's earlier names (`was`), each rename counted; an adjustment beyond a new limit is set to it and
 // counted. Nothing a person placed may get lost on the way, so a scene follows as a whole or not at all: not when a name it
@@ -21,7 +21,9 @@ import { CABLING, cablingOf, portOf } from "../shared/room-cabling.ts";
 import { contentShapeOk } from "../shared/room-content.ts";
 import { currentBuild, editionOf, SEATED, STANDING, sceneReleases, type RoomCatalog, type RoomInstance, type RoomPerson, type RoomRelease, type RoomScene } from "../shared/room.ts";
 import { pinsFor } from "./room-releases.ts";
-import { ROOM_HISTORY, RoomError, validateInstance, validatePeople, type RoomRecord } from "./room-model.ts";
+import { recordOf, ROOM_HISTORY, RoomError, validateInstance, validatePeople, type RoomRecord } from "./room-model.ts";
+import { followedDoc } from "./scene-bridge.ts";
+import { idOfKey, isCablingPrior, lockChangeOf, treePriors } from "./scene-edit.ts";
 
 type Find = (pin: string) => RoomRelease | undefined;
 type Named = "frame" | "port";
@@ -198,9 +200,28 @@ function moveHistory(record: RoomRecord, scene: RoomScene, catalog: RoomCatalog,
   // each asset as it was after the entry being looked at, from the newest entry back
   const after = new Map<string, RoomInstance | null>(record.scene.instances.map(i => ["instance/" + i.id, i]));
   const move = (i: RoomInstance | null | undefined) => i ? followInstance(i, catalog, pins, held.get(i.id) ?? [], count).instance : null;
+  // on the tree (step 5): an asset's prior takes the release of its edition the scene stands on now, its adjustments
+  // renamed and clamped as the scene's are; a lock entry an entry dropped, the edition's current release. (A person's prior
+  // and a removed asset's names are moved with the follow onto the tree, D2.)
+  const editions = catalog.editions, nowOf = (pin: Pin): Pin => { const c = editions.current(pin.id); return c ? { id: c.id, digest: c.digest } : pin; };
+  const treeEntry = (e: RoomRecord["history"][number]) => {
+    const priors = treePriors(e.before)!.map(p => {
+      const part = p.part as { is?: unknown; pose?: RoomInstance["pose"] } | null, id = idOfKey(p.key);
+      if (!part || typeof part.is !== "string" || !part.pose) return p;
+      const build = scene.instances.find(i => i.id === id)?.release ?? editions.current(part.is)?.build, release = build && catalog.releases.find(r => r.id === build);
+      if (!release) return p;
+      const names = renames.get(id)?.property, pose = names?.size ? Object.fromEntries(Object.entries(part.pose).map(([k, v]) => [names.get(k) ?? k, v])) : part.pose;
+      const fitted = fitPose(pose, release, id, count);
+      return isDeepStrictEqual(fitted, part.pose) ? p : { ...p, part: { ...part, pose: fitted } };
+    });
+    const lock = lockChangeOf(e.lock), dropped = lock?.dropped.map(nowOf);
+    return { ...e, before: priors, ...(lock && { lock: { added: lock.added, dropped: isDeepStrictEqual(dropped, lock.dropped) ? lock.dropped : dropped! } }) };
+  };
   try {
     for (const e of [...record.history].reverse()) {
-      if (e.key.startsWith("instance/")) {
+      if (treePriors(e.before)) out.push(treeEntry(e));
+      else if (e.key === "layer/" + CABLING && isCablingPrior(e.before)) out.push(e);
+      else if (e.key.startsWith("instance/")) {
         const before = e.before as RoomInstance | null, now = after.get(e.key) ?? null, next = move(before);
         after.set(e.key, before);
         if (before && now && before.release !== now.release && isDeepStrictEqual(next, move(now))) out.push({ version: e.version, command: e.command, key: "same-build/" + e.key, before: null });
@@ -228,11 +249,13 @@ function moveHistory(record: RoomRecord, scene: RoomScene, catalog: RoomCatalog,
 /** A stored record followed to the current releases: the scene as one new revision (an entry that Undo does not offer), its
  *  history moved with it, and the pins it then names. The same record when nothing of it moved. Throws `stays` when the
  *  scene cannot follow. `pins`: the releases the scene names now. */
-export function currentBuilds(record: RoomRecord, catalog: RoomCatalog, pins: Pin[] = []): { record: RoomRecord; pins: Pin[]; limited: number; counts: Counts } {
+export function currentBuilds(record: RoomRecord, catalog: RoomCatalog, pins: Pin[] = record.doc.lock): { record: RoomRecord; pins: Pin[]; limited: number; counts: Counts } {
   const { scene, pins: next, counts, renames } = followScene(record.scene, catalog, pins), moved = scene !== record.scene;
   let history = moveHistory(record, scene, catalog, pins, renames);
   if (!moved && isDeepStrictEqual(history, record.history)) return { record, pins: next, limited: 0, counts };
-  const version = record.scene.version + (moved ? 1 : 0), cut = history.length < record.history.length;
+  const version = record.doc.version + (moved ? 1 : 0), cut = history.length < record.history.length;
   if (moved) history = [...history, { version, command: "builds.current", key: "builds", before: null }].slice(-ROOM_HISTORY);
-  return { record: { ...record, scene: moved ? { ...scene, version } : scene, history, ...(cut ? { historyStart: version - history.length } : {}) }, pins: next, limited: counts.limited, counts };
+  // the followed flat scene written into the tree (TEMPORARY: the follow moves onto the tree in D2)
+  const doc = moved ? { ...followedDoc(record.doc, scene, catalog.editions), version } : record.doc;
+  return { record: recordOf(doc, history, catalog.editions, cut ? version - history.length : record.historyStart), pins: next, limited: counts.limited, counts };
 }

@@ -58,19 +58,19 @@ try {
   const s0 = await read(), at = (id: string) => s0.instances.find((i: any) => i.id === id), label = (id: string) => at(id).label as string;
   const chair = s0.people.find((p: any) => p.sit).seat as string, standing = s0.people.find((p: any) => p.stand);
   const edits: [string, string, object][] = [
-    ["an unrelated object moved", "instances.move", { instance: "display-a", x: at("display-a").x + .05 }],
-    ["the station moved", "instances.move", { instance: "station-a", y: at("station-a").y + .05 }],
-    ["the chair moved", "instances.move", { instance: chair, yaw: at(chair).yaw + 2 }],
+    ["an unrelated object moved", "parts.move", { part: "display-a", x: at("display-a").x + .05 }],
+    ["the station moved", "parts.move", { part: "station-a", y: at("station-a").y + .05 }],
+    ["the chair moved", "parts.move", { part: chair, yaw: at(chair).yaw + 2 }],
     ["a joint of the station", "pose.set", { instance: "station-a", member: "J_mon_height", value: .02 }],
     ["the seated person's body", "person.set", { person: s0.people.find((p: any) => p.seat === "station-a").id, body: { stature: 1800 } }],
     ["the standing person's spot", "person.set", { person: standing.id, stand: { heading: standing.stand.heading + 5 } }],
     ["the ceiling lights", "lighting.set", { ceiling: { intensity: 1.2, countX: 2 } }],
     ["one station's lamps and every lamp", "lighting.set", { lamps: { intensity: .8 } }],
     ["the room's width", "room.set", { width: s0.room.width + .5 }],
-    ["a new object", "instances.add", { instance: "extra", label: "Extra display", release: at("display-a").release, x: 1.2, y: 1.2 }],
+    ["a new object", "parts.add", { part: "extra", label: "Extra display", release: at("display-a").release, x: 1.2, y: 1.2 }],
     ["a new person", "person.add", { stand: { x: 2.2, y: 1.2, heading: 90 } }],
     ["a person seated elsewhere removed", "person.remove", { person: s0.people.find((p: any) => p.seat === "station-b").id }],
-    ["the new object removed", "instances.remove", { instance: "extra" }],
+    ["the new object removed", "parts.remove", { part: "extra" }],
     ["undone", "undo", {}],
     ["everything back to neutral", "scene.reset", {}],
   ];
@@ -94,7 +94,7 @@ try {
     await page.evaluate("window.__node = document.querySelector('.rm-scroll .rm-section:last-of-type') ?? document.querySelector('.rm-scroll').lastElementChild; true");
     for (const [what, id, args] of edits) {
       v = await edit(id, args); await revision(page, v);
-      if (id === "instances.move" && (args as any).instance === "display-a") assert.equal(await page.evaluate("window.__node.isConnected"), true, who + ": an unrelated edit built the panel's last part anew");
+      if (id === "parts.move" && (args as any).part === "display-a") assert.equal(await page.evaluate("window.__node.isConnected"), true, who + ": an unrelated edit built the panel's last part anew");
       await open(); await same(what, who);
     }
   }
@@ -107,7 +107,7 @@ try {
   let b = await counts(page);
   assert(b.renders > a.renders, "a selection is drawn"); assert.equal(b.shadows, a.shadows, "selecting redrew the shadow maps");
   const programs = b.programs;
-  for (let i = 0; i < 4; i++) await revision(page, v = await edit("instances.move", { instance: "display-a", x: at("display-a").x + .02 * i }));
+  for (let i = 0; i < 4; i++) await revision(page, v = await edit("parts.move", { part: "display-a", x: at("display-a").x + .02 * i }));
   await still(page);
   a = await counts(page);
   assert(a.shadows > b.shadows, "a moved object redraws the shadow maps"); assert.equal(a.programs, programs, "edits while something is selected built shader programs");

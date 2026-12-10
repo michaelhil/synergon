@@ -97,7 +97,7 @@ async function publicServer(): Promise<string> {
     const send = async (path: string, body: unknown) => { from++; return await (await fetch("http://127.0.0.1:" + port + path, { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1", "x-forwarded-for": `10.1.${from}.1` }, body: JSON.stringify(body) })).json() as any; };
     const { scene } = await send("/api/projects/command", { id: "demo.open", args: {} }), path = "/api/scenes/" + scene;
     const state = await (await fetch("http://127.0.0.1:" + port + path + "/state")).json() as any, item = state.instances.find((i: any) => i.id === "display-a");
-    let n = 0; const move = async () => { const r = await send(path + "/command", { id: "instances.move", args: { instance: item.id, x: item.x - .001 * ++n } }); assert(r.ok, JSON.stringify(r)); return r.version as number; };
+    let n = 0; const move = async () => { const r = await send(path + "/command", { id: "parts.move", args: { part: item.id, x: item.x - .001 * ++n } }); assert(r.ok, JSON.stringify(r)); return r.version as number; };
     // in the plan: this is about the stream, not the picture
     const page = await browser.page("http://127.0.0.1:" + site.port + "/workspaces/" + scene + "#" + new URLSearchParams({ view: JSON.stringify({ mode: "plan", selected: null, member: null }) })); await page.viewport(1200, 800);
     const revision = (v: number, ms = 20_000) => page.waitFor(`document.querySelector('.rm-version')?.textContent === 'Revision ${v}'`, "revision " + v + " on the public server", ms);
@@ -148,7 +148,7 @@ try {
   const shown = (id: string) => page.waitFor(`document.querySelector('.rv-orbit')?.dataset.objects?.split(' ').includes('${id}') && document.querySelector('.rv-stage').dataset.look === 'full'`, id + " drawn", 60_000);
   await shown("display-a");
   const item = (await state()).instances.find((i: any) => i.id === "display-a");
-  await revision(await edit("instances.move", { instance: "display-a", x: item.x + .1 }));
+  await revision(await edit("parts.move", { part: "display-a", x: item.x + .1 }));
   await page.waitFor("!document.querySelector('[title=\"Undo latest change\"]').disabled", "Undo offered");
 
   // the server stops; the web server answers 502; somebody edits while the page is cut off
@@ -157,7 +157,7 @@ try {
   const stopped = Date.now();
   while (down < 2) { assert(Date.now() - stopped < 15_000, "the page did not try again: " + down + " tries"); await Bun.sleep(50); }
   service = await start();
-  const missed = await edit("instances.move", { instance: "display-a", x: item.x + .2 }), back = Date.now();
+  const missed = await edit("parts.move", { part: "display-a", x: item.x + .2 }), back = Date.now();
   await revision(missed, 32_000);
   const took = (Date.now() - back) / 1000;
   await says("Live");
@@ -165,7 +165,7 @@ try {
   // ... and the stream carries the next edit, which places an asset of a release the page has never heard of
   hidden = "";
   const release = ((await (await fetch(service.url.origin + "/api/catalog")).json()) as any).releases.find((r: any) => !r.retained && !r.layer && !used.has(r.id) && r.kind === "display").id;
-  await revision(await edit("instances.add", { instance: "newer", label: "Newer display", release, x: 1, y: 1 }));
+  await revision(await edit("parts.add", { part: "newer", label: "Newer display", release, x: 1, y: 1 }));
   await shown("newer");
   assert.match(await page.evaluate("document.querySelector('.rm-object-list').innerText"), /Newer display/);
 
@@ -174,10 +174,10 @@ try {
   const second = service; service = null; second.close(); await says("Reconnecting"); service = await start();
   await says("Live", 32_000);
   asked.length = 0;
-  let v = await edit("instances.move", { instance: "display-a", x: item.x + .3 }); await revision(v);
+  let v = await edit("parts.move", { part: "display-a", x: item.x + .3 }); await revision(v);
   assert.equal(await undo(), true, "undoable false: Undo is not offered");
   undoable = true;
-  v = await edit("instances.move", { instance: "display-a", x: item.x + .4 }); await revision(v);
+  v = await edit("parts.move", { part: "display-a", x: item.x + .4 }); await revision(v);
   assert.equal(await undo(), false, "undoable true: Undo is offered");
   // the page's own edit: one command, its scene comes over the stream
   await page.evaluate("document.querySelector('[title=\"Undo latest change\"]').click()"); await revision(v + 1);

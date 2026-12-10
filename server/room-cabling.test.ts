@@ -92,7 +92,7 @@ describe("editing", () => {
   });
   test("a removed asset's cables wait (the reply says which) and come back with undo", () => {
     const r = demo();
-    const gone = run(r, "instances.remove", { instance: "display-a" });
+    const gone = run(r, "parts.remove", { part: "display-a" });
     expect(gone.result.layer.cabling.waiting).toEqual(["W010", "W011"]);
     expect(run(gone.record, "layer.list").result.problems.filter((p: any) => p.code === "dangling")).toHaveLength(2);
     const back = run(gone.record, "undo", {});
@@ -100,14 +100,14 @@ describe("editing", () => {
   });
   test("moving an asset changes its cables' lengths with no cabling edit", () => {
     const r = demo(), before = run(r, "layer.list").result.cables.find((c: any) => c.id === "W012").length.total;
-    const moved = run(r, "instances.move", { instance: "wall-display", x: 5 }).record;
+    const moved = run(r, "parts.move", { part: "wall-display", x: 5 }).record;
     expect(run(moved, "layer.list").result.cables.find((c: any) => c.id === "W012").length.total).toBeGreaterThan(before);
   });
 });
 
 describe("storage, transfer and agents", () => {
   test("a stored scene with a malformed tray is refused with the reason: in the scene of parts a tray is a part, checked as any", () => {
-    const stored = JSON.parse(storedRecord(demo(), catalog.editions).text), tray = Object.keys(stored.scene.parts).find(id => stored.scene.parts[id].kind === "tray")!;
+    const stored = JSON.parse(storedRecord(demo()).text), tray = Object.keys(stored.scene.parts).find(id => stored.scene.parts[id].kind === "tray")!;
     stored.scene.parts[tray].points = "broken";
     expect(() => parseRoom(JSON.stringify(stored), catalog.editions)).toThrow(expect.objectContaining({ code: "invalid_scene", message: expect.stringContaining(tray + ": points are 2 to") }));
   });

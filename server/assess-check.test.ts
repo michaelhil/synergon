@@ -450,7 +450,7 @@ test("the allowance counts what has to be solved: other checks or another varian
       const list = await (await api.fetch(new Request(origin + "/api/workspaces"))).json() as any, tree = await (await api.fetch(new Request(origin + "/api/workspaces/" + list.workspaces[0].id))).json() as any;
       const command = "/api/scenes/" + tree.projects[0].scenes[0].id + "/command", answers: boolean[] = [];
       for (let n = 0; n <= own; n++) {
-        expect((await post(command, { id: "instances.move", args: { instance: "display-a", x: 2 + n * 0.01 } })).ok).toBe(true);
+        expect((await post(command, { id: "parts.move", args: { part: "display-a", x: 2 + n * 0.01 } })).ok).toBe(true);
         const reply = await post(command, { id: "assessment.check" });
         answers.push(reply.ok); if (!reply.ok) expect(reply.error.code).toBe("busy");
       }
@@ -553,9 +553,9 @@ test("no id chosen by a caller is in the server's sentences: seats, displays, de
   const at = (id: string) => record.scene.instances.find(i => i.id === id)!;
   // through the commands any visitor has: a station, a display, a desk and a seated person, each with an id of the caller's choosing
   const send = (id: string, args: object) => { record = roomCommand(record, catalog, { id, args }).record; };
-  send("instances.add", { release: at("display-a").release, instance: DISPLAY, label: HOSTILE + " screen", x: at("display-a").x, y: at("display-a").y + 1.2, yaw: at("display-a").yaw });
-  send("instances.add", { release: at("station-b").release, instance: STATION, x: at("station-b").x, y: at("station-b").y + 1.6, yaw: at("station-b").yaw });
-  send("instances.add", { release: at("desk-a").release, instance: DESK, x: at("desk-a").x, y: at("desk-a").y - 1.6, yaw: at("desk-a").yaw });
+  send("parts.add", { release: at("display-a").release, part: DISPLAY, label: HOSTILE + " screen", x: at("display-a").x, y: at("display-a").y + 1.2, yaw: at("display-a").yaw });
+  send("parts.add", { release: at("station-b").release, part: STATION, x: at("station-b").x, y: at("station-b").y + 1.6, yaw: at("station-b").yaw });
+  send("parts.add", { release: at("desk-a").release, part: DESK, x: at("desk-a").x, y: at("desk-a").y - 1.6, yaw: at("desk-a").yaw });
   send("person.add", { person: HOSTILE, label: "passes, says " + HOSTILE, seat: STATION });
   const hostile = structuredClone(record.scene);
   for (const i of hostile.instances) if (!i.label.includes(HOSTILE)) i.label = "Label of " + i.id;

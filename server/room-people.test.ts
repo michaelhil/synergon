@@ -73,11 +73,17 @@ test("person commands: add seated and standing, move, aim at a screen and a pers
   s.call("undo", { version: v1 + 1 }); s.call("undo", { version: v1 });
   expect(s.scene.people.find(p => p.id === "visitor")).toBeUndefined();
   // a standing person's aim at a removed asset waits: the asset can be removed, the aim comes back with undo
-  const removed = roomCommand(s.record, catalog, { id: "instances.remove", args: { instance: "desk-a" } });
+  const removed = roomCommand(s.record, catalog, { id: "parts.remove", args: { part: "desk-a" } });
   expect(removed.record.scene.people.find(p => p.id === "standing-1")!.stand!.aims!.look).toEqual({ instance: "desk-a", member: "S_big_screen_L" });
   expect((roomCommand(removed.record, catalog, { id: "person.measure", args: { person: "standing-1", to: { instance: "station-a", member: "floor" } } }).result as any).metres).toBeGreaterThan(1);
-  // a station someone sits at cannot be removed
-  expect(() => s.call("instances.remove", { instance: "station-a" })).toThrow("Operator A sits at");
+  // a station goes with the person seated in it (step 5: a part goes with what it holds); the reply names the person, and
+  // one undo brings both back, the person in the seat again
+  const seated = s.scene.people.find(p => p.id === "operator-a")!, gone = s.call("parts.remove", { part: "station-a" });
+  expect(gone).toMatchObject({ part: { id: "station-a", removed: true }, removed: ["station-a"], people: [{ id: "operator-a", label: "Operator A" }] });
+  expect(s.scene.people.some(p => p.id === "operator-a") || s.scene.instances.some(i => i.id === "station-a")).toBe(false);
+  expect(s.record.history.at(-1)).toMatchObject({ command: "parts.remove", key: "part/station-a", keys: ["part/station-a", "person/operator-a"] });
+  s.call("undo");
+  expect(s.scene.people.find(p => p.id === "operator-a")).toEqual(seated);
   expect(s.call("person.options", { person: "standing-1" }).postures).toEqual(["standing"]);
   expect(s.call("person.options", {}).presets).toContain("P5 woman");
 });

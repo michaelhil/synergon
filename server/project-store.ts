@@ -8,7 +8,9 @@ import type { Pin } from "../shared/components/src/index.ts";
 import { DESIGN } from "../shared/room-design-names.ts";
 import { currentBuilds, followScene } from "./room-builds.ts";
 import { dropEmbedded, pinNotice, pinsFor, readPins } from "./room-releases.ts";
-import { newRoom, parseRoom, RoomError, sceneShapeOk, storedRecord, type RoomRecord, type RoomTemplate } from "./room-model.ts";
+import { newRoom, parseRoom, recordOf, RoomError, storedRecord, withDoc, type RoomRecord, type RoomTemplate } from "./room-model.ts";
+import { followedDoc, sceneDocOf } from "./scene-bridge.ts";
+import type { SceneDoc } from "../shared/scene.ts";
 import { isId } from "./names.ts";
 import { LIMITS } from "./limits.ts";
 import { id, inspectPackage, invalid, makePackage, markdown, name, object, ProjectError, projectPins, resolvePackage } from "./project-package.ts";
@@ -34,6 +36,13 @@ function nextName(first:string, stem:string, used:string[]) {
   for (let i=used.length+1;;i++) if (!used.includes(stem+" "+i)) return stem+" "+i;
 }
 type EmbeddedRelease = { pin: string; files: ReleaseFiles; release?: unknown };
+/** A flat scene a package or a template still carries, as a scene of parts (TEMPORARY, the bridge, until K's /2 and E). */
+function docOf(scene:RoomScene, editions:RoomCatalog["editions"]):SceneDoc {
+  try { return sceneDocOf(scene,editions); }
+  catch(e) { throw new RoomError("no_release",e instanceof Error?e.message:String(e),"Place assets of editions this installation has a release of."); }
+}
+/** The releases a stored scene or named version names: its pins and its scene's lock. */
+const named = (pins:Pin[]|undefined, doc:SceneDoc):Pin[] => [...(pins??[]),...doc.lock];
 function sameFolder(p:Location) {
   const stat=lstatSync(p.dir,{throwIfNoEntry:false});
   return stat?.isDirectory() && stat.dev===p.device && stat.ino===p.inode;
@@ -149,8 +158,9 @@ export class ProjectStore {
     this.checked=found; this.registry();
     const pause=()=>new Promise<void>(go=>setTimeout(go,pauseMs).unref?.()), over=()=>stopped() || this.checked!==found;
     // readable only once what it names and whether it opens read-only are known: a scene or version on which either fails is not
-    const look=(scene:Pick<RoomScene,"instances"|"people">,pins:Pin[]|undefined)=>{
-      const missing=sceneReleases(scene).some(pin=>!installed.has(pin)), readOnly=!!pinNotice(pins,this.catalog.editions);
+    // a scene whose lock names a release that does not open here is read-only, never "on a missing edition"
+    const look=(scene:Pick<RoomScene,"instances"|"people">,pins:Pin[])=>{
+      const readOnly=!!pinNotice(pins,this.catalog.editions), missing=!readOnly && sceneReleases(scene).some(pin=>!installed.has(pin));
       found.readable++;
       if(missing) found.missingEdition++;
       if(readOnly) found.readOnly++;
@@ -160,15 +170,15 @@ export class ProjectStore {
       if(over()) return;
       if(this.owners.get(ws)!==p) continue;
       const stored=this.readable(p,ws); found.scenes++;
-      if(stored) look(stored.record.scene,stored.pins);
+      if(stored) look(stored.record.scene,named(stored.pins,stored.record.doc));
     }
     for(const p of [...this.index.values()]) for(const v of existsSync(join(p.dir,"versions"))?fileIds(join(p.dir,"versions")):[]) {
       await pause();
       if(over()) return;
       found.versions++;
       try {
-        const raw=JSON.parse(load(join(p.dir,"versions",v+".json")));
-        if(object(raw) && sceneShapeOk(raw.scene)) look(raw.scene,readPins(raw.pins));
+        const raw=JSON.parse(load(join(p.dir,"versions",v+".json"))), record=this.versionRecord(raw);
+        look(record.scene,named(readPins(raw.pins),record.doc));
       } catch { /* counted as unreadable */ }
     }
     found.done=true;
@@ -300,7 +310,7 @@ export class ProjectStore {
     return {portableId:id(raw.portableId),sourceRevision:Number(raw.sourceRevision),...(pins?{pins}:{}),record};
   }
   /** The plain notice that opens a scene read-only, when a release it names does not open and verify here (pinNotice). */
-  notice(stored:StoredScene) { return pinNotice(stored.pins,this.catalog.editions); }
+  notice(stored:StoredScene) { return pinNotice(named(stored.pins,stored.record.doc),this.catalog.editions); }
   /** Why the scene opens read-only, if it does: for the page that shows it (room-api /meta). */
   readOnly(ws:string) { const p=this.owner(ws), stored=p && this.readable(p,ws); return stored ? this.notice(stored) : undefined; }
   private versionPins(p:Location,v:string) {
@@ -312,16 +322,27 @@ export class ProjectStore {
    *  one atomic write. Returns the record as a later read gives it, which is what is published and answered. `editions`:
    *  where the scene's builds have their releases (an import's, before they are added to the installation's). */
   private writeScene(file:string, head:{portableId:string;sourceRevision:number}, record:RoomRecord, held?:Pin[], text?:string, editions=this.catalog.editions):RoomRecord {
-    text??=storedRecord(record,editions).text;
+    text??=storedRecord(record).text;
     const pins=this.pinsFor(record.scene,held), read=parseRoom(text,editions);
     atom(file,storedText({...head,...(pins?{pins}:{})},text));
     return read;
   }
-  /** The one writer of a named version's file: {id, name, scene, pins} in one atomic write. A package and every earlier release
-   *  get {id, name, scene} (versions). */
-  private writeVersion(file:string, v:NamedVersion, held?:Pin[]) {
-    const pins=this.pinsFor(v.scene,held);
-    write(file,{id:v.id,name:v.name,scene:v.scene,...(pins?{pins}:{})});
+  /** The one writer of a named version's file: {id, name, scene, pins} in one atomic write, the scene a scene of parts
+   *  (synergon-scene/1) as a stored scene's is (step 5). A package gets {id, name, scene} with the flat scene (versions). */
+  private writeVersion(file:string, v:{id:string;name:string}, doc:SceneDoc, held?:Pin[], editions=this.catalog.editions) {
+    const pins=this.pinsFor(this.versionRecord({scene:doc},editions).scene,held);
+    write(file,{id:v.id,name:v.name,scene:doc,...(pins?{pins}:{})});
+  }
+  /** A named version's scene as a stored scene's is read (parseRoom: the form, its lock, the room's shape), with the flat
+   *  scene derived from it. Throws when it is not well formed. */
+  private versionRecord(raw:unknown, editions=this.catalog.editions):RoomRecord {
+    if(!object(raw) || !object(raw.scene)) throw new RoomError("invalid_scene","The named version holds no scene.","Recover a complete copy of this version.");
+    const version=(raw.scene as {version?:unknown}).version;
+    return parseRoom(JSON.stringify({scene:raw.scene,history:[],historyStart:Number.isSafeInteger(version)?version:0}),editions);
+  }
+  /** The named versions as they are stored: each with its scene's record. */
+  private storedVersions(p:Location) {
+    return fileIds(join(p.dir,"versions")).map(v=>{ const raw=JSON.parse(load(join(p.dir,"versions",v+".json"))); return {id:String(raw.id),name:String(raw.name),record:this.versionRecord(raw)}; });
   }
   private scenes(p:Location, editions=this.catalog.editions) {return p.workspaces.map(ws=>this.scene(p,ws,editions));}
   /** The scene, or null and one more in the count when it cannot be read. */
@@ -332,9 +353,10 @@ export class ProjectStore {
   /** For menus and lists: one unreadable scene must not hide its neighbours. A package or a comparison takes `scenes`, which
    *  refuses, so that nothing is left out of a copy in silence. */
   private readableScenes(p:Location) {return p.workspaces.flatMap(ws=>this.readable(p,ws)??[]);}
-  /** The named versions as a package carries them: {id, name, scene}, without the releases they name. */
+  /** The named versions as a package carries them: {id, name, scene} with the flat scene (until K's /2), without the releases
+   *  they name. */
   private versions(p:Location):NamedVersion[] {
-    return fileIds(join(p.dir,"versions")).map(v=>{ const {id,name,scene}=JSON.parse(load(join(p.dir,"versions",v+".json"))); return {id,name,scene}; });
+    return this.storedVersions(p).map(v=>({id:v.id,name:v.name,scene:v.record.scene}));
   }
   private attachment(p:Location) {
     const path=join(p.dir,"assessment.json");
@@ -361,7 +383,7 @@ export class ProjectStore {
     const ws=changed.scene.id, p=this.owner(ws); if(!p) throw missing("scene");
     const refused=this.notice(stored);
     if (refused) throw new RoomError("read_only",refused,"Make a copy of the scene on an installation that has those releases.");
-    const {record,text}=storedRecord(changed,this.catalog.editions);
+    const {record,text}=storedRecord(changed);
     if (this.publicMode) {
       // The limit is on the scene itself. Its undo history is bounded on its own (storedRecord) and not counted, or a scene
       // would lock after 157 cabling edits. A scene over the limit may still be made smaller.
@@ -414,22 +436,22 @@ export class ProjectStore {
   private renewVersion(p:Location, v:string):Renewal {
     const path=join(p.dir,"versions",v+".json");
     if(!existsSync(path)) return {state:"same",limited:0};
-    let raw; try { raw=JSON.parse(load(path)); } catch { return {state:"unreadable",limited:0}; }
-    // as the self-check reads it: a version whose scene's assets and people are not as a stored scene's must be is not read
-    if(!object(raw) || !sceneShapeOk(raw.scene)) return {state:"unreadable",limited:0};
-    const held=this.versionPins(p,v);
-    const refused=pinNotice(held,this.catalog.editions);
+    // as the self-check reads it: a version whose scene is not as a stored scene's must be is not read
+    let raw, record:RoomRecord;
+    try { raw=JSON.parse(load(path)); record=this.versionRecord(raw); } catch { return {state:"unreadable",limited:0}; }
+    const held=this.versionPins(p,v), version={id:String(raw.id),name:String(raw.name)};
+    const refused=pinNotice(named(held,record.doc),this.catalog.editions);
     if(refused) { this.note("releases",v,new Error(refused)); return {state:"stays",limited:0,why:refused}; }
-    const scene=raw.scene as unknown as RoomScene, version={id:raw.id,name:raw.name,scene} as NamedVersion;
+    const scene=record.scene;
     try {
       const {scene:moved,pins,counts}=followScene(scene,this.catalog,held), next=pins;
       if(moved===scene && samePins(next,held)) return {state:"same",limited:0};
-      this.writeVersion(path,{...version,scene:moved},next);
+      this.writeVersion(path,version,moved===scene?record.doc:followedDoc(record.doc,moved,this.catalog.editions),next);
       return {state:moved===scene?"pinned":"moved",limited:counts.limited,renamed:counts.renamed};
     } catch(e) {
       if(!(e instanceof RoomError)) throw e;
       this.note("builds",v,e);
-      if(!samePins(this.pinsFor(scene,held),held)) this.writeVersion(path,version,held);
+      if(!samePins(this.pinsFor(scene,held),held)) this.writeVersion(path,version,record.doc,held);
       return {state:"stays",limited:0,why:e.message};
     }
   }
@@ -440,7 +462,9 @@ export class ProjectStore {
     if(existsSync(path)) {
       const entries:EmbeddedRelease[]=JSON.parse(load(path)), texts=["scenes","versions"].flatMap(sub=>fileIds(join(p.dir,sub)).map(f=>load(join(p.dir,sub,f+".json"))));
       if(existsSync(join(p.dir,"assessment.json"))) texts.push(load(join(p.dir,"assessment.json")));
-      const needed=entries.filter(e=>texts.some(t=>t.includes(e.pin)));
+      // a scene of parts names a release by its digest (its lock), an older file the build by its pin
+      const digest=(e:EmbeddedRelease)=>{ const d=(e.release as {digest?:unknown}|undefined)?.digest; return typeof d==="string"&&d?d:undefined; };
+      const needed=entries.filter(e=>texts.some(t=>t.includes(e.pin) || (digest(e)!==undefined && t.includes(digest(e)!))));
       if(needed.length!==entries.length) {
         for (const e of entries) if (!needed.includes(e)) dropEmbedded(this.catalog.editions,e.pin);
         if(needed.length) write(path,needed); else rmSync(path);
@@ -502,10 +526,10 @@ export class ProjectStore {
         write(join(stage,"project.json"),{format:PROJECT_FORMAT,id:project.id,name:project.name,workspace,...(copiedFrom?{copiedFrom}:{})});
         atom(join(stage,"project.md"),project.markdown);
         for(const scene of project.scenes) {
-          const live=randomUUID(), record={scene:{...scene,id:live,version:0},history:[]};
+          const live=randomUUID(), record=recordOf(docOf({...scene,id:live,version:0},editions),[],editions);
           this.writeScene(join(stage,"scenes",live+".json"),{portableId:scene.id,sourceRevision:scene.version},record,undefined,undefined,editions);
         }
-        for(const v of project.versions) this.writeVersion(join(stage,"versions",v.id+".json"),v);
+        for(const v of project.versions) this.writeVersion(join(stage,"versions",v.id+".json"),v,docOf(v.scene,editions),undefined,editions);
         if(project.assessment!==undefined) write(join(stage,"assessment.json"),project.assessment);
         retainEmbedded(stage,deps);
         renameSync(stage,dest);
@@ -544,7 +568,7 @@ export class ProjectStore {
         const stored=this.readable(p,ws);
         if(!stored) throw new ProjectError("not_demo","That demo scene cannot be read.","Call demo.open without a scene for a new demo.",404);
         const next=stored.record.scene.version+1, fresh=newRoom(ws,"Control room",this.catalog,this.demoTemplate);
-        const record:RoomRecord={scene:{...fresh.scene,id:ws,version:next},history:[],historyStart:next};
+        const record=recordOf({...fresh.doc,id:ws,version:next},[],this.catalog.editions,next);
         this.publish(this.writeScene(join(p.dir,"scenes",ws+".json"),{portableId:stored.portableId,sourceRevision:next},record));
         return {scene:ws,reset:true};
       }
@@ -579,7 +603,7 @@ export class ProjectStore {
     }
     if(command==="scene.rename") {
       const ws=id(a.scene), title=name(a.name);
-      const record=this.edit(ws,old=>({...old,scene:{...old.scene,name:title}}));
+      const record=this.edit(ws,old=>withDoc(old,{...old.doc,name:title},this.catalog.editions));
       this.publish(record);
       return {id:ws,name:title};
     }
@@ -610,10 +634,10 @@ export class ProjectStore {
       // a read-only scene is written by nothing, a named version of it included (it would hold releases this installation cannot open)
       const refused=this.notice(stored);
       if(refused) throw new ProjectError("read_only",refused,"Make a copy of the scene on an installation that has those releases.",409);
-      const v:NamedVersion={id:randomUUID(),name:name(a.name),scene:source(stored)};
-      this.writeVersion(join(p.dir,"versions",v.id+".json"),v,stored.pins);
+      const v={id:randomUUID(),name:name(a.name)}, doc:SceneDoc={...stored.record.doc,id:stored.portableId,version:stored.sourceRevision};
+      this.writeVersion(join(p.dir,"versions",v.id+".json"),v,doc,stored.pins);
     } else if(command==="project.restore" || command==="project.compare") {
-      const versions=this.versions(p), key=id(a.version), version=versions.find(v=>v.id===key);
+      const stored_=this.storedVersions(p), versions=stored_.map(v=>({id:v.id,name:v.name,scene:v.record.scene})), key=id(a.version), version=versions.find(v=>v.id===key);
       if(!version) throw missing("named version");
       const stored=this.scenes(p).find(s=>s.portableId===version.scene.id);
       if(!stored) throw missing("scene");
@@ -624,16 +648,14 @@ export class ProjectStore {
       }
       if(a.expectedVersion!==stored.record.scene.version) throw conflict("The scene changed or its revision was omitted.","Read its current revision before restoring.");
       for(const pin of sceneReleases(version.scene)) if(!this.catalog.releases.some(r=>r.id===pin)) throw new ProjectError("missing_release","Missing "+pin,"Install its exact release before restoring.");
-      const named=this.versionPins(p,version.id), refused=pinNotice(named,this.catalog.editions)??this.notice(stored);
+      const doc=stored_.find(v=>v.id===key)!.record.doc, pins=this.versionPins(p,version.id), refused=pinNotice(named(pins,doc),this.catalog.editions)??this.notice(stored);
       if(refused) throw new ProjectError("read_only",refused,"Restore it on an installation that has those releases.",409);
       const next=stored.record.scene.version+1;
       // design mode's decisions are today's, not the version's: they stay (a confirmation whose value the version changes
       // reads as changed)
-      const layers={...version.scene.layers}, design=stored.record.scene.layers?.[DESIGN];
-      if(design!==undefined) layers[DESIGN]=design; else delete layers[DESIGN];
-      const {layers:_,...rest}=version.scene;
-      const record:RoomRecord={scene:{...rest,...(Object.keys(layers).length?{layers}:{}),id:stored.record.scene.id,version:next},history:[],historyStart:next};
-      this.publish(this.writeScene(join(p.dir,"scenes",record.scene.id+".json"),{portableId:stored.portableId,sourceRevision:next},record,named));
+      const {design:_,...rest}=doc, design=stored.record.doc.design;
+      const record=recordOf({...rest,...(design!==undefined?{design}:{}),id:stored.record.doc.id,version:next},[],this.catalog.editions,next);
+      this.publish(this.writeScene(join(p.dir,"scenes",record.scene.id+".json"),{portableId:stored.portableId,sourceRevision:next},record,pins));
     } else if(command==="project.export") {
       return this.withSnapshot(p,(s,pins)=>makePackage(s,pins,this.catalog,(a.defaultMode??"embed") as ReleaseMode,(a.modes??{}) as Record<string,ReleaseMode>));
     } else throw invalid("Unknown project command.");

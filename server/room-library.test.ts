@@ -55,13 +55,13 @@ test("installed station's off-axis grip and seated eye follow one host through 9
   };
   const floor = (instance:string) => ({instance,member:"floor"});
   const a = "station-a", b = "station-b", screen = {instance:a,member:"S_mon_screen"};
-  execute("instances.move",{instance:a,x:0,y:0,yaw:0});
-  execute("instances.move",{instance:b,x:3,y:4,yaw:0});
+  execute("parts.move",{part:a,x:0,y:0,yaw:0});
+  execute("parts.move",{part:b,x:3,y:4,yaw:0});
   expect(execute("measure.distance",{from:floor(a),to:floor(b)}).metres).toBeCloseTo(5,10);
   execute("person.set",{person:"operator-a",aims:{look:"S_mon_screen",right_hand:{mode:"touch",target:"D_grip_R"}}});
   const before = execute("person.measure",{person:"operator-a",to:screen}).metres;
   expect(before).toBeGreaterThan(.1);
-  execute("instances.move",{instance:a,x:2,y:3,yaw:90});
+  execute("parts.move",{part:a,x:2,y:3,yaw:90});
   const after = execute("person.measure",{person:"operator-a",to:screen}).metres;
   expect(after).toBeCloseTo(before,10);
   const p = execute("measure.distance",{from:floor(b),to:{instance:a,member:"D_grip_R"}}).to.point;
@@ -96,7 +96,7 @@ test("scoped discovery reports the posed direction and footprint of just the cho
   expect(original.footprintRoom).toHaveLength(4);
   expect(original.joints[0].axis).toEqual([1,0,0]);
   expect(original.joints[0].axisRoom[1]).toBeCloseTo(1,8);
-  call("instances.move",{instance:"station-b",yaw:35});
+  call("parts.move",{part:"station-b",yaw:35});
   call("pose.set",{instance:"station-b",member:"J_seat_swivel",value:.17,allowAssumed:true});
   const result=call("discover",query).instances[0], joint=result.joints[0];
   expect(result.footprintRoom).not.toEqual(original.footprintRoom);
@@ -137,7 +137,7 @@ test("the operator desk is a desk in the library and the demo room: placed clear
     const gap=Math.hypot(...[0,1].map(k=>Math.max(0,other.min[k]-own.max[k],own.min[k]-other.max[k])));
     expect(gap).toBeGreaterThan(.5);
   }
-  const door=call("measure.clearance",{instance:"desk-a"});
+  const door=call("measure.clearance",{part:"desk-a"});
   expect(door.opening.metres).toBeCloseTo(record.scene.room.door.width,9);
   expect(door.opening.blockers).toEqual([]);
   expect(door.metres).toBeGreaterThan(4);

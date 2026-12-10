@@ -101,7 +101,7 @@ const CASES: Record<string, () => Promise<void>> = {
     const all = (await (await fetch(`${site}/api/scenes/${alone}/state`)).json()) as any; for (const p of all.people) if (p.id !== "operator-a") await command("person.remove", { person: p.id });
     const ONE = "document.querySelector('.rv-stage')?.dataset.people === 'operator-a' && document.querySelector('.rv-stage').dataset.look === 'full'", page = await open(alone);
     await page.waitFor(ONE, "one person and the full look", 60_000); await page.evaluate("window.__slow = 900");
-    await command("person.set", { person: "operator-a", stand: { x: 6, y: 6, heading: 90 } }); await Bun.sleep(350); const chair = all.instances.find((i: any) => i.id === "display-a"); await command("instances.move", { instance: "display-a", x: chair.x + .1 });
+    await command("person.set", { person: "operator-a", stand: { x: 6, y: 6, heading: 90 } }); await Bun.sleep(350); const chair = all.instances.find((i: any) => i.id === "display-a"); await command("parts.move", { part: "display-a", x: chair.x + .1 });
     await Bun.sleep(1200); await page.waitFor(ONE, "the full look after somebody stood up and something moved", 20_000);
     const n = (await counts(page)).renders; await Bun.sleep(800); assert.equal((await counts(page)).renders, n, "the view at rest draws nothing"); await page.close();
   },
@@ -143,7 +143,7 @@ const CASES: Record<string, () => Promise<void>> = {
     const before = (await programs(page)).linked, dim = (on: boolean) => page.waitFor(`document.querySelector('.rv-stage').classList.contains('rv-dim') === ${on}`, on ? "the lighting view" : "daylight", 3000);
     await page.evaluate("document.querySelector('.rw-lighting').click()"); await dim(false); await page.evaluate("document.querySelector('.rw-lighting').click()"); await dim(true);
     await command("lighting.set", { ceiling: { countX: 3, countY: 2 } }); await command("lighting.set", { ceiling: { on: false } }); await command("lighting.set", { ceiling: { on: true } });
-    for (const [id, x, y] of [["desk-c", 6.6, 8.5], ["desk-d", 3.5, 10.5]] as const) { await command("instances.add", { release: desk, instance: id, x, y }); await page.waitFor(`document.querySelector('.rv-orbit').dataset.objects.split(' ').includes('${id}')`, id + " drawn", 30_000); }
+    for (const [id, x, y] of [["desk-c", 6.6, 8.5], ["desk-d", 3.5, 10.5]] as const) { await command("parts.add", { release: desk, part: id, x, y }); await page.waitFor(`document.querySelector('.rv-orbit').dataset.objects.split(' ').includes('${id}')`, id + " drawn", 30_000); }
     await still(page);
     assert.equal((await programs(page)).linked - before, 0, "programs linked by the light's switch, the ceiling's changes and two more desks");
     // a returning visitor: a scene opened again, every cache full; a busy machine gets three tries
@@ -193,7 +193,7 @@ const CASES: Record<string, () => Promise<void>> = {
     await still(page); assert.equal(await page.evaluate(memory), held, "geometries and textures after design mode was switched on and off ten times");
     const desk = ((await (await fetch(`${site}/api/scenes/${own}/state`)).json()) as any).instances.find((i: any) => i.id === "desk-a").release;
     await page.evaluate(button + ".click()"); await page.waitFor(worn + " > 100", "design mode on", 10_000);
-    await command("instances.add", { release: desk, instance: "desk-e", x: 6.6, y: 8.5 }); await page.waitFor("document.querySelector('.rv-orbit').dataset.objects.split(' ').includes('desk-e')", "a desk added", 30_000); await still(page);
+    await command("parts.add", { release: desk, part: "desk-e", x: 6.6, y: 8.5 }); await page.waitFor("document.querySelector('.rv-orbit').dataset.objects.split(' ').includes('desk-e')", "a desk added", 30_000); await still(page);
     assert.equal((await programs(page)).linked - on, 0, "programs linked by a desk added while design mode is on");
     assert.deepEqual([...new Set(page.errors)], []);
     numbers += `; design mode ${on - before} programs on, none for its edits and outlines (${lined - unlined} outline pixels)`;

@@ -55,7 +55,7 @@ outlet → cord.
 outlets), the distribution board (twelve 16 A ways, a supply), the equipment rack (24 patch ports, four video outputs of a
 wall controller, a 600 W power inlet). Loads and ratings are typical values, class *assumed*. The assets' geometry did not
 change; adding the port datums gave them new builds, and the earlier builds stay in the library archive (a scene pinned to
-one opens as before, without ports; `instances.swap` takes the new one).
+one opens as before, without ports; `parts.swap` takes the new one).
 
 **Since 2026-12-01**: the video wall (power 2200 W, HDMI in) and the supervisor desk (power
 320 W, one network port, HDMI in) carry ports too, their loads *assumed*; the task chair has none.
@@ -114,7 +114,7 @@ include the legend. The ceiling lights' fixtures are not drawn (since 2026-11-30
 | `layer.connect {from, to?, cable?, via?}` | plan an asset's unconnected ports, or one cable between named ports; ids made by the server |
 | `layer.set {floor?, paths?, links?}` | patch the block (null removes) as one undoable edit |
 
-`instances.remove` and `instances.swap` list cables that now wait (`layer.cabling.waiting`). The agent guide (`/llms.txt`),
+`parts.remove` and `parts.swap` list cables that now wait (`layer.cabling.waiting`). The agent guide (`/llms.txt`),
 the scene MCP server's instructions and the operating Skill (v5) describe the workflow, and a test keeps every scene
 command named in the guide and the Skill. Example, on the small room (template `small`, the demo until 2026-12-01):
 `layer.list` → 24 cables, data tray 2 % and power tray 4 %

@@ -20,7 +20,7 @@ function scene(template: "demo" | "empty" = "empty") {
 /** One station with a person in it, at the given joint values (metres, radians). */
 function station(preset: string, joints: Record<string, number> = {}) {
   const s = scene();
-  s.call("instances.add", { release: catalog.releases.find(r => r.asset === "rig-b")!.id, instance: "rig", label: "Rig" });
+  s.call("parts.add", { release: catalog.releases.find(r => r.asset === "rig-b")!.id, part: "rig", label: "Rig" });
   if (Object.keys(joints).length) s.call("pose.apply", { instance: "rig", values: joints, allowAssumed: true });
   s.call("person.add", { person: "op", label: "Operator", seat: "rig", preset });
   return s;
@@ -107,7 +107,7 @@ describe("in a chair, standing, and who is named", () => {
   });
   test("a chair away from every desk says so; a hand aimed at a target has the aim's reach, not a resting hand's", () => {
     const s = scene("demo");
-    s.call("instances.move", { instance: "chair-b", x: 9.0, y: 4.2 });
+    s.call("parts.move", { part: "chair-b", x: 9.0, y: 4.2 });
     s.call("person.set", { person: "operator-c", aims: { right_hand: { mode: "point", target: { instance: "wall-display", member: "S_screen" } } } });
     const { people: [p] } = s.call("person.report", { person: "operator-c", numbers: true });
     expect(p.numbers.clearance.legs_and_hips_to_desk_mm).toBeNull();

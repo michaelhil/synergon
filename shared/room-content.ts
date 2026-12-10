@@ -25,7 +25,7 @@ export const LIVE_PATTERNS = {
   name: /^[a-z2-7]{26}$/,                        // run name (base32)
   view: /^[A-Za-z0-9._:-]{1,64}$/,               // view id
   run: /^[A-Za-z0-9_-]{1,64}$/,                  // app-side run id (reports, status messages)
-  instance: /^[a-z0-9][a-z0-9_-]{0,79}$/,        // instance id (as instances.add accepts)
+  instance: /^[a-z0-9][a-z0-9_-]{0,79}$/,        // instance id (as parts.add names a part)
   screen: /^S_[A-Za-z0-9_]{1,78}$/,              // S_ member id
 } as const;
 
