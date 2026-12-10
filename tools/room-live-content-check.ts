@@ -329,7 +329,7 @@ try {
     `rest notes shown ${rests5b}, in sight awake ${!!awake5b}, rate-0 messages ${(await zeros()) - zeros5b}`);
 
   // 4b. oblique: Use in the operator's eye view keeps the view; the wall display seen from the seat, at its own angle
-  await command("content.show", { instance: "wall-display", screen: "S_screen", item: "demo", app: "fake", view: "map" });
+  await command("content.show", { part: "wall-display", screen: "S_screen", item: "demo", app: "fake", view: "map" });
   await A.evaluate(`document.querySelector('[aria-label="Return to whole scene"]')?.click()`);
   await until(A, `!document.querySelector('.rv-stage').dataset.focusedAsset`, 5000);
   await press(A, `document.querySelector('[aria-label="Operator’s eye"]')`);
@@ -373,7 +373,7 @@ try {
   await until(B, `(() => { const d = window.__synergonLive(); return ${JSON.stringify(desk)}.every(k => d[k]?.state === 'showing'); })()`, 10_000);
   const loadsA = await loads(A), loadsB = await loads(B), hrefs = await debug(B);
   const t6 = Date.now();
-  await command("content.move", { from: { instance: "desk-a", screen: "S_big_screen_L" }, to: { instance: "desk-a", screen: "S_big_screen_R" } });
+  await command("content.move", { from: { part: "desk-a", screen: "S_big_screen_L" }, to: { part: "desk-a", screen: "S_big_screen_R" } });
   const followed = await until(B, `(() => { const d = window.__synergonLive(); return d['desk-a/S_big_screen_L']?.href === ${JSON.stringify(hrefs["desk-a/S_big_screen_R"]!.href)} && d['desk-a/S_big_screen_R']?.href === ${JSON.stringify(hrefs[bigL]!.href)}; })()`, 2000);
   const tMove = Date.now() - t6;
   const deskBefore = await transforms(A);
@@ -389,12 +389,12 @@ try {
   const wallKey = "wall-display/S_screen", spareKey = "display-a/S_screen", frameOf = (k: string) => `document.querySelector('.rv-frames iframe[data-key="${k}"]')`;
   const wallLoads = (await debug(A))[wallKey]?.loads;
   await A.evaluate(`window.__movedFrame = ${frameOf(wallKey)}`);
-  await command("content.move", { from: { instance: "wall-display", screen: "S_screen" }, to: { instance: "display-a", screen: "S_screen" } });
+  await command("content.move", { from: { part: "wall-display", screen: "S_screen" }, to: { part: "display-a", screen: "S_screen" } });
   const went = await until(A, `(() => { const d = window.__synergonLive(); return !d['${wallKey}'] && d['${spareKey}']?.framed; })()`, 3000);
   const same = await A.evaluate(`!!window.__movedFrame && ${frameOf(spareKey)} === window.__movedFrame`);
   await sleep(300);
   const spareLoads = (await debug(A))[spareKey]?.loads;
-  await command("content.move", { from: { instance: "display-a", screen: "S_screen" }, to: { instance: "wall-display", screen: "S_screen" } });
+  await command("content.move", { from: { part: "display-a", screen: "S_screen" }, to: { part: "wall-display", screen: "S_screen" } });
   const cameBack = await until(A, `(() => { const d = window.__synergonLive(); return !d['${spareKey}'] && d['${wallKey}']?.framed; })()`, 3000);
   const sameBack = await A.evaluate(`!!window.__movedFrame && ${frameOf(wallKey)} === window.__movedFrame`);
   await sleep(300);
@@ -417,7 +417,7 @@ try {
 
   // 8. a page from another origin waits for Show; after Show and a reload it loads at once; a silent app page is Not answering
   const wall = "wall-display/S_screen";
-  await command("content.show", { instance: "wall-display", url: provider.url.origin + "/page" });
+  await command("content.show", { part: "wall-display", url: provider.url.origin + "/page" });
   const waits = await until(A, `window.__synergonLive()['${wall}']?.state === 'awaiting_click' && !window.__synergonLive()['${wall}'].framed`, 4000);
   await objectRow(A, "Wall display");
   await until(A, `document.querySelector('select[aria-label="Selected component"]')`);
@@ -430,12 +430,12 @@ try {
   await drawn(A, seated);
   const atOnce = await until(A, `window.__synergonLive()['${wall}']?.framed && window.__synergonLive()['${wall}'].state !== 'awaiting_click'`, 6000);
   await holesDrawn(A, [wall, ...desk]);   // before the silent page's timeout is waited for
-  await command("content.show", { instance: "display-a", item: "silent", app: "fake" });
+  await command("content.show", { part: "display-a", item: "silent", app: "fake" });
   const silent = await until(A, `window.__synergonLive()['display-a/S_screen']?.state === 'not_answering'`, 8000);
   step(!!waits && /Content from localhost/.test(plate ?? "") && !!shown && !!atOnce && !!silent,
     "another site waits with Content from … and Show, then loads at once after a reload; a silent app page is Not answering", (plate ?? "") + `; waits ${!!waits}, shown ${!!shown}, at once ${!!atOnce}, silent ${!!silent}; ${JSON.stringify(Object.fromEntries(Object.entries(await debug(A)).filter(([k]) => !k.startsWith("desk-a")).map(([k, d]) => [k, d.state + (d.framed ? " framed" : "")])))}`);
   // a refused view: Synergon's own sentence (never the app's raw error text), Retry reloads that screen, Restart stays
-  await command("content.show", { instance: "station-b", screen: "S_ts_screen", item: "broken", app: "fake" });
+  await command("content.show", { part: "station-b", screen: "S_ts_screen", item: "broken", app: "fake" });
   await until(A, `window.__synergonLive()['station-b/S_ts_screen']?.state === 'refused'`, 6000);
   await objectRow(A, "Station B");
   await until(A, `document.querySelector('select[aria-label="Selected component"]')`);
@@ -447,7 +447,7 @@ try {
   const reloaded = await until(A, `(() => { const f = document.querySelector('.rv-frames iframe[data-key="station-b/S_ts_screen"]'); return f && !f.dataset.mark && window.__synergonLive()['station-b/S_ts_screen'].state === 'refused'; })()`, 6000);
   const plainSentence = !!refusedLine && !/AJAX|Error|503|\/map/.test(refusedLine) && /Retry/.test(refusedLine) && /Restart/.test(refusedLine);
   step(plainSentence && !!reloaded, "a refused view says \"This view could not start.\" with Retry (reloads the screen) and Restart; no raw app error", `${(refusedLine ?? "").replace(/\s+/g, " ")}; loads before ${loads0}`);
-  await command("content.clear", { instance: "station-b" });
+  await command("content.clear", { part: "station-b" });
 
   // 9. content.list: seen showing from both browsers with the app's run id
   const runNow = (await debug(B))[bigL]!.run;
@@ -606,7 +606,7 @@ try {
   // 12b. the crash guard: a tab whose page ends while it shows live frames (here Page.crash; on an iPhone, Safari ending
   // a page that uses too much memory and loading it again) comes back with live content off, the switch unticked and
   // the status line saying why; ticked again, the frames return; an ordinary reload then keeps them
-  await command("content.show", { instance: "desk-a", app: "fake", item: "demo" });
+  await command("content.show", { part: "desk-a", app: "fake", item: "demo" });
   const C = await browsers[1]!.page(site + "/workspaces/" + sceneId + "?liveTimeouts=fast");
   await C.viewport(1280, 860);
   const showingC = `(() => { const d = window.__synergonLive?.(); return !!d && Object.values(d).some(x => x.state === 'showing' && x.framed); })()`;
@@ -630,7 +630,7 @@ try {
     "a tab whose page ended while showing live frames loads again with live content off and says why; ticked, they return; a reload keeps them",
     `live ${!!liveC}, marked ${!!markedC}, off ${!!offC}, sentence ${!!whyC}, unticked ${!!untickedC}, back ${!!backC}, kept after a reload ${!!keptC}` + (C.errors.length ? "; " + C.errors.join(" | ") : ""));
   await C.close();
-  await command("content.clear", { instance: "desk-a" });
+  await command("content.clear", { part: "desk-a" });
 
   // 13. nothing logged
   const errs = [...new Set([...A.errors, ...B.errors])];

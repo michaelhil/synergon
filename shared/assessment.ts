@@ -58,19 +58,19 @@ export const runView = (scene:SceneDoc,catalog:Pick<RoomCatalog,"editions">):Sce
 export function bindScene(scene:SceneView,catalog:RoomCatalog):Binding[] {
   // a station's own display is read from its own seated person; any other display from the scene's first seated person
   // (a person in a task chair is not such a reader: this measurement solves the operating posture of a station's seat)
-  const first = scene.people.find(p=>p.seat!==undefined && !p.sit), eye = first ? {instance:first.seat!,member:"eye"} : null;
+  const first = scene.people.find(p=>p.seat!==undefined && !p.sit), eye = first ? {part:first.seat!,member:"eye"} : null;
   const bindings:Binding[] = [];
   for (const instance of scene.assets) {
     const release = catalog.releases.find(r=>r.id===instance.release);
     const member = release && displayCentre(release);
     if (!member) continue;
-    const roles:Record<string,RoomRef> = {displayCentre:{instance:instance.id,member}};
+    const roles:Record<string,RoomRef> = {displayCentre:{part:instance.id,member}};
     const own = scene.people.find(p=>p.seat===instance.id);
-    if (own) roles.eye={instance:instance.id,member:"eye"}; else if (eye) roles.eye=eye;
+    if (own) roles.eye={part:instance.id,member:"eye"}; else if (eye) roles.eye=eye;
     bindings.push({id:"reading/"+instance.id,measure:"eye-display",roles});
   }
   if (!bindings.length) bindings.push({id:"reading/unbound",measure:"eye-display",roles:eye?{eye}:{}});
-  bindings.push({id:"door/threshold",measure:"door-opening",roles:{threshold:{instance:"room",member:"door.threshold"}}});
+  bindings.push({id:"door/threshold",measure:"door-opening",roles:{threshold:{part:"room",member:"door.threshold"}}});
   bindings.push({id:"observation/glare",measure:"observation",roles:{}});
   return bindings;
 }
@@ -105,7 +105,7 @@ function measureDoor(scene:SceneView,catalog:RoomCatalog) {
   return {nominal:span.width,points:[[...span.a,0],[...span.b,0]] as [RoomPoint,RoomPoint],edges:eastward?["door/west-jamb","door/east-jamb"]:["door/first-jamb","door/second-jamb"]};
 }
 function measureDisplay(scene:SceneView,catalog:RoomCatalog,roles:Binding["roles"]) {
-  const host = roles.eye ? scene.byId.get(roles.eye.instance) : undefined, target = roles.displayCentre ? scene.byId.get(roles.displayCentre.instance) : undefined;
+  const host = roles.eye ? scene.byId.get(roles.eye.part) : undefined, target = roles.displayCentre ? scene.byId.get(roles.displayCentre.part) : undefined;
   const seated = host && scene.people.find(p=>p.seat===host.id);
   if (!host || !seated || roles.eye.member!=="eye" || !catalog.eye) return "Bind the eye of a seated operator.";
   if (seated.state.posture!=="operating") return "The eye solver supports the operating posture for this measurement.";
@@ -135,7 +135,7 @@ export function evaluateFinding(rule:Rule,binding:Binding,inputs:RunInputs,catal
   }
   const missing=rule.roles.filter(role=>!Object.hasOwn(binding.roles,role));
   if (missing.length) { finding.reason="Missing role: "+missing.join(", ")+"."; return finding; }
-  if (rule.measure==="door-opening" && (binding.roles.threshold.instance!=="room" || binding.roles.threshold.member!=="door.threshold")) {
+  if (rule.measure==="door-opening" && (binding.roles.threshold.part!=="room" || binding.roles.threshold.member!=="door.threshold")) {
     finding.reason="Bind the threshold of this room."; return finding;
   }
   const geometry=rule.measure==="door-opening" ? measureDoor(scene,catalog) : measureDisplay(scene,catalog,binding.roles);

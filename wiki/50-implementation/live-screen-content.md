@@ -22,7 +22,7 @@ Decision: [D-61](../20-decisions/decision-log.md#d-61). Commands: [remote comman
 
 ## What it is
 
-A **screen** is an `S_` member of a placed asset (a lit surface, [asset contract](../40-method/asset-contract.md)): the operator desk's five displays and its keyboard's touch panel, the wall display, the freestanding display, the rig's monitor and touchscreen. It is addressed as `{instance, screen}`, for example `{"instance": "desk-a", "screen": "S_big_screen_L"}`.
+A **screen** is an `S_` member of a placed asset (a lit surface, [asset contract](../40-method/asset-contract.md)): the operator desk's five displays and its keyboard's touch panel, the wall display, the freestanding display, the rig's monitor and touchscreen. It is addressed as `{part, screen}`, for example `{"part": "desk-a", "screen": "S_big_screen_L"}`.
 
 What a screen can show:
 
@@ -142,10 +142,10 @@ The agent guide `/llms.txt` has a section *Live screen content* with worked exam
 |---|---|
 | `simulation.start {app, item, join?}` | One undoable edit: a new run of the item (or, with `join`, the run with that 26-letter code) on the scene's screens, placed by the layout as in *Simulations* above. Reply: `source`, `run`, `name`, `assigned`, `cleared` |
 | `simulation.stop {app?}` | Every screen of the app (the scene's only app when omitted) back to its built-in picture; `nothing_to_stop` when none shows it |
-| `content.list {instance?}` (also `GET /api/scenes/<id>/content`) | Read: apps with items and views, the allowed public sites and the trusted ones, the scene's sources with their run ids and run codes (`name`), whether content edits are allowed here (`editable`), every screen with size, flat, facing, offered (and why not), what it shows, and **what each open viewer reports** (`seen`); shows waiting for a removed asset |
-| `content.show {instance, screen?, item \| url \| source, app?, view?}` | One undoable edit. Without `screen`, an item's views are distributed; a page goes to the largest screen. Reply: `source`, `run`, `assigned`, `skipped` (with why), `unplaced` |
+| `content.list {part?}` (also `GET /api/scenes/<id>/content`) | Read: apps with items and views, the allowed public sites and the trusted ones, the scene's sources with their run ids and run codes (`name`), whether content edits are allowed here (`editable`), every screen with size, flat, facing, offered (and why not), what it shows, and **what each open viewer reports** (`seen`); shows waiting for a removed asset |
+| `content.show {part, screen?, item \| url \| source, app?, view?}` | One undoable edit. Without `screen`, an item's views are distributed; a page goes to the largest screen. Reply: `source`, `run`, `assigned`, `skipped` (with why), `unplaced` |
 | `content.move {from, to}` | Swaps what two screens show, or moves a show to an empty screen, across assets too |
-| `content.clear {instance?, screen?, source?}` | Built-in pictures again; sources no screen uses are removed; accepts a removed asset's id |
+| `content.clear {part?, screen?, source?}` | Built-in pictures again; sources no screen uses are removed; accepts a removed asset's id |
 | `content.restart {source}` | A fresh run (a new key); undo rejoins the earlier one |
 | `content.set {content}` | Replaces the whole block in one edit, for example a setup copied from another scene; `expectedVersion` required |
 

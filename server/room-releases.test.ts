@@ -137,7 +137,7 @@ describe("following to a new release", () => {
     const scene = demo(), wall = scene.instances.find(i => i.release.startsWith("video-wall@1#"))!;
     wall.pose = { J_mount_height: 0.1 };
     scene.content = { sources: { page: { kind: "page", url: "https://example.org/", label: "x" } }, shows: { [wall.id]: { S_screen: { source: "page" } } } };
-    scene.people.find(p => p.stand)!.stand!.aims = { look: { instance: wall.id, member: "S_screen" } };
+    scene.people.find(p => p.stand)!.stand!.aims = { look: { part: wall.id, member: "S_screen" } };
     return scene;
   }
   type Ends = { links: Record<string, { from: { instance: string; port: string }; to: { instance: string; port: string } }> };
@@ -149,7 +149,7 @@ describe("following to a new release", () => {
     const now = f.scene.instances.find(i => i.id === wall.id)!;
     expect([now.release, now.pose]).toEqual([pin, { J_lift: 0.1 }]);
     expect(f.scene.content!.shows![wall.id]).toEqual({ S_display: { source: "page" } });
-    expect(f.scene.people.find(p => p.stand)!.stand!.aims!.look).toEqual({ instance: wall.id, member: "S_display" });
+    expect(f.scene.people.find(p => p.stand)!.stand!.aims!.look).toEqual({ part: wall.id, member: "S_display" });
     expect([ends(scene.layers!.cabling, wall.id), ends(f.scene.layers!.cabling, wall.id)]).toEqual([["D_port_power", "D_port_video"], ["D_power_in", "D_video_in"]]);
     expect(f.counts.renamed).toBe(4);   // the screen, the lift, the two ports
     expect(f.counts.moved).toBe(1);
@@ -177,7 +177,7 @@ describe("following to a new release", () => {
     const h = currentBuilds(record, catalog).record.history;
     expect((h[0]!.before as RoomScene["content"])!.shows![wall.id]).toEqual({ S_display: { source: "page" } });
     expect(Object.values((h[1]!.before as CablingPrior).connections!).flatMap(c => [c.a, c.b]).filter(e => e.part === wall.id).map(e => e.port).sort()).toEqual(["D_power_in", "D_video_in"]);
-    expect(((h[2]!.before as TreePrior[])[0]!.part as { aims: { look: unknown } }).aims.look).toEqual({ instance: wall.id, member: "S_display" });
+    expect(((h[2]!.before as TreePrior[])[0]!.part as { aims: { look: unknown } }).aims.look).toEqual({ part: wall.id, member: "S_display" });
     expect(((h[3]!.before as TreePrior[])[0]!.part as { pose: object }).pose).toEqual({ J_lift: 0.2 });
     expect(((h[4]!.before as TreePrior[])[0]!.part as { pose: object }).pose).toEqual({ J_lift: 0.3 });
   });
@@ -199,7 +199,7 @@ describe("following to a new release", () => {
     const back = roomCommand(round, catalog, { id: "undo" }).record, followed = followDoc(start.doc, catalog).doc;
     const parts = back.doc.parts as Record<string, { aims?: { look?: unknown }; pose?: unknown }>, ends = Object.values(back.doc.connections ?? {}).flatMap(c => [c.a, c.b]).filter(e => e.part === wall);
     expect([parts["standing-1"]!.aims!.look, parts[wall]!.pose, ends.map(e => e.port).sort(), back.doc.content!.shows![wall]])
-      .toEqual([{ instance: wall, member: "S_display" }, { J_lift: 0.1 }, ["D_power_in", "D_video_in"], { S_display: { source: "page" } }]);
+      .toEqual([{ part: wall, member: "S_display" }, { J_lift: 0.1 }, ["D_power_in", "D_video_in"], { S_display: { source: "page" } }]);
     // the whole scene as the scene followed without the remove: the look, the screen's page, the cables' ends, the lift
     expect(bare(back.doc)).toEqual(bare(followed));
   });
@@ -217,7 +217,7 @@ describe("following to a new release", () => {
     const blind: RoomCatalog = { ...catalog, editions: openEditions(join(root, "blind-" + release.digest.slice(0, 8)), [...others, release]).editions };
     let r = newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo");
     const wall = wallOf(r);
-    r = roomCommand(r, library.catalog, { id: "pose.set", args: { instance: wall, member: "J_mount_height", value: 0.3, allowAssumed: true } }).record;
+    r = roomCommand(r, library.catalog, { id: "pose.set", args: { part: wall, member: "J_mount_height", value: 0.3, allowAssumed: true } }).record;
     r = roomCommand(r, library.catalog, { id: "parts.remove", args: { part: wall } }).record;
     expect(refusal(() => roomCommand(r, blind, { id: "undo" })).code).toBe("missing_release");
     const round = currentBuilds(r, blind).record;
@@ -233,7 +233,7 @@ describe("following to a new release", () => {
     const moved: RoomCatalog = { ...catalog, editions };
     let r = newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo");
     const wall = wallOf(r);
-    r = roomCommand(r, library.catalog, { id: "pose.set", args: { instance: wall, member: "J_mount_height", value: 0.1, allowAssumed: true } }).record;
+    r = roomCommand(r, library.catalog, { id: "pose.set", args: { part: wall, member: "J_mount_height", value: 0.1, allowAssumed: true } }).record;
     r = roomCommand(r, library.catalog, { id: "parts.remove", args: { part: wall } }).record;
     const round = currentBuilds(r, moved).record, priors = round.history.flatMap(e => treePriors(e.before) ?? []).filter(p => idOfKey(p.key) === wall);
     expect(priors.map(p => p.part!.is)).toEqual([now.id, now.id]);
@@ -252,11 +252,11 @@ describe("following to a new release", () => {
     // names of the other edition (S2: the floor display with the video wall's S_display), so the history ends at the swap.
     const s1: RoomRecord[] = [newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo")];
     s1.push(run(s1[0]!, "parts.swap", { part: "wall-display", release: shipped("wall-display").id }));
-    s1.push(run(s1[1]!, "person.set", { person: "standing-1", aims: { look: { instance: "display-a", member: "S_screen" } } }));
+    s1.push(run(s1[1]!, "person.set", { person: "standing-1", aims: { look: { part: "display-a", member: "S_screen" } } }));
     const s2: RoomRecord[] = [newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo")];
-    s2.push(run(s2[0]!, "person.set", { person: "standing-1", aims: { look: { instance: "display-a", member: "S_screen" } } }));
+    s2.push(run(s2[0]!, "person.set", { person: "standing-1", aims: { look: { part: "display-a", member: "S_screen" } } }));
     s2.push(run(s2[1]!, "parts.swap", { part: "display-a", release: shipped("video-wall").id }));
-    s2.push(run(s2[2]!, "person.set", { person: "standing-1", aims: { look: { instance: "wall-display", member: "S_screen" } } }));
+    s2.push(run(s2[2]!, "person.set", { person: "standing-1", aims: { look: { part: "wall-display", member: "S_screen" } } }));
     for (const [states, id, cut] of [[s1, "wall-display", 2], [s2, "display-a", 3]] as const) {
       const round = currentBuilds(states.at(-1)!, catalog).record;
       // S1's scene holds no video wall any more: only its history moves (no builds.current entry)
@@ -266,8 +266,8 @@ describe("following to a new release", () => {
       expect(bare(back.doc)).toEqual(bare(followed));
       // and past the swap there is none
       expect(refusal(() => roomCommand(back, catalog, { id: "undo" })).code).toBe("undo_unavailable");
-      if (id === "display-a") expect(ofPart(back.doc, id)).toEqual({ is: "video-wall@1", look: { instance: id, member: "S_display" }, ends: ["W017:D_power_in", "W018:D_video_in"] });
-      else expect(ofPart(back.doc, id)).toEqual({ is: "wall-display@1", look: { instance: id, member: "S_screen" }, ends: ["W019:D_port_power", "W020:D_port_video"] });
+      if (id === "display-a") expect(ofPart(back.doc, id)).toEqual({ is: "video-wall@1", look: { part: id, member: "S_display" }, ends: ["W017:D_power_in", "W018:D_video_in"] });
+      else expect(ofPart(back.doc, id)).toEqual({ is: "wall-display@1", look: { part: id, member: "S_screen" }, ends: ["W019:D_port_power", "W020:D_port_video"] });
     }
     // a swap between editions the round does not rename stays undoable: the floor display and the wall display
     const kept = currentBuilds(run(newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo"), "parts.swap", { part: "display-a", release: shipped("wall-display").id }), catalog).record;
@@ -282,7 +282,7 @@ describe("following to a new release", () => {
     r = roomCommand(r, library.catalog, { id: "parts.remove", args: { part: "wall-display" } }).record;
     const round = currentBuilds(r, blind).record;
     expect(round.history).toEqual([]);
-    expect(ofPart(round.doc, "wall-display")).toEqual({ is: undefined, look: { instance: "wall-display", member: "S_screen" }, ends: ["W019:D_port_power", "W020:D_port_video"] });
+    expect(ofPart(round.doc, "wall-display")).toEqual({ is: undefined, look: { part: "wall-display", member: "S_screen" }, ends: ["W019:D_port_power", "W020:D_port_video"] });
     const e = refusal(() => roomCommand(round, blind, { id: "parts.add", args: { release: shipped("wall-display").id, part: "wall-display", x: 5, y: 5 } }));
     expect([e.code, e.message]).toEqual(["duplicate_part", expect.stringContaining("wall-display is still named by ")]);
     expect(e.message).toContain("standing-1's look and right hand, standing-2's look, cables W019 and W020");
@@ -382,7 +382,7 @@ describe("a store", () => {
     // (REVIEW-D-2 I-B.1)
     const ghost = Object.entries(bad.record.scene.parts).find(([, p]) => p === part)![0], command = (id: string, args: object = {}) => s.post("scenes/" + s.scene + "/command", { id, args });
     for (const id of ["state", "history.list"]) expect((await command(id)).ok).toBe(true);
-    for (const [id, args] of [["content.list", {}], ["measure.clearance", { part: ghost }], ["person.report", {}], ["person.measure", { person: "operator-a", to: { instance: "station-a", member: "floor" } }],
+    for (const [id, args] of [["content.list", {}], ["measure.clearance", { part: ghost }], ["person.report", {}], ["person.measure", { person: "operator-a", to: { part: "station-a", member: "floor" } }],
       ["discover", {}], ["layer.list", {}], ["design.list", {}], ["assessment.check", {}]] as const) {
       const out = await command(id, args);
       expect([id, out.ok, out.error?.code, out.error?.message]).toEqual([id, false, "read_only", why]);

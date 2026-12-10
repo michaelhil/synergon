@@ -108,7 +108,7 @@ describe("a made-up station, seat, desk and display, with only roles and files",
     expect(own.rests.records.map(r => [r.asset, r.key])).toEqual([["console", "stand.monitor_centre"], ["console", "seat.cushion_top_z_rear"], ["console", "seat.eye_cushion_compression"]]);
     // the assessment's bindings: each display at the member its asset names
     expect(bindScene(viewOf(record, catalog), catalog).filter(b => b.measure === "eye-display").map(b => b.roles.displayCentre)).toEqual([
-      { instance: "console-1", member: "S_mon_screen" }, { instance: "panel-1", member: "D_screen_center" }]);
+      { part: "console-1", member: "S_mon_screen" }, { part: "panel-1", member: "D_screen_center" }]);
   });
 });
 

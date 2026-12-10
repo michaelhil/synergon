@@ -139,8 +139,8 @@ export function sceneShape(x: unknown): RoomScene {
       if (sit.aims !== undefined) {
         fields(sit.aims, ["look", "left_hand", "right_hand"], []);
         const member = (t: unknown) => {
-          fields(t, ["instance", "member"]);
-          if (typeof (t as Record<string, unknown>).instance !== "string" || typeof (t as Record<string, unknown>).member !== "string") throw invalid("Invalid target of a person on a chair.");
+          fields(t, ["part", "member"]);
+          if (typeof (t as Record<string, unknown>).part !== "string" || typeof (t as Record<string, unknown>).member !== "string") throw invalid("Invalid target of a person on a chair.");
         };
         const look = (sit.aims as Record<string, unknown>).look;
         if (look !== undefined) { if (object(look) && "person" in look) { fields(look, ["person"]); if (typeof look.person !== "string") throw invalid("Invalid person target."); } else member(look); }
@@ -162,8 +162,8 @@ export function sceneShape(x: unknown): RoomScene {
         fields(st.aims, ["look", "left_hand", "right_hand"], []);
         const target = (t: unknown) => {
           if (object(t) && "person" in t) { fields(t, ["person"]); if (typeof t.person !== "string") throw invalid("Invalid person target."); return; }
-          fields(t, ["instance", "member"]);
-          if (typeof (t as Record<string, unknown>).instance !== "string" || typeof (t as Record<string, unknown>).member !== "string") throw invalid("Invalid standing target.");
+          fields(t, ["part", "member"]);
+          if (typeof (t as Record<string, unknown>).part !== "string" || typeof (t as Record<string, unknown>).member !== "string") throw invalid("Invalid standing target.");
         };
         if (st.aims.look !== undefined) target(st.aims.look);
         for (const k of ["left_hand", "right_hand"]) {

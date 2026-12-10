@@ -93,7 +93,7 @@ The homepage links to `/llms.txt`, the guide written for AI agents acting on the
 | Find a scene | GET `/api/workspaces`, then GET `/api/workspaces/{workspace}` for its projects and scenes |
 | Read the scene revision and objects | GET `/api/scenes/{id}/state` |
 | Read revision, live viewers, workspace and project | GET `/api/scenes/{id}/meta` |
-| Resolve names or inspect one placement | GET `/api/scenes/{id}/discover?query=monitor` or supply `instance` |
+| Resolve names or inspect one placement | GET `/api/scenes/{id}/discover?query=monitor` or supply `part` |
 | Inspect installed pins or command schemas | GET `/api/catalog` or GET `/api/commands` |
 | Run one operation | POST `/api/scenes/{id}/command` with JSON, `X-Synergon: 1`, `id`, `args` and optional `expectedVersion` |
 | Read what the screens show and what each viewer reports | GET `/api/scenes/{id}/content` (= `content.list`) |
@@ -104,13 +104,13 @@ The homepage links to `/llms.txt`, the guide written for AI agents acting on the
 
 ## Place or adjust an asset remotely
 
-Start with the homepage's agent guide. An unfiltered scene discovery returns the room dimensions, current revision, placed instances with their positions and yaws, and the installed release IDs. Narrow discovery with `instance` and `query` before editing.
+Start with the homepage's agent guide. An unfiltered scene discovery returns the room dimensions, current revision, placed instances with their positions and yaws, and the installed release IDs. Narrow discovery with `part` and `query` before editing.
 
 | Intent | Command and arguments |
 |---|---|
-| Find a seat adjustment on a particular station | `discover {"instance":"station-b","query":"seat"}`. A part lists its associated controls. |
-| Interpret a joint's direction | `discover {"instance":"station-b","query":"J_seat_slide"}`. Read its current `value`, limits, unit by joint type, and `axisRoom` in east/north/up coordinates. The release's authored `frame` describes its forward direction. |
-| Move that seat 20 mm from a neutral setting of zero | `pose.set {"instance":"station-b","member":"J_seat_slide","value":0.02,"allowAssumed":true}`. Supply the discovery revision as `expectedVersion`. Values are absolute. |
+| Find a seat adjustment on a particular station | `discover {"part":"station-b","query":"seat"}`. A part lists its associated controls. |
+| Interpret a joint's direction | `discover {"part":"station-b","query":"J_seat_slide"}`. Read its current `value`, limits, unit by joint type, and `axisRoom` in east/north/up coordinates. The release's authored `frame` describes its forward direction. |
+| Move that seat 20 mm from a neutral setting of zero | `pose.set {"part":"station-b","member":"J_seat_slide","value":0.02,"allowAssumed":true}`. Supply the discovery revision as `expectedVersion`. Values are absolute. |
 | Place another copy | `parts.add` with the source part's exact `release` (or its edition; one the scene already uses takes the build the scene stands on), a fresh `part` ID, `label`, and `x`, `y`, `yaw`. Without `x` and `y` it goes to a free place near the middle of the room (a wall display to a wall), and the reply says where; `no_free_place` when there is none. A place wholly outside the room is refused (`outside_room`), here and in `parts.move`. A desk with its seat as one part: `workstation.add`. `parts.remove` takes what a part holds and names every person removed. Supply initial joint settings in `pose` when required. |
 | Check placement | Scoped `discover` includes `footprintRoom`, the four corners of the release's floor-plan bounding box at the saved placement. Compare it with room boundaries and other objects. `measure.clearance {part}` screens the doorway threshold. |
 
@@ -150,9 +150,9 @@ A scene has its own artificial lighting, saved with the scene and changed with o
 |---|---|---|
 | Ceiling lights | On; lights across and along (1–8 each, evenly spaced); height (default: just under the ceiling); brightness; spread (narrow downlight to wide, diffuse); colour temperature (2200–8000 K); colour (replaces the temperature) | `ceiling: {on, countX, countY, height, intensity, spread, cct, colour}` |
 | Screens | Screens glow and give light; brightness (also how bright they glow) | `screens: {on, intensity}` |
-| Asset lamps | On, brightness, colour for every asset's own lamps (a desk's downlights and light strip); per asset in its card under **Lamps** | `lamps: {on, intensity, colour}`, with `instance` for one asset |
+| Asset lamps | On, brightness, colour for every asset's own lamps (a desk's downlights and light strip); per asset in its card under **Lamps** | `lamps: {on, intensity, colour}`, with `part` for one asset |
 
-A design change is an undoable edit. A simulation sends its values with `"live": true`: every viewer follows at once and the value is stored, but it is not an undoable edit and adds no revision, so it never buries a person's own edits (at most 10 a second per scene). For example `{"instance":"desk-a","lamps":{"colour":"#ff2a1a"},"live":true}` for an alarm: the lit strip and its light both turn red. A viewer in daylight sees a dot on the lamp button when the lighting changes; small discs mark the ceiling lights in the lighting view. Switching the lighting view, changing the ceiling lights or adding a desk builds no shader and shows at once ([the light table](lighting.md#the-light-table-2026-12-03)). A grid uses at most 12 real light sources: a denser grid shows every fixture but is lit by a coarser grid of the same total brightness. Values are visual (relative brightness), not lux; lights cast no shadows except an asset's own downlights, and of those only the first two of a scene since 2026-12-01 ([F-35](../60-lessons/failures-and-fixes.md#f-35)).
+A design change is an undoable edit. A simulation sends its values with `"live": true`: every viewer follows at once and the value is stored, but it is not an undoable edit and adds no revision, so it never buries a person's own edits (at most 10 a second per scene). For example `{"part":"desk-a","lamps":{"colour":"#ff2a1a"},"live":true}` for an alarm: the lit strip and its light both turn red. A viewer in daylight sees a dot on the lamp button when the lighting changes; small discs mark the ceiling lights in the lighting view. Switching the lighting view, changing the ceiling lights or adding a desk builds no shader and shows at once ([the light table](lighting.md#the-light-table-2026-12-03)). A grid uses at most 12 real light sources: a denser grid shows every fixture but is lit by a coarser grid of the same total brightness. Values are visual (relative brightness), not lux; lights cast no shadows except an asset's own downlights, and of those only the first two of a scene since 2026-12-01 ([F-35](../60-lessons/failures-and-fixes.md#f-35)).
 
 ## Live screen content
 

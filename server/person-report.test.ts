@@ -22,7 +22,7 @@ function scene(template: "demo" | "empty" = "empty") {
 function station(preset: string, joints: Record<string, number> = {}) {
   const s = scene();
   s.call("parts.add", { release: catalog.releases.find(r => r.asset === "rig-b")!.id, part: "rig", label: "Rig" });
-  if (Object.keys(joints).length) s.call("pose.apply", { instance: "rig", values: joints, allowAssumed: true });
+  if (Object.keys(joints).length) s.call("pose.apply", { part: "rig", values: joints, allowAssumed: true });
   s.call("person.add", { person: "op", label: "Operator", seat: "rig", preset });
   return s;
 }
@@ -100,7 +100,7 @@ describe("in a chair, standing, and who is named", () => {
     expect(p.numbers.clearance.feet_to_floor.legs_short_of_floor_mm).toEqual({ left: 0, right: 0 });
     expect(Object.keys(p.not_applicable)).toEqual(["sight", "clearance.head"]);
     // the eye is the one person.measure measures from, and the height above the floor is that point's
-    const from = s.call("person.measure", { person: "operator-c", to: { instance: "wall-display", member: "S_screen" } }).from.point;
+    const from = s.call("person.measure", { person: "operator-c", to: { part: "wall-display", member: "S_screen" } }).from.point;
     for (const k of [0, 1, 2]) expect(p.eye_in_room_m[k]).toBeCloseTo(from[k], 3);
     expect(p.numbers.eye.eye_above_floor_m).toBeCloseTo(from[2], 3);
     for (const [group, v] of Object.entries<any>(p.numbers)) if (group !== "aims") expect([group, typeof v.source]).toEqual([group, "string"]);
@@ -109,7 +109,7 @@ describe("in a chair, standing, and who is named", () => {
   test("a chair away from every desk says so; a hand aimed at a target has the aim's reach, not a resting hand's", () => {
     const s = scene("demo");
     s.call("parts.move", { part: "chair-b", x: 9.0, y: 4.2 });
-    s.call("person.set", { person: "operator-c", aims: { right_hand: { mode: "point", target: { instance: "wall-display", member: "S_screen" } } } });
+    s.call("person.set", { person: "operator-c", aims: { right_hand: { mode: "point", target: { part: "wall-display", member: "S_screen" } } } });
     const { people: [p] } = s.call("person.report", { person: "operator-c", numbers: true });
     expect(p.numbers.clearance.legs_and_hips_to_desk_mm).toBeNull();
     expect(p.not_applicable["clearance.desk"]).toContain("no desk");

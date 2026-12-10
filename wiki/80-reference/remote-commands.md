@@ -26,7 +26,7 @@ tags: [reference, agents, mcp, commands, discovery]
 | What is in a workspace? | `GET /api/workspaces/{id}` → `{id,name,projects:[{id,name,scenes:[{id,name}]}]}` |
 | Where is a scene? | `GET /api/scenes/{scene}/meta` → name, revision, live viewers, workspace and project |
 | What do its screens show? | `GET /api/scenes/{scene}/content` (= `content.list`), [below](#live-screen-content) |
-| What is in a scene? | the `state` command: `scene` (the scene of parts as stored) and `placed: {assets, people}` (each in room coordinates, in walk order); `GET /api/scenes/{scene}/state` gives the scene of parts alone; `GET /api/scenes/{scene}/discover?query=monitor` and `&instance=station-a` for exact member and joint IDs |
+| What is in a scene? | the `state` command: `scene` (the scene of parts as stored) and `placed: {assets, people}` (each in room coordinates, in walk order); `GET /api/scenes/{scene}/state` gives the scene of parts alone; `GET /api/scenes/{scene}/discover?query=monitor` and `&part=station-a` for exact member and joint IDs |
 | Which commands and assets exist? | `GET /api/commands` (scene commands with schemas), `GET /api/projects/commands`, `GET /api/catalog` (installed asset releases) |
 
 ## Create and rename
@@ -48,7 +48,7 @@ Local installation only: `project.record`, `project.save`, `project.restore`, `p
 
 ```json
 POST /api/scenes/{scene}/command
-{"id":"pose.set","args":{"instance":"station-a","member":"J_mon_height","value":-0.095},"expectedVersion":0}
+{"id":"pose.set","args":{"part":"station-a","member":"J_mon_height","value":-0.095},"expectedVersion":0}
 ```
 
 | Command | Use |
@@ -60,7 +60,7 @@ POST /api/scenes/{scene}/command
 | `person.report` | what people see, reach and have room for, in words and numbers, each with what it is measured from; [below](#what-a-person-reaches-and-has-room-for) |
 | `measure.distance`, `measure.clearance` | distance between two named points; clearance at the door (`part`, and `door` by its id) |
 | `room.set`, `scene.reset` | room size and openings, and since 2026-12-01 an outline of any shape ([below](#rooms-of-any-outline)); empty the scene |
-| `lighting.set` | the scene's lighting: ceiling light grid, screens, the assets' lamps (per asset with `instance`); see [lighting](../50-implementation/room-layout.md#lighting) |
+| `lighting.set` | the scene's lighting: ceiling light grid, screens, the assets' lamps (per asset with `part`); see [lighting](../50-implementation/room-layout.md#lighting) |
 | `content.list`, `content.show`, `content.move`, `content.clear`, `content.restart`, `content.set` | what the screens show: an app's scenario views or a web page; [below](#live-screen-content) |
 | `layer.list`, `layer.connect`, `layer.set` | the cabling layer: ports, equipment, trays, cables, lengths, fill, problems; [below](#cabling-layer) |
 | `design.list`, `design.set` | design mode: which design decisions of each object are confirmed, deficient, not applicable, delegated or open; [below](#design-mode) |
@@ -126,22 +126,22 @@ An agent can configure, live, what every screen of a scene shows and where it is
 
 | Command | Arguments | Reply |
 |---|---|---|
-| `content.list` (also `GET /api/scenes/{scene}/content[?instance=]`) | `instance?` | `version`, `mode` (`public` or `local`), `viewers`, `apps` (items and views), `publicSites`, `trustedSites` (allowed sites that load without the click), `editable` (false in the public shared example), `sources` (`id`, `kind`, `label`, `app`, `item`, `run`, `name` (the run's 26-letter code), `url`, `screens`), `screens` (`instance`, `screen`, `label`, `size`, `flat`, `facing`, `offered`, `why`, `shows`, `seen`), `waiting` |
+| `content.list` (also `GET /api/scenes/{scene}/content[?part=]`) | `part?` | `version`, `mode` (`public` or `local`), `viewers`, `apps` (items and views), `publicSites`, `trustedSites` (allowed sites that load without the click), `editable` (false in the public shared example), `sources` (`id`, `kind`, `label`, `app`, `item`, `run`, `name` (the run's 26-letter code), `url`, `screens`), `screens` (`instance`, `screen`, `label`, `size`, `flat`, `facing`, `offered`, `why`, `shows`, `seen`), `waiting` |
 | `simulation.start` | `app`, `item`; `join?` (a run's 26-letter code) | `source`, `run`, `name`, `assigned` [{`instance`, `screen`, `view`}], `cleared` |
 | `simulation.stop` | `app?` (the scene's only app when omitted) | `stopped`, `cleared` |
-| `content.show` | `instance`; exactly one of `item` (with `app` if not unique), `url`, `source`; `screen?`; `view?` (only with `screen`) | `source`, `run` (app sources), `assigned` [{`instance`, `screen`, `view`, `previous`}], `skipped` [{…, `why`}], `unplaced` |
-| `content.move` | `from` and `to`, each `{instance, screen}` | `from` and `to` with what each shows now |
-| `content.clear` | `instance?` (also a removed one), `screen?`, `source?` | `cleared`, `removedSources` |
+| `content.show` | `part`; exactly one of `item` (with `app` if not unique), `url`, `source`; `screen?`; `view?` (only with `screen`) | `source`, `run` (app sources), `assigned` [{`instance`, `screen`, `view`, `previous`}], `skipped` [{…, `why`}], `unplaced` |
+| `content.move` | `from` and `to`, each `{part, screen}` | `from` and `to` with what each shows now |
+| `content.clear` | `part?` (also a removed one), `screen?`, `source?` | `cleared`, `removedSources` |
 | `content.restart` | `source` (an app source) | `source`, `run` (new), `previous` |
 | `content.set` | `content` (`{sources, shows}`); `expectedVersion` required | `content`, `waiting` |
 
 ```json
 POST /api/scenes/{scene}/command
-{"id":"content.show","args":{"instance":"desk-a","item":"offsite-power"},"expectedVersion":12}
+{"id":"content.show","args":{"part":"desk-a","item":"offsite-power"},"expectedVersion":12}
 → assigned: dashboard on S_big_screen_L, unit-1 on S_big_screen_R, three more on the small screens;
   skipped: S_keyboard_touch (faces up); unplaced: map
-{"id":"content.show","args":{"instance":"wall-display","url":"https://youtu.be/<video id>"}}
-{"id":"content.move","args":{"from":{"instance":"desk-a","screen":"S_big_screen_L"},"to":{"instance":"desk-a","screen":"S_big_screen_R"}}}
+{"id":"content.show","args":{"part":"wall-display","url":"https://youtu.be/<video id>"}}
+{"id":"content.move","args":{"from":{"part":"desk-a","screen":"S_big_screen_L"},"to":{"part":"desk-a","screen":"S_big_screen_R"}}}
 {"id":"content.restart","args":{"source":"offsite-power"}}
 {"id":"simulation.start","args":{"app":"leitbild","item":"offsite-power"}}   → the layout's screens first, the rest spread; a new run
 {"id":"simulation.start","args":{"app":"fieldwork","item":"quarry-yard","join":"<26-letter code>"}}
@@ -164,7 +164,7 @@ an object added with that id is refused until then).
 
 | Command | Arguments | Reply |
 |---|---|---|
-| `design.list` | `instance?` (an asset, or `room`) | `statuses` (objects per status), `objects` (`id`, `label`, `kind`, `status`, `counts`, `decisions`: `id`, `label`, `value`, `s` and `value`/`by`/`at` (confirmed), `value`/`by`/`at` (deficient), `by`/`at` (na), `owner?`/`due?`/`by`/`at` (delegated), or `was`/`had` with what it had (open, changed since checked); each with the `note?`, `owner?` and `due?` it keeps through every state, and `prev?`), `removed?` (`id`, `kept`, `unsettled`) |
+| `design.list` | `part?` (an asset, or `room`) | `statuses` (objects per status), `objects` (`id`, `label`, `kind`, `status`, `counts`, `decisions`: `id`, `label`, `value`, `s` and `value`/`by`/`at` (confirmed), `value`/`by`/`at` (deficient), `by`/`at` (na), `owner?`/`due?`/`by`/`at` (delegated), or `was`/`had` with what it had (open, changed since checked); each with the `note?`, `owner?` and `due?` it keeps through every state, and `prev?`), `removed?` (`id`, `kept`, `unsettled`) |
 | `design.set` | `object`, `decisions?` (ids; absent: all), `to` (`confirmed`, `deficient`, `na`, `delegated`, `open`), `owner?`, `due?` (YYYY-MM-DD), `note?`, `by?` | the object as `design.list` gives it |
 
 ```json
@@ -194,8 +194,8 @@ lengths, routes, fill and problems are worked out, never stored.
 
 | Command | Arguments | Reply |
 |---|---|---|
-| `layer.list` | `layer?` (`cabling`), `instance?` | `equipment` (releases with their ports), `cableTypes`, `rules`, `floor`, `ports` (`instance`, `name`, `class`, `dir`, `wiring`, `at`, `links`, `free`, `load`/`rating`), `paths` (`fill`, `limit`, `cables`), `cables` (schedule rows: `from`, `to`, `cable`, `via`, `route`, `length` {run, drops, slack, total, order}), `waiting`, `problems` (`code`, `subject`, `message`, `hint`, `measured`, `limit`), `totals` |
-| `layer.connect` | `from` (asset, or `{instance, port}`), `to?`, `cable?`, `via?` | `connected` (schedule rows), `skipped` (with why), `problems`, `cabling` summary |
+| `layer.list` | `layer?` (`cabling`), `part?` | `equipment` (releases with their ports), `cableTypes`, `rules`, `floor`, `ports` (`instance`, `name`, `class`, `dir`, `wiring`, `at`, `links`, `free`, `load`/`rating`), `paths` (`fill`, `limit`, `cables`), `cables` (schedule rows: `from`, `to`, `cable`, `via`, `route`, `length` {run, drops, slack, total, order}), `waiting`, `problems` (`code`, `subject`, `message`, `hint`, `measured`, `limit`), `totals` |
+| `layer.connect` | `from` (asset, or `{part, port}`), `to?`, `cable?`, `via?` | `connected` (schedule rows), `skipped` (with why), `problems`, `cabling` summary |
 | `layer.set` | `floor?` (`{void}` or null), `paths?` and `links?` (id → entry or null) | `cabling` summary |
 
 ```json

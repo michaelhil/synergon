@@ -84,7 +84,7 @@ export function evaluate(inputs:RunInputs,catalog:RoomCatalog,scene:SceneView=re
       ...(scene.assets.some(i=>catalog.releases.find(r=>r.id===i.release)?.kind==="desk") ? ["Operator desk: viewing distances and reach at the desk (no operator at the desk)"] : [])]};
 }
 function validateSettings(settings:Settings) { ensure(!check(settingsSchema,settings),"Malformed project assessment settings."); }
-const refSchema=schemaObject({instance:text,member:text});
+const refSchema=schemaObject({part:text,member:text});
 const bindingSchema=schemaObject({id:text,measure:fields.measure,roles:{type:"object",additionalProperties:refSchema,propertyNames:{pattern:"^(eye|displayCentre|threshold)$"}}});
 function validateInput(inputs:RunInputs) {
   ensure(object(inputs) && object(inputs.scene) && Number.isSafeInteger(inputs.scene.version) && inputs.scene.version>=0,"Invalid saved scene revision.");

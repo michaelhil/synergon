@@ -73,7 +73,7 @@ function renamesOf(renamed: Record<string, string>): Renames {
 }
 
 /** The scene with every name it holds of its placed assets besides their pose given to `rename`: people's aims at members
- *  (a person at a station: member ids of its seat, in its state; one in a chair or standing: {instance, member}), the screens
+ *  (a person at a station: member ids of its seat, in its state; one in a chair or standing: {part, member}), the screens
  *  that show content (frames), connection ends (ports). Returns a copy with the names `rename` returns. */
 function walkNames<T extends Pick<SceneDoc, "parts" | "content" | "connections">>(doc: T, rename: Rename): T {
   const c = structuredClone(doc), at = (part: string, name: string) => rename(part, "frame", name);

@@ -53,7 +53,7 @@ try {
     if (!r.ok) throw new Error(id + " " + JSON.stringify(args) + ": " + JSON.stringify(r.error));
     return r.result;
   };
-  for (const [key, view] of Object.entries(SHOWS)) { const [instance, screen] = key.split("/"); await command("content.show", { instance, screen, app: "fake", item: "demo", view }); }
+  for (const [key, view] of Object.entries(SHOWS)) { const [part, screen] = key.split("/"); await command("content.show", { part, screen, app: "fake", item: "demo", view }); }
   // no people: what they hide is the 3D view's own depth (tested elsewhere), and picking through them takes minutes
   for (const { id } of (await command("state", {})).placed.people as { id: string }[]) await command("person.remove", { person: id });
   const page = await browser.page(`${site}/workspaces/${scene}?liveTimeouts=fast`);

@@ -38,7 +38,7 @@ export function aimForm(kind: keyof typeof AIM_FORMS, aim: unknown, target: (t: 
  *  ids of that station, a person in a chair or standing holds targets in the room. */
 export const AIM_TARGETS = {
   member: { fields: [], in: "state" },
-  ref: { fields: ["instance", "member"], in: "aims" },
+  ref: { fields: ["part", "member"], in: "aims" },
   person: { fields: ["person"], in: "aims" },
 } as const satisfies Record<string, { fields: readonly string[]; in: "state" | "aims" }>;
 /** Whether a target is one of the shapes stored in `where`, its texts judged by `text`. */

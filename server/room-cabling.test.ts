@@ -40,8 +40,8 @@ describe("the furnished demo's cabling", () => {
     expect(list.equipment.map((e: any) => e.release.split("@")[0]).sort()).toEqual(["distribution-board", "equipment-rack", "floor-box"]);
     expect(list.cableTypes.find((t: any) => t.cable === "data-fixed")).toMatchObject({ system: "data", install: "fixed", max_m: 90 });
   });
-  test("layer.list {instance} narrows to that asset", () => {
-    const one = run(demo(), "layer.list", { instance: "Station A" }).result;
+  test("layer.list {part} narrows to that asset", () => {
+    const one = run(demo(), "layer.list", { part: "Station A" }).result;
     expect(new Set(one.ports.map((p: any) => p.instance))).toEqual(new Set(["station-a"]));
     expect(one.cables.every((c: any) => c.from.instance === "station-a" || c.to.instance === "station-a")).toBe(true);
     expect(one.problems).toEqual([]);
@@ -62,7 +62,7 @@ describe("editing", () => {
   });
   test("layer.connect plans an asset's unconnected ports and numbers new cables after the highest", () => {
     let r = demo();
-    const ids = run(r, "layer.list", { instance: "station-a" }).result.cables.filter((c: any) => c.install === "cord").map((c: any) => c.id);
+    const ids = run(r, "layer.list", { part: "station-a" }).result.cables.filter((c: any) => c.install === "cord").map((c: any) => c.id);
     r = run(r, "layer.set", { links: Object.fromEntries(ids.map((id: string) => [id, null])) }).record;
     const planned = run(r, "layer.connect", { from: "station-a" });
     expect(planned.result.connected.map((c: any) => [c.id, c.from.instance, c.cable])).toEqual([["W025", "floor-box-2", "power-cord"], ["W026", "floor-box-2", "data-cord"]]);
@@ -73,21 +73,21 @@ describe("editing", () => {
   test("one cable between named ports; a port's label or id finds a free socket", () => {
     let r = demo();
     r = run(r, "layer.set", { links: { W011: null } }).record;
-    const one = run(r, "layer.connect", { from: { instance: "equipment-rack", port: "D_port_video" }, to: { instance: "Freestanding display", port: "D_port_video" }, cable: "video-hdbaset" });
+    const one = run(r, "layer.connect", { from: { part: "equipment-rack", port: "D_port_video" }, to: { part: "Freestanding display", port: "D_port_video" }, cable: "video-hdbaset" });
     expect(one.result.connected).toHaveLength(1);
     expect(one.result.connected[0]).toMatchObject({ id: "W025", cable: "video-hdbaset", from: { instance: "equipment-rack" }, to: { instance: "display-a", port: "D_port_video" } });
     expect(one.result.connected[0].from.port).toMatch(/^D_port_video#[1-4]$/);
   });
   test("refusals: a used port, ports that do not join, a cable of another system, unknown names, a malformed block", () => {
     const r = demo();
-    expect(refused(r, "layer.connect", { from: { instance: "equipment-rack", port: "D_port_video#1" }, to: { instance: "wall-display", port: "D_port_video" } })).toBe("port_in_use");
+    expect(refused(r, "layer.connect", { from: { part: "equipment-rack", port: "D_port_video#1" }, to: { part: "wall-display", port: "D_port_video" } })).toBe("port_in_use");
     expect(refused(r, "layer.set", { links: { W099: { from: { instance: "station-a", port: "D_port_power" }, to: { instance: "station-b", port: "D_port_data" }, cable: "power-cord" } } })).toBe("incompatible");
     expect(refused(r, "layer.set", { links: { W011: { ...W011, cable: "power-cord" } } })).toBe("incompatible");
     expect(refused(r, "layer.set", { links: { W011: { ...W011, cable: "rope" } } })).toBe("invalid_cabling");
     expect(refused(r, "layer.set", { links: { W011: { ...W011, cable: "video-hdmi", via: ["T9"] } } })).toBe("invalid_cabling");
     expect(refused(run(r, "layer.set", { links: { W011: { ...W011, cable: "video-hdbaset", via: ["T1"] } } }).record, "layer.set", { paths: { T1: null } })).toBe("path_in_use");
     expect(refused(r, "layer.set", { links: { W500: null } })).toBe("unknown_cable");
-    expect(refused(r, "layer.connect", { from: { instance: "station-a", port: "nothing" } , to: "floor-box-2" })).toBe("unknown_port");
+    expect(refused(r, "layer.connect", { from: { part: "station-a", port: "nothing" } , to: "floor-box-2" })).toBe("unknown_port");
     expect(refused(r, "layer.list", { layer: "piping" })).toBe("unknown_layer");
     expect(refused(r, "layer.set", { floor: { void: -1 } })).toBe("invalid_cabling");
   });
@@ -106,7 +106,7 @@ describe("editing", () => {
     expect(supervisor.ports!.some(p => p.id === "D_port_video")).toBe(true);
     expect(operator.ports!.some(p => p.id === "D_port_video")).toBe(false);
     let r = run(demo(), "parts.swap", { part: "desk-a", release: supervisor.id }).record;
-    const made = run(r, "layer.connect", { from: { instance: "desk-a", port: "D_port_video" }, to: { instance: "equipment-rack", port: "D_port_video" }, cable: "video-hdbaset" });
+    const made = run(r, "layer.connect", { from: { part: "desk-a", port: "D_port_video" }, to: { part: "equipment-rack", port: "D_port_video" }, cable: "video-hdbaset" });
     const id: string = made.result.connected[0].id;
     expect(made.result.connected[0].to).toMatchObject({ instance: "desk-a", port: "D_port_video" });
     const swapped = run(made.record, "parts.swap", { part: "desk-a", release: operator.id });

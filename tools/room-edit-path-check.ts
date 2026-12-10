@@ -62,7 +62,7 @@ try {
     ["an unrelated object moved", "parts.move", { part: "display-a", x: at("display-a").x + .05 }],
     ["the station moved", "parts.move", { part: "station-a", y: at("station-a").y + .05 }],
     ["the chair moved", "parts.move", { part: chair, yaw: at(chair).yaw + 2 }],
-    ["a joint of the station", "pose.set", { instance: "station-a", member: "J_mon_height", value: .02 }],
+    ["a joint of the station", "pose.set", { part: "station-a", member: "J_mon_height", value: .02 }],
     ["the seated person's body", "person.set", { person: s0.people.find((p: any) => p.seat === "station-a").id, body: { stature: 1800 } }],
     ["the standing person's spot", "person.set", { person: standing.id, stand: { heading: standing.stand.heading + 5 } }],
     ["the ceiling lights", "lighting.set", { ceiling: { intensity: 1.2, countX: 2 } }],

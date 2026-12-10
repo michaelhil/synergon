@@ -100,7 +100,7 @@ describe("room workspace", () => {
     expect(state.assets.map(i => [i.x, i.y])).toEqual([[0,0],[0,2]]);
     expect(state.assets[0].pose.J_slide).toBe(.15);
     expect((await ws.command("undo", { version: replies[0].recorded })).ok).toBe(false);
-    await ws.command("pose.set", { instance: "left", member: "J_slide", value: null });
+    await ws.command("pose.set", { part: "left", member: "J_slide", value: null });
     const swapped = await ws.command("parts.swap", { part: "left", release: wide.id });
     expect(swapped.result.part.id).toBe("left");
     expect(swapped.result.part.release).toBe(wide.id);
@@ -114,8 +114,8 @@ describe("room workspace", () => {
     const ws = await setup().create();
     await ws.command("parts.add", { part: "a", release: station.id, x: 0, y: 0, yaw: 90 });
     await ws.command("parts.add", { part: "b", release: display.id, x: 3, y: 4 });
-    const floor = { instance: "a", member: "floor" }, screen = { instance: "a", member: "D_monitor" };
-    expect((await ws.command("measure.distance", { from: floor, to: { instance: "b", member: "floor" } })).result.metres).toBe(5);
+    const floor = { part: "a", member: "floor" }, screen = { part: "a", member: "D_monitor" };
+    expect((await ws.command("measure.distance", { from: floor, to: { part: "b", member: "floor" } })).result.metres).toBe(5);
     const pt = (await ws.command("measure.distance", { from: floor, to: screen })).result.to.point;
     expect(pt[0]).toBeCloseTo(-2); expect(pt[1]).toBeCloseTo(1); expect(pt[2]).toBeCloseTo(.6);
     expect((await ws.command("person.measure", { to: screen })).error.code).toBe("no_person");
@@ -152,10 +152,10 @@ describe("room workspace", () => {
   test("component edits, resets and undo stay scoped across reloads", async () => {
     const app=setup(), ws=await app.create();
     for (const instance of ["left","right"]) await ws.command("parts.add",{part: instance,release:station.id});
-    const first=await ws.command("pose.apply",{instance:"left",values:{J_slide:0.2}});
-    const second=await ws.command("pose.apply",{instance:"right",values:{J_slide:0.7}});
+    const first=await ws.command("pose.apply",{part:"left",values:{J_slide:0.2}});
+    const second=await ws.command("pose.apply",{part:"right",values:{J_slide:0.7}});
     expect(second.version).toBe(first.version+1);
-    const rejected=await ws.command("pose.apply",{instance:"left",values:{J_slide:0.8,missing:0}});
+    const rejected=await ws.command("pose.apply",{part:"left",values:{J_slide:0.8,missing:0}});
     expect(rejected.ok).toBe(false);
     const reset=await ws.command("scene.reset",{});
     app.restart();
@@ -164,8 +164,8 @@ describe("room workspace", () => {
     expect((await ws.command("undo",{version:reset.recorded})).ok).toBe(true);
     app.restart();
     expect((await ws.view()).assets.map(i=>i.pose)).toEqual([{J_slide:0.2},{J_slide:0.7}]);
-    const single=await ws.command("scene.reset",{instance:"left"});
-    await ws.command("pose.set",{instance:"right",member:"J_slide",value:0.5});
+    const single=await ws.command("scene.reset",{part:"left"});
+    await ws.command("pose.set",{part:"right",member:"J_slide",value:0.5});
     expect((await ws.command("undo",{version:single.recorded})).ok).toBe(true);
     expect((await ws.view()).assets.map(i=>i.pose)).toEqual([{J_slide:0.2},{J_slide:0.5}]);
   });
@@ -267,10 +267,10 @@ describe("room workspace", () => {
     expect((await ws.command("lighting.set", { ceiling: { countX: 9 } })).error.code).toBe("invalid_args");
     expect((await ws.command("lighting.set", { ceiling: { height: 3.5 } })).error.code).toBe("invalid_args");
     await ws.command("parts.add", { part: "left", release: station.id });
-    const own = await ws.command("lighting.set", { instance: "left", lamps: { colour: "#00ff00", intensity: 2 } });
+    const own = await ws.command("lighting.set", { part: "left", lamps: { colour: "#00ff00", intensity: 2 } });
     expect(own.result.lighting.instances.left).toEqual({ colour: "#00ff00", intensity: 2 });
-    expect((await ws.command("lighting.set", { instance: "left", lamps: { colour: null, intensity: null } })).result.lighting.instances).toBeUndefined();
-    expect((await ws.command("lighting.set", { instance: "nobody", lamps: { on: false } })).ok).toBe(false);
+    expect((await ws.command("lighting.set", { part: "left", lamps: { colour: null, intensity: null } })).result.lighting.instances).toBeUndefined();
+    expect((await ws.command("lighting.set", { part: "nobody", lamps: { on: false } })).ok).toBe(false);
     expect((await ws.command("undo", { version: set.recorded })).ok).toBe(false); // later lighting edits supersede it
     await ws.command("lighting.set", { ceiling: { height: 2.5 } });
     expect((await ws.command("room.set", { height: 2.4 })).error.code).toBe("invalid_args");
@@ -278,7 +278,7 @@ describe("room workspace", () => {
     expect((await ws.state()).lighting?.ceiling.height).toBeNull();
     // A simulation's live values: stored and visible, but no revision and no undo entry; at most 10 a second.
     const before = await ws.state();
-    const live = await ws.command("lighting.set", { instance: "left", lamps: { colour: "#ff0000" }, live: true });
+    const live = await ws.command("lighting.set", { part: "left", lamps: { colour: "#ff0000" }, live: true });
     expect([live.ok, live.recorded, live.version]).toEqual([true, null, before.version]);
     const after = await ws.state();
     expect([after.version, after.lighting?.instances?.left?.colour]).toEqual([before.version, "#ff0000"]);

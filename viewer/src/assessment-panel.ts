@@ -113,7 +113,7 @@ export function createAssessmentPanel({apiRoot,getScene,showMeasurement,stage,sh
   function selection() {
     const f=reply?.report.findings[picked];
     const current=!!reply && !reply.replayed && reply.report.revision===getScene().version;
-    if(active && !viewing.holds())showMeasurement(f?.points && current ? {points:f.points,...(f.roles.eye && f.roles.displayCentre ? {instances:[f.roles.eye.instance,f.roles.displayCentre.instance] as [string,string]} : {}),label:f.title+(f.nominal===null?"":" · "+metres(f.nominal))} : null);
+    if(active && !viewing.holds())showMeasurement(f?.points && current ? {points:f.points,...(f.roles.eye && f.roles.displayCentre ? {instances:[f.roles.eye.part,f.roles.displayCentre.part] as [string,string]} : {}),label:f.title+(f.nominal===null?"":" · "+metres(f.nominal))} : null);
   }
   function showFindings() {
     results.replaceChildren();if(!reply)return;
@@ -128,7 +128,7 @@ export function createAssessmentPanel({apiRoot,getScene,showMeasurement,stage,sh
       if(f.interval)body.append(note("Measurement interval · "+f.interval.map(metres).join(" to ")));
       if(f.uncertainty)body.append(note(f.uncertainty));
       if(f.observation)body.append(note("Observation · "+f.observation));
-      const refs=Object.entries(f.roles).map(([role,ref])=>role+" · "+ref.instance+"/"+ref.member);
+      const refs=Object.entries(f.roles).map(([role,ref])=>role+" · "+ref.part+"/"+ref.member);
       const geometry=h("div","rm-disclosure-body",...refs.map(note));
       if(f.edges.length)geometry.append(note(f.edges.join(" to ")));
       if(f.points) geometry.append(note(f.points.map(point=>"("+point.map(n=>Number(n.toFixed(3))).join(", ")+")").join(" to ")+" m"));

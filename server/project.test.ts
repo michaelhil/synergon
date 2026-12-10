@@ -64,7 +64,7 @@ function installation(name: string, lib: ReturnType<typeof createRoomLibrary>, p
     },
   };
 }
-const floor = (instance: string) => ({ instance, member: "floor" });
+const floor = (part: string) => ({ part, member: "floor" });
 const metric = { from: floor("left"), to: floor("right") };
 const disk = (dir: string) => readdirSync(dir, { recursive: true }).map(String).sort();
 
@@ -193,7 +193,7 @@ test("restoring a named version keeps today's design decisions", async () => {
   await app.room(scene, "design.set", { object: "left", decisions: ["model"], to: "confirmed", by: "Ana" });
   const { scene: now } = await app.room(scene, "state");
   await app.run("restore", { project: project.id, version: saved.versions[0].id, expectedVersion: now.version });
-  const list = await app.room(scene, "design.list", { instance: "left" });
+  const list = await app.room(scene, "design.list", { part: "left" });
   expect(list.objects[0].decisions.find((d: any) => d.id === "model")).toMatchObject({ s: "confirmed", by: "Ana" });
 });
 
@@ -349,7 +349,7 @@ test("offline copy replays a saved operator assessment and preserves its indepen
   const result = await source.room(scene.id, "assessment.run", { saveName: "Before relocation" });
   const before = await source.room(scene.id, "person.measure", {
     person: "operator-a",
-    to: { instance: "wall-display", member: "D_screen_center" },
+    to: { part: "wall-display", member: "D_screen_center" },
   });
   await source.run("save", { project: p.id, scene: scene.id, name: "Seated operator" });
   for (const p of (await source.room(scene.id, "state", {})).placed.people) await source.room(scene.id, "person.remove", { person: p.id });
@@ -363,6 +363,6 @@ test("offline copy replays a saved operator assessment and preserves its indepen
   expect(replay.report).toEqual(result.report);
   await receiver.run("restore", { project: received.id, version: received.versions[0].id, expectedVersion: 0 });
   expect(
-    (await receiver.room(ws, "person.measure", { person: "operator-a", to: { instance: "wall-display", member: "D_screen_center" } })).metres,
+    (await receiver.room(ws, "person.measure", { person: "operator-a", to: { part: "wall-display", member: "D_screen_center" } })).metres,
   ).toBeCloseTo(before.metres, 10);
 }, 60000);

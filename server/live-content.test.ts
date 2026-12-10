@@ -440,7 +440,7 @@ describe("surfaces of the installed releases", () => {
 
 describe("content.show", () => {
   test("an item on the desk: big screens L then R, then small 1, 2, 3; the keyboard panel skipped", () => {
-    const d = demo(), r = d.run("content.show", { instance: "desk-a", item: "process-one" });
+    const d = demo(), r = d.run("content.show", { part: "desk-a", item: "process-one" });
     expect(r.source).toBe("process-one");
     expect(at(r)).toEqual([["S_big_screen_L", "dashboard"], ["S_big_screen_R", "unit-1"], ["S_small_screen_1", "unit-2"],
       ["S_small_screen_2", "procedures-1"], ["S_small_screen_3", "grid"]]);
@@ -451,56 +451,56 @@ describe("content.show", () => {
     expect(d.record.doc.version).toBe(1);
     expect(d.record.history.at(-1)!.key).toBe("content");
     // A page on the left big screen: the reply names what it showed before.
-    const page = d.run("content.show", { instance: "desk-a", screen: "S_big_screen_L", url: "https://example.org/board" });
+    const page = d.run("content.show", { part: "desk-a", screen: "S_big_screen_L", url: "https://example.org/board" });
     expect(page.assigned).toEqual([{ instance: "desk-a", screen: "S_big_screen_L", previous: { source: "process-one", view: "dashboard" } }]);
     expect(d.content!.sources.page).toEqual({ kind: "page", url: "https://example.org/board", label: "example.org" });
   });
 
   test("the same item on the wall display takes the next view and joins the same source and run", () => {
     const d = demo();
-    d.run("content.show", { instance: "desk-a", item: "process-one" });
+    d.run("content.show", { part: "desk-a", item: "process-one" });
     const key = keyOf(d, "process-one");
-    const r = d.run("content.show", { instance: "wall-display", item: "process-one" });
+    const r = d.run("content.show", { part: "wall-display", item: "process-one" });
     expect(at(r)).toEqual([["S_screen", "map"]]);
     expect(Object.keys(d.content!.sources)).toEqual(["process-one"]);
     expect(keyOf(d, "process-one")).toBe(key);
     // Shown again on the desk: the map stays on the wall, the desk keeps its five.
-    expect(at(d.run("content.show", { instance: "desk-a", item: "process-one" })).map(a => a[1])).not.toContain("map");
+    expect(at(d.run("content.show", { part: "desk-a", item: "process-one" })).map(a => a[1])).not.toContain("map");
   });
 
   test("a named screen and view, a screen by its label, and the refused ones with their reason", () => {
     const d = demo();
-    expect(at(d.run("content.show", { instance: "desk-a", screen: "S_small_screen_2", item: "process-one", view: "map" }))).toEqual([["S_small_screen_2", "map"]]);
+    expect(at(d.run("content.show", { part: "desk-a", screen: "S_small_screen_2", item: "process-one", view: "map" }))).toEqual([["S_small_screen_2", "map"]]);
     // Without a view: the first one not shown anywhere yet.
-    expect(at(d.run("content.show", { instance: "Operator desk", screen: "Large display, left", source: "process-one" }))).toEqual([["S_big_screen_L", "dashboard"]]);
+    expect(at(d.run("content.show", { part: "Operator desk", screen: "Large display, left", source: "process-one" }))).toEqual([["S_big_screen_L", "dashboard"]]);
     // The rig's curved monitor is offered (a page that sends pictures is drawn on the curve).
-    expect(at(d.run("content.show", { instance: "station-a", screen: "S_mon_screen", item: "process-one" }))).toEqual([["S_mon_screen", "unit-1"]]);
-    expect(d.refused("content.show", { instance: "desk-a", screen: "S_keyboard_touch", item: "process-one" })).toMatchObject({ code: "not_offered", message: expect.stringContaining("faces up") });
-    expect(d.refused("content.show", { instance: "desk-a", screen: "S_nothing", item: "process-one" }).code).toBe("unknown_screen");
-    expect(d.refused("content.show", { instance: "desk-a", screen: "S_big_screen_R", item: "process-one", view: "nope" }).code).toBe("unknown_view");
-    expect(d.refused("content.show", { instance: "desk-a", item: "process-one", url: "https://example.org/" }).code).toBe("invalid_args");
-    expect(d.refused("content.show", { instance: "desk-a", item: "process-one", view: "map" }).code).toBe("invalid_args");
-    expect(d.refused("content.show", { instance: "desk-a", item: "unknown-item" }).code).toBe("unknown_item");
-    expect(d.refused("content.show", { instance: "desk-a", source: "nope" }).code).toBe("unknown_source");
-    expect(d.refused("content.show", { instance: "desk-a", screen: "S_big_screen_R", url: "https://example.org/", view: "map" }).code).toBe("invalid_args");
+    expect(at(d.run("content.show", { part: "station-a", screen: "S_mon_screen", item: "process-one" }))).toEqual([["S_mon_screen", "unit-1"]]);
+    expect(d.refused("content.show", { part: "desk-a", screen: "S_keyboard_touch", item: "process-one" })).toMatchObject({ code: "not_offered", message: expect.stringContaining("faces up") });
+    expect(d.refused("content.show", { part: "desk-a", screen: "S_nothing", item: "process-one" }).code).toBe("unknown_screen");
+    expect(d.refused("content.show", { part: "desk-a", screen: "S_big_screen_R", item: "process-one", view: "nope" }).code).toBe("unknown_view");
+    expect(d.refused("content.show", { part: "desk-a", item: "process-one", url: "https://example.org/" }).code).toBe("invalid_args");
+    expect(d.refused("content.show", { part: "desk-a", item: "process-one", view: "map" }).code).toBe("invalid_args");
+    expect(d.refused("content.show", { part: "desk-a", item: "unknown-item" }).code).toBe("unknown_item");
+    expect(d.refused("content.show", { part: "desk-a", source: "nope" }).code).toBe("unknown_source");
+    expect(d.refused("content.show", { part: "desk-a", screen: "S_big_screen_R", url: "https://example.org/", view: "map" }).code).toBe("invalid_args");
     // A page without a screen goes to the largest flat screen: the rig's touchscreen (0.51 up), not its curved monitor.
-    const rig = d.run("content.show", { instance: "station-a", url: "https://example.org/rig" });
+    const rig = d.run("content.show", { part: "station-a", url: "https://example.org/rig" });
     expect(at(rig)).toEqual([["S_ts_screen", undefined]]);
   });
 
   test("a YouTube link is stored as its player; javascript: is refused; public mode only lists the allowed sites", () => {
     const d = demo();
-    const r = d.run("content.show", { instance: "display-a", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s" });
+    const r = d.run("content.show", { part: "display-a", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s" });
     expect(d.content!.sources[r.source]).toEqual({ kind: "page", label: "www.youtube-nocookie.com",
       url: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&mute=1&playsinline=1&loop=1&playlist=dQw4w9WgXcQ&rel=0&start=90" });
     // The same address again reuses its source.
-    expect(d.run("content.show", { instance: "wall-display", url: "https://youtu.be/dQw4w9WgXcQ?t=90" }).source).toBe(r.source);
-    expect(d.refused("content.show", { instance: "display-a", url: "javascript:alert(1)" }).code).toBe("address_refused");
-    expect(d.refused("content.show", { instance: "display-a", url: LOCAL_SELF + "/x" }).code).toBe("address_refused");
-    expect(d.refused("content.show", { instance: "display-a", url: "http://127.0.0.1:9/" }).code).toBe("address_refused");
+    expect(d.run("content.show", { part: "wall-display", url: "https://youtu.be/dQw4w9WgXcQ?t=90" }).source).toBe(r.source);
+    expect(d.refused("content.show", { part: "display-a", url: "javascript:alert(1)" }).code).toBe("address_refused");
+    expect(d.refused("content.show", { part: "display-a", url: LOCAL_SELF + "/x" }).code).toBe("address_refused");
+    expect(d.refused("content.show", { part: "display-a", url: "http://127.0.0.1:9/" }).code).toBe("address_refused");
     const pub = demo(ctxOf({ mode: "public" }));
-    expect(pub.refused("content.show", { instance: "display-a", url: "https://example.org/" })).toMatchObject({ code: "address_refused" });
-    expect(at(pub.run("content.show", { instance: "display-a", url: "https://player.vimeo.com/video/1" }))).toEqual([["S_screen", undefined]]);
+    expect(pub.refused("content.show", { part: "display-a", url: "https://example.org/" })).toMatchObject({ code: "address_refused" });
+    expect(at(pub.run("content.show", { part: "display-a", url: "https://player.vimeo.com/video/1" }))).toEqual([["S_screen", undefined]]);
     expect(pub.content!.sources.page).toMatchObject({ url: "https://player.vimeo.com/video/1?autoplay=1&muted=1&loop=1" });
   });
 
@@ -508,7 +508,7 @@ describe("content.show", () => {
     const d = demo(), rig = lib.catalog.releases.find(r => r.asset === "rig-b")!;
     // A catalog whose rig screens all face up: nothing to offer.
     const catalog = { ...lib.catalog, surfaces: (i: RoomInstance) => lib.catalog.surfaces!(i).map(s => ({ ...s, facing: [0, 0, 1] as [number, number, number] })) };
-    expect(() => roomCommand(d.record, catalog, { id: "content.show", args: { instance: "station-a", item: "process-one" } }, 0, ctxOf())).toThrow(/no screen that can show content/);
+    expect(() => roomCommand(d.record, catalog, { id: "content.show", args: { part: "station-a", item: "process-one" } }, 0, ctxOf())).toThrow(/no screen that can show content/);
     expect(rig.id).toBeTruthy();
   });
 });
@@ -516,15 +516,15 @@ describe("content.show", () => {
 describe("content.move, content.clear, content.restart", () => {
   test("move swaps two shows, or moves one to an empty screen", () => {
     const d = demo();
-    d.run("content.show", { instance: "desk-a", item: "process-one" });
-    const m = d.run("content.move", { from: { instance: "desk-a", screen: "S_big_screen_L" }, to: { instance: "desk-a", screen: "Large display, right" } });
+    d.run("content.show", { part: "desk-a", item: "process-one" });
+    const m = d.run("content.move", { from: { part: "desk-a", screen: "S_big_screen_L" }, to: { part: "desk-a", screen: "Large display, right" } });
     expect(m.to).toEqual({ instance: "desk-a", screen: "S_big_screen_R", shows: { source: "process-one", view: "dashboard" } });
     expect(d.content!.shows["desk-a"].S_big_screen_L).toEqual({ source: "process-one", view: "unit-1" });
-    d.run("content.move", { from: { instance: "desk-a", screen: "S_small_screen_3" }, to: { instance: "wall-display", screen: "S_screen" } });
+    d.run("content.move", { from: { part: "desk-a", screen: "S_small_screen_3" }, to: { part: "wall-display", screen: "S_screen" } });
     expect(d.content!.shows["desk-a"].S_small_screen_3).toBeUndefined();
     expect(d.content!.shows["wall-display"].S_screen).toEqual({ source: "process-one", view: "grid" });
-    expect(d.refused("content.move", { from: { instance: "desk-a", screen: "S_big_screen_L" }, to: { instance: "desk-a", screen: "S_keyboard_touch" } }).code).toBe("not_offered");
-    expect(d.refused("content.move", { from: { instance: "desk-a", screen: "S_small_screen_3" }, to: { instance: "display-a", screen: "S_screen" } }).code).toBe("nothing_to_move");
+    expect(d.refused("content.move", { from: { part: "desk-a", screen: "S_big_screen_L" }, to: { part: "desk-a", screen: "S_keyboard_touch" } }).code).toBe("not_offered");
+    expect(d.refused("content.move", { from: { part: "desk-a", screen: "S_small_screen_3" }, to: { part: "display-a", screen: "S_screen" } }).code).toBe("nothing_to_move");
     // Each content edit is one undo step.
     d.run("undo"); d.run("undo");
     expect(d.content!.shows["desk-a"].S_big_screen_L).toEqual({ source: "process-one", view: "dashboard" });
@@ -532,15 +532,15 @@ describe("content.move, content.clear, content.restart", () => {
 
   test("clear by screen, by instance, by source and of a removed instance; unused sources go", () => {
     const d = demo();
-    d.run("content.show", { instance: "desk-a", item: "process-one" });
-    d.run("content.show", { instance: "wall-display", url: "https://example.org/wall" });
-    expect(d.run("content.clear", { instance: "desk-a", screen: "S_big_screen_L" })).toEqual({ cleared: [{ instance: "desk-a", screen: "S_big_screen_L" }], removedSources: [] });
+    d.run("content.show", { part: "desk-a", item: "process-one" });
+    d.run("content.show", { part: "wall-display", url: "https://example.org/wall" });
+    expect(d.run("content.clear", { part: "desk-a", screen: "S_big_screen_L" })).toEqual({ cleared: [{ instance: "desk-a", screen: "S_big_screen_L" }], removedSources: [] });
     expect(d.run("content.clear", { source: "page" })).toEqual({ cleared: [{ instance: "wall-display", screen: "S_screen" }], removedSources: ["page"] });
-    d.run("content.show", { instance: "display-a", source: "process-one" });
+    d.run("content.show", { part: "display-a", source: "process-one" });
     const removed = d.run("parts.remove", { part: "display-a" });
     expect(removed.content.waiting).toEqual([{ instance: "display-a", screen: "S_screen" }]);
-    expect(d.run("content.clear", { instance: "display-a" }).cleared).toEqual([{ instance: "display-a", screen: "S_screen" }]);
-    const all = d.run("content.clear", { instance: "desk-a" });
+    expect(d.run("content.clear", { part: "display-a" }).cleared).toEqual([{ instance: "display-a", screen: "S_screen" }]);
+    const all = d.run("content.clear", { part: "desk-a" });
     expect(all.cleared.length).toBe(4);
     expect(all.removedSources).toEqual(["process-one"]);
     expect(d.record.doc.content).toBeUndefined();
@@ -550,7 +550,7 @@ describe("content.move, content.clear, content.restart", () => {
 
   test("restart: a new key and run; undo brings the old one back; a second restart never lands on the first", () => {
     const d = demo();
-    d.run("content.show", { instance: "desk-a", item: "process-one" });
+    d.run("content.show", { part: "desk-a", item: "process-one" });
     const first = keyOf(d, "process-one");
     const r = d.run("content.restart", { source: "process-one" });
     const second = keyOf(d, "process-one");
@@ -560,7 +560,7 @@ describe("content.move, content.clear, content.restart", () => {
     expect(keyOf(d, "process-one")).toBe(first);
     d.run("content.restart", { source: "process-one" });
     expect([first, second]).not.toContain(keyOf(d, "process-one"));
-    d.run("content.show", { instance: "wall-display", url: "https://example.org/" });
+    d.run("content.show", { part: "wall-display", url: "https://example.org/" });
     expect(d.refused("content.restart", { source: "page" }).code).toBe("invalid_args");
   });
 });
@@ -576,7 +576,7 @@ describe("content.set", () => {
     const r = d.run("content.set", { content: block() }, 0);
     expect(keyOf(d, "process-one")).toBe("k3m7q2w7x5");
     expect(r.waiting).toEqual([{ instance: "gone-desk", screen: "S_screen", source: "process-one" }]);
-    d.run("content.clear", { instance: "desk-a", screen: "S_big_screen_L" });
+    d.run("content.clear", { part: "desk-a", screen: "S_big_screen_L" });
     expect(d.refused("content.set", { content: block() }, 1).code).toBe("stale");
   });
   test("strict: unknown fields, unknown views, a refused address, a screen that is not offered", () => {
@@ -601,7 +601,7 @@ describe("content.set", () => {
 describe("instances and waiting shows", () => {
   test("removing the desk keeps its shows and reports them waiting; undo revives them", () => {
     const d = demo();
-    d.run("content.show", { instance: "desk-a", item: "process-one" });
+    d.run("content.show", { part: "desk-a", item: "process-one" });
     const shows = structuredClone(d.content!.shows["desk-a"]);
     const r = d.run("parts.remove", { part: "desk-a" });
     expect(r.content.waiting.map((w: any) => w.screen).sort()).toEqual(Object.keys(shows).sort());
@@ -609,16 +609,16 @@ describe("instances and waiting shows", () => {
     const list = d.run("content.list");
     expect(list.waiting.length).toBe(5);
     expect(list.screens.some((s: any) => s.instance === "desk-a")).toBe(false);
-    expect(d.run("content.list", { instance: "desk-a" }).waiting.length).toBe(5);
+    expect(d.run("content.list", { part: "desk-a" }).waiting.length).toBe(5);
     d.run("undo");
     expect(d.run("content.list").waiting).toEqual([]);
-    expect(d.run("content.list", { instance: "desk-a" }).screens.filter((s: any) => s.shows).length).toBe(5);
+    expect(d.run("content.list", { part: "desk-a" }).screens.filter((s: any) => s.shows).length).toBe(5);
     // A move of the desk is not a content edit: the shows follow it.
     expect(d.run("parts.move", { part: "desk-a", x: 5 }).content).toBeUndefined();
   });
   test("swapping a display to a release without that screen makes its show wait", () => {
     const d = demo();
-    d.run("content.show", { instance: "display-a", url: "https://example.org/" });
+    d.run("content.show", { part: "display-a", url: "https://example.org/" });
     const newer = lib.catalog.releases.find(r => r.asset === "floor-display" && r.version === "2")!;
     expect(d.run("parts.swap", { part: "display-a", release: newer.id }).content).toBeUndefined();   // it has S_screen too
     const rig = lib.catalog.releases.find(r => r.asset === "rig-b")!;
@@ -634,8 +634,8 @@ describe("content.list", () => {
     const seen = new Map([["t1", { reports: { "desk-a/S_big_screen_L": { state: "showing" as const, run: "run-ext-x", view: "dashboard" } }, at: Date.now(), name: "v111111" }],
       ["t2", { reports: { "desk-a/S_big_screen_L": { state: "awaiting_click" as const } }, at: Date.now() - 61_000, name: "v222222" }]]);
     const d = demo(ctxOf({ seen }));
-    d.run("content.show", { instance: "desk-a", item: "process-one" });
-    const list = d.run("content.list", { instance: "desk-a" });
+    d.run("content.show", { part: "desk-a", item: "process-one" });
+    const list = d.run("content.list", { part: "desk-a" });
     expect(Object.keys(list)).toEqual(["version", "mode", "viewers", "editable", "apps", "publicSites", "trustedSites", "sources", "screens", "waiting"]);
     expect(list).toMatchObject({ version: 1, mode: "local", viewers: 2, publicSites: [NOCOOKIE, VIMEO] });
     expect(list.apps[0]).toEqual({ id: app.id, label: app.label, origin: app.origin, items: app.items });
@@ -655,15 +655,15 @@ describe("content.list", () => {
     const d = demo();
     d.record = { ...d.record, doc: { ...d.record.doc, content: { sources: [], shows: 3 } as never } };
     expect(d.run("content.list").sources).toEqual([]);
-    expect(at(d.run("content.show", { instance: "wall-display", url: "https://example.org/" }))).toEqual([["S_screen", undefined]]);
+    expect(at(d.run("content.show", { part: "wall-display", url: "https://example.org/" }))).toEqual([["S_screen", undefined]]);
   });
 });
 
 describe("the shared example on the public site", () => {
   test("every content edit is refused with content_not_here; content.list still answers", () => {
     const d = demo(ctxOf({ mode: "public", publicExample: true }));
-    for (const [id, args] of [["content.show", { instance: "desk-a", url: "https://player.vimeo.com/video/1" }], ["content.clear", { instance: "desk-a" }],
-      ["content.restart", { source: "x" }], ["content.move", { from: { instance: "desk-a", screen: "S_big_screen_L" }, to: { instance: "desk-a", screen: "S_big_screen_R" } }]] as const)
+    for (const [id, args] of [["content.show", { part: "desk-a", url: "https://player.vimeo.com/video/1" }], ["content.clear", { part: "desk-a" }],
+      ["content.restart", { source: "x" }], ["content.move", { from: { part: "desk-a", screen: "S_big_screen_L" }, to: { part: "desk-a", screen: "S_big_screen_R" } }]] as const)
       expect(d.refused(id, args)).toEqual({ code: "content_not_here", message: "Live screen content is not available in the shared example. Open your own demo, or make a workspace." });
     expect(d.refused("content.set", { content: { sources: {}, shows: {} } }, 0).code).toBe("content_not_here");
     expect(d.run("content.list").mode).toBe("public");
@@ -767,7 +767,7 @@ describe("routes, viewer reports and MCP", () => {
 
   test("GET content, reports from two viewers, a closed stream's reports vanish; reports are never edits", async () => {
     const scene = await newDemo();
-    const shown = await command(scene, "content.show", { instance: "desk-a", item: "process-one" });
+    const shown = await command(scene, "content.show", { part: "desk-a", item: "process-one" });
     expect(shown.ok).toBe(true);
     const run = shown.result.run;
     const a = new LiveReader(origin + "/api/scenes/" + scene + "/live"), b = new LiveReader(origin + "/api/scenes/" + scene + "/live");
@@ -776,7 +776,7 @@ describe("routes, viewer reports and MCP", () => {
       const report = (viewer: string, screens: object) => post("scenes/" + scene + "/seen", { viewer, screens });
       expect(await (await report(ta, { "desk-a/S_big_screen_L": { state: "showing", run, view: "dashboard" }, "desk-a/S_small_screen_9": { state: "off" } })).json()).toEqual({ ok: true });
       expect((await report(tb, { "desk-a/S_big_screen_L": { state: "starting" } })).status).toBe(200);
-      const list = await (await fetch(origin + "/api/scenes/" + scene + "/content?instance=desk-a")).json() as any;
+      const list = await (await fetch(origin + "/api/scenes/" + scene + "/content?part=desk-a")).json() as any;
       expect(list.viewers).toBe(2);
       const big = list.screens.find((s: any) => s.screen === "S_big_screen_L");
       expect(big.seen.map((s: any) => s.state).sort()).toEqual(["showing", "starting"]);
@@ -816,7 +816,7 @@ describe("routes, viewer reports and MCP", () => {
       const tools = (await rpc("tools/list")).result.tools.map((t: any) => t.name);
       for (const name of ["content_list", "content_show", "content_move", "content_clear", "content_restart", "content_set"]) expect(tools).toContain(name);
       expect(roomToolList().find(t => t.name === "content_list")!.inputSchema.properties).not.toHaveProperty("expectedVersion");
-      const call = await rpc("tools/call", { name: "content_show", arguments: { instance: "wall-display", url: "https://example.org/", expectedVersion: 0 } });
+      const call = await rpc("tools/call", { name: "content_show", arguments: { part: "wall-display", url: "https://example.org/", expectedVersion: 0 } });
       expect(call.result.structuredContent.ok).toBe(true);
       const snap = await reader.waitFor(e => e.event === "snapshot" && e.data.version === 1);
       expect(snap.data.content.shows["wall-display"].S_screen).toEqual({ source: "page" });
@@ -832,14 +832,14 @@ describe("routes, viewer reports and MCP", () => {
       const call = async (path: string, body?: unknown) => (await pub.fetch(new Request("https://synergon.example/api/" + path, body === undefined ? {} :
         { method: "POST", headers, body: JSON.stringify(body) }))).json() as Promise<any>;
       const tree = await call("workspaces/" + DEFAULT_WORKSPACE), example = tree.projects[0].scenes[0].id;
-      const refused = await call("scenes/" + example + "/command", { id: "content.show", args: { instance: "desk-a", url: "https://player.vimeo.com/video/1" } });
+      const refused = await call("scenes/" + example + "/command", { id: "content.show", args: { part: "desk-a", url: "https://player.vimeo.com/video/1" } });
       expect(refused.error.code).toBe("content_not_here");
       expect((await call("scenes/" + example + "/content")).mode).toBe("public");
       const own = (await call("projects/command", { id: "demo.open", args: {} })).scene.id ?? (await call("projects/command", { id: "demo.open", args: {} })).scene;
-      const ok = await call("scenes/" + own + "/command", { id: "content.show", args: { instance: "desk-a", url: "https://player.vimeo.com/video/1" } });
+      const ok = await call("scenes/" + own + "/command", { id: "content.show", args: { part: "desk-a", url: "https://player.vimeo.com/video/1" } });
       expect(ok.ok).toBe(true);
       // Synergon's own origin is never framed.
-      const self = await call("scenes/" + own + "/command", { id: "content.show", args: { instance: "desk-a", url: "https://synergon.example/x" } });
+      const self = await call("scenes/" + own + "/command", { id: "content.show", args: { part: "desk-a", url: "https://synergon.example/x" } });
       expect(self.error.code).toBe("address_refused");
     } finally { pub.close(); }
   });
@@ -916,7 +916,7 @@ describe("simulation.start and simulation.stop", () => {
   });
   test("a second app takes its layout screen; a new item keeps the views it has and gives the other screens back; pages stay", () => {
     const d = demo(ctx());
-    d.run("content.show", { instance: "display-a", screen: "S_screen", url: "https://example.org/page" });
+    d.run("content.show", { part: "display-a", screen: "S_screen", url: "https://example.org/page" });
     d.run("simulation.start", { app: app.id, item: "process-one" });
     const cam = d.run("simulation.start", { app: "cams", item: "yard" });
     expect(cam.assigned).toContainEqual({ instance: "station-a", screen: "S_mon_screen", view: "cam-1" });

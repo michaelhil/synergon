@@ -27,12 +27,12 @@ test("the demo starts with four people: two seated operators and two standing at
   const [a, b, one, two] = s.view.people;
   expect(b.state.sex).toBe("female");
   expect(s.view.people.map(p => p.state.tone)).toEqual(["light", "light", "light", "light"]);       // the owner's choice for the demo
-  expect(one.stand?.aims?.right_hand).toEqual({ mode: "point", target: { instance: "desk-a", member: "S_big_screen_L" } });
+  expect(one.stand?.aims?.right_hand).toEqual({ mode: "point", target: { part: "desk-a", member: "S_big_screen_L" } });
   expect(one.state.posture).toBe("standing");
   // the seated eyes as before, both stations measurable
-  for (const p of [a, b]) expect(s.call("person.measure", { person: p.id, to: { instance: p.seat!, member: "S_mon_screen" } }).metres).toBeGreaterThan(.5);
+  for (const p of [a, b]) expect(s.call("person.measure", { person: p.id, to: { part: p.seat!, member: "S_mon_screen" } }).metres).toBeGreaterThan(.5);
   // standing eyes: above the floor at the body's standing eye height (P50 man 1756 mm tall: about 1.64 m; the woman lower)
-  const eye = (id: string) => s.call("person.measure", { person: id, to: { instance: "desk-a", member: "floor" } }).from.point as number[];
+  const eye = (id: string) => s.call("person.measure", { person: id, to: { part: "desk-a", member: "floor" } }).from.point as number[];
   const e1 = eye("standing-1"), e2 = eye("standing-2");
   expect(e1[2]).toBeGreaterThan(1.55); expect(e1[2]).toBeLessThan(1.7);
   expect(e2[2]).toBeGreaterThan(1.45); expect(e2[2]).toBeLessThan(e1[2]);
@@ -40,9 +40,9 @@ test("the demo starts with four people: two seated operators and two standing at
   expect(Math.hypot(e1[0] - one.stand!.x, e1[1] - one.stand!.y)).toBeLessThan(.25);
   expect(e1[0]).toBeLessThan(6.7); expect(e2[0]).toBeLessThan(6.7);
   // the pointed screen is in front of the pointing person's eyes and above the desk
-  const screen = s.call("person.measure", { person: "standing-1", to: { instance: "desk-a", member: "S_big_screen_L" } });
+  const screen = s.call("person.measure", { person: "standing-1", to: { part: "desk-a", member: "S_big_screen_L" } });
   expect(screen.metres).toBeGreaterThan(1); expect(screen.metres).toBeLessThan(2.2);
-  expect(two.stand?.aims?.look).toEqual({ instance: "desk-a", member: "S_big_screen_L" });
+  expect(two.stand?.aims?.look).toEqual({ part: "desk-a", member: "S_big_screen_L" });
 });
 
 test("person commands: add seated and standing, move, aim at a screen and a person, remove, undo per person", () => {
@@ -52,9 +52,9 @@ test("person commands: add seated and standing, move, aim at a screen and a pers
   expect(added).toMatchObject({ id: "visitor", label: "Visitor", stand: { x: 2, y: 1.5, heading: 90 } });
   expect(added.state.posture).toBe("standing"); expect(added.state.sex).toBe("female");
   const v1 = s.view.version;
-  s.call("person.set", { person: "visitor", stand: { x: 2.5 }, aims: { look: { person: "standing-1" }, left_hand: { mode: "point", target: { instance: "Wall display", member: "S_screen" } } } });
+  s.call("person.set", { person: "visitor", stand: { x: 2.5 }, aims: { look: { person: "standing-1" }, left_hand: { mode: "point", target: { part: "Wall display", member: "S_screen" } } } });
   const moved = s.view.people.find(p => p.id === "visitor")!;
-  expect(moved.stand).toMatchObject({ x: 2.5, y: 1.5, heading: 90, aims: { look: { person: "standing-1" }, left_hand: { mode: "point", target: { instance: "wall-display", member: "S_screen" } } } });
+  expect(moved.stand).toMatchObject({ x: 2.5, y: 1.5, heading: 90, aims: { look: { person: "standing-1" }, left_hand: { mode: "point", target: { part: "wall-display", member: "S_screen" } } } });
   expect(() => s.call("person.set", { person: "visitor", aims: { look: { person: "visitor" } } })).toThrow("itself");
   expect(() => s.call("person.set", { person: "visitor", aims: { left_foot: { mode: "floor" } } })).toThrow("feet");
   expect(() => s.call("person.set", { person: "visitor", stand: { x: 40 } })).toThrow("outside the room");
@@ -76,8 +76,8 @@ test("person commands: add seated and standing, move, aim at a screen and a pers
   expect(s.view.people.find(p => p.id === "visitor")).toBeUndefined();
   // a standing person's aim at a removed asset waits: the asset can be removed, the aim comes back with undo
   const removed = roomCommand(s.record, catalog, { id: "parts.remove", args: { part: "desk-a" } });
-  expect(viewOf(removed.record, catalog).people.find(p => p.id === "standing-1")!.stand!.aims!.look).toEqual({ instance: "desk-a", member: "S_big_screen_L" });
-  expect((roomCommand(removed.record, catalog, { id: "person.measure", args: { person: "standing-1", to: { instance: "station-a", member: "floor" } } }).result as any).metres).toBeGreaterThan(1);
+  expect(viewOf(removed.record, catalog).people.find(p => p.id === "standing-1")!.stand!.aims!.look).toEqual({ part: "desk-a", member: "S_big_screen_L" });
+  expect((roomCommand(removed.record, catalog, { id: "person.measure", args: { person: "standing-1", to: { part: "station-a", member: "floor" } } }).result as any).metres).toBeGreaterThan(1);
   // a station goes with the person seated in it (step 5: a part goes with what it holds); the reply names the person, and
   // one undo brings both back, the person in the seat again
   const seated = s.view.people.find(p => p.id === "operator-a")!, gone = s.call("parts.remove", { part: "station-a" });

@@ -74,7 +74,7 @@ export function deskOf(assets: readonly RoomInstance[], src: SitSource, chair: R
 /** A target's point in the chair's model frame: a member's posed frame origin, the middle of a component's box, and for a
  *  screen the direction into it. undefined: the scene has no such instance or member (the aim waits). */
 function memberPoint(assets: readonly RoomInstance[], src: SitSource, chair: Placed, t: RoomRef, onTop = false): { point: number[]; inward?: number[] } | undefined {
-  const i = assets.find(x => x.id === t.instance), a = i && placed(src, i), f = a?.frames[t.member];
+  const i = assets.find(x => x.id === t.part), a = i && placed(src, i), f = a?.frames[t.member];
   if (!a || !f) return undefined;
   const part = t.member.startsWith("C_") ? a.manifest.components.find(c => c.id === t.member) : undefined, rest = a.rest[t.member];
   let at: number[] = f.t;
@@ -111,13 +111,13 @@ export function sitAround(assets: readonly RoomInstance[], src: SitSource, chair
   const look: RoomTarget | undefined = aims.look;
   if (look) {
     if ("person" in look) { const e = src.eyes?.(look.person); out.look = { id: "@person/" + look.person, ...(e ? { point: c.fromRoom(e) } : {}) }; }
-    else { const p = memberPoint(assets, src, c, look); out.look = { id: look.instance + "/" + look.member, ...(p ? { point: p.point } : {}) }; }
+    else { const p = memberPoint(assets, src, c, look); out.look = { id: look.part + "/" + look.member, ...(p ? { point: p.point } : {}) }; }
   }
   const hand = (h: NonNullable<typeof aims.left_hand> | undefined): ChairHandAim | undefined => {
     if (!h) return undefined;
     if (h.mode === "armrest" || h.mode === "lap") return { mode: h.mode };
     const p = memberPoint(assets, src, c, h.target, h.mode === "rest");
-    return { mode: h.mode, id: h.target.instance + "/" + h.target.member, ...(p ?? {}) };
+    return { mode: h.mode, id: h.target.part + "/" + h.target.member, ...(p ?? {}) };
   };
   const l = hand(aims.left_hand), r = hand(aims.right_hand);
   if (l || r) out.hands = { ...(l ? { l } : {}), ...(r ? { r } : {}) };

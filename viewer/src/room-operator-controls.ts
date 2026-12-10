@@ -49,8 +49,8 @@ function targetChoices(scene:SceneView,releases:RoomRelease[],self:string) {
   for (const p of scene.people) if (p.id!==self) out.push({value:"p:"+p.id,label:p.label});
   return out;
 }
-const encode=(t:RoomTarget|undefined)=>!t?"":"person" in t?"p:"+t.person:"i:"+t.instance+"/"+t.member;
-const decode=(v:string):RoomTarget|null=>v.startsWith("p:")?{person:v.slice(2)}:v.startsWith("i:")?{instance:v.slice(2,v.indexOf("/")),member:v.slice(v.indexOf("/")+1)}:null;
+const encode=(t:RoomTarget|undefined)=>!t?"":"person" in t?"p:"+t.person:"i:"+t.part+"/"+t.member;
+const decode=(v:string):RoomTarget|null=>v.startsWith("p:")?{person:v.slice(2)}:v.startsWith("i:")?{part:v.slice(2,v.indexOf("/")),member:v.slice(v.indexOf("/")+1)}:null;
 /** One person's controls: body, look and, by where it is, its seated targets (its station's parts) or its standing spot and
  *  aims (screens of the scene, other people); then Remove. */
 export function personControls(c:Context&{person:RoomPerson}):Node[] {

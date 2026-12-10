@@ -71,15 +71,15 @@ A person in a chair has `seat` (the chair's instance id) and, beside it, `sit`:
 ```json
 {"id": "supervisor", "label": "Supervisor", "seat": "chair-s",
  "sit": {"release": "rig-b@…#…",
-         "aims": {"look": {"instance": "wall-display", "member": "S_screen"}}},
+         "aims": {"look": {"part": "wall-display", "member": "S_screen"}}},
  "state": {"style": "dressed", "sex": "male", "posture": "seated", …}}
 ```
 
 - **`sit.release`** names the release whose person package draws and measures the person, as a standing person's
   `stand.release` does. The chair's own release carries no person package (0.5 MB, as before), so a browser downloads
   nothing it does not already have for the rigs' operators and the standing people.
-- **`sit.aims`**: `look` is `{instance, member}` or `{person}`; `left_hand` and `right_hand` are `{mode: "armrest"}`,
-  `{mode: "lap"}` or `{mode: "rest" | "point" | "touch", target: {instance, member}}`. An absent hand is the default
+- **`sit.aims`**: `look` is `{part, member}` or `{person}`; `left_hand` and `right_hand` are `{mode: "armrest"}`,
+  `{mode: "lap"}` or `{mode: "rest" | "point" | "touch", target: {part, member}}`. An absent hand is the default
   above. The callers resolve the targets to points in the chair's own frame; the binding never learns of another
   asset. An aim at something the scene no longer has waits, as a standing person's does.
 - **Posture** is `seated`, the only one in a chair. A station's operator keeps `state.aims` with its station's member

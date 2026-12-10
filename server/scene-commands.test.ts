@@ -247,7 +247,7 @@ describe("the REVIEW-D-2 fixes", () => {
   const tray = { kind: "tray", points: [[1, 1, 2.5], [5, 1, 2.5]], section: [0.2, 0.05], carries: ["data"] };
   test("every aim form the commands' schema offers is refused plainly or reads back, at a station, in a chair and standing (I-A)", () => {
     const r = demo(), rig = library.catalog.releases.find(x => x.id === at(r, "station-a").release)!;
-    const own = rig.members.find(m => m.id.startsWith("S_"))!.id, screen = { instance: "desk-a", member: "S_big_screen_L" }, accepted: string[] = [];
+    const own = rig.members.find(m => m.id.startsWith("S_"))!.id, screen = { part: "desk-a", member: "S_big_screen_L" }, accepted: string[] = [];
     for (const [person, target] of [["operator-a", own], ["operator-d", screen], ["standing-1", screen]] as const) for (const kind of ["hand", "foot"] as const) {
       const { bare, aimed } = aimModes(kind), limb = "left_" + kind;
       for (const form of [...bare.map(mode => ({ mode })), ...aimed.map(mode => ({ mode, target }))]) {
@@ -323,12 +323,12 @@ describe("the REVIEW-D-COMPLETE-2 fixes", () => {
     let r = run(empty(), "parts.add", { release: pick("video-wall").id, x: 3, y: 1 }).record;
     for (const [person, x] of [["watcher", 5], ["visitor", 6], ["guest", 7]] as const) r = run(r, "person.add", { person, stand: { ...stand, x } }).record;
     const screen = pick("video-wall").members.find(m => m.id.startsWith("S_"))!.id;
-    r = run(r, "person.set", { person: "watcher", aims: { look: { instance: "video-wall-1", member: screen }, right_hand: { mode: "point", target: { instance: "video-wall-1", member: screen } } } }).record;
+    r = run(r, "person.set", { person: "watcher", aims: { look: { part: "video-wall-1", member: screen }, right_hand: { mode: "point", target: { part: "video-wall-1", member: screen } } } }).record;
     r = run(r, "person.set", { person: "visitor", aims: { look: { person: "guest" } } }).record;
     r = forgotten(run(run(r, "parts.remove", { part: "video-wall-1" }).record, "person.remove", { person: "guest" }).record);
     // generated: the next free id
     const added = run(r, "parts.add", { release: pick("video-wall").id, x: 3, y: 1 });
-    expect([added.result.part.id, look(added.record, "watcher")]).toEqual(["video-wall-2", { instance: "video-wall-1", member: screen }]);
+    expect([added.result.part.id, look(added.record, "watcher")]).toEqual(["video-wall-2", { part: "video-wall-1", member: screen }]);
     // given: refused for a part, a person and a workstation, naming what names it
     for (const [id, args] of [["parts.add", { release: pick("video-wall").id, part: "Video-Wall-1", x: 3, y: 1 }], ["person.add", { person: "video-wall-1", stand }], ["workstation.add", { part: "video-wall-1", x: 2, y: 2 }]] as const) {
       const e = refusal(() => run(r, id, args));
@@ -342,11 +342,11 @@ describe("the REVIEW-D-COMPLETE-2 fixes", () => {
   test("a workstation's desk and seat ids skip what the scene still names (m-a)", () => {
     let r = run(empty(), "workstation.add", { x: 3, y: 3 }).record;
     const screen = library.catalog.releases.find(x => x.id === at(r, "workstation-1-desk").release)!.members.find(m => m.id.startsWith("S_"))!.id;
-    r = run(run(r, "person.add", { person: "p", stand }).record, "person.set", { person: "p", aims: { look: { instance: "workstation-1-desk", member: screen } } }).record;
+    r = run(run(r, "person.add", { person: "p", stand }).record, "person.set", { person: "p", aims: { look: { part: "workstation-1-desk", member: screen } } }).record;
     r = forgotten(run(r, "parts.remove", { part: "workstation-1" }).record);
     const made = run(r, "workstation.add", { x: 3, y: 3 });
     expect([made.result.workstation.id, ...made.result.parts.map((p: RoomInstance) => p.id), look(made.record, "p")])
-      .toEqual(["workstation-1", "workstation-1-desk-1", "workstation-1-seat", { instance: "workstation-1-desk", member: screen }]);
+      .toEqual(["workstation-1", "workstation-1-desk-1", "workstation-1-seat", { part: "workstation-1-desk", member: screen }]);
   });
 });
 
@@ -381,7 +381,7 @@ describe("a stored scene that is malformed is reported, never thrown on (REVIEW-
   test("malformed aims", () => {
     const base = JSON.parse(storedRecord(newRoom("00000000-0000-4000-8000-0000000000f2", "T", library.catalog, "demo")).text);
     const standing = Object.entries(base.scene.parts).find(([, p]) => (p as { kind?: string }).kind === "person" && (p as { aims?: unknown }).aims)![0];
-    for (const bad of [true, { look: true }, { look: { instance: "x" } }, { left_hand: { mode: "point" } }, { feet: {} }]) {
+    for (const bad of [true, { look: true }, { look: { part: "x" } }, { left_hand: { mode: "point" } }, { feet: {} }]) {
       const d = structuredClone(base);
       d.scene.parts[standing].aims = bad;
       const e = refusal(() => parseRoom(JSON.stringify(d), library.catalog.editions));

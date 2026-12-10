@@ -129,7 +129,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   let shownAt = scene.version;
   const api = apiRoot(scene.id), byRelease = new Map(releases.map(r => [r.id, r]));
   const expanded = new Set<string>(), chosenJoints = new Map<string, string>();
-  const from: RoomRef = { instance: '', member: 'floor' }, to: RoomRef = { instance: '', member: 'floor' };
+  const from: RoomRef = { part: '', member: 'floor' }, to: RoomRef = { part: '', member: 'floor' };
   const current = () => scene.assets.find(i => i.id === selected);
   /** Whether a placed asset is drawn in this browser now (cabling equipment only while the cabling view is on). */
   const shown = (i: RoomInstance) => shownRelease(byRelease.get(i.release), view.layers());
@@ -190,7 +190,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     onAdjust: readOnly ? undefined : (id,values,version) => {
       const item=scene.assets.find(i=>i.id===id), release=item && byRelease.get(item.release);
       const assumed=release?.joints.some(j=>j.assumed && j.locked && Object.hasOwn(values,j.id));
-      void write('pose.apply',{instance:id,values,...(assumed?{allowAssumed:true}:{})},version);
+      void write('pose.apply',{part:id,values,...(assumed?{allowAssumed:true}:{})},version);
     },
     // view-only: a drag on an asset or a person pans the plan
     onPersonPlace: readOnly ? undefined : (id, spot) => { void write('person.set', { person: id, stand: spot }, placementVersion).then(ok => { if (!ok) view.setScene(scene, releases); }); },
@@ -321,7 +321,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
           const assumed=joints.some(j=>j.locked && j.assumed);
           const entries=Object.entries(values);
           const single=entries.length===1;
-          const args=single ? {instance:item.id,member:entries[0][0],value:entries[0][1]} : {instance:item.id,values};
+          const args=single ? {part:item.id,member:entries[0][0],value:entries[0][1]} : {part:item.id,values};
           void write(single?'pose.set':'pose.apply',{...args,...(assumed?{allowAssumed:true}:{})},scene.version).then(ok=>stop(!ok));
         },
         cancel:active.cancel,
@@ -427,8 +427,8 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     if (!release.members.some(m=>m.id===part)) return null;
     return addScopeLink(componentCard({item,release,part,close,pop,dock,beginGesture:poseGestureFor(item,part,popup),
       screen:screenControls(item,part,popup ? ()=>clearPopup(popup) : undefined),
-      edit:(joint,value)=>write('pose.set',{instance,member:joint.id,value,...(joint.locked && joint.assumed ? {allowAssumed:true} : {})},base),
-      apply:values=>write('pose.apply',{instance,values,...(release.joints.some(j=>j.assumed && j.locked && Object.hasOwn(values,j.id))?{allowAssumed:true}:{})},base),
+      edit:(joint,value)=>write('pose.set',{part:instance,member:joint.id,value,...(joint.locked && joint.assumed ? {allowAssumed:true} : {})},base),
+      apply:values=>write('pose.apply',{part:instance,values,...(release.joints.some(j=>j.assumed && j.locked && Object.hasOwn(values,j.id))?{allowAssumed:true}:{})},base),
       placement:()=>{if (popup) clearPopup(popup); if (shell.classList.contains('rm-panel-closed')) open.click(); choose(instance);},
     }));
   }
@@ -857,9 +857,9 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     const l = effectiveLighting(scene), own = l.instances?.[item.id] ?? {};
     const on = own.on ?? l.lamps.on, level = own.intensity ?? l.lamps.intensity, colour = own.colour !== undefined ? own.colour : l.lamps.colour;
     const list = h('div', 'rm-slider-list', lightingSlider('level', 'Brightness', level, '', .05, 0, 3,
-      n => ({ instance: item.id, lamps: { intensity: n } }), (n, x) => { x.instances = { ...x.instances, [item.id]: { ...x.instances?.[item.id], intensity: n } }; }, item.id + '/lamps'));
-    return details(item.id + '/lamps', 'Lamps', [toggle('On', on, v => void lightingWrite({ instance: item.id, lamps: { on: v } })), list,
-      colourField('Colour', colour, tempColour(4000), v => void lightingWrite({ instance: item.id, lamps: { colour: v } }))], on ? 'On' : 'Off');
+      n => ({ part: item.id, lamps: { intensity: n } }), (n, x) => { x.instances = { ...x.instances, [item.id]: { ...x.instances?.[item.id], intensity: n } }; }, item.id + '/lamps'));
+    return details(item.id + '/lamps', 'Lamps', [toggle('On', on, v => void lightingWrite({ part: item.id, lamps: { on: v } })), list,
+      colourField('Colour', colour, tempColour(4000), v => void lightingWrite({ part: item.id, lamps: { colour: v } }))], on ? 'On' : 'Off');
   }
   function inspect(item: RoomInstance, release: RoomRelease, isolated=false) {
     const prefix = item.id + '/';
@@ -937,7 +937,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     form.addEventListener('submit', e => {
       e.preventDefault(); const url = input.value.trim(); if (!url) return;
       rememberTyped(url);
-      void contentWrite<{ assigned: { screen: string }[] }>('content.show', { instance, ...(screen ? { screen } : {}), url }).then(r => {
+      void contentWrite<{ assigned: { screen: string }[] }>('content.show', { part: instance, ...(screen ? { screen } : {}), url }).then(r => {
         // without a named screen the server picks the largest: say which
         const at = r?.result.assigned[0]?.screen;
         if (r && !screen && at) tell(siteLabel(embeddable(url)) + ' on ' + screenLabel(instance, at), false, r.recorded ?? undefined);
@@ -1036,7 +1036,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     pick.onchange = () => {
       if (pick.value === 'url') { address.hidden = false; address.querySelector('input')?.focus(); return; }
       address.hidden = true;
-      if (pick.value === 'builtin') { void contentWrite('content.clear', { instance: item.id }); return; }
+      if (pick.value === 'builtin') { void contentWrite('content.clear', { part: item.id }); return; }
       const [appId, itemId] = pick.value.slice(5).split('/');
       spread(item, appId!, itemId!);
     };
@@ -1050,7 +1050,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   /** An app item over all of an asset's screens; the notice offers Look (when they face away, it says so) and Undo. */
   function spread(item: RoomInstance, appId: string, itemId: string) {
     const label = content.list()?.apps.find(a => a.id === appId)?.items.find(i => i.id === itemId)?.label ?? itemId;
-    void contentWrite<{ assigned: { instance: string; screen: string }[] }>('content.show', { instance: item.id, item: itemId, app: appId }).then(async r => {
+    void contentWrite<{ assigned: { instance: string; screen: string }[] }>('content.show', { part: item.id, item: itemId, app: appId }).then(async r => {
       if (!r || !r.result.assigned.length) return;
       const keys = r.result.assigned.map(a => screenKey(a.instance, a.screen)), n = keys.length;
       // the frames are placed at the next renders: look then whether any of these screens can be seen
@@ -1089,16 +1089,16 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     pick.onchange = () => {
       if (pick.value === 'url') { address.hidden = false; address.querySelector('input')?.focus(); return; }
       address.hidden = true;
-      if (pick.value === 'builtin') void contentWrite('content.clear', { instance: item.id, screen: part });
-      else if (pick.value.startsWith('source:')) void contentWrite('content.show', { instance: item.id, screen: part, source: pick.value.slice(7) });
-      else { const [appId, itemId] = pick.value.slice(5).split('/'); void contentWrite('content.show', { instance: item.id, screen: part, item: itemId, app: appId }); }
+      if (pick.value === 'builtin') void contentWrite('content.clear', { part: item.id, screen: part });
+      else if (pick.value.startsWith('source:')) void contentWrite('content.show', { part: item.id, screen: part, source: pick.value.slice(7) });
+      else { const [appId, itemId] = pick.value.slice(5).split('/'); void contentWrite('content.show', { part: item.id, screen: part, item: itemId, app: appId }); }
     };
     const box = h('div', 'rm-live-screen', field('Shows', pick), address);
     if (source?.kind === 'app' && show) {
       const views = l.apps.find(a => a.id === source.app)?.items.find(i => i.id === source.item)?.views ?? [];
       const viewPick = select('View', views.map(v => ({ value: v.id, label: v.label })), show.view);
       viewPick.dataset.focus = 'live-view/' + key;
-      viewPick.onchange = () => void contentWrite('content.show', { instance: item.id, screen: part, source: show.source, view: viewPick.value });
+      viewPick.onchange = () => void contentWrite('content.show', { part: item.id, screen: part, source: show.source, view: viewPick.value });
       box.append(field('View', viewPick));
     }
     if (show) {
@@ -1247,11 +1247,11 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
       const next=(n:number)=>Array.isArray(value)?value.map((v,i)=>index===i?n/scale:v):n/scale;
       form.append(sceneSlider({key:String(index),label,unit:units,value:values[index]*scale,low,high,min:low,max:high,
         step:Math.min(angular ? .1 : .001,(high-low)/200||1)},item.id+'/joint/'+joint.id,
-        n=>write('pose.set',{instance:item.id,member:joint.id,...(joint.locked && joint.assumed?{allowAssumed:true}:{}),value:next(n)},shownAt),
+        n=>write('pose.set',{part:item.id,member:joint.id,...(joint.locked && joint.assumed?{allowAssumed:true}:{}),value:next(n)},shownAt),
         (draft,n)=>{draft.assets.find(i=>i.id===item.id)!.pose[joint.id]=next(n);},
         n=>view.previewPose(item.id,{[joint.id]:next(n)})));
     });
-    const reset = action('Restore neutral position', () => void write('pose.set', { instance: item.id, member: joint.id, value: null }), undefined, 'rm-text-action');
+    const reset = action('Restore neutral position', () => void write('pose.set', { part: item.id, member: joint.id, value: null }), undefined, 'rm-text-action');
     reset.disabled = !(joint.id in item.pose);
     return h('div', 'rm-joint-controls', form, h('p', 'rm-help', (joint.type === 'ball' ? 'From neutral ' : 'Range ') + displayNumber(joint.lower * scale, 2) + ' to ' + displayNumber(joint.upper * scale, 2) + ' ' + units), reset);
   }
@@ -1282,19 +1282,19 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     }
     const first = current() ?? scene.assets[0], second = scene.assets.find(i => i.id !== first.id) ?? first;
     const resolve = (ref: RoomRef, fallback: RoomInstance, allowEye: boolean) => {
-      const item = scene.assets.find(i => i.id === ref.instance) ?? fallback;
+      const item = scene.assets.find(i => i.id === ref.part) ?? fallback;
       const release = byRelease.get(item.release);
       const points = (release?.members ?? []).filter(m => m.id !== 'floor').map(m => ({ value: m.id, label: m.label }));
       const choices = [{ value: 'floor', label: 'Floor anchor' }, ...points];
       if (allowEye && seatedAt(scene,item.id)) choices.splice(1, 0, { value: '@eye', label: 'Seated eye' });
-      ref.instance = item.id; if (!choices.some(p => p.value === ref.member)) ref.member = 'floor';
+      ref.part = item.id; if (!choices.some(p => p.value === ref.member)) ref.member = 'floor';
       return choices;
     };
     const endpoint = (ref: RoomRef, label: string, fallback: RoomInstance, eye: boolean) => {
       const choices = resolve(ref, fallback, eye);
-      const instance = select(label + ' object', scene.assets.map(i => ({ value: i.id, label: i.label })), ref.instance);
+      const instance = select(label + ' object', scene.assets.map(i => ({ value: i.id, label: i.label })), ref.part);
       const point = select(label + ' point', choices, ref.member);
-      instance.onchange = () => { ref.instance = instance.value; ref.member = 'floor'; renderPanel(); };
+      instance.onchange = () => { ref.part = instance.value; ref.member = 'floor'; renderPanel(); };
       point.onchange = () => { ref.member = point.value; renderPanel(); };
       return h('fieldset', 'rm-endpoint', h('legend', null, label), field('Object', instance), field('Point', point));
     };
@@ -1302,11 +1302,11 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     const output = h('div', 'rm-distance', h('span', null, 'Spatial distance'), h('output', null, 'Measuring…'));
     panel.append(a, b, output);
     const token = measurementToken, version = scene.version, eye = from.member === '@eye';
-    void command<Distance>(eye ? 'person.measure' : 'measure.distance', eye ? { person: seatedAt(scene, from.instance)?.id ?? '', to } : { from, to }).then(reply => {
+    void command<Distance>(eye ? 'person.measure' : 'measure.distance', eye ? { person: seatedAt(scene, from.part)?.id ?? '', to } : { from, to }).then(reply => {
       if (token !== measurementToken || reply.version !== version) return;
       const { result } = reply;
       const value = output.querySelector('output')!; value.textContent = metres(result.metres); value.title = result.metres + ' m';
-      view.setMeasurement({ points: [result.from.point, result.to.point], instances:[result.from.instance,result.to.instance], label: metres(result.metres) });
+      view.setMeasurement({ points: [result.from.point, result.to.point], instances:[result.from.part,result.to.part], label: metres(result.metres) });
     }).catch(error => { if (token === measurementToken) output.querySelector('output')!.textContent = errorText(error); });
     return panel;
   }

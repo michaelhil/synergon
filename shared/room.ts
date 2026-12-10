@@ -38,7 +38,7 @@ export interface RoomInstance {
   pose: Record<string, JointValue>;
 }
 /** Where a standing person aims: a member of a placed asset (a screen's centre for an S_ screen) or another person (its eyes). */
-export type RoomTarget = { instance: string; member: string } | { person: string };
+export type RoomTarget = { part: string; member: string } | { person: string };
 export type StandHand = { mode: "rest" } | { mode: "point"; target: RoomTarget };
 export interface StandAims { look?: RoomTarget; left_hand?: StandHand; right_hand?: StandHand }
 /** A standing person's targets resolved to room points (what the solver needs). */
@@ -116,7 +116,7 @@ export function effectiveLighting(scene: Pick<RoomScene, "lighting">): RoomLight
     lamps: { ...DEFAULT_LIGHTING.lamps, ...l?.lamps }, ...(l?.instances ? { instances: l.instances } : {}) };
 }
 export const ROOM_PEOPLE_MAX = 8;
-export interface RoomRef { instance: string; member: string }
+export interface RoomRef { part: string; member: string }
 export type RoomPoint = [number, number, number];
 export interface RoomMember { id: string; label: string; controls?: string[]; kind?: "datum" | "part" | "joint" }
 export interface RoomJoint {

@@ -11,7 +11,9 @@
 // lock names the exact releases it was made on; the report names their builds. Written again by step 5 (rooms made of
 // parts, 2026-12-10) when the saved run's stored shape changed, after a probe showed that the new evaluator gives the
 // earlier fixture's (2026-12-01) report on the same scene: every finding, the binding pin and the rest bit-equal, only
-// the builds and the inputs pin different. Two cases:
+// the builds and the inputs pin different. Written again by piece E4b (2026-12-10: a stored target and a binding's role
+// are {part, member}): the earlier fixture with that one word renamed, every finding the same; only the pins differ.
+// Two cases:
 //   - the library built here has those builds (the machine releases are made on): the replay is exact;
 //   - always, and the only test where the library has other builds (another processor's arithmetic, or an asset
 //     changed since): the same inputs are evaluated on this library's builds of the same asset editions, and every

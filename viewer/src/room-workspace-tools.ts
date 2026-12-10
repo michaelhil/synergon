@@ -232,7 +232,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
         " and reset this view. Undo restores the joint settings.",
       confirm: "Reset all",
       run: async () => {
-        if (!(await o.write("scene.reset", focused ? { instance: focused } : {}, o.getScene().version)))
+        if (!(await o.write("scene.reset", focused ? { part: focused } : {}, o.getScene().version)))
           return "The reset could not be applied. Read the message in the view for details.";
         eyeMode = false;
         ++eyeEpoch;
@@ -330,8 +330,8 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
     // a person in a task chair looks at a member of another asset (its gaze aim); a station's operator at its own screen
     const look = person.sit?.aims?.look;
     const to = person.sit
-      ? look && "instance" in look ? look : undefined
-      : (() => { const centre = release?.carried?.["display-centre"], member = person.state.aims?.look ?? (centre && release?.members.some((m) => m.id === centre) ? centre : undefined); return member ? { instance: host.id, member } : undefined; })();
+      ? look && "part" in look ? look : undefined
+      : (() => { const centre = release?.carried?.["display-centre"], member = person.state.aims?.look ?? (centre && release?.members.some((m) => m.id === centre) ? centre : undefined); return member ? { part: host.id, member } : undefined; })();
     if (!to) {
       eyeMode = false;
       throw new Error(person.sit ? "Give this person something to look at first (Looks at, in its panel)." : "Choose a look target for the seated operator.");

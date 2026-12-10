@@ -9,9 +9,9 @@
  },
  "runs": [
   {
-   "id": "ea6d5bfd-450d-40f1-b0a0-410a0ddec8a6",
+   "id": "b02fb80e-6689-4892-afd6-448d1423ebb7",
    "name": "Golden fixture",
-   "savedAt": "2026-12-10T21:19:30.015Z",
+   "savedAt": "2026-12-10T22:50:22.516Z",
    "inputs": {
     "scene": {
      "format": "synergon-scene/1",
@@ -351,13 +351,13 @@
        },
        "aims": {
         "look": {
-         "instance": "desk-a",
+         "part": "desk-a",
          "member": "S_big_screen_L"
         },
         "right_hand": {
          "mode": "point",
          "target": {
-          "instance": "desk-a",
+          "part": "desk-a",
           "member": "S_big_screen_L"
          }
         }
@@ -390,7 +390,7 @@
        },
        "aims": {
         "look": {
-         "instance": "desk-a",
+         "part": "desk-a",
          "member": "S_big_screen_L"
         }
        }
@@ -784,11 +784,11 @@
       "measure": "eye-display",
       "roles": {
        "displayCentre": {
-        "instance": "station-a",
+        "part": "station-a",
         "member": "S_mon_screen"
        },
        "eye": {
-        "instance": "station-a",
+        "part": "station-a",
         "member": "eye"
        }
       }
@@ -798,11 +798,11 @@
       "measure": "eye-display",
       "roles": {
        "displayCentre": {
-        "instance": "station-b",
+        "part": "station-b",
         "member": "S_mon_screen"
        },
        "eye": {
-        "instance": "station-b",
+        "part": "station-b",
         "member": "eye"
        }
       }
@@ -812,11 +812,11 @@
       "measure": "eye-display",
       "roles": {
        "displayCentre": {
-        "instance": "display-a",
+        "part": "display-a",
         "member": "D_screen_center"
        },
        "eye": {
-        "instance": "station-a",
+        "part": "station-a",
         "member": "eye"
        }
       }
@@ -826,11 +826,11 @@
       "measure": "eye-display",
       "roles": {
        "displayCentre": {
-        "instance": "wall-display",
+        "part": "wall-display",
         "member": "D_screen_center"
        },
        "eye": {
-        "instance": "station-a",
+        "part": "station-a",
         "member": "eye"
        }
       }
@@ -840,7 +840,7 @@
       "measure": "door-opening",
       "roles": {
        "threshold": {
-        "instance": "room",
+        "part": "room",
         "member": "door.threshold"
        }
       }
@@ -902,8 +902,8 @@
      "wall-display@2#3ad212215d7fd384b3a6b393d820eb3bedb427d0a87f2f225ce9c6f3550dff04"
     ],
     "rulePin": "8660d5cc6a23bf43a171e53edee88002adf357f0a85726339a3718093a6f9757",
-    "bindingPin": "cd259d973357b1aac804dca9a6fbb6fead6fea65ac2f7a7cc11bc5ff2a5a5880",
-    "inputsPin": "d82581c920afe1fbc5e805964a8a3c391a63e6c47b7b0d4ee5d6ac82c4ccdd63",
+    "bindingPin": "ae76b0671e911d1c1b255ae3d1e49581e9c273fd7f6f98c8a5f7f99bc4e83b21",
+    "inputsPin": "d0c99ea55ea95e79034018ddf147c855ffd7eaadd4bf2e94c808d92545ee9c34",
     "findings": [
      {
       "criterion": "osha.display-distance",
@@ -918,11 +918,11 @@
       "interpretation": "Preferred metric range for eye to front of screen, sampled at the active centre.",
       "roles": {
        "displayCentre": {
-        "instance": "station-a",
+        "part": "station-a",
         "member": "S_mon_screen"
        },
        "eye": {
-        "instance": "station-a",
+        "part": "station-a",
         "member": "eye"
        }
       },
@@ -963,11 +963,11 @@
       "interpretation": "Preferred metric range for eye to front of screen, sampled at the active centre.",
       "roles": {
        "displayCentre": {
-        "instance": "station-b",
+        "part": "station-b",
         "member": "S_mon_screen"
        },
        "eye": {
-        "instance": "station-b",
+        "part": "station-b",
         "member": "eye"
        }
       },
@@ -1005,11 +1005,11 @@
       "interpretation": "Preferred metric range for eye to front of screen, sampled at the active centre.",
       "roles": {
        "displayCentre": {
-        "instance": "display-a",
+        "part": "display-a",
         "member": "D_screen_center"
        },
        "eye": {
-        "instance": "station-a",
+        "part": "station-a",
         "member": "eye"
        }
       },
@@ -1047,11 +1047,11 @@
       "interpretation": "Preferred metric range for eye to front of screen, sampled at the active centre.",
       "roles": {
        "displayCentre": {
-        "instance": "wall-display",
+        "part": "wall-display",
         "member": "D_screen_center"
        },
        "eye": {
-        "instance": "station-a",
+        "part": "station-a",
         "member": "eye"
        }
       },
@@ -1092,7 +1092,7 @@
       "interpretation": "One cross-section of exit access. Confirm effective clearance and measurement uncertainty on site.",
       "roles": {
        "threshold": {
-        "instance": "room",
+        "part": "room",
         "member": "door.threshold"
        }
       },
@@ -1151,7 +1151,7 @@
      "Operator desk: viewing distances and reach at the desk (no operator at the desk)"
     ]
    },
-   "digest": "04d0204619a8d3fdec2b9f1e1fbf8972bb38e93c27fd785513057b50be7a32a5"
+   "digest": "122c14123b61dab052015c10d5241612bb4311304878b305c0bba477611158cc"
   }
  ]
 }

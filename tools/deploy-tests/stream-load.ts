@@ -92,7 +92,7 @@ const tick = setInterval(async () => {
   for (let e = 0; e < EDITS / 10; e++) {
     k++; sent++;
     const values = Object.fromEntries(movable.map((j: any) => { const f = (k % 7) / 7; return [j.id, j.lower + f * (j.upper - j.lower)]; }));
-    fetch(`http://127.0.0.1:${port}/api/scenes/${WS}/command`, { method: "POST", headers: { "x-synergon": "1", "content-type": "application/json", "x-forwarded-for": `172.${16 + (k % 50)}.${k % 50}.9` }, body: JSON.stringify({ id: "pose.apply", args: { instance: host.id, values, allowAssumed: true } }) })
+    fetch(`http://127.0.0.1:${port}/api/scenes/${WS}/command`, { method: "POST", headers: { "x-synergon": "1", "content-type": "application/json", "x-forwarded-for": `172.${16 + (k % 50)}.${k % 50}.9` }, body: JSON.stringify({ id: "pose.apply", args: { part: host.id, values, allowAssumed: true } }) })
       .then((r) => r.json()).then((r) => { if (r.ok) ok++; else refusals[r.error?.code] = (refusals[r.error?.code] ?? 0) + 1; }).catch(() => {});
   }
 }, 100);

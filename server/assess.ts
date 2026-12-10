@@ -225,7 +225,7 @@ function chosenPairs(scene: SceneView, catalog: RoomCatalog, perSeat: Pair[][], 
     const release = releaseOf(catalog, instance), screens = (catalog.surfaces?.(instance) ?? []).map(s => ({ id: s.screen, label: release?.members.find(m => m.id === s.screen)?.label ?? s.label }));
     const q = fold(memberName), hits = named(screens, memberName), loose = hits.length ? hits : screens.filter(s => fold(s.label).includes(q) || fold(s.id).includes(q));
     if (loose.length > 1) throw refuse("ambiguous", "More than one screen of that instance matches the target.", "Name the screen by its S_ id.", loose.map(s => ({ id: instance.id + "/" + s.id })));
-    if (!loose.length) throw refuse("unknown_target", "No screen of that instance matches the target.", "Use discover with instance for its S_ screen ids.", screens.map(s => ({ id: instance.id + "/" + s.id })));
+    if (!loose.length) throw refuse("unknown_target", "No screen of that instance matches the target.", "Use discover with part for its S_ screen ids.", screens.map(s => ({ id: instance.id + "/" + s.id })));
     member = loose[0]!.id;
   }
   // a screen named itself is checked whatever it is; an instance named alone keeps the default choice of its screens

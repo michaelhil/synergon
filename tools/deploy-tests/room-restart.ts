@@ -38,7 +38,7 @@ export async function verifyRoomRestart(out: string, start: typeof startBuiltSer
     const eye = async () => {
       const result = await (await fetch(server!.origin + "/api/scenes/" + id + "/command", {
         method: "POST", headers: { "x-synergon":"1", "content-type":"application/json" },
-        body: JSON.stringify({ id: "person.measure", args: { person: seated.id, to: { instance:"wall-display", member:"floor" } } }),
+        body: JSON.stringify({ id: "person.measure", args: { person: seated.id, to: { part:"wall-display", member:"floor" } } }),
       })).json();
       if (!result.ok) throw new Error(JSON.stringify(result.error));
       return result.result.metres;

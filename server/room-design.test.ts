@@ -31,7 +31,7 @@ const refused = (record: RoomRecord, id: string, args: object, expectedVersion?:
   try { run(record, id, args, expectedVersion); } catch (e) { if (e instanceof RoomError) return e.code; throw e; }
   return "accepted";
 };
-const one = (r: RoomRecord, object: string) => run(r, "design.list", { instance: object }).result.objects[0];
+const one = (r: RoomRecord, object: string) => run(r, "design.list", { part: object }).result.objects[0];
 const decision = (r: RoomRecord, object: string, id: string) => one(r, object).decisions.find((d: any) => d.id === id);
 
 describe("which decisions", () => {
@@ -76,10 +76,10 @@ describe("which decisions", () => {
     const against = wallGaps([[2, 0], [3, 0], [3, 0.3], [2, 0.3]], walls);
     expect(against.map(g => [g.wall, +g.metres.toFixed(3)])).toEqual([["south", 0], ["west", 2]]);
   });
-  test("design.list {instance} gives that object only, by id or name", () => {
+  test("design.list {part} gives that object only, by id or name", () => {
     const r = demo(), item = view(r).assets[0]!;
-    expect(run(r, "design.list", { instance: item.label }).result.objects.map((o: any) => o.id)).toEqual([item.id]);
-    expect(run(r, "design.list", { instance: "room" }).result.objects.map((o: any) => o.id)).toEqual(["room"]);
+    expect(run(r, "design.list", { part: item.label }).result.objects.map((o: any) => o.id)).toEqual([item.id]);
+    expect(run(r, "design.list", { part: "room" }).result.objects.map((o: any) => o.id)).toEqual(["room"]);
   });
 });
 

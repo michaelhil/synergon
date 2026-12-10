@@ -102,16 +102,16 @@ describe("the demo: a control room", () => {
     // a person on a chair is drawn and measured from a station's person packages; the chair's release carries none
     const station = v.byId.get("station-a")!.release;
     for (const p of v.people) if (p.sit) expect([p.id, p.sit.release, release(v.byId.get(p.seat!)!).people]).toEqual([p.id, station, undefined]);
-    expect(v.people.find(p => p.id === "supervisor")!.sit!.aims).toEqual({ look: { instance: "wall-display", member: "S_screen" } });
-    expect(v.people.find(p => p.id === "operator-d")!.sit!.aims).toEqual({ look: { instance: "desk-a", member: "S_big_screen_R" }, left_hand: { mode: "lap" } });
+    expect(v.people.find(p => p.id === "supervisor")!.sit!.aims).toEqual({ look: { part: "wall-display", member: "S_screen" } });
+    expect(v.people.find(p => p.id === "operator-d")!.sit!.aims).toEqual({ look: { part: "desk-a", member: "S_big_screen_R" }, left_hand: { mode: "lap" } });
     expect(v.people.find(p => p.id === "operator-c")!.sit!.aims).toBeUndefined();
     // the supervisor desk is at a seated height; each chair is set for its person
     const pose = (id: string, joint: string) => v.byId.get(id)!.pose[joint] as number;
     expect(pose("supervisor-desk", "J_desk_height")).toBeLessThan(0.1);
     expect([pose("chair-s", "J_seat_height"), pose("chair-a", "J_seat_height"), pose("chair-b", "J_seat_height")]).toEqual([0.5, 0.48, 0.43]);
     // every person can be measured against the wall display
-    for (const p of v.people) expect(run(demo(), "person.measure", { person: p.id, to: { instance: "wall-display", member: "S_screen" } }).result.metres).toBeGreaterThan(3);
-    expect(run(demo(), "person.measure", { person: "supervisor", to: { instance: "wall-display", member: "S_screen" } }).result.metres).toBeCloseTo(7.6, 1);
+    for (const p of v.people) expect(run(demo(), "person.measure", { person: p.id, to: { part: "wall-display", member: "S_screen" } }).result.metres).toBeGreaterThan(3);
+    expect(run(demo(), "person.measure", { person: "supervisor", to: { part: "wall-display", member: "S_screen" } }).result.metres).toBeCloseTo(7.6, 1);
   });
   test("the three people on chairs sit as the chair binding reports: hands at the keyboard, forearms on the worktop, feet on the floor, nothing to say", () => {
     const v = view(demo()), src = { asset: (i: RoomInstance) => catalog.asset!(i) };
@@ -177,20 +177,20 @@ describe("the demo: a control room", () => {
     expect(call("person.options", { seat: "chair-s" }).postures).toEqual(["seated"]);
     expect(refused(record, "person.options", { seat: "desk-a" })).toMatch(/has no seat for a person/);
     // aims: the gaze at a member of another instance or at a person; a hand on the armrest, in the lap, on or toward a member
-    const aimed = call("person.set", { person: added.id, aims: { look: { person: "supervisor" }, left_hand: { mode: "lap" }, right_hand: { mode: "point", target: { instance: "desk-a", member: "S_small_screen_2" } } } }).person;
-    expect(aimed.sit.aims).toEqual({ look: { person: "supervisor" }, left_hand: { mode: "lap" }, right_hand: { mode: "point", target: { instance: "desk-a", member: "S_small_screen_2" } } });
+    const aimed = call("person.set", { person: added.id, aims: { look: { person: "supervisor" }, left_hand: { mode: "lap" }, right_hand: { mode: "point", target: { part: "desk-a", member: "S_small_screen_2" } } } }).person;
+    expect(aimed.sit.aims).toEqual({ look: { person: "supervisor" }, left_hand: { mode: "lap" }, right_hand: { mode: "point", target: { part: "desk-a", member: "S_small_screen_2" } } });
     expect(aimed.state.aims).toBeUndefined();
-    expect(call("person.set", { person: added.id, aims: { left_hand: { mode: "armrest" }, right_hand: null, look: { instance: "wall-display", member: "S_screen" } } }).person.sit.aims)
-      .toEqual({ look: { instance: "wall-display", member: "S_screen" }, left_hand: { mode: "armrest" } });
+    expect(call("person.set", { person: added.id, aims: { left_hand: { mode: "armrest" }, right_hand: null, look: { part: "wall-display", member: "S_screen" } } }).person.sit.aims)
+      .toEqual({ look: { part: "wall-display", member: "S_screen" }, left_hand: { mode: "armrest" } });
     expect(refused(record, "person.set", { person: added.id, aims: { left_foot: { mode: "floor" } } })).toMatch(/feet on the floor/);
-    expect(refused(record, "person.set", { person: added.id, aims: { left_hand: { mode: "touch", target: "S_mon_screen" } } })).toMatch(/instance/);
+    expect(refused(record, "person.set", { person: added.id, aims: { left_hand: { mode: "touch", target: "S_mon_screen" } } })).toMatch(/\{"part", "member"\}/);
     expect(refused(record, "person.set", { person: added.id, aims: { look: { person: added.id } } })).toMatch(/itself/);
     expect(refused(record, "person.set", { person: added.id, posture: "operating" })).toMatch(/posture seated/);
     expect(refused(record, "person.set", { person: "operator-a", posture: "seated" })).toMatch(/chair's/);
     // the eye follows the chair's own adjustments
-    const eye = () => run(record, "person.measure", { person: added.id, to: { instance: "wall-display", member: "S_screen" } }).result.from.point as number[];
+    const eye = () => run(record, "person.measure", { person: added.id, to: { part: "wall-display", member: "S_screen" } }).result.from.point as number[];
     const before = eye();
-    call("pose.set", { instance: "chair-a", member: "J_seat_height", value: 0.52, allowAssumed: true });
+    call("pose.set", { part: "chair-a", member: "J_seat_height", value: 0.52, allowAssumed: true });
     expect(eye()[2] - before[2]).toBeCloseTo(0.04, 3);
     // standing up beside the chair, and sitting down in another: the aims start afresh, the packages' release stays
     const up = call("person.set", { person: added.id, stand: {} }).person;

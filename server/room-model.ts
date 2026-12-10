@@ -327,7 +327,7 @@ function smallRoomPeople(assets: RoomInstance[], catalog: RoomCatalog, station: 
   const people: RoomPerson[] = [{ id: "operator-a", label: "Operator A", seat: "station-a", state: structuredClone(base) }];
   if (assets.some(i => i.id === "station-b")) people.push({ id: "operator-b", label: "Operator B", seat: "station-b", state: as({ preset: "P5 woman", tone: "light", glasses: false }) });
   if (desk) {
-    const screen: RoomTarget = { instance: "desk-a", member: "S_big_screen_L" };
+    const screen: RoomTarget = { part: "desk-a", member: "S_big_screen_L" };
     const stand = (key: "standing_1" | "standing_2", aims: StandAims): StandSpot => { const d = SCENE_NUMBERS.small_room[key]; return { x: d.at[0], y: d.at[1], heading: d.heading, release: station.id, aims }; };
     people.push(
       { id: "standing-1", label: "Standing person 1", stand: stand("standing_1", { look: screen, right_hand: { mode: "point", target: screen } }), state: { ...as({ preset: "P50 man", tone: "light", glasses: false, headset: false }), posture: STANDING } },
@@ -344,7 +344,7 @@ function controlRoomPeople(catalog: RoomCatalog, station: RoomRelease, deskSeats
   const as = (patch: OperatorPatch) => catalog.configureOperator ? catalog.configureOperator({ release: station.id }, base, patch) : structuredClone(base);
   const stand: Stander = (key, aims) => { const d = SCENE_NUMBERS.demo[key]; return { x: d.at[0], y: d.at[1], heading: d.heading, release: station.id, aims }; };
   const standing = (patch: OperatorPatch) => ({ ...as({ tone: "light", glasses: false, headset: false, ...patch }), posture: STANDING });
-  const wall: RoomTarget = { instance: WALL, member: "S_screen" };
+  const wall: RoomTarget = { part: WALL, member: "S_screen" };
   const people: RoomPerson[] = [
     { id: "operator-a", label: "Operator A", seat: "station-a", state: structuredClone(base) },
     { id: "operator-b", label: "Operator B", seat: "station-b", state: as({ preset: "P5 woman", tone: "light", glasses: false }) }];
@@ -353,7 +353,7 @@ function controlRoomPeople(catalog: RoomCatalog, station: RoomRelease, deskSeats
   if (deskSeats) people.push(
     { id: "operator-c", label: "Operator C", seat: "chair-b", sit: { release: station.id }, state: seated({ preset: "Median woman", sex: "female" }) },
     // Operator D watches the right big screen with one hand at the keyboard and one in the lap, so the two desk operators do not sit alike
-    { id: "operator-d", label: "Operator D", seat: "chair-a", sit: { release: station.id, aims: { look: { instance: "desk-a", member: "S_big_screen_R" }, left_hand: { mode: "lap" } } }, state: seated({ preset: "P50 man" }) });
+    { id: "operator-d", label: "Operator D", seat: "chair-a", sit: { release: station.id, aims: { look: { part: "desk-a", member: "S_big_screen_R" }, left_hand: { mode: "lap" } } }, state: seated({ preset: "P50 man" }) });
   people.push(
     { id: "standing-1", label: "Standing person 1", stand: stand("standing_1", { look: wall, right_hand: { mode: "point", target: wall } }), state: standing({ preset: "P50 man" }) },
     { id: "standing-2", label: "Standing person 2", stand: stand("standing_2", { look: wall }), state: standing({ preset: "P50 man", glasses: true }) });
@@ -489,7 +489,7 @@ function memberOf(r: RoomRelease, name: string, joints = false) {
   const q = fold(name), hits = items.filter(m => fold(m.label).includes(q) || fold(m.id).includes(q));
   if (hits.length === 1) return hits[0].id;
   if (hits.length > 1) throw new RoomError("ambiguous", "Several members match " + name + ".", "Choose the exact member ID within this instance.", hits);
-  throw new RoomError("unknown_member", "No " + (joints ? "joint" : "member") + " matches " + name + " on " + r.label + ".", "Use discover with instance to list local IDs.");
+  throw new RoomError("unknown_member", "No " + (joints ? "joint" : "member") + " matches " + name + " on " + r.label + ".", "Use discover with part to list local IDs.");
 }
 
 function problem(r: RoomRelease, id: string, value: JointValue): string | null {
@@ -585,10 +585,10 @@ function seatSpot(scene: SceneView, catalog: RoomCatalog, seat: string) {
 /** A target's room point: a member's frame origin, an S_ screen's centre, or a person's eyes in its pose without aims. */
 function targetPoint(scene: SceneView, catalog: RoomCatalog, t: RoomTarget): RoomPoint | undefined {
   if ("person" in t) { const p = scene.people.find(q => q.id === t.person); return p ? baseEye(scene, catalog, p) : undefined; }
-  const i = scene.assets.find(x => x.id === t.instance), r = i && catalog.releases.find(x => x.id === i.release);
+  const i = scene.assets.find(x => x.id === t.part), r = i && catalog.releases.find(x => x.id === i.release);
   if (!i || !r?.members.some(m => m.id === t.member)) return undefined;
   const centre = surfacesOf(catalog, i).find(s => s.screen === t.member)?.centre;
-  return centre ? roomPoint(i, centre) : located(scene, catalog, { instance: i.id, member: t.member }).point;
+  return centre ? roomPoint(i, centre) : located(scene, catalog, { part: i.id, member: t.member }).point;
 }
 function standPoints(scene: SceneView, catalog: RoomCatalog, st: StandSpot): StandPoints {
   const a = st.aims ?? {}, hand = (h: StandHand | undefined) => h?.mode === "point" ? targetPoint(scene, catalog, h.target) : undefined;
@@ -699,44 +699,44 @@ function refuseOutside(room: Pick<RoomPart, "width" | "depth" | "outline">, i: R
     "The room is " + room.width + " m wide (x 0 to " + room.width + ") and " + room.depth + " m deep (y 0 to " + room.depth + "). Choose a place inside it, or enlarge the room with room.set.");
 }
 function located(scene: SceneView, c: RoomCatalog, ref: RoomRef) {
-  const i = getInstance(scene, c, ref.instance), r = releaseFor(c, i.release), member = memberOf(r, ref.member);
+  const i = getInstance(scene, c, ref.part), r = releaseFor(c, i.release), member = memberOf(r, ref.member);
   const local: RoomPoint = member === "floor" ? [0, 0, 0] : c.point(i, member);
-  return { instance: i.id, member, point: roomPoint(i, local) };
+  return { part: i.id, member, point: roomPoint(i, local) };
 }
 type Located = ReturnType<typeof located>;
 function distance(from: Located, to: Located) {
   return { from, to, metres: Math.hypot(...from.point.map((n, k) => to.point[k] - n)) };
 }
-function discover(scene: SceneView, c: RoomCatalog, args: { query?: string; instance?: string }) {
+function discover(scene: SceneView, c: RoomCatalog, args: { query?: string; part?: string }) {
   const q = fold(args.query ?? ""), matches = (...names: string[]) => names.some(s => fold(s).includes(q));
-  const items = args.instance ? [getInstance(scene, c, args.instance)] : scene.assets;
+  const items = args.part ? [getInstance(scene, c, args.part)] : scene.assets;
   const instances = items.flatMap(i => {
     const r = releaseFor(c, i.release);
-    const selectedMembers = args.instance || q ? members(r).filter(m => matches(m.id, m.label)).map(m => ({ ...m, instance: i.id })) : [];
-    if (!args.instance && q && !matches(i.id, i.label, r.asset, r.label, r.kind) && !selectedMembers.length) return [];
+    const selectedMembers = args.part || q ? members(r).filter(m => matches(m.id, m.label)).map(m => ({ ...m, instance: i.id })) : [];
+    if (!args.part && q && !matches(i.id, i.label, r.asset, r.label, r.kind) && !selectedMembers.length) return [];
     const placement={x:i.x,y:i.y,yaw:i.yaw};
     const base={...describe(i),kind:r.kind,placement};
-    if (!args.instance && !q) return [base];
+    if (!args.part && !q) return [base];
     const controls=new Set(selectedMembers.flatMap(m=>"controls" in m ? m.controls ?? [] : []));
     const matched=r.joints.filter(j=>matches(j.id,j.label ?? "") || controls.has(j.id));
-    const axes=args.instance && matched.length ? c.jointAxesInRoom?.(i,matched) : undefined;
+    const axes=args.part && matched.length ? c.jointAxesInRoom?.(i,matched) : undefined;
     const joints=matched.map(j=>({...j,value:i.pose[j.id] ?? j.neutral,...(axes?.[j.id] ? {axisRoom:axes[j.id]} : {})}));
     return [{...base,frame:r.frame,footprintRoom:footprint(i,r).vertices,members:selectedMembers,joints}];
   });
   const releases=c.releases.filter(r=>!q || matches(r.id,r.asset,r.label,r.kind))
-    .map(({id,asset,label,version,kind,variant,footprint})=>({id,asset,label,version,kind,variant,...(q || args.instance ? {footprint} : {})}));
-  return {version:scene.version,...(!args.instance ? {room:scene.room} : {}),instances,releases,commands:roomCommands.map(s=>s.id)};
+    .map(({id,asset,label,version,kind,variant,footprint})=>({id,asset,label,version,kind,variant,...(q || args.part ? {footprint} : {})}));
+  return {version:scene.version,...(!args.part ? {room:scene.room} : {}),instances,releases,commands:roomCommands.map(s=>s.id)};
 }
 
-type AimTarget = string | { instance: string; member: string } | { person: string };
+type AimTarget = string | { part: string; member: string } | { person: string };
 type AimPatch = { look?: AimTarget | null; left_hand?: { mode: string; target?: AimTarget } | null; right_hand?: { mode: string; target?: AimTarget } | null;
   left_foot?: PersonAims["left_foot"] | null; right_foot?: PersonAims["right_foot"] | null };
-/** A seated person's aims: member ids of its own station (a target may be given as {instance, member} of that station). */
+/** A seated person's aims: member ids of its own station (a target may be given as {part, member} of that station). */
 function editAims(person: RoomPerson, patch: AimPatch, release: RoomRelease, host: RoomInstance) {
   const aims = person.state.aims ?? {};
   const target = (given: AimTarget) => {
     if (typeof given !== "string" && "person" in given) throw invalid("A seated person aims at parts of its own station; another person is a target for standing people only.");
-    if (typeof given !== "string" && given.instance !== host.id && fold(given.instance) !== fold(host.label)) throw invalid("A seated person aims at parts of its own station (" + host.id + ").");
+    if (typeof given !== "string" && given.part !== host.id && fold(given.part) !== fold(host.label)) throw invalid("A seated person aims at parts of its own station (" + host.id + ").");
     const name = typeof given === "string" ? given : given.member;
     const id = memberOf(release, name);
     if (id === "floor" || release.joints.some(j => j.id === id)) throw invalid("A person aim needs a part or datum on the host.");
@@ -762,12 +762,12 @@ function editStandAims(scene: SceneView, catalog: RoomCatalog, person: RoomPerso
     if (typeof given === "string") {
       const p = scene.people.find(q => q.id === given || fold(q.label) === fold(given));
       if (p) return { person: p.id };
-      throw invalid("A standing person's target is {\"instance\", \"member\"} or {\"person\"}: " + given + " is neither a person nor qualified by an instance.");
+      throw invalid("A standing person's target is {\"part\", \"member\"} or {\"person\"}: " + given + " is neither a person nor qualified by a part.");
     }
     if ("person" in given) { const p = getPerson(scene, catalog, given.person); if (p.id === person.id) throw invalid("A person cannot aim at itself."); return { person: p.id }; }
-    const i = getInstance(scene, catalog, given.instance), member = memberOf(releaseFor(catalog, i.release), given.member);
+    const i = getInstance(scene, catalog, given.part), member = memberOf(releaseFor(catalog, i.release), given.member);
     if (member === "floor") throw invalid("A standing person aims at a part, screen or datum, not the floor anchor.");
-    return { instance: i.id, member };
+    return { part: i.id, member };
   };
   if (patch.look === null) delete aims.look; else if (patch.look !== undefined) aims.look = target(patch.look);
   for (const k of ["left_hand", "right_hand"] as const) {
@@ -788,15 +788,15 @@ function editSitAims(scene: SceneView, catalog: RoomCatalog, person: RoomPerson,
   const sit = person.sit!, aims: SitAims = { ...sit.aims };
   if (patch.left_foot !== undefined || patch.right_foot !== undefined) throw invalid("A person on a chair keeps its feet on the floor; foot targets are for the seat of a station.");
   const member = (given: AimTarget): RoomRef => {
-    if (typeof given === "string" || "person" in given) throw invalid("A target of a person on a chair is {\"instance\", \"member\"} (a part, screen or reference point of a placed asset); a person is a target for the gaze only.");
-    const i = getInstance(scene, catalog, given.instance), id = memberOf(releaseFor(catalog, i.release), given.member);
+    if (typeof given === "string" || "person" in given) throw invalid("A target of a person on a chair is {\"part\", \"member\"} (a part, screen or reference point of a placed asset); a person is a target for the gaze only.");
+    const i = getInstance(scene, catalog, given.part), id = memberOf(releaseFor(catalog, i.release), given.member);
     if (id === "floor" || releaseFor(catalog, i.release).joints.some(j => j.id === id)) throw invalid("A person's aim needs a part, screen or reference point, not the floor anchor or a joint.");
-    return { instance: i.id, member: id };
+    return { part: i.id, member: id };
   };
   if (patch.look === null) delete aims.look;
   else if (patch.look !== undefined) {
     const given = patch.look, named = typeof given === "string" ? scene.people.find(q => q.id === given || fold(q.label) === fold(given)) : undefined;
-    if (typeof given === "string" && !named) throw invalid("A gaze target is {\"instance\", \"member\"} or {\"person\"}: " + given + " is neither a person nor qualified by an instance.");
+    if (typeof given === "string" && !named) throw invalid("A gaze target is {\"part\", \"member\"} or {\"person\"}: " + given + " is neither a person nor qualified by a part.");
     const who = named ?? (typeof given !== "string" && "person" in given ? getPerson(scene, catalog, given.person) : undefined);
     if (who?.id === person.id) throw invalid("A person cannot aim at itself.");
     aims.look = who ? { person: who.id } : member(given);
@@ -808,7 +808,7 @@ function editSitAims(scene: SceneView, catalog: RoomCatalog, person: RoomPerson,
     else if (h.mode === "armrest" || h.mode === "lap") aims[k] = { mode: h.mode };
     else if ((h.mode === "rest" || h.mode === "point" || h.mode === "touch") && h.target !== undefined) aims[k] = { mode: h.mode, target: member(h.target) };
     else if (h.mode === "rest") delete aims[k];                                           // rest without a target: where it sensibly can (the default)
-    else throw invalid("A hand of a person on a chair is {\"mode\": \"armrest\"}, {\"mode\": \"lap\"}, {\"mode\": \"rest\" | \"point\" | \"touch\", \"target\": {\"instance\", \"member\"}}, or null for the default (on the desk the chair stands at, else the armrest).");
+    else throw invalid("A hand of a person on a chair is {\"mode\": \"armrest\"}, {\"mode\": \"lap\"}, {\"mode\": \"rest\" | \"point\" | \"touch\", \"target\": {\"part\", \"member\"}}, or null for the default (on the desk the chair stands at, else the armrest).");
   }
   if (Object.keys(aims).length) sit.aims = aims; else delete sit.aims;
 }
@@ -847,7 +847,7 @@ function guard(record: RoomRecord, expected: unknown, keys: string[]) {
 }
 
 // ---- information layers (layer.*; the cabling layer first, shared/room-cabling.ts) -------------------------------------
-type LayerArgs = { layer?: string; instance?: string; from?: string | { instance: string; port?: string }; to?: string | { instance: string; port?: string };
+type LayerArgs = { layer?: string; part?: string; from?: string | { part: string; port?: string }; to?: string | { part: string; port?: string };
   cable?: string; via?: string[]; floor?: { void: number } | null; paths?: Record<string, unknown>; links?: Record<string, unknown> };
 const LAYERS = [CABLING];
 function layerName(args: LayerArgs | undefined): string {
@@ -954,7 +954,7 @@ function designSet(scene: SceneView, catalog: RoomCatalog, object: string, args:
 function layerList(scene: SceneView, catalog: RoomCatalog, args: LayerArgs = {}) {
   layerName(args);
   const view = cablingView(scene, catalog);
-  const only = args.instance !== undefined ? getInstance(scene, catalog, args.instance).id : undefined;
+  const only = args.part !== undefined ? getInstance(scene, catalog, args.part).id : undefined;
   const mine = (e: { instance: string }) => only === undefined || e.instance === only;
   const cables = view.cables.filter(c => mine(c.from) || mine(c.to)), ids = new Set(cables.map(c => c.id));
   return { version: scene.version, layer: CABLING,
@@ -971,8 +971,8 @@ function layerList(scene: SceneView, catalog: RoomCatalog, args: LayerArgs = {})
 /** One end named by an agent: an instance (id or name) and a port (exact socket, the port's id for its first free socket,
  *  or its label); the port may be left out for planning. */
 function namedEnd(v: SceneView, catalog: RoomCatalog, layer: CablingLayer, given: LayerArgs["from"], install?: "fixed" | "cord") {
-  const end = typeof given === "string" ? { instance: given } : given!;
-  const i = getInstance(v, catalog, end.instance), r = releaseFor(catalog, i.release);
+  const end = typeof given === "string" ? { part: given } : given!;
+  const i = getInstance(v, catalog, end.part), r = releaseFor(catalog, i.release);
   if (end.port === undefined) return { instance: i.id };
   if (!r.ports?.length) throw new RoomError("no_ports", i.label + " has no ports.", "Read layer.list for the assets with ports.");
   if (portOf(r, end.port)) return { instance: i.id, port: end.port };
@@ -981,7 +981,7 @@ function namedEnd(v: SceneView, catalog: RoomCatalog, layer: CablingLayer, given
     if (hits.length > 1) throw new RoomError("ambiguous", "Several ports of " + i.label + " match " + end.port + ".", layerHint, hits.map(p => ({ port: p.id, label: p.label })));
     return hits[0];
   })();
-  if (!port) throw new RoomError("unknown_port", i.label + " has no port " + end.port + ".", "Read layer.list {\"instance\": \"" + i.id + "\"} for its ports.");
+  if (!port) throw new RoomError("unknown_port", i.label + " has no port " + end.port + ".", "Read layer.list {\"part\": \"" + i.id + "\"} for its ports.");
   const socket = socketsOf(port).find(s => freeFor(layer, i.id, s, port, install ?? (port.wiring === "fixed" ? "fixed" : "cord"))) ?? socketsOf(port)[0]!;
   return { instance: i.id, port: socket };
 }
@@ -992,7 +992,7 @@ function checkLink(v: SceneView, catalog: RoomCatalog, layer: CablingLayer, id: 
     const i = v.byId.get(e.instance);
     if (!i) throw new RoomError("unknown_instance", id + ": no asset " + e.instance + " in the scene.", layerHint);
     const p = portOf(world.release(i.id), e.port);
-    if (!p) throw new RoomError("unknown_port", id + ": " + i.label + " has no port " + e.port + ".", "Read layer.list {\"instance\": \"" + i.id + "\"} for its ports.");
+    if (!p) throw new RoomError("unknown_port", id + ": " + i.label + " has no port " + e.port + ".", "Read layer.list {\"part\": \"" + i.id + "\"} for its ports.");
     return { i, p: p.port };
   };
   const a = end(link.from), b = end(link.to);
@@ -1035,7 +1035,7 @@ function layerEdit(draft: SceneDoc, catalog: RoomCatalog, wire: RoomWire, commit
     return { cabling: summary(draftView(draft, catalog.editions), catalog) };
   }
   // layer.connect: one cable between two named ports, or every unconnected port of an asset (optionally only to `to`)
-  if (a.from === undefined) throw invalid("Give from: an asset, or {instance, port}.");
+  if (a.from === undefined) throw invalid("Give from: an asset, or {part, port}.");
   if (a.via?.some(v => !next.paths?.[v])) throw new RoomError("unknown_path", "The cabling has no path " + a.via!.find(v => !next.paths?.[v]) + ".", layerHint);
   if (a.cable !== undefined && !CABLE_TYPES[a.cable]) throw new RoomError("unknown_cable_type", "No cable type " + a.cable + ".", "Cable types: " + Object.keys(CABLE_TYPES).join(", ") + ".");
   const install = a.cable ? CABLE_TYPES[a.cable]!.install : undefined;
@@ -1141,14 +1141,14 @@ function screenOf(i: RoomInstance, r: RoomRelease, name: string) {
   const near = hits.length ? hits : items.filter(m => fold(m.label).includes(q) || fold(m.id).includes(q));
   if (near.length === 1) return near[0].id;
   if (near.length > 1) throw new RoomError("ambiguous", "Several screens of " + i.label + " match " + name + ".", "Choose the exact S_ id from content.list.", near);
-  throw new RoomError("unknown_screen", "No screen of " + i.label + " matches " + name + ".", items.length ? "Read content.list {\"instance\": \"" + i.id + "\"} for its screens." : i.label + " has no screens.");
+  throw new RoomError("unknown_screen", "No screen of " + i.label + " matches " + name + ".", items.length ? "Read content.list {\"part\": \"" + i.id + "\"} for its screens." : i.label + " has no screens.");
 }
 function notOffered(i: RoomInstance, screen: string, why: string) {
   return new RoomError("not_offered", screen + " on " + i.label + " cannot show content: " + why + ".", "Choose a screen that faces the operator; content.list says which screens are offered.");
 }
 /** A named screen that can show content, or a refusal with its reason. */
-function offeredScreen(scene: SceneView, catalog: RoomCatalog, ref: { instance: string; screen: string }) {
-  const i = getInstance(scene, catalog, ref.instance), r = releaseFor(catalog, i.release), screen = screenOf(i, r, ref.screen);
+function offeredScreen(scene: SceneView, catalog: RoomCatalog, ref: { part: string; screen: string }) {
+  const i = getInstance(scene, catalog, ref.part), r = releaseFor(catalog, i.release), screen = screenOf(i, r, ref.screen);
   const surface = surfacesOf(catalog, i).find(s => s.screen === screen);
   const why = surface ? screenWhy(surface) : "not a screen with its own geometry";
   if (why) throw notOffered(i, screen, why);
@@ -1192,8 +1192,8 @@ function contentList(scene: SceneView, catalog: RoomCatalog, ctx: ContentCtx, in
     apps: apps.map(({ id, label, origin, items }) => ({ id, label, origin, items })), publicSites, trustedSites, sources, screens, waiting };
 }
 
-type ContentArgs = { instance?: string; screen?: string; item?: string; app?: string; url?: string; source?: string; view?: string; join?: string;
-  from: { instance: string; screen: string }; to: { instance: string; screen: string }; content: unknown };
+type ContentArgs = { part?: string; screen?: string; item?: string; app?: string; url?: string; source?: string; view?: string; join?: string;
+  from: { part: string; screen: string }; to: { part: string; screen: string }; content: unknown };
 
 /** The content edits. Returns the reply; the caller records draft.content against scene.content under key "content". */
 function contentEdit(draft: SceneDoc, v: SceneView, catalog: RoomCatalog, wire: RoomWire, ctx: ContentCtx): unknown {
@@ -1203,8 +1203,8 @@ function contentEdit(draft: SceneDoc, v: SceneView, catalog: RoomCatalog, wire: 
     case "content.show": {
       if ([a.item, a.url, a.source].filter(v => v !== undefined).length !== 1) throw invalid("Give one of item, url or source.");
       if (a.view !== undefined && a.screen === undefined) throw invalid("A view goes with a screen; without screen an item's views are distributed over the asset's screens.");
-      const i = getInstance(v, catalog, a.instance!), screens = surfacesOf(catalog, i);
-      const target = a.screen !== undefined ? offeredScreen(v, catalog, { instance: i.id, screen: a.screen }).screen : undefined;
+      const i = getInstance(v, catalog, a.part!), screens = surfacesOf(catalog, i);
+      const target = a.screen !== undefined ? offeredScreen(v, catalog, { part: i.id, screen: a.screen }).screen : undefined;
       if (!orderScreens(screens).length)
         throw new RoomError("no_screens", i.label + " has no screen that can show content (only screens facing the operator can).", "Choose another asset; content.list lists the offered screens.");
       let id: string;
@@ -1286,15 +1286,15 @@ function contentEdit(draft: SceneDoc, v: SceneView, catalog: RoomCatalog, wire: 
       return { from: { instance: from.instance.id, screen: from.screen, shows: y ?? null }, to: { instance: to.instance.id, screen: to.screen, shows: x ?? null } };
     }
     case "content.clear": {
-      if (a.instance === undefined && a.source === undefined) throw invalid(a.screen === undefined ? "Give instance (and screen), or source." : "A screen needs its instance.");
+      if (a.part === undefined && a.source === undefined) throw invalid(a.screen === undefined ? "Give part (and screen), or source." : "A screen needs its part.");
       let instance: string | undefined, screen: string | undefined;
-      if (a.instance !== undefined) {
-        const gone = c.shows[a.instance] && !v.assets.some(i => i.id === a.instance);
-        const i = gone ? undefined : getInstance(v, catalog, a.instance);
-        instance = i?.id ?? a.instance;
+      if (a.part !== undefined) {
+        const gone = c.shows[a.part] && !v.assets.some(i => i.id === a.part);
+        const i = gone ? undefined : getInstance(v, catalog, a.part);
+        instance = i?.id ?? a.part;
         if (a.screen !== undefined) {
           screen = i ? screenOf(i, releaseFor(catalog, i.release), a.screen) : a.screen;
-          if (!i && !c.shows[instance]?.[screen]) throw new RoomError("unknown_screen", a.instance + " has no waiting show on " + a.screen + ".", contentHint);
+          if (!i && !c.shows[instance]?.[screen]) throw new RoomError("unknown_screen", a.part + " has no waiting show on " + a.screen + ".", contentHint);
         }
       }
       if (a.source !== undefined && !c.sources[a.source]) throw unknownSource(a.source);
@@ -1391,7 +1391,7 @@ function simulationStart(draft: SceneDoc, v: SceneView, catalog: RoomCatalog, c:
 }
 
 type Args = {
-  allowAssumed?: boolean; instance: string; part: string; member: string; x?: number; y?: number; yaw?: number; label?: string; release: string;
+  allowAssumed?: boolean; part: string; member: string; x?: number; y?: number; yaw?: number; label?: string; release: string;
   values:Record<string,JointValue|null>; pose?: Record<string, JointValue>; value: JointValue | null; aims?: AimPatch;
   person?: string; seat?: string; stand?: { x?: number; y?: number; heading?: number }; door?: string;
   version?: number; from: RoomRef; to: RoomRef; query?: string;
@@ -1649,9 +1649,9 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     case "state": return reply({ scene: record.doc, placed: placedOf(scene), undoable: undoable(record).map(e => e.version) });
     case "history.list": return reply({entries:record.history.slice().reverse().map(({version,command,key,undoes})=>({version,command,key,undoes}))});
     case "discover": return reply({ ...discover(scene, catalog, a), liveConnections });
-    case "content.list": return reply(contentList(scene, catalog, ctx, a.instance));
+    case "content.list": return reply(contentList(scene, catalog, ctx, a.part));
     case "layer.list": return reply(layerList(scene, catalog, wire.args as LayerArgs));
-    case "design.list": return reply(designList(scene, catalog, a.instance));
+    case "design.list": return reply(designList(scene, catalog, a.part));
     case "measure.distance": return reply(distance(located(scene, catalog, a.from), located(scene, catalog, a.to)));
     case "measure.clearance": {
       // the room's one door until several doors are read everywhere (piece F)
@@ -1687,7 +1687,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
       if (!who) throw new RoomError(scene.people.length ? "ambiguous" : "no_person", scene.people.length ? "Name the person to measure." : "No person in this scene.",
         scene.people.length ? "Give person: one of the ids in scene.people." : "Add a person with person.add.", scene.people.map(p => ({ id: p.id, label: p.label })));
       const eye = personEye(scene, catalog, who);
-      const from = { instance: who.seat ?? who.id, member: "eye", person: who.id, point: eye };
+      const from = { part: who.seat ?? who.id, member: "eye", person: who.id, point: eye };
       return reply(distance(from as Located, located(scene, catalog, a.to)));
     }
   }
@@ -1779,7 +1779,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     const after = dv();
     result = designList(after, catalog, object === ROOM_OBJECT || after.byId.has(object) ? object : undefined).objects.find(o => o.id === object) ?? { id: object, discarded: true };
   } else if (wire.id === "scene.reset") {
-    const items = a.instance ? [getInstance(scene, catalog, a.instance)] : scene.assets;
+    const items = a.part ? [getInstance(scene, catalog, a.part)] : scene.assets;
     guard(record, wire.expectedVersion, items.map(i => partKey(i.id)));
     const changed = items.filter(i => Object.keys(i.pose).length);
     keys = changed.map(i => partKey(i.id)); key = keys[0] ?? "poses";
@@ -1788,17 +1788,17 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     result = { reset: changed.map(i => i.id) };
   } else if (wire.id === "lighting.set") {
     key = "lighting"; guard(record, wire.expectedVersion, [key]);
-    type Patch = { ceiling?: Partial<RoomLighting["ceiling"]>; screens?: Partial<RoomLighting["screens"]>; lamps?: { on?: boolean | null; intensity?: number | null; colour?: string | null }; instance?: string };
+    type Patch = { ceiling?: Partial<RoomLighting["ceiling"]>; screens?: Partial<RoomLighting["screens"]>; lamps?: { on?: boolean | null; intensity?: number | null; colour?: string | null }; part?: string };
     const patch = wire.args as Patch, next = structuredClone(effectiveLighting(scene));
     Object.assign(next.ceiling, patch.ceiling ?? {}); Object.assign(next.screens, patch.screens ?? {});
-    if (patch.instance !== undefined) {
-      const item = getInstance(scene, catalog, patch.instance), own = { ...next.instances?.[item.id] } as Record<string, unknown>;
+    if (patch.part !== undefined) {
+      const item = getInstance(scene, catalog, patch.part), own = { ...next.instances?.[item.id] } as Record<string, unknown>;
       for (const [k, v] of Object.entries(patch.lamps ?? {})) { if (v === null) delete own[k]; else own[k] = v; }
       const instances = { ...next.instances };
       if (Object.keys(own).length) instances[item.id] = own; else delete instances[item.id];
       if (Object.keys(instances).length) next.instances = instances; else delete next.instances;
     } else if (patch.lamps) {
-      if (patch.lamps.on === null || patch.lamps.intensity === null) throw invalid("Without instance, lamps.on and lamps.intensity need values; only colour may be null.");
+      if (patch.lamps.on === null || patch.lamps.intensity === null) throw invalid("Without part, lamps.on and lamps.intensity need values; only colour may be null.");
       Object.assign(next.lamps, patch.lamps);
     }
     validateLighting(next, scene.room.height);
@@ -2017,9 +2017,9 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
       if (kept.length) result = { ...(result as object), design: { kept: kept.reduce((n, k) => n + Object.keys(k).length, 0), unsettled: kept.reduce((n, k) => n + Object.values(k).filter(x => !settled(x)).length, 0) } };
     }
   } else if (wire.id === "pose.set" || wire.id === "pose.apply") {
-    const named = spotOf(draft, a.instance);
+    const named = spotOf(draft, a.part);
     if (named) notWorkstation(named.part, named.id, "adjust");
-    const i = bare(getInstance(scene, catalog, a.instance)), r = releaseFor(catalog, i.release);
+    const i = bare(getInstance(scene, catalog, a.part)), r = releaseFor(catalog, i.release);
     key = partKey(i.id); guard(record, wire.expectedVersion, [key]);
     const changes = wire.id === "pose.set" ? { [a.member]: a.value } : a.values;
     for (const [member, value] of Object.entries(changes)) {

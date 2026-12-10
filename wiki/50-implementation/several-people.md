@@ -41,8 +41,8 @@ tags: [manikin, viewer, commands, scene-format, performance]
   {"id": "operator-a", "label": "Operator A", "seat": "station-a", "state": {"style": "dressed", "sex": "male", "posture": "operating", …}},
   {"id": "standing-1", "label": "Standing person 1",
    "stand": {"x": 6.22, "y": 1.88, "heading": -15, "release": "rig-b@…#…",
-             "aims": {"look": {"instance": "desk-a", "member": "S_big_screen_L"},
-                      "right_hand": {"mode": "point", "target": {"instance": "desk-a", "member": "S_big_screen_L"}}}},
+             "aims": {"look": {"part": "desk-a", "member": "S_big_screen_L"},
+                      "right_hand": {"mode": "point", "target": {"part": "desk-a", "member": "S_big_screen_L"}}}},
    "state": {"style": "dressed", "sex": "male", "posture": "standing", …}}
 ]
 ```
@@ -51,7 +51,7 @@ tags: [manikin, viewer, commands, scene-format, performance]
 - A person in a task chair has `sit: {release, aims?}` beside `seat`: the release whose person package draws it, and
   aims at members of other assets ([the format](seated-in-a-chair.md#the-scene-format)).
 - A standing person's aims are `look` and `left_hand` / `right_hand` (`{mode: "rest"}` or `{mode: "point", target}`); a
-  target is `{instance, member}` (an `S_` screen means its centre) or `{person}` (that person's eyes in its pose without
+  target is `{part, member}` (an `S_` screen means its centre) or `{person}` (that person's eyes in its pose without
   aims). An aim at an asset or person the scene no longer has waits (the person looks ahead, the hand rests) and comes back
   with Undo, as a removed asset's screen content does.
 - **One format.** Only `synergon-room/2` is read, from storage, named versions and project files. Scenes of format /1 (one

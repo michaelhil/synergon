@@ -55,8 +55,8 @@ test("installed station's off-axis grip and seated eye follow one host through 9
     const reply = roomCommand(record,catalog,{id,args});
     Object.assign(record,reply.record); return reply.result as any;
   };
-  const floor = (instance:string) => ({instance,member:"floor"});
-  const a = "station-a", b = "station-b", screen = {instance:a,member:"S_mon_screen"};
+  const floor = (part:string) => ({part,member:"floor"});
+  const a = "station-a", b = "station-b", screen = {part:a,member:"S_mon_screen"};
   execute("parts.move",{part:a,x:0,y:0,yaw:0});
   execute("parts.move",{part:b,x:3,y:4,yaw:0});
   expect(execute("measure.distance",{from:floor(a),to:floor(b)}).metres).toBeCloseTo(5,10);
@@ -66,11 +66,11 @@ test("installed station's off-axis grip and seated eye follow one host through 9
   execute("parts.move",{part:a,x:2,y:3,yaw:90});
   const after = execute("person.measure",{person:"operator-a",to:screen}).metres;
   expect(after).toBeCloseTo(before,10);
-  const p = execute("measure.distance",{from:floor(b),to:{instance:a,member:"D_grip_R"}}).to.point;
+  const p = execute("measure.distance",{from:floor(b),to:{part:a,member:"D_grip_R"}}).to.point;
   const expected = [2-grip[1]+release.anchor[1],3+grip[0]-release.anchor[0],grip[2]-release.anchor[2]];
   expected.forEach((v,k)=>expect(p[k]).toBeCloseTo(v,5));
   const independentPose = structuredClone(viewOf(record,catalog).byId.get(b)!.pose);
-  execute("pose.set",{instance:a,member:"J_mon_height",value:.045});
+  execute("pose.set",{part:a,member:"J_mon_height",value:.045});
   expect(viewOf(record,catalog).byId.get(b)?.pose).toEqual(independentPose);
 });
 
@@ -92,26 +92,26 @@ test("scoped discovery reports the posed direction and footprint of just the cho
   const summary=call("discover",{});
   expect(summary.instances[0].placement).toEqual({x:2.65,y:3.6,yaw:90});
   expect(summary.instances[0].footprintRoom).toBeUndefined();
-  const query={instance:"station-b",query:"J_seat_slide"};
+  const query={part:"station-b",query:"J_seat_slide"};
   const original=call("discover",query).instances[0];
   expect(original.frame).toContain("X forward");
   expect(original.footprintRoom).toHaveLength(4);
   expect(original.joints[0].axis).toEqual([1,0,0]);
   expect(original.joints[0].axisRoom[1]).toBeCloseTo(1,8);
   call("parts.move",{part:"station-b",yaw:35});
-  call("pose.set",{instance:"station-b",member:"J_seat_swivel",value:.17,allowAssumed:true});
+  call("pose.set",{part:"station-b",member:"J_seat_swivel",value:.17,allowAssumed:true});
   const result=call("discover",query).instances[0], joint=result.joints[0];
   expect(result.footprintRoom).not.toEqual(original.footprintRoom);
-  const endpoints={from:{instance:"station-b",member:"floor"},to:{instance:"station-b",member:"D_seat_front"}};
+  const endpoints={from:{part:"station-b",member:"floor"},to:{part:"station-b",member:"D_seat_front"}};
   const before=call("measure.distance",endpoints).to.point;
-  call("pose.set",{instance:"station-b",member:"J_seat_slide",value:.02,allowAssumed:true});
+  call("pose.set",{part:"station-b",member:"J_seat_slide",value:.02,allowAssumed:true});
   const after=call("measure.distance",endpoints).to.point;
   for(let k=0;k<3;k++) expect((after[k]-before[k])/.02).toBeCloseTo(joint.axisRoom[k],6);
   const edited=call("discover",query);
   expect(edited.instances[0].joints[0].value).toBe(.02);
   expect(edited.version).toBe(record.doc.version);
-  expect(call("discover",{instance:"station-b",query:"C_seat_pan"}).instances[0].joints.map((j:any)=>j.id)).toContain("J_seat_slide");
-  expect(call("discover",{instance:"station-a",query:"J_seat_slide"}).instances[0].joints[0].value).toBe(0);
+  expect(call("discover",{part:"station-b",query:"C_seat_pan"}).instances[0].joints.map((j:any)=>j.id)).toContain("J_seat_slide");
+  expect(call("discover",{part:"station-a",query:"J_seat_slide"}).instances[0].joints[0].value).toBe(0);
 });
 
 test("the operator desk is a desk in the library and the demo room: placed clear, measurable from its eye reference, not assessed", async () => {
@@ -144,15 +144,15 @@ test("the operator desk is a desk in the library and the demo room: placed clear
   expect(door.opening.blockers).toEqual([]);
   expect(door.metres).toBeGreaterThan(4);
   // every screen centre can be measured from the seated eye reference
-  const eye={instance:"desk-a",member:"D_eye_seated"};
+  const eye={part:"desk-a",member:"D_eye_seated"};
   for (const member of ["D_small_center_1","D_small_center_2","D_small_center_3","D_big_center_L","D_big_center_R","D_touch_center"]) {
-    const metres=call("measure.distance",{from:eye,to:{instance:"desk-a",member}}).metres;
+    const metres=call("measure.distance",{from:eye,to:{part:"desk-a",member}}).metres;
     expect(metres).toBeGreaterThan(.5); expect(metres).toBeLessThan(1.5);
   }
-  expect(call("discover",{instance:"desk-a",query:"seated eye"}).instances[0].members.map((m:any)=>m.id)).toContain("D_eye_seated");
+  expect(call("discover",{part:"desk-a",query:"seated eye"}).instances[0].members.map((m:any)=>m.id)).toContain("D_eye_seated");
   // no operator of its own: nobody sits at it, its assumed height needs the caller's word, and the assessment says so
   expect(()=>call("person.set",{person:"operator-a",seat:"desk-a"})).toThrow("has no seat for a person");
-  expect(()=>call("pose.set",{instance:"desk-a",member:"J_desk_height",value:.01})).toThrow("allowAssumed");
+  expect(()=>call("pose.set",{part:"desk-a",member:"J_desk_height",value:.01})).toThrow("allowAssumed");
   const {assessmentCommand}=await import("./assessment.ts");
   const run=assessmentCommand(record.doc,catalog,{id:"assessment.run"},{read:()=>null,write(){}}) as any;
   expect(run.report.findings.some((f:any)=>f.binding.includes("desk-a"))).toBe(false);

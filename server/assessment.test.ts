@@ -41,10 +41,10 @@ test("independent synthetic 0.50 m minimum and desk-at-ankle counterexample",()=
   expect(one.status).toBe("within limit");expect(one.nominal).toBeCloseTo(.6,12);expect(one.interval![0]).toBeCloseTo(.59,12);
   expect(two.status).toBe("open");expect(two.nominal).toBe(.5);expect(two.interval).toEqual([.48,.52]);
   expect(parseAssessmentRules.bind(null,entry.replace('measure = "eye-display"','measure = "desk-leg-width"'))).toThrow();
-  const ankleBinding={...mounted,roles:{...mounted.roles,displayCentre:{instance:"station",member:"D_ankle"}}};
+  const ankleBinding={...mounted,roles:{...mounted.roles,displayCentre:{part:"station",member:"D_ankle"}}};
   expect(evaluateFinding(synthetic,ankleBinding,inputs,catalog).status).toBe("open");
   const door=rules.find(r=>r.id==="osha.exit-access-width")!;
-  expect(evaluateFinding(door,{id:"desk-at-ankle",measure:"door-opening",roles:{threshold:{instance:"station",member:"ankle-gap"}}},inputs,catalog).status).toBe("open");
+  expect(evaluateFinding(door,{id:"desk-at-ankle",measure:"door-opening",roles:{threshold:{part:"station",member:"ankle-gap"}}},inputs,catalog).status).toBe("open");
 });
 test("source checks, excluded tasks, unknowns, unsupported posture, missing roles and observations",()=>{
   const inputs=fixture(),binding=inputs.bindings[0];
@@ -69,7 +69,7 @@ test("unchanged criterion binds mounted and detached displays and customer edit 
   const inputs=fixture();inputs.settings={...inputs.settings,profile:"customer-layout",customer:{minimum:1,reference:"Drawing brief R1"}};
   const a=evaluate(inputs,catalog);
   const screens=a.findings.filter(f=>f.criterion===screen.id);
-  expect(screens.map(s=>[s.roles.eye.instance,s.roles.displayCentre.instance,s.roles.displayCentre.member])).toEqual([
+  expect(screens.map(s=>[s.roles.eye.part,s.roles.displayCentre.part,s.roles.displayCentre.member])).toEqual([
     ["station","station","S_mon_screen"],["station","detached","D_screen_center"]]);
   expect(screens[0].source).toBe(screens[1].source);
   const customer=(r:typeof a)=>r.findings.find(f=>f.criterion==="project.doorway-width")!;

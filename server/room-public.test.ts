@@ -94,7 +94,7 @@ describe("limits through every door", () => {
     expect(statuses.slice(0, 60).every(x => x === 200)).toBe(true);
     expect(statuses.slice(60)).toEqual([429, 429]);
     expect(reads.every(x => x === 200)).toBe(true);
-    for (const [id, args] of [["discover", {}], ["layer.list", {}], ["measure.distance", { from: { instance: "desk-a", member: "floor" }, to: { instance: "desk-b", member: "floor" } }], ["assessment.check", { viewer: "station-b" }], ["history.list", {}]] as const)
+    for (const [id, args] of [["discover", {}], ["layer.list", {}], ["measure.distance", { from: { part: "desk-a", member: "floor" }, to: { part: "desk-b", member: "floor" } }], ["assessment.check", { viewer: "station-b" }], ["history.list", {}]] as const)
       expect([id, (await s.post(path, { id, args }, who)).status]).toEqual([id, 200]);
     for (const method of ["initialize", "tools/list", "ping"]) expect((await s.post("scenes/" + scene + "/mcp", { jsonrpc: "2.0", id: 1, method, params: {} }, who)).status).toBe(200);
     expect((await rpc(s, "scenes/" + scene + "/mcp", "state", {}, who)).status).toBe(200);

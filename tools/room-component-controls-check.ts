@@ -235,7 +235,7 @@ async function simultaneousEdits(page: Page, read: ReadScene, endpoint: string, 
         id: "pose.set",
         expectedVersion: before.version,
         args: {
-          instance: conflict ? "station-b" : "station-a",
+          part: conflict ? "station-b" : "station-a",
           member: "J_seat_slide",
           value: 0.031,
           allowAssumed: true,
@@ -469,7 +469,7 @@ async function checkOrbitPicks(browser: Browser, base: string, path: string, sce
   assert(scale > 10 && Math.abs(screen[b.id].y - screen[a.id].y) < 1, "Expected a top camera");
   async function pickDatum(station: typeof a, datum: string, part: string) {
     const isEye = datum === "eye",
-      ref = { instance: station.id, member: isEye ? "floor" : datum };
+      ref = { part: station.id, member: isEye ? "floor" : datum };
     const response = await fetch(base + sceneApi(path) + "/command", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Synergon": "1" },

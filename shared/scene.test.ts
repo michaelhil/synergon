@@ -22,7 +22,7 @@ function scene(): SceneDoc {
         "desk-a": { is: "desk@1", label: "Desk A", at: { pos: [0, 0, 0], frame: "D_floor" }, pose: {} },
         "chair-a": { is: "chair@1", label: "Chair A", at: { pos: [-0.5, 0, 0], frame: "D_floor" }, pose: { J_seat_height: 0.48 }, parts: {
           "operator-d": { kind: "person", label: "Operator D", drawn_by: "rig@1", state: state("seated") } } } } },
-      "standing-1": { kind: "person", label: "Standing 1", drawn_by: "rig@1", at: { pos: [4, 4, 0], turn: 370 }, state: state("standing"), aims: { look: { instance: "desk-a", member: "S_screen" } } },
+      "standing-1": { kind: "person", label: "Standing 1", drawn_by: "rig@1", at: { pos: [4, 4, 0], turn: 370 }, state: state("standing"), aims: { look: { part: "desk-a", member: "S_screen" } } },
       T1: { kind: "tray", way: "tray", label: "Data tray", points: [[0.5, 0.5, -0.15], [7.5, 0.5, -0.15]], section: [0.2, 0.054], carries: ["data"] },
     },
     connections: { W001: { a: { part: "desk-a", port: "D_port_data#1" }, b: { part: "station-a", port: "D_port_data" }, carrier: "data-cord", via: ["T1"] } },

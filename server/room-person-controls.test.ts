@@ -19,7 +19,7 @@ test("room operator uses the pinned body definitions, named postures, scoped aim
     expect(options.presets).toContain("P5 woman");
     expect(options.postures).toContain("RELAXED_STAND");
     expect(options.controls.map(c=>c.id)).toContain("r_sittingheight");
-    const eye=()=>call("person.measure",{person:"operator-a",to:{instance:"station-a",member:"S_mon_screen"}}) as {metres:number};
+    const eye=()=>call("person.measure",{person:"operator-a",to:{part:"station-a",member:"S_mon_screen"}}) as {metres:number};
     const baseline=eye().metres;
     set({preset:"P5 woman",tone:"dark",glasses:false,headset:false});expect(people()[0]?.state.sex).toBe("female");
     expect(Math.abs(eye().metres-baseline)).toBeGreaterThan(.005);

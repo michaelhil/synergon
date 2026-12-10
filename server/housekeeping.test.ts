@@ -107,7 +107,7 @@ describe("a scene on the current builds", () => {
     const rig = earlier(library, "rig-b", m => { const d = m.datums.find(d => d.port)!; m.datums.push({ ...structuredClone(d), id: "D_port_second" }); m.title += " (two ports)"; });
     const scene = pinTo(pinTo(demoFlat(), "video-wall", wall.pin), "rig-b", rig.pin);
     expect(followScene(scene, library.catalog).scene).not.toBe(scene);
-    const looking = structuredClone(scene); looking.people.find(p => p.stand)!.stand!.aims = { look: { instance: "wall-display", member: "S_second" } };
+    const looking = structuredClone(scene); looking.people.find(p => p.stand)!.stand!.aims = { look: { part: "wall-display", member: "S_second" } };
     expect(refusal(() => followScene(looking, library.catalog)).message).toContain('wall-display: video-wall@1 has no frame "S_second"');
     const showing: RoomScene = { ...scene, content: { sources: { page: { kind: "page", url: "https://example.org/", label: "x" } }, shows: { "wall-display": { S_second: { source: "page" } } } } };
     expect(refusal(() => followScene(showing, library.catalog)).message).toContain('wall-display: video-wall@1 has no frame "S_second"');
@@ -121,7 +121,7 @@ describe("a scene on the current builds", () => {
     const was = { ...library.catalog, releases: library.catalog.releases.map(x => ({ ...x, retained: x.id !== rig.pin && x.asset === "rig-b" ? true : undefined })) };
     const go = (id: string, args: object) => { r = roomCommand(r, was, { id, args }).record; };
     const joint = current(library, "rig-b").joints.find(j => j.type !== "ball" && !j.locked)!;
-    go("parts.move", { part: "station-a", x: 4 }); go("pose.set", { instance: "station-a", member: joint.id, value: joint.upper });
+    go("parts.move", { part: "station-a", x: 4 }); go("pose.set", { part: "station-a", member: joint.id, value: joint.upper });
     const { record } = currentBuilds(r, library.catalog), text = storedRecord(record).text;
     for (const pin of [rig.digest, rig.release.digest]) expect(text).not.toContain(pin);
     let u = parseRoom(text, library.catalog.editions), undone = 0;
@@ -139,8 +139,8 @@ describe("a scene on the current builds", () => {
     const upper = current(library, "operator-desk").joints.find(j => j.id === "J_desk_height")!.upper, go = (r: RoomRecord, id: string, args: object) => roomCommand(r, library.catalog, { id, args }).record;
     let r = go(newRoom("00000000-0000-4000-8000-0000000000e4", "T", library.catalog), "parts.add", { release: current(library, "operator-desk").id, part: "desk", x: 4, y: 3 });
     r = parseRoom(storedRecord({ ...r, doc: { ...r.doc, lock: [{ id: high.release.id, digest: high.release.digest }] } }).text, library.catalog.editions);
-    r = go(r, "pose.set", { instance: "desk", member: "J_desk_height", value: 0.85, allowAssumed: true });
-    r = go(r, "pose.set", { instance: "desk", member: "J_desk_height", value: upper, allowAssumed: true });
+    r = go(r, "pose.set", { part: "desk", member: "J_desk_height", value: 0.85, allowAssumed: true });
+    r = go(r, "pose.set", { part: "desk", member: "J_desk_height", value: upper, allowAssumed: true });
     expect(r.history.map(e => e.command)).toEqual(["parts.add", "pose.set", "pose.set"]);
     const { record } = currentBuilds(r, library.catalog);
     expect([view(record).assets[0]!.release, view(record).assets[0]!.pose]).toEqual([current(library, "operator-desk").id, { J_desk_height: upper }]);
@@ -292,8 +292,8 @@ describe("a round of housekeeping", () => {
       const state = await s.viewAt(s.scene), display = state.assets.find(i => i.release === wall.pin)!.id;
       const [first, second] = state.people.filter(p => p.stand).map(p => p.id);
       // a look at the screen only that build has keeps the scene on it; with `other`, a look at the desk's extra screen too
-      await command("person.set", { person: first, aims: { look: { instance: display, member: "S_second" } } });
-      if (other) await command("person.set", { person: second, aims: { look: { instance: "desk-a", member: "S_extra" } } });
+      await command("person.set", { person: first, aims: { look: { part: display, member: "S_second" } } });
+      if (other) await command("person.set", { person: second, aims: { look: { part: "desk-a", member: "S_extra" } } });
       expect(await s.api().tidy()).toMatchObject({ stay: 1 });
       await command("parts.remove", { part: display });
       const round = await s.api().tidy();

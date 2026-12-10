@@ -70,7 +70,7 @@ try {
   const still = await joints(), placed = await hands(), far = (a: number[], b: number[]) => Math.hypot(...a.map((x, i) => x - b[i]!));
   assert.equal(Object.keys(still).length, people.length);
   for (let k = 0; k < 4; k++) for (const p of people.filter(p => p.sit)) for (const value of [0.06, 0]) {
-    const r = await post("/api/scenes/" + scene + "/command", { id: "pose.apply", args: { instance: p.seat, values: { J_seat_swivel: value }, allowAssumed: true } });
+    const r = await post("/api/scenes/" + scene + "/command", { id: "pose.apply", args: { part: p.seat, values: { J_seat_swivel: value }, allowAssumed: true } });
     assert(r.ok, JSON.stringify(r).slice(0, 300));
     for (let n = 0; ; n++) { const at = (await hands())[p.id]; if (at && (far(at, placed[p.id]!) < 1e-5) === (value === 0)) break; assert(n < 200, `${p.id} did not follow its chair to ${value}`); await Bun.sleep(50); }
   }

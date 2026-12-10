@@ -396,7 +396,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   function targetPoint(t:RoomTarget|undefined): RoomPoint|undefined {
     if (!t) return undefined;
     if ("person" in t) { const f=figures.get(t.person); return f?.key ? f.avatar?.eyes ?? undefined : undefined; }
-    const model=models.get(t.instance); if (!model) return undefined;
+    const model=models.get(t.part); if (!model) return undefined;
     const screen=model.screenMesh(t.member), node=screen ?? model.objects.get(t.member);
     if (!node) return undefined;
     model.holder.updateWorldMatrix(true,true);
@@ -430,7 +430,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       if (p.seat!==undefined && (!host || !model)) continue;
       // a person on a chair waits for the scene's models: the desk its chair stands at decides where its hands rest; one who stands
       // waits for what it looks and points at. Who is there already stays as they are meanwhile.
-      if (!focused && (p.sit ? shownInstances().some(i=>coming(i.id)) : p.stand && aimed(p).some(t=>"instance" in t && coming(t.instance)))) {
+      if (!focused && (p.sit ? shownInstances().some(i=>coming(i.id)) : p.stand && aimed(p).some(t=>"part" in t && coming(t.part)))) {
         const f=figures.get(p.id);
         if (up(f)) out.push({person:p,release,key:f!.key});
         continue;
