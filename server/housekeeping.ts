@@ -13,7 +13,7 @@
 // and no copy is made again, so that the copy is always of the data as it was before. The copy stays until the owner removes it
 // (after the next release, on the owner's word). While it is there the builds it names are kept like any other's, so that a
 // scene put back from it opens on the builds it names; it is read for names, never converted.
-import { cpSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { RoomCatalog } from "../shared/room.ts";
 import { LIMITS } from "./limits.ts";
@@ -37,22 +37,29 @@ export interface House {
 }
 /** The one copy of the projects folder made before the stored scenes are first rewritten to name releases. */
 export const COPY = "copy-before-releases";
-const STAGE = "." + COPY + "-stage";
-/** The copy, made once, before the marker: in a folder beside it first, then renamed, so that a copy that is there is complete
- *  (one that was interrupted is made again). A data folder with the marker is converted and never copied again. True when the
- *  folder may be converted. */
+const STAGE = "." + COPY + "-stage", MANIFEST = "manifest.json";
+/** How many files a folder holds, and how many bytes. */
+const measure = (dir: string) => { const all = files(dir, () => false); return { files: all.length, bytes: all.reduce((n, p) => n + statSync(p).size, 0) }; };
+/** The copy, made once, before the marker: in a folder beside it first, with a manifest of the files and bytes it was taken
+ *  from, then renamed, so that a copy that is there is complete (one that was interrupted is made again). Before the marker is
+ *  written the copy is measured against its manifest; one that differs is left for the owner, and nothing is converted. A data
+ *  folder with the marker is converted and never copied again. True when the folder may be converted. */
 export function copyBeforeReleases(dataDir: string, log: (what: object) => void): boolean {
   const marker = join(dataDir, CONVERTED), final = join(dataDir, COPY), stage = join(dataDir, STAGE);
   if (existsSync(marker)) return true;
   try {
     if (!existsSync(final)) {
       rmSync(stage, { recursive: true, force: true });
-      cpSync(join(dataDir, "projects"), join(stage, "projects"), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
+      const from = join(dataDir, "projects"), was = measure(from);   // one synchronous step with the copy: nothing writes in between
+      cpSync(from, join(stage, "projects"), { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
+      writeFileSync(join(stage, MANIFEST), JSON.stringify({ ...was, at: new Date().toISOString() }));
       renameSync(stage, final);
-      const copied = files(final, () => false);
-      log({ copied: COPY, files: copied.length, scenes: copied.filter(p => p.includes(sep + "scenes" + sep)).length });
+      log({ copied: COPY, ...was });
     }
-    writeFileSync(marker, JSON.stringify({ at: new Date().toISOString(), copy: COPY }));
+    const want = JSON.parse(readFileSync(join(final, MANIFEST), "utf8")), got = measure(join(final, "projects"));
+    if (got.files !== want.files || got.bytes !== want.bytes)
+      throw new Error(`the copy holds ${got.files} files and ${got.bytes} bytes, its manifest says ${want.files} and ${want.bytes}`);
+    writeFileSync(marker, JSON.stringify({ at: new Date().toISOString(), copy: COPY, ...want }));
     return true;
   } catch (e) {
     rmSync(stage, { recursive: true, force: true });
