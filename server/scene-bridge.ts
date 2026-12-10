@@ -1,6 +1,6 @@
 // TEMPORARY (step 5, pieces D to E): the scene of parts (synergon-scene/1) and the flat scene readers took before step 5
-// (RoomScene), each from the other. Left: `roomSceneOf` for the wire until E4 (state, the stream) and for the
-// synergon-project/1 packages, and `sceneDocOf` for those packages only (the templates build the tree since E3). At E6 the
+// (RoomScene), each from the other. Left: `roomSceneOf` and `sceneDocOf` for the synergon-project/1 packages only (the
+// templates build the tree since E3, the wire carries the tree since E4a, the cabling's edits write it since E4b). At E6 the
 // package path keeps its two conversions under its own name and this file goes; K deletes them with /2. PROGRESS.md.
 import type { Pin } from "../shared/components/src/release.ts";
 import { CABLING, type CablingLayer } from "../shared/room-cabling.ts";
@@ -10,7 +10,6 @@ import { ROOM_SCHEMA, type RoomDimensions, type RoomEditions, type RoomPerson, t
 import { FLOOR, lockOrder, ROOM, SCENE_FORMAT, wallId, type AssetPart, type OpeningPart, type PersonPart, type RoomPart, type SceneDoc, type ScenePart, type TrayPart, type WallPart } from "../shared/scene.ts";
 import { roomWalls } from "../shared/room-shape.ts";
 import { view, type Builds } from "../shared/scene-view.ts";
-import { insertAt, removePart, spotOf, tableOf, trayClash } from "./scene-edit.ts";
 
 /** The flat scene of a scene of parts, as readers took it before step 5: assets and people from the view, the room's box
  *  and outline, its first door and window, the cabling layer from the trays, the raised floor and the connections. */
@@ -24,16 +23,15 @@ export function roomSceneOf(doc: SceneDoc, builds: Builds): RoomScene {
     instances: v.assets.map(({ parent: _p, path: _q, ...i }) => i), people: v.people };
   if (doc.lighting) scene.lighting = doc.lighting;
   if (doc.content) scene.content = doc.content;
-  const layers: Record<string, unknown> = {}, layer = cablingLayerOf(doc);
+  const layers: Record<string, unknown> = {}, layer = flatCabling(doc);
   if (layer) layers[CABLING] = layer;
   if (doc.design) layers[DESIGN] = doc.design;
   if (Object.keys(layers).length) scene.layers = layers;
   return scene;
 }
 
-/** The cabling block, as the cabling's edits (layer.*) still take it, of a scene of parts' trays, connections and raised
- *  floor; null when it has none. A copy: nothing changed in it reaches the tree (writeCabling writes it back). */
-export function cablingLayerOf(doc: SceneDoc): CablingLayer | null {
+/** The flat scene's cabling block of a scene of parts' trays, connections and raised floor; null when it has none. */
+function flatCabling(doc: SceneDoc): CablingLayer | null {
   const r = doc.parts[ROOM] as RoomPart, trays = Object.entries(doc.parts).filter((e): e is [string, TrayPart] => (e[1] as TrayPart).kind === "tray"), links = Object.entries(doc.connections ?? {});
   if (!r.raised_floor && !trays.length && !links.length) return null;
   const layer: CablingLayer = {};
@@ -93,23 +91,4 @@ export function sceneDocOf(scene: RoomScene, editions: RoomEditions): SceneDoc {
   const design = scene.layers?.[DESIGN];
   if (design && typeof design === "object" && !Array.isArray(design)) doc.design = structuredClone(design) as Record<string, unknown>;
   return doc;
-}
-
-// ---- TEMPORARY write-backs (pieces D to E): what a command still works out on the flat scene, written into
-// the tree without touching its structure. They go with the bridge.
-
-/** A cabling block as the flat scene holds it, written into the tree: its paths as tray parts at the root (a tray kept in
- *  its place, a new one at the end), its cables as connections, its floor as the room's raised floor. */
-export function writeCabling(doc: SceneDoc, block: CablingLayer | null) {
-  const r = doc.parts[ROOM] as RoomPart;
-  if (block?.floor) r.raised_floor = { void: block.floor.void }; else delete r.raised_floor;
-  const paths = block?.paths ?? {}, clash = trayClash(doc, Object.keys(paths));
-  if (clash) throw new Error(clash.tray + " is the id of another part of the scene (" + clash.id + "): a tray needs its own.");
-  for (const [id, p] of Object.entries(doc.parts)) if ((p as TrayPart).kind === "tray" && !Object.hasOwn(paths, id)) delete doc.parts[id];
-  for (const [id, t] of Object.entries(paths)) {
-    doc.parts[id] = { kind: "tray", way: t.kind, ...(t.label !== undefined && { label: t.label }), points: t.points.map(q => [...q] as [number, number, number]), section: [...t.section], carries: [...t.carries] } satisfies TrayPart;
-  }
-  const links = Object.entries(block?.links ?? {});
-  if (links.length) doc.connections = Object.fromEntries(links.map(([id, l]) => [id, { a: { part: l.from.instance, port: l.from.port }, b: { part: l.to.instance, port: l.to.port }, carrier: l.cable, ...(l.via && { via: [...l.via] }) }]));
-  else delete doc.connections;
 }

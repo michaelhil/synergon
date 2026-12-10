@@ -196,14 +196,14 @@ lengths, routes, fill and problems are worked out, never stored.
 
 | Command | Arguments | Reply |
 |---|---|---|
-| `layer.list` | `layer?` (`cabling`), `part?` | `equipment` (releases with their ports), `cableTypes`, `rules`, `floor`, `ports` (`instance`, `name`, `class`, `dir`, `wiring`, `at`, `links`, `free`, `load`/`rating`), `paths` (`fill`, `limit`, `cables`), `cables` (schedule rows: `from`, `to`, `cable`, `via`, `route`, `length` {run, drops, slack, total, order}), `waiting`, `problems` (`code`, `subject`, `message`, `hint`, `measured`, `limit`), `totals` |
-| `layer.connect` | `from` (asset, or `{part, port}`), `to?`, `cable?`, `via?` | `connected` (schedule rows), `skipped` (with why), `problems`, `cabling` summary |
-| `layer.set` | `floor?` (`{void}` or null), `paths?` and `links?` (id → entry or null) | `cabling` summary |
+| `layer.list` | `layer?` (`cabling`), `part?` | `equipment` (releases with their ports), `cableTypes` (`carrier`, `label`, `system`, `install`, `od_mm`, `max_m`), `rules`, `raised_floor`, `ports` (`part`, `name`, `class`, `dir`, `wiring`, `at`, `connections`, `free`, `load`/`rating`), `trays` (`way`, `fill`, `limit`, `connections`), `connections` (schedule rows: `a` the source and `b` the consumer, each `{part, port, label}`, `carrier`, `via`, `route`, `length` {run, drops, slack, total, order}), `waiting`, `problems` (`code`, `subject`, `message`, `hint`, `measured`, `limit`), `totals` (per `carrier`) |
+| `layer.connect` | `from` (asset, or `{part, port}`), `to?`, `carrier?`, `via?` (tray ids) | `connected` (schedule rows), `skipped` (with why), `problems`, `cabling` summary (`connections`, `metres`, `problems`) |
+| `layer.set` | `raised_floor?` (`{void}` or null), `trays?` (id → `{way, points, section, carries, label?}` or null) and `connections?` (id → `{a: {part, port}, b: {part, port}, carrier, via?}` or null) | `cabling` summary |
 
 ```json
 {"id":"layer.connect","args":{"from":"station-a"}}
-{"id":"layer.set","args":{"links":{"W011":{"from":{"instance":"equipment-rack","port":"D_port_video#1"},"to":{"instance":"display-a","port":"D_port_video"},"cable":"video-hdbaset"}}}}
-{"id":"layer.set","args":{"paths":{"T3":{"kind":"tray","points":[[4,2.5,-0.15],[4,5.5,-0.15]],"section":[0.2,0.054],"carries":["data","video"]}}}}
+{"id":"layer.set","args":{"connections":{"W011":{"a":{"part":"equipment-rack","port":"D_port_video#1"},"b":{"part":"display-a","port":"D_port_video"},"carrier":"video-hdbaset"}}}}
+{"id":"layer.set","args":{"trays":{"T3":{"way":"tray","points":[[4,2.5,-0.15],[4,5.5,-0.15]],"section":[0.2,0.054],"carries":["data","video"]}}}}
 ```
 
 The ids in this example are the small room's (template `small`, the demo until 2026-12-01): `W011` is its too-long HDMI
@@ -211,9 +211,12 @@ cord and it has the trays T1 and T2. In the control-room demo the too-long cord 
 `D_port_video#1` to `supervisor-desk` `D_port_video`, and the trays T1 to T6 exist already
 ([the control-room demo](../50-implementation/control-room-demo.md#the-cabling-and-its-one-deliberate-problem)).
 
-- **Refusals:** `unknown_layer`, `unknown_port`, `unknown_path`, `unknown_cable`, `unknown_cable_type`, `port_in_use`,
-  `incompatible` (two systems, directions that do not meet, or a cable of another system), `path_in_use` (a removed path
-  still named in a cable's `via`), `invalid_cabling` (the block's shape). A stored scene with a malformed cabling part does not open (the tree's rules), so `layer.list` no longer reports `malformed`.
+- **Trays are parts** of the scene (at its top level, `kind: "tray"`), written only by `layer.set`; `parts.*` refuse them. A
+  tray's id is no other part's (ignoring case), nor one the undo history names as another kind (`duplicate_part`).
+- **Refusals:** `unknown_layer`, `unknown_instance` (a connection's part), `unknown_port`, `unknown_tray`, `unknown_connection`,
+  `unknown_cable_type` (a carrier that is no cable type), `port_in_use`, `incompatible` (two systems, directions that do not
+  meet, or a carrier of another system), `tray_in_use` (a removed tray still named in a connection's `via`),
+  `invalid_cabling` (the shape of what the edit would leave). A stored scene with a malformed cabling part does not open (the tree's rules), so `layer.list` no longer reports `malformed`.
 - **Waiting cables** (`waiting`, and a problem each): `dangling` says why, for a part not in the scene (undo brings it back) or for a port or socket its build does not have (the package's check of the connection's ends against the part's locked release); `no_place` for a port the build has but cannot place in the room.
 - `parts.remove` and `parts.swap` add `layer.cabling.waiting` when cables now wait; Undo brings them back.
 

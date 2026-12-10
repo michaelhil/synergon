@@ -1,8 +1,8 @@
 ---
 title: Cabling layer
-tldr: The first information layer. Assets carry ports, cabling equipment is ordinary assets shown only while the layer is on, a scene stores its floor, trays and cables, and routes, lengths, fill and problems are worked out; agents use layer.list, layer.connect and layer.set.
+tldr: The first information layer. Assets carry ports, cabling equipment is ordinary assets shown only while the layer is on, a scene stores its raised floor, trays and connections, and routes, lengths, fill and problems are worked out; agents use layer.list, layer.connect and layer.set.
 status: living
-updated: 2026-12-01
+updated: 2026-12-11
 tags: [implementation, layers, cabling, agents, viewer, assets]
 ---
 
@@ -18,11 +18,12 @@ tags: [implementation, layers, cabling, agents, viewer, assets]
 - **Distribution equipment are ordinary assets** with `layer = "cabling"` in their spec: `floor-box`,
   `distribution-board`, `equipment-rack`. Placed, moved and removed like any asset; hidden while the layer is off (they
   still count for clearances).
-- **A scene stores little:** `scene.layers.cabling = {floor: {void}, paths: {T1: …}, links: {W001: …}}`. Routes,
+- **A scene stores little** (in its scene of parts): the room's `raised_floor {void}`, the trays as parts `T1: {kind: "tray",
+  way, points, section, carries, label?}` and the connections `W001: {a: {part, port}, b: {part, port}, carrier, via?}`. Routes,
   lengths, how full each tray is, the load on each circuit and the problems are worked out each time, so moving a desk
   re-measures every cable without a cabling edit.
 - **Agents first:** `layer.list` gives the whole picture in one call; `layer.connect` plans an asset's cables (or one
-  cable); `layer.set` changes paths, cables and the floor. One undo chain.
+  cable); `layer.set` changes trays, connections and the raised floor. One undo chain.
 - **Both furnished rooms are cabled** by the same planner, each with one deliberate problem that an agent fixes with
   HDBaseT. The small room (the demo until 2026-12-01): 24 cables, two trays under a 0.3 m raised floor, an HDMI cord too
   long for the freestanding display (`W011`). The control-room demo (live since 2026-12-01): 37 cables, six
@@ -39,8 +40,8 @@ Three kinds of thing, chosen so that further layers (piping, air, data flows, ac
 | Thing | Where it lives | Fields |
 |---|---|---|
 | **Port** (a connection point) | the asset's spec, as a `D_` datum: `port = {class, dir, wiring?, count?, load?, rating?}` | `class` `<system>.<connector>`, an open vocabulary; `dir` `in`, `out`, `both` (IFC's sink, source, source-and-sink); `wiring` `cord` (equipment cords), `fixed` (installed cable) or `both` (one of each: an outlet or patch-panel port); `count` identical sockets, addressed `D_id#n`; `load` (W) and `rating` (A) are parameter keys with class and evidence |
-| **Path** (tray, trunking, duct) | the scene's layer block | `kind`, `points` (room metres; z below 0 lies in the raised floor), `section` [width, height], `carries` (the systems it takes), `label` |
-| **Cable** | the scene's layer block, id `W001` … | `from`, `to` (`{instance, port}`), `cable` (a cable type), `via` (path ids, optional) |
+| **Tray** (a cable way: tray, trunking, duct) | a part of the scene at its top level, `kind: "tray"`, written only by `layer.set` | `way` (tray, trunking, duct, …), `points` (room metres; z below 0 lies in the raised floor), `section` [width, height], `carries` (the systems it takes), `label` |
+| **Connection** (a cable) | the scene's `connections`, id `W001` … | `a` the source and `b` the consumer (`{part, port}`), `carrier` (a cable type), `via` (tray ids, optional) |
 
 Ports are sparse: an asset that needs none has none, and a new property is one more optional field of the port table.
 The IFC equivalents are `IfcDistributionPort`, `IfcCableCarrierSegment`, `IfcCableSegment` with `IfcRelConnectsPorts`,
@@ -110,9 +111,9 @@ include the legend. The ceiling lights' fixtures are not drawn (since 2026-11-30
 
 | Command | What |
 |---|---|
-| `layer.list {layer?, instance?}` | equipment to place, cable types, floor, ports (where, used, free), paths with fill, cables as schedule rows with routes and lengths, problems with hints, totals |
-| `layer.connect {from, to?, cable?, via?}` | plan an asset's unconnected ports, or one cable between named ports; ids made by the server |
-| `layer.set {floor?, paths?, links?}` | patch the block (null removes) as one undoable edit |
+| `layer.list {layer?, part?}` | equipment to place, cable types (`carrier`), the raised floor, ports (their part, where, used, free), trays with fill, connections as schedule rows (`a`, `b`, `carrier`) with routes and lengths, problems with hints, totals per carrier |
+| `layer.connect {from, to?, carrier?, via?}` | plan an asset's unconnected ports, or one connection between named ports (`{part, port}`); ids made by the server |
+| `layer.set {raised_floor?, trays?, connections?}` | change the raised floor, trays and connections (an entry by id; null removes) as one undoable edit |
 
 `parts.remove` and `parts.swap` list cables that now wait (`layer.cabling.waiting`). The agent guide (`/llms.txt`),
 the scene MCP server's instructions and the operating Skill (v5) describe the workflow, and a test keeps every scene

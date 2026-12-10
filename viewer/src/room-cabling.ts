@@ -5,7 +5,7 @@ import type { RoomPoint, RoomRelease } from "../../shared/room.ts";
 
 export const CABLING = "cabling";
 /** The layer.list reply as the viewer draws it. */
-export type CablingList = Pick<CablingView, "floor" | "paths" | "cables" | "problems" | "totals"> & { version: number };
+export type CablingList = Pick<CablingView, "raised_floor" | "trays" | "connections" | "problems" | "totals"> & { version: number };
 /** The systems in legend order; each has a colour (room-view.css --rv-cable-*) and a line style (solid, dashed, dotted). */
 export const SYSTEMS = ["power", "data", "video"] as const;
 const NAMES: Record<string, string> = { power: "Power", data: "Data", video: "Video" };
@@ -56,7 +56,7 @@ export function planCabling(data: CablingList, P: (x: number, y: number) => [num
   const g = svg("g", { class: "rv-cabling", "aria-label": "Cabling" });
   const line = (pts: RoomPoint[]) => pts.map((p, i) => (i ? "L" : "M") + P(p[0], p[1]).map(v => v.toFixed(1)).join(" ")).join("");
   const bands = svg("g"), names = svg("g");
-  for (const p of data.paths) {
+  for (const p of data.trays) {
     const d = line(p.points), over = p.fill > p.limit + 1e-9;
     const band = svg("path", { d, class: "rv-path", "stroke-width": Math.max(3, p.section[0] * s).toFixed(1) });
     band.append(svg("title", {}, p.label + " · " + percent(p.fill) + " full (limit " + percent(p.limit) + ")"));
@@ -75,8 +75,8 @@ export function planCabling(data: CablingList, P: (x: number, y: number) => [num
   }
   // one path per system (its dashes restart at every cable), over a pale halo so that it reads over the furniture
   const halos = svg("g", { class: "rv-cable-halos" }), lines = svg("g");
-  for (const system of [...SYSTEMS, ...new Set(data.cables.map(c => c.system).filter(x => !(SYSTEMS as readonly string[]).includes(x)))]) {
-    const mine = data.cables.filter(c => c.system === system);
+  for (const system of [...SYSTEMS, ...new Set(data.connections.map(c => c.system).filter(x => !(SYSTEMS as readonly string[]).includes(x)))]) {
+    const mine = data.connections.filter(c => c.system === system);
     if (!mine.length) continue;
     const step = (SIDE_STEP[system] ?? 0) * 3 / s;
     const d = mine.map(c => line(sideways(c.route, step))).join("");
@@ -90,7 +90,7 @@ export function planCabling(data: CablingList, P: (x: number, y: number) => [num
 /** Cables, metres and problems by system, as the legend shows them. */
 export function cablingSums(data: CablingList) {
   const rows = new Map<string, { count: number; metres: number }>();
-  for (const c of data.cables) {
+  for (const c of data.connections) {
     const r = rows.get(c.system) ?? { count: 0, metres: 0 };
     r.count++; r.metres += c.length.order ?? c.length.total; rows.set(c.system, r);
   }
@@ -102,7 +102,7 @@ export function cablingLegend(host: HTMLElement, data: CablingList | null) {
   host.replaceChildren(cell("rv-cabling-title", "Cabling"));
   if (!data) { host.append(cell("rv-cabling-note", "Reading…")); return; }
   const sums = cablingSums(data);
-  if (!sums.size) { host.append(cell("rv-cabling-note", data.paths.length ? "No cables yet." : "No cables or trays yet.")); }
+  if (!sums.size) { host.append(cell("rv-cabling-note", data.trays.length ? "No cables yet." : "No cables or trays yet.")); }
   else {
     const grid = document.createElement("div"); grid.className = "rv-cabling-rows";
     grid.append(cell("", ""), cell("", ""), cell("rv-cabling-head", "Cables"), cell("rv-cabling-head", "Metres"));

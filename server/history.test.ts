@@ -16,9 +16,9 @@ const box: RoomRelease = { id: "box@1#aaa", label: "Box", asset: "box", version:
 const catalog: RoomCatalog = { editions: NO_EDITIONS, releases: [box], point: () => [0, 0, 0] };
 catalog.editions = testEditions(catalog);   // one release per build: a scene can lock what it places
 /** A cabling block of about `paths` × 1.5 KB. */
-const trays = (paths: number, n: number) => Object.fromEntries(Array.from({ length: paths }, (_, p) => ["T" + p, { kind: "tray", label: "Tray " + p,
+const trays = (paths: number, n: number) => Object.fromEntries(Array.from({ length: paths }, (_, p) => ["T" + p, { way: "tray", label: "Tray " + p,
   points: Array.from({ length: 40 }, (_, k) => [1 + (k * 7 + n) % 60 / 10.1, 1.123456 + p / 100, -0.2]), section: [0.3, 0.06], carries: ["data"] }]));
-const edit = (r: RoomRecord, paths: number, n: number) => roomCommand(r, catalog, { id: "layer.set", args: { paths: trays(paths, n) } }).record;
+const edit = (r: RoomRecord, paths: number, n: number) => roomCommand(r, catalog, { id: "layer.set", args: { trays: trays(paths, n) } }).record;
 const size = (r: unknown) => Buffer.byteLength(JSON.stringify(r));
 
 const dirs: string[] = [], apis: ReturnType<typeof createRoomApi>[] = [];
@@ -36,7 +36,7 @@ async function publicScene() {
 describe("the undo history of a stored scene", () => {
   test("250 cabling edits of a furnished room's size are all taken, the file stays bounded, and Undo works all along", async () => {
     const s = await publicScene();
-    for (let n = 0; n < 250; n++) expect((await s.command("layer.set", { paths: trays(6, n) })).ok).toBe(true);
+    for (let n = 0; n < 250; n++) expect((await s.command("layer.set", { trays: trays(6, n) })).ok).toBe(true);
     expect(size(trays(6, 0))).toBeGreaterThan(5000);       // the demo's cabling block is 6.6 KB
     const { record } = s.stored(), kept = record.history.length;
     expect(statSync(s.file).size).toBeLessThan(HISTORY_BYTES + 64 * 1024);
@@ -90,7 +90,7 @@ describe("the undo history of a stored scene", () => {
     writeFileSync(s.file, JSON.stringify({ ...start, sourceRevision: r.doc.version, record: storedForm(r, catalog.editions) }));
     expect(statSync(s.file).size).toBeGreaterThan(1024 * 1024);
     expect((await s.command("undo")).ok).toBe(true);
-    expect((await s.command("layer.set", { floor: { void: 0.3 } })).ok).toBe(true);
+    expect((await s.command("layer.set", { raised_floor: { void: 0.3 } })).ok).toBe(true);
     expect(statSync(s.file).size).toBeLessThan(HISTORY_BYTES + 64 * 1024);
   });
   test("the public limit still holds for the scene itself, and such a scene may be made smaller", async () => {

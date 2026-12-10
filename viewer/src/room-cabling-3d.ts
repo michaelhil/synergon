@@ -43,7 +43,7 @@ function tubes(routes: RoomPoint[][]): THREE.BufferGeometry {
 }
 /** A box per path segment: as wide (across, level) and as high as the section, centred on the path's line. Its faces and
  *  its edges. */
-function boxes(paths: CablingList["paths"]): { faces: THREE.BufferGeometry; edges: THREE.BufferGeometry } {
+function boxes(paths: CablingList["trays"]): { faces: THREE.BufferGeometry; edges: THREE.BufferGeometry } {
   const pos: number[] = [], index: number[] = [], edge: number[] = [];
   const up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3(), across = new THREE.Vector3(), high = new THREE.Vector3();
   const corner = (o: THREE.Vector3, sa: number, sh: number) => o.clone().addScaledVector(across, sa).addScaledVector(high, sh);
@@ -110,21 +110,21 @@ export class CablingMeshes {
     this.data = data;
     this.clear();
     if (!data) return;
-    if (data.paths.length) {
-      const { faces, edges } = boxes(data.paths);
+    if (data.trays.length) {
+      const { faces, edges } = boxes(data.trays);
       this.drawn.add(new THREE.Mesh(faces, this.path.faces), new THREE.LineSegments(edges, this.path.edges));
     }
-    const systems = new Set(data.cables.map(c => c.system));
+    const systems = new Set(data.connections.map(c => c.system));
     for (const system of systems) {
       const m = this.cable.get(system) ?? this.cable.get("other")!;
-      const routes = data.cables.filter(c => c.system === system).map(c => sideways(c.route, (SIDE_STEP[system] ?? 0) * STEP));
+      const routes = data.connections.filter(c => c.system === system).map(c => sideways(c.route, (SIDE_STEP[system] ?? 0) * STEP));
       const mesh = new THREE.Mesh(tubes(routes), m);
       mesh.name = "cables-" + system;
       this.drawn.add(mesh);
     }
   }
-  /** How many cable meshes and path boxes are drawn (checks). */
-  counts() { return { meshes: this.drawn.children.filter(o => o.name.startsWith("cables-")).map(o => o.name.slice(7)), paths: this.data?.paths.length ?? 0 }; }
+  /** How many cable meshes and tray boxes are drawn (checks). */
+  counts() { return { meshes: this.drawn.children.filter(o => o.name.startsWith("cables-")).map(o => o.name.slice(7)), trays: this.data?.trays.length ?? 0 }; }
   private clear() {
     const geometries = new Set<THREE.BufferGeometry>();
     for (const o of this.drawn.children) geometries.add((o as THREE.Mesh).geometry);

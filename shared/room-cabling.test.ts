@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { RoomPoint, RoomPort, RoomRelease } from "./room.ts";
 import type { SceneConnection, TrayPart } from "./scene.ts";
-import { CABLING_RULES, cablingErrors, cablingOf, cableNumbers, nextCableId, planConnections, portOf, resolveCabling, type CablingLayer, type CablingScene, type CablingWorld } from "./room-cabling.ts";
+import { CABLING_RULES, cablingErrors, cablingOf, cableNumbers, nextCableId, planConnections, portOf, resolveCabling, type CablingScene, type CablingWorld } from "./room-cabling.ts";
 
 // A made-up room: a board on the west wall, a floor box, a device beside it, a second device far away.
 const port = (id: string, cls: string, dir: RoomPort["dir"], wiring: RoomPort["wiring"], extra: Partial<RoomPort> = {}): RoomPort =>
@@ -31,20 +31,19 @@ const TRAYS: Record<string, TrayPart> = {
 };
 const end = (part: string, port: string) => ({ part, port });
 
-describe("reading and checking a cabling block", () => {
-  test("lenient read: none is empty, a malformed block is null; a scene without cabling resolves to no cables", () => {
+describe("reading and checking the cabling", () => {
+  test("lenient read of a /1 package's flat block: none is empty, a malformed block is null; a scene without cabling resolves to no connections", () => {
     expect(cablingOf({})).toEqual({});
     expect(cablingOf({ layers: { cabling: { paths: 3 } } })).toBeNull();
     const v = resolveCabling(scene(), world(scene()));
-    expect(v.cables).toEqual([]);
+    expect(v.connections).toEqual([]);
   });
-  test("strict check: shapes, ids, numbers, cable types, via ids", () => {
-    // the block as layer.set takes it: its paths in the layer's words
-    const paths = Object.fromEntries(Object.entries(TRAYS).map(([id, { way, kind: _, ...t }]) => [id, { kind: way, ...t }]));
-    expect(cablingErrors({ floor: { void: 0.3 }, paths, links: { W001: { from: { instance: "board", port: "D_port_way#1" }, to: { instance: "box", port: "D_port_feed" }, cable: "power-fixed", via: ["T2"] } } })).toEqual([]);
-    const errs = cablingErrors({ floor: { void: -1 }, extra: 1, paths: { "bad id!": {}, T1: { kind: "Tray", points: [[0, 0]], section: [0, 1], carries: [] } },
-      links: { X1: {}, W002: { from: { instance: "a" }, to: { instance: "b", port: "D_x" }, cable: "rope", via: ["T9"] } } });
-    for (const part of ["unknown field extra", "floor is {void}", "ids are letters", "kind is", "points are", "section is", "carries", "W and three", "from and to", "cable is one of", "via lists"])
+  test("strict check: shapes, ids, numbers, carriers, via ids", () => {
+    // the cabling a layer edit leaves, in the tree's words
+    expect(cablingErrors({ raised_floor: { void: 0.3 }, trays: TRAYS, connections: { W001: { a: end("board", "D_port_way#1"), b: end("box", "D_port_feed"), carrier: "power-fixed", via: ["T2"] } } })).toEqual([]);
+    const errs = cablingErrors({ raised_floor: { void: -1 }, extra: 1, trays: { "bad id!": {}, T1: { kind: "tray", way: "Tray", points: [[0, 0]], section: [0, 1], carries: [] } },
+      connections: { X1: {}, W002: { a: { part: "a" }, b: { part: "b", port: "D_x" }, carrier: "rope", via: ["T9"] } } });
+    for (const part of ["unknown field extra", "raised_floor is {void}", "ids are letters", "way is", "points are", "section is", "carries", "W and three", "a and b are", "carrier is one of", "via lists"])
       expect(errs.some(e => e.includes(part))).toBe(true);
   });
   test("ports by name: D_id, or D_id#n for one of several sockets", () => {
@@ -63,7 +62,7 @@ describe("routes, lengths, fill and problems", () => {
   };
   const s = scene({ raised_floor: { void: 0.3 }, trays: TRAYS, connections: links });
   const v = resolveCabling(s, world(s));
-  const row = (id: string) => v.cables.find(c => c.id === id)!;
+  const row = (id: string) => v.connections.find(c => c.id === id)!;
   test("an installed cable drops to the nearest path that carries its system, runs along it and rises", () => {
     expect(row("W001").via).toEqual(["T2"]);
     expect(row("W003").via).toEqual(["T1"]);
@@ -84,13 +83,13 @@ describe("routes, lengths, fill and problems", () => {
     expect(c.length.total).toBeCloseTo(0.5 + 0.5 + 0.15 + 0.35 + CABLING_RULES.slack_cord, 2);
     expect(c.length.order).toBe(2);
     // without a raised floor it runs along the floor
-    const flat = scene({ connections: { W002: links.W002! } }), f = resolveCabling(flat, world(flat)).cables[0]!;
+    const flat = scene({ connections: { W002: links.W002! } }), f = resolveCabling(flat, world(flat)).connections[0]!;
     expect(f.under).toBe(false);
     expect(f.length.total).toBeCloseTo(0.5 + 0.5 + 0.2 + CABLING_RULES.slack_cord, 2);
   });
-  test("fill: the installed cables' cross-sections against the path's", () => {
-    const t2 = v.paths.find(p => p.id === "T2")!;
-    expect(t2.cables).toEqual(["W001"]);
+  test("fill: the installed cables' cross-sections against the tray's", () => {
+    const t2 = v.trays.find(p => p.id === "T2")!;
+    expect(t2.connections).toEqual(["W001"]);
     expect(t2.fill).toBeCloseTo(Math.PI * cableNumbers("power-fixed")!.od ** 2 / 4 / (0.2 * 0.054 * 1e6), 4);
     // 60 cables in a small tray: over the limit
     const many: Record<string, SceneConnection> = {};
@@ -108,7 +107,7 @@ describe("routes, lengths, fill and problems", () => {
     const t = scene({ raised_floor: { void: 0.3 }, connections: { W001: links.W001! } });
     const c = resolveCabling(t, world(t));
     expect(c.problems.map(p => p.code)).toEqual(["unrouted"]);
-    expect(c.cables[0]!.route.some(p => p[2] === -0.15)).toBe(true);
+    expect(c.connections[0]!.route.some(p => p[2] === -0.15)).toBe(true);
   });
   test("wrong path: via a path that does not carry the system", () => {
     const t = scene({ trays: TRAYS, connections: { W001: { ...links.W001!, via: ["T1"] } } });
@@ -132,10 +131,10 @@ describe("routes, lengths, fill and problems", () => {
     expect(p.message).toContain("no place for the port");
     expect(p.message).toContain("D_port_data");
     // the cables between other ports (of the same box, too) are unaffected
-    expect(c.cables.map(x => x.id)).toEqual(["W001", "W002"]);
+    expect(c.connections.map(x => x.id)).toEqual(["W001", "W002"]);
     expect(c.problems.filter(x => x.subject === "W001" || x.subject === "W002")).toEqual([]);
     const whole = resolveCabling(t, w);
-    for (const id of ["W001", "W002"]) expect(c.cables.find(x => x.id === id)).toEqual(whole.cables.find(x => x.id === id)!);
+    for (const id of ["W001", "W002"]) expect(c.connections.find(x => x.id === id)).toEqual(whole.connections.find(x => x.id === id)!);
   });
   test("overload: the load below a breaker way against 80 % of its rating", () => {
     // a 1 A way feeding the box, whose socket feeds a 300 W device: 300 W > 1 × 230 × 0.8
@@ -154,28 +153,27 @@ describe("planning connections", () => {
   test("a device's ports get cords to the nearest free equipment ports; then the floor box's feed and outlet in use get installed cables", () => {
     const s = scene({ trays: TRAYS });
     const first = planConnections(s.assets, world(s), {}, "dev");
-    expect(Object.values(first.links).map(l => [l.from.instance + "/" + l.from.port, l.to.instance + "/" + l.to.port, l.cable])).toEqual([
+    expect(Object.values(first.connections).map(c => [c.a.part + "/" + c.a.port, c.b.part + "/" + c.b.port, c.carrier])).toEqual([
       ["box/D_port_socket#1", "dev/D_port_power", "power-cord"],
       ["box/D_port_data#1", "dev/D_port_data", "data-cord"],
       ["rack/D_port_video#1", "dev/D_port_video", "video-hdmi"],
     ]);
-    expect(Object.keys(first.links)).toEqual(["W001", "W002", "W003"]);
-    const layer: CablingLayer = { links: first.links };
-    const second = planConnections(s.assets, world(s), layer, "box");
-    expect(Object.values(second.links).map(l => [l.from.instance + "/" + l.from.port, l.to.instance + "/" + l.to.port, l.cable])).toEqual([
+    expect(Object.keys(first.connections)).toEqual(["W001", "W002", "W003"]);
+    const second = planConnections(s.assets, world(s), first.connections, "box");
+    expect(Object.values(second.connections).map(c => [c.a.part + "/" + c.a.port, c.b.part + "/" + c.b.port, c.carrier])).toEqual([
       ["board/D_port_way#1", "box/D_port_feed", "power-fixed"],
       ["rack/D_port_patch#1", "box/D_port_data#1", "data-fixed"],
     ]);
     // nothing left to do: planning again adds nothing
-    const all: CablingLayer = { links: { ...first.links, ...second.links } };
-    expect(planConnections(s.assets, world(s), all, "dev").links).toEqual({});
-    expect(planConnections(s.assets, world(s), all, "box").links).toEqual({});
+    const all = { ...first.connections, ...second.connections };
+    expect(planConnections(s.assets, world(s), all, "dev").connections).toEqual({});
+    expect(planConnections(s.assets, world(s), all, "box").connections).toEqual({});
   });
   test("ports that nothing can take are skipped with why; cable numbers never go back", () => {
     const s = scene({}, ["dev"]);
     const r = planConnections(s.assets, world(s), {}, "dev");
-    expect(r.links).toEqual({});
+    expect(r.connections).toEqual({});
     expect(r.skipped.map(x => x.port)).toEqual(["D_port_power", "D_port_data", "D_port_video"]);
-    expect(nextCableId({ links: { W007: {} as never } }, ["W012"])).toBe("W013");
+    expect(nextCableId({ W007: {} as never }, ["W012"])).toBe("W013");
   });
 });

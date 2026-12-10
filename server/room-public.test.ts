@@ -121,8 +121,8 @@ describe("the live channel", () => {
   /** Edits whose scene gets larger each time, so that a plain stream reaches its budget soon. */
   const heavy = async (s: Server, scene: string, edits: number) => {
     for (let n = 0; n < edits; n++, await Bun.sleep(25)) {
-      const paths = Object.fromEntries(Array.from({ length: 10 }, (_, p) => ["H" + p, { kind: "tray", points: Array.from({ length: 60 }, (_, k) => [1 + (k * 7 + n) % 50 / 10.1, 1 + (k * 13 + p) % 40 / 10.1, -0.2]), section: [0.3, 0.06], carries: ["data"] }]));
-      expect((await s.post("scenes/" + scene + "/command", { id: "layer.set", args: { paths } }, ip())).body.ok).toBe(true);
+      const paths = Object.fromEntries(Array.from({ length: 10 }, (_, p) => ["H" + p, { way: "tray", points: Array.from({ length: 60 }, (_, k) => [1 + (k * 7 + n) % 50 / 10.1, 1 + (k * 13 + p) % 40 / 10.1, -0.2]), section: [0.3, 0.06], carries: ["data"] }]));
+      expect((await s.post("scenes/" + scene + "/command", { id: "layer.set", args: { trays: paths } }, ip())).body.ok).toBe(true);
     }
   };
   test.concurrent("a stream ends after its budget; the token of its last event frees its place at once, by address or by Last-Event-ID, once", async () => {

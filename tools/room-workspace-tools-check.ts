@@ -217,7 +217,7 @@ try {
     // the scene's own cabling when it has some (the furnished scenes do), else one floor box and its cords
     const releases = ((await (await fetch(site + "/api/catalog")).json()) as any).releases as any[];
     let listed = await command("layer.list", {}), added = false;
-    if (!listed.result.cables.length) {
+    if (!listed.result.connections.length) {
       const floorBox = releases.find((r) => r.layer === "cabling" && r.asset === "floor-box" && !r.retained);
       assert(floorBox, "The library offers the cabling layer's floor box");
       assert((await command("parts.add", { part: "check-box", label: "Check floor box", release: floorBox.id, x: 2.65, y: 2.4, yaw: 0 })).ok);
@@ -228,7 +228,7 @@ try {
     const scene0 = (await command("state", {})).result.placed;
     const equipment = scene0.assets.filter((i: any) => releases.find((r) => r.id === i.release)?.layer === "cabling");
     assert(equipment.length, "The scene has cabling equipment");
-    const box = equipment[0], systems = [...new Set(listed.result.cables.map((c: any) => c.system))].sort();
+    const box = equipment[0], systems = [...new Set(listed.result.connections.map((c: any) => c.system))].sort();
     const cab = await browser.page(site + path);
     await cab.viewport(1280, 880);
     const state = "__synergonView.cabling()", button = "document.querySelector('.rw-cabling')";

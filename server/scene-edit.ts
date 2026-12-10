@@ -6,6 +6,7 @@
 import type { Pin } from "../shared/components/src/release.ts";
 import { isAsset, isPerson, lockOrder, partKind, plain, ROOM, type PersonPart, type RoomPart, type SceneConnection, type SceneDoc, type ScenePart, type TrayPart } from "../shared/scene.ts";
 import type { RoomEditions, RoomPerson } from "../shared/room.ts";
+import type { Cabling } from "../shared/room-cabling.ts";
 
 type Table = Record<string, ScenePart>;
 /** Where a part is: the table that holds it, its parent (absent: the root) and its index in that table. */
@@ -139,6 +140,13 @@ export function cablingPrior(doc: SceneDoc): CablingPrior {
   const r = doc.parts[ROOM] as RoomPart | undefined, trays: CablingPrior["trays"] = [];
   Object.entries(doc.parts).forEach(([id, p], index) => { if ((p as TrayPart).kind === "tray") trays.push({ id, index, part: structuredClone(p as TrayPart) }); });
   return { ...(r?.raised_floor && { raised_floor: { ...r.raised_floor } }), trays, ...(doc.connections && { connections: structuredClone(doc.connections) }) };
+}
+/** The cabling of a scene of parts in the tree's words, a copy (the edits' Cabling): the room's raised floor, the trays by id
+ *  in root order, the connections. */
+export function cablingIn(doc: SceneDoc): Cabling {
+  const r = doc.parts[ROOM] as RoomPart | undefined, trays: Cabling["trays"] = {};
+  for (const [id, p] of Object.entries(doc.parts)) if ((p as TrayPart).kind === "tray") trays[id] = structuredClone(p as TrayPart);
+  return { ...(r?.raised_floor && { raised_floor: { ...r.raised_floor } }), trays, connections: structuredClone(doc.connections ?? {}) };
 }
 export const isCablingPrior = (x: unknown): x is CablingPrior => plain(x) && Array.isArray(x.trays) &&
   x.trays.every(t => plain(t) && typeof t.id === "string" && Number.isSafeInteger(t.index) && plain(t.part));

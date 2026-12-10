@@ -137,14 +137,14 @@ describe("the demo: a control room", () => {
   });
   test("cabled: a spine and two branches of trays, every device fed, every installed cable told its trays", () => {
     const list = run(demo(), "layer.list").result;
-    expect(list.paths.map((p: any) => [p.id, p.label])).toEqual([["T1", "Data tray"], ["T2", "Power tray"], ["T3", "Data tray, north branch"], ["T4", "Power tray, north branch"],
+    expect(list.trays.map((p: any) => [p.id, p.label])).toEqual([["T1", "Data tray"], ["T2", "Power tray"], ["T3", "Data tray, north branch"], ["T4", "Power tray, north branch"],
       ["T5", "Data tray, south branch"], ["T6", "Power tray, south branch"]]);
-    for (const p of list.paths) expect(p.fill).toBeLessThan(p.limit);
+    for (const p of list.trays) expect(p.fill).toBeLessThan(p.limit);
     for (const device of ["station-a", "station-b", "desk-a", "desk-b", "supervisor-desk", "display-a", "wall-display"])
-      expect([device, list.cables.some((c: any) => c.to.instance === device && c.system === "power")]).toEqual([device, true]);
-    for (const c of list.cables) if (c.install === "fixed") expect([c.id, ["T1", "T2"].includes(c.via[0])]).toEqual([c.id, true]);
-    const video = list.cables.find((c: any) => c.to.instance === "wall-display" && c.system === "video");
-    expect([video.cable, video.via]).toEqual(["video-hdbaset", ["T1", "T3"]]);
+      expect([device, list.connections.some((c: any) => c.b.part === device && c.system === "power")]).toEqual([device, true]);
+    for (const c of list.connections) if (c.install === "fixed") expect([c.id, ["T1", "T2"].includes(c.via[0])]).toEqual([c.id, true]);
+    const video = list.connections.find((c: any) => c.b.part === "wall-display" && c.system === "video");
+    expect([video.carrier, video.via]).toEqual(["video-hdbaset", ["T1", "T3"]]);
   });
   test("the viewing check answers for five seats: the rigs' own monitors, the desks' screens for the chairs standing at them, and the two placed displays", () => {
     const reply = createViewingCheck()(view(demo()), catalog, { id: "assessment.check", args: {} }) as any;

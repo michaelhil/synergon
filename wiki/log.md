@@ -2769,3 +2769,12 @@ go; then `bun run deploy --stored --copy-removed`.
   [remote commands](80-reference/remote-commands.md)).
 - The machinery that moved earlier states through the renames is gone (about 190 lines less), and the id rule is simple
   again: an id the undo history names anywhere is never given to a new part.
+
+## 2026-12-11 · Component library step 5: the cabling's command words (on the branch, not released)
+
+- **`layer.set` speaks the scene's words:** `raised_floor`, `trays` (`{way, points, section, carries, label?}`) and
+  `connections` (`{a: {part, port}, b: {part, port}, carrier, via?}`); `layer.connect` takes `{part, port}` ends and a
+  `carrier`. `layer.list` answers `raised_floor`, `trays`, `connections` and ports with `part`. The old words are refused.
+  Refusals renamed: `unknown_tray`, `unknown_connection`, `tray_in_use` ([remote commands](80-reference/remote-commands.md),
+  [cabling layer](50-implementation/cabling-layer.md)).
+- The cabling edits now change the scene of parts directly; the conversion they went through is gone.

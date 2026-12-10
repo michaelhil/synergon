@@ -206,10 +206,10 @@ describe("undo never replaces a part that has since taken the same id (REVIEW-D 
     expect(v(clash).people.map(p => p.id)).toEqual(["x1"]);
   });
   test("a tray removed, a chair under its id, then undo of the removal: the chair is never replaced", () => {
-    const tray = { kind: "tray", points: [[1, 1, 2.5], [5, 1, 2.5]], section: [0.2, 0.05], carries: ["data"] };
+    const tray = { way: "tray", points: [[1, 1, 2.5], [5, 1, 2.5]], section: [0.2, 0.05], carries: ["data"] };
     let r = run(empty(), "parts.add", { release: chair(), part: "c1", x: 2, y: 2 }).record;
-    r = run(r, "layer.set", { paths: { T9: tray } }).record;
-    r = run(r, "layer.set", { paths: { T9: null } }).record;
+    r = run(r, "layer.set", { trays: { T9: tray } }).record;
+    r = run(r, "layer.set", { trays: { T9: null } }).record;
     const gone = r.doc.version;
     expect(refusal(() => run(r, "parts.add", { release: chair(), part: "T9", x: 4, y: 3 })).code).toBe("duplicate_part");
     const clash = without(r, q => run(q, "parts.add", { release: chair(), part: "T9", x: 4, y: 3 }).record), before = kinds(clash);
@@ -244,7 +244,7 @@ describe("undo never replaces a part that has since taken the same id (REVIEW-D 
 describe("the REVIEW-D-2 fixes", () => {
   const demo = () => newRoom("00000000-0000-4000-8000-0000000000f3", "T", library.catalog, "demo");
   const chair = () => pick("task-chair").id;
-  const tray = { kind: "tray", points: [[1, 1, 2.5], [5, 1, 2.5]], section: [0.2, 0.05], carries: ["data"] };
+  const tray = { way: "tray", points: [[1, 1, 2.5], [5, 1, 2.5]], section: [0.2, 0.05], carries: ["data"] };
   test("every aim form the commands' schema offers is refused plainly or reads back, at a station, in a chair and standing (I-A)", () => {
     const r = demo(), rig = library.catalog.releases.find(x => x.id === at(r, "station-a").release)!;
     const own = rig.members.find(m => m.id.startsWith("S_"))!.id, screen = { part: "desk-a", member: "S_big_screen_L" }, accepted: string[] = [];
@@ -284,18 +284,18 @@ describe("the REVIEW-D-2 fixes", () => {
   test("a new tray or opening never takes an id the history names as another part, and comes back under its own (I-C)", () => {
     let r = run(empty(), "parts.add", { release: chair(), part: "t1", x: 2, y: 2 }).record;
     r = run(r, "parts.remove", { part: "t1" }).record;
-    expect(refusal(() => run(r, "layer.set", { paths: { T1: tray } })).code).toBe("duplicate_part");
+    expect(refusal(() => run(r, "layer.set", { trays: { T1: tray } })).code).toBe("duplicate_part");
     expect(refusal(() => run(r, "room.set", { openings: { "window-1": null, T1: { kind: "window", wall: "wall-0", offset: 4, width: 1 } } })).code).toBe("duplicate_part");
     // a tray removed comes back under its own id; so does a window
-    r = run(run(r, "layer.set", { paths: { T9: tray } }).record, "layer.set", { paths: { T9: null } }).record;
-    r = run(r, "layer.set", { paths: { T9: tray } }).record;
+    r = run(run(r, "layer.set", { trays: { T9: tray } }).record, "layer.set", { trays: { T9: null } }).record;
+    r = run(r, "layer.set", { trays: { T9: tray } }).record;
     r = run(r, "room.set", { openings: { "window-1": null, hatch: { kind: "window", wall: "wall-0", offset: 4, width: 1 } } }).record;
     expect(refusal(() => run(r, "parts.add", { release: chair(), part: "window-1", x: 4, y: 3 })).code).toBe("duplicate_part");
     r = run(r, "room.set", { openings: { hatch: null, "window-1": { kind: "window", wall: "wall-2", offset: 1, width: 1 } } }).record;
     expect(windowOf(v(r))?.id).toBe("window-1");
     // a live part's id is refused for a tray, ignoring case (the one tray-id rule, m-i)
     r = run(r, "parts.add", { release: chair(), part: "c5", x: 4, y: 3 }).record;
-    expect(refusal(() => run(r, "layer.set", { paths: { C5: tray } })).code).toBe("duplicate_part");
+    expect(refusal(() => run(r, "layer.set", { trays: { C5: tray } })).code).toBe("duplicate_part");
   });
   test("a refusal that a later edit would be stranded names the newest edit to undo first, also for a swap (m-b, m-c)", () => {
     let r = run(empty(), "workstation.add", { x: 2, y: 2, yaw: 0 }).record;

@@ -95,7 +95,7 @@ export function formProblems(scene: SceneDoc): string[] {
       for (const k of ["height", "sill"]) if (p[k] !== undefined && !(finite(p[k]) && p[k] >= 0)) say(k + " is metres, 0 or more");
       if (kind === "door" && p.sill !== undefined) say("a door has no sill");
     } else if (kind === "tray") {
-      if (!text(p.way) || !CABLING_PATTERNS.kind.test(p.way)) say("way is the kind of cable way, a lower-case word (tray, trunking, duct, …)");
+      if (!text(p.way) || !CABLING_PATTERNS.way.test(p.way)) say("way is the kind of cable way, a lower-case word (tray, trunking, duct, …)");
       const pts = p.points;
       if (!Array.isArray(pts) || pts.length < 2 || pts.length > CABLING_LIMITS.points || !pts.every((q: unknown) => Array.isArray(q) && q.length === 3 && finite(...q))) say("points are 2 to " + CABLING_LIMITS.points + " room points [x, y, z]");
       if (!Array.isArray(p.section) || p.section.length !== 2 || !finite(...p.section) || !(p.section[0] > 0 && p.section[1] > 0)) say("section is [width, height] in metres");
@@ -119,7 +119,7 @@ export function formProblems(scene: SceneDoc): string[] {
   for (const f of ends(t, scene.connections)) if (f.code !== "no-part") out.push(f.text);
   const connections: unknown = scene.connections ?? {};
   for (const [w, c] of Object.entries(plain(connections) ? connections : {}) as [string, any][]) {
-    if (!CABLING_PATTERNS.link.test(w)) out.push("connections." + w + ": a connection's id is W and 3 to 5 digits");
+    if (!CABLING_PATTERNS.connection.test(w)) out.push("connections." + w + ": a connection's id is W and 3 to 5 digits");
     if (!plain(c) || !text(c.carrier) || (c.via !== undefined && !(Array.isArray(c.via) && c.via.every(v => text(v) && kinds.get(v) === "tray")))) out.push("connections." + w + ": carrier names a cable type, and via the trays it runs in");
   }
   return out;
