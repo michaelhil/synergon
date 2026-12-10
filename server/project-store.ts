@@ -159,7 +159,7 @@ export class ProjectStore {
     // readable only once what it names and whether it opens read-only are known: a scene or version on which either fails is not
     // a scene whose lock names a release that does not open here is read-only, never "on a missing edition"
     const look=(scene:Pick<RoomScene,"instances"|"people">,pins:Pin[])=>{
-      const readOnly=!!pinNotice(pins,this.catalog.editions), missing=!readOnly && sceneReleases(scene).some(pin=>!installed.has(pin));
+      const readOnly=!!pinNotice(pins,this.catalog.editions,this.has), missing=!readOnly && sceneReleases(scene).some(pin=>!installed.has(pin));
       found.readable++;
       if(missing) found.missingEdition++;
       if(readOnly) found.readOnly++;
@@ -303,13 +303,16 @@ export class ProjectStore {
     try { raw=JSON.parse(load(join(p.dir,"scenes",ws+".json"))); }
     catch { throw new RoomError("invalid_scene","The stored scene cannot be read.","Recover a complete copy of this scene."); }
     if (!object(raw) || !safeRevision(raw.sourceRevision)) throw invalid("Invalid folder scene revision.");
+    if (!object(raw.record)) throw new RoomError("invalid_scene","The stored scene has no record.","Recover a complete copy of this scene.");
     const record=parseRoom(JSON.stringify(raw.record),editions);
     if (record.scene.id!==ws) throw invalid("Workspace ID differs from its scene filename.");
     const pins=readPins(raw.pins);
     return {portableId:id(raw.portableId),sourceRevision:Number(raw.sourceRevision),...(pins?{pins}:{}),record};
   }
   /** The plain notice that opens a scene read-only, when a release it names does not open and verify here (pinNotice). */
-  notice(stored:StoredScene) { return pinNotice(named(stored.pins,stored.record.doc),this.catalog.editions); }
+  notice(stored:StoredScene) { return pinNotice(named(stored.pins,stored.record.doc),this.catalog.editions,this.has); }
+  /** Whether a build is installed here. */
+  private has=(build:string)=>this.catalog.releases.some(r=>r.id===build);
   /** Why the scene opens read-only, if it does: for the page that shows it (room-api /meta). */
   readOnly(ws:string) { const p=this.owner(ws), stored=p && this.readable(p,ws); return stored ? this.notice(stored) : undefined; }
   private versionPins(p:Location,v:string) {
@@ -439,7 +442,7 @@ export class ProjectStore {
     let raw, record:RoomRecord;
     try { raw=JSON.parse(load(path)); record=this.versionRecord(raw); } catch { return {state:"unreadable",limited:0}; }
     const held=this.versionPins(p,v), version={id:String(raw.id),name:String(raw.name)};
-    const refused=pinNotice(named(held,record.doc),this.catalog.editions);
+    const refused=pinNotice(named(held,record.doc),this.catalog.editions,this.has);
     if(refused) { this.note("releases",v,new Error(refused)); return {state:"stays",limited:0,why:refused}; }
     const scene=record.scene;
     try {
@@ -647,7 +650,7 @@ export class ProjectStore {
       }
       if(a.expectedVersion!==stored.record.scene.version) throw conflict("The scene changed or its revision was omitted.","Read its current revision before restoring.");
       for(const pin of sceneReleases(version.scene)) if(!this.catalog.releases.some(r=>r.id===pin)) throw new ProjectError("missing_release","Missing "+pin,"Install its exact release before restoring.");
-      const doc=stored_.find(v=>v.id===key)!.record.doc, pins=this.versionPins(p,version.id), refused=pinNotice(named(pins,doc),this.catalog.editions)??this.notice(stored);
+      const doc=stored_.find(v=>v.id===key)!.record.doc, pins=this.versionPins(p,version.id), refused=pinNotice(named(pins,doc),this.catalog.editions,this.has)??this.notice(stored);
       if(refused) throw new ProjectError("read_only",refused,"Restore it on an installation that has those releases.",409);
       const next=stored.record.scene.version+1;
       // design mode's decisions are today's, not the version's: they stay (a confirmation whose value the version changes

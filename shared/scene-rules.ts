@@ -4,10 +4,9 @@
 import { ends } from "./components/src/place.ts";
 import { CABLING_LIMITS, CABLING_PATTERNS } from "./room-cabling.ts";
 import { outlineProblem } from "./room-shape.ts";
-import { FLOOR, PART_ID, reserved, ROOM, sceneTree, wallId, type SceneDoc } from "./scene.ts";
+import { FLOOR, PART_ID, PART_ID_MAX, plain, reserved, ROOM, sceneTree, wallId, type SceneDoc } from "./scene.ts";
 import { ROOM_PEOPLE_MAX as PEOPLE_MAX } from "./room.ts";
 
-const plain = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
 const finite = (...xs: unknown[]) => xs.every(x => typeof x === "number" && Number.isFinite(x));
 const text = (x: unknown) => typeof x === "string";
 const vec3 = (x: unknown): x is [number, number, number] => Array.isArray(x) && x.length === 3 && finite(...x);
@@ -20,6 +19,20 @@ const KEYS: Record<string, string[]> = {
   tray: ["kind", "way", "label", "points", "section", "carries"], person: PERSON,
 };
 const WHERE: Record<string, string[]> = { "": ["asset", "workstation", "tray", "person", "room"], workstation: ["asset"], asset: ["person"], room: ["wall"], wall: ["door", "window"] };
+// people's aims (REVIEW-D m2: read on every write and on import, never thrown on): a standing person's or one's in a chair
+// (`aims`), and a person's at a station (its state's, member ids of the station)
+const TARGET = (t: unknown) => plain(t) && (Object.keys(t).length === 2 && text(t.instance) && text(t.member) || Object.keys(t).length === 1 && text(t.person));
+const HAND = (h: unknown) => plain(h) && (h.mode === "armrest" || h.mode === "lap" ? h.target === undefined : h.mode === "rest" ? h.target === undefined || TARGET(h.target) : (h.mode === "point" || h.mode === "touch") && TARGET(h.target));
+const OWN_LIMB = (l: unknown, rest: string, to: string[]) => plain(l) && (l.mode === rest ? l.target === undefined : to.includes(l.mode) && text(l.target));
+function aimsProblem(aims: unknown, state: boolean): string | undefined {
+  if (!plain(aims)) return "a table";
+  for (const [k, v] of Object.entries(aims)) {
+    const ok = state ? k === "look" ? text(v) : k === "left_hand" || k === "right_hand" ? OWN_LIMB(v, "rest", ["point", "touch"]) : k === "left_foot" || k === "right_foot" ? OWN_LIMB(v, "floor", ["on"]) : false
+      : k === "look" ? TARGET(v) : k === "left_hand" || k === "right_hand" ? HAND(v) : false;
+    if (!ok) return "malformed at " + k;
+  }
+  return undefined;
+}
 const JOINT = (v: unknown) => Array.isArray(v) ? v.length === 3 && v.every(x => finite(x)) : finite(v);
 
 /** Why a scene's tree breaks the form's rules: every problem, in walk order (empty: none). */
@@ -32,7 +45,7 @@ export function formProblems(scene: SceneDoc): string[] {
     const p = x.part as Record<string, any>, kind = x.is !== undefined ? "asset" : x.kind ?? "", parent = x.parent === undefined ? "" : kinds.get(x.parent) ?? "?";
     kinds.set(id, kind);
     const say = (s: string) => out.push(id + ": " + s);
-    if (!PART_ID.test(id)) say("an id is a letter, then letters, digits, hyphens or underscores, at most 80 in all");
+    if (!PART_ID.test(id)) say("an id is a letter, then letters, digits, hyphens or underscores, at most " + PART_ID_MAX + " in all");
     const fold = id.toLowerCase();
     if (folded.has(fold) && folded.get(fold) !== id) say("the same id as " + folded.get(fold) + " but for case");
     folded.set(fold, id);
@@ -52,7 +65,9 @@ export function formProblems(scene: SceneDoc): string[] {
       if (!text(p.label)) say("label is a text");
       if (!plain(p.state) || !plain(p.state.body) || !text(p.state.posture)) say("state is a person's state, with a body and a posture");
       if (p.drawn_by !== undefined) { if (!text(p.drawn_by)) say("drawn_by is a release id"); else uses.add(p.drawn_by); }
-      if (p.aims !== undefined && !plain(p.aims)) say("aims is a table");
+      const aims = p.aims === undefined ? undefined : aimsProblem(p.aims, false), own = !plain(p.state) || p.state.aims === undefined ? undefined : aimsProblem(p.state.aims, true);
+      if (aims) say("aims is " + (aims === "a table" ? aims : "a table of look and hands, " + aims));
+      if (own) say("state.aims is " + (own === "a table" ? own : "a table of member ids, " + own));
       if (parent === "" && (!plain(p.at) || !vec3(p.at.pos) || p.drawn_by === undefined)) say("a standing person has a place (at) and drawn_by");
       if (parent !== "" && p.at !== undefined) say("a seated person has no place of its own; it sits in its seat");
       if (plain(p.at) && p.at.frame !== undefined) say("a person states no frame");

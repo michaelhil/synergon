@@ -112,6 +112,18 @@ describe("a scene on the current builds", () => {
     expect([cut.history.length, cut.historyStart]).toEqual([1, 3]);
     expect(parseRoom(storedRecord(cut).text, library.catalog.editions).scene.version).toBe(4);
   });
+  test("a prior adjustment beyond a limit of the current build ends the history there, never set to the limit (REVIEW-D m10)", () => {
+    const high = earlier(library, "operator-desk", m => { m.joints.find(j => j.id === "J_desk_height")!.upper = 0.9; m.title += " (higher)"; });
+    const upper = current(library, "operator-desk").joints.find(j => j.id === "J_desk_height")!.upper, go = (r: RoomRecord, id: string, args: object) => roomCommand(r, library.catalog, { id, args }).record;
+    let r = go(newRoom("00000000-0000-4000-8000-0000000000e4", "T", library.catalog), "parts.add", { release: current(library, "operator-desk").id, part: "desk", x: 4, y: 3 });
+    r = parseRoom(storedRecord({ ...r, doc: { ...r.doc, lock: [{ id: high.release.id, digest: high.release.digest }] } }).text, library.catalog.editions);
+    r = go(r, "pose.set", { instance: "desk", member: "J_desk_height", value: 0.85, allowAssumed: true });
+    r = go(r, "pose.set", { instance: "desk", member: "J_desk_height", value: upper, allowAssumed: true });
+    expect(r.history.map(e => e.command)).toEqual(["parts.add", "pose.set", "pose.set"]);
+    const { record } = currentBuilds(r, library.catalog);
+    expect([record.scene.instances[0]!.release, record.scene.instances[0]!.pose]).toEqual([current(library, "operator-desk").id, { J_desk_height: upper }]);
+    expect([record.history.map(e => e.command), record.historyStart]).toEqual([["builds.current"], record.doc.version - 1]);
+  });
   test("placing an asset by an older pin, also of a deleted build, gives the current build", () => {
     const pin = current(library, "task-chair").id, added = roomCommand(demo(), library.catalog, { id: "parts.add", args: { release: "task-chair@1#" + "0".repeat(64) } });
     expect((added.result as { part: RoomInstance }).part.release).toBe(pin);
@@ -140,7 +152,8 @@ describe("a round of housekeeping", () => {
     writeFileSync(join(release, "server", "room-roles.json"), JSON.stringify(assetRoles()));
     writeFileSync(join(release, "server", "room-releases.json"), JSON.stringify(library.shipped));
   });
-  async function installation(publicMode = false, local = false) {
+  /** `damage`: the earlier rig build's release record cannot be read ("release"), or its folder cannot be loaded ("build"). */
+  async function installation(publicMode = false, local = false, damage?: "release" | "build") {
     const dir = join(root, "data-" + n++), folder = join(dir, local ? "library-archive" : "public-library-v1");
     const put = (b: { digest: string; pin: string; payload: Map<string, Buffer>; release: Release }) => {
       for (const [name, bytes] of b.payload) { const path = join(folder, b.digest, name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); }
@@ -150,6 +163,8 @@ describe("a round of housekeeping", () => {
       writeFileSync(join(folder, "pins", createHash("sha256").update(b.pin).digest("hex") + ".json"), JSON.stringify({ id: b.pin, digest: b.digest }));
     };
     put(rig); put(desk);
+    if (damage === "release") writeFileSync(join(releasesFolder(folder), rig.release.digest + ".json"), "{\"damaged\":");
+    if (damage === "build") writeFileSync(join(folder, rig.digest, "manifest.json"), "{\"damaged\":");
     const lib = local ? await loadRoomLibrary(join(dir, "build")) : openPublicRoomLibrary(release, dir);
     let api = createRoomApi({ dataDir: dir, catalog: lib.catalog, publicMode });
     const post = async (path: string, body: unknown) => (await api.fetch(new Request("http://localhost/api/" + path, { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1" }, body: JSON.stringify(body) }))).json() as Promise<any>;
@@ -171,7 +186,7 @@ describe("a round of housekeeping", () => {
   test("the scenes move, the unused builds go, and so does release B's copy of the projects; done again it changes nothing", async () => {
     const s = await installation(true), before = s.age(s.scene);
     for (const name of ["before-2026-12-02T22-00-00-000Z", ".before-stage"]) { mkdirSync(join(s.dir, name, "projects"), { recursive: true }); writeFileSync(join(s.dir, name, "projects", "old.json"), s.rig.digest); }
-    expect(await s.api().tidy()).toEqual({ moved: 1, limited: 0, pinned: 0, renamed: 0, stay: 0, open: 0, deleted: 2, kept: 0, done: true });
+    expect(await s.api().tidy()).toEqual({ moved: 1, limited: 0, pinned: 0, renamed: 0, stay: 0, open: 0, deleted: 2, kept: 0, unread: false, done: true });
     const now = await s.get("scenes/" + s.scene + "/state");
     expect(bare(now)).toEqual(bare(before));
     expect(now.version).toBe(1);
@@ -186,10 +201,32 @@ describe("a round of housekeeping", () => {
     expect(s.lib.files.has("/api/library/" + rig.digest + "/manikin/operator-m/operator-m.avatar.json")).toBe(false);
     expect(readdirSync(s.dir).filter(f => f.includes("before-"))).toEqual([]);
     const files = s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"));
-    expect(await s.api().tidy()).toEqual({ moved: 0, limited: 0, pinned: 0, renamed: 0, stay: 0, open: 0, deleted: 0, kept: 0, done: true });
+    expect(await s.api().tidy()).toEqual({ moved: 0, limited: 0, pinned: 0, renamed: 0, stay: 0, open: 0, deleted: 0, kept: 0, unread: false, done: true });
     expect(s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"))).toEqual(files);
     // what the public health page may say: not how much there was to move
-    expect((await s.get("health")).store.house).toEqual({ stay: false, limited: false, kept: 0, done: true, scenesOpen: false, round: 2 });
+    expect((await s.get("health")).store.house).toEqual({ stay: false, limited: false, kept: 0, unread: false, done: true, scenesOpen: false, round: 2 });
+    s.close();
+  }, 60_000);
+  test("a release record that cannot be read: a round deletes nothing, and the health says why (DESIGN-v6 section 7's gate scene, REVIEW-D B2)", async () => {
+    const s = await installation(true, false, "release");
+    s.age(s.scene);
+    expect(readFileSync(s.file(s.scene), "utf8")).toContain(s.rig.release.digest);
+    expect((s.lib as { health(): { releases: { skipped: number } } }).health().releases.skipped).toBe(1);
+    // the scene opens read-only, with the reason
+    expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toContain("This scene opens read-only");
+    expect(await s.api().tidy()).toMatchObject({ deleted: 0, kept: 2, unread: true, done: false });
+    expect([s.archived(s.rig.digest), s.archived(s.desk.digest)]).toEqual([true, true]);
+    expect((await s.get("health")).store.house).toMatchObject({ unread: true, done: false, kept: 2 });
+    s.close();
+  }, 60_000);
+  test("a build whose folder cannot be loaded is kept while a stored scene names its release: the name is read from its release record (REVIEW-D B2)", async () => {
+    const s = await installation(true, false, "build");
+    expect(s.lib.catalog.releases.some(r => r.id === s.rig.pin)).toBe(false);
+    s.age(s.scene);
+    // the scene opens read-only (its build is not here), so it stays on it
+    expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toContain("is not installed here");
+    expect(await s.api().tidy()).toMatchObject({ deleted: 1, kept: 1, unread: false });
+    expect([s.archived(s.rig.digest), s.archived(s.desk.digest)]).toEqual([true, false]);
     s.close();
   }, 60_000);
   test("a local installation changes nothing by itself; the public one begins after its time", async () => {
@@ -201,7 +238,7 @@ describe("a round of housekeeping", () => {
     };
     expect(await wait(false)).toBeUndefined();
     expect(here.archived(here.rig.digest)).toBe(true);
-    expect(await wait(true, 20)).toEqual({ stay: false, limited: false, kept: 0, done: true, scenesOpen: false, round: 1 });
+    expect(await wait(true, 20)).toEqual({ stay: false, limited: false, kept: 0, unread: false, done: true, scenesOpen: false, round: 1 });
     expect(here.archived(here.rig.digest)).toBe(false);
   }, 60_000);
   test("a scene someone has open is left alone until they leave, and its build with it", async () => {
@@ -249,7 +286,7 @@ describe("a round of housekeeping", () => {
     expect(got.status).toBe("copied");
     const embedded = s.under(join(s.dir, "projects")).find(f => f.endsWith("embedded.json"))!;
     expect(readFileSync(embedded, "utf8")).toContain(s.rig.pin);
-    expect(await s.api().tidy()).toMatchObject({ moved: 4, stay: 0, deleted: 2, kept: 0, done: true });   // two scenes, two versions
+    expect(await s.api().tidy()).toMatchObject({ moved: 4, stay: 0, deleted: 2, kept: 0, unread: false, done: true });   // two scenes, two versions
     expect(readFileSync(embedded, "utf8")).not.toContain(s.rig.pin);
     for (const f of s.under(join(s.dir, "projects"))) expect([f, readFileSync(f, "utf8").includes(s.rig.digest)]).toEqual([f, false]);
     const open = await s.project("project.open", { project: s.made.project }), state = await s.get("scenes/" + s.scene + "/state");

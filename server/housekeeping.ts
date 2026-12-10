@@ -25,6 +25,9 @@ export interface House {
   deleted: number; kept: number;
   /** Why the round ended early, if it did. */
   stopped?: "disk" | "error";
+  /** A release record could not be read, so no build was deleted: a record that cannot be read cannot say which build it
+   *  names (DESIGN-v6 section 7, REVIEW-D B2). The round is not done until it can be read or is removed. */
+  unread: boolean;
   done: boolean;
 }
 const pause = () => new Promise<void>(go => { setTimeout(go, LIMITS.housePauseMs).unref?.(); });
@@ -36,7 +39,7 @@ const files = (dir: string, skip: (path: string) => boolean): string[] => readdi
 /** One round. `viewers`: how many pages have a scene open. */
 export async function keepHouse(o: { dataDir: string; catalog: RoomCatalog; store: ProjectStore; viewers: (scene: string) => number; stopped?: () => boolean; log?: (what: object) => void }): Promise<House> {
   const { dataDir, catalog, store } = o, stopped = o.stopped ?? (() => false), log = o.log ?? (what => console.log(JSON.stringify(what))), archive = catalog.archive;
-  const house: House = { moved: 0, limited: 0, pinned: 0, renamed: 0, stay: 0, open: 0, deleted: 0, kept: 0, done: false };
+  const house: House = { moved: 0, limited: 0, pinned: 0, renamed: 0, stay: 0, open: 0, deleted: 0, kept: 0, unread: false, done: false };
   // the archive of another data folder (a test, a tool) may be needed by scenes that this one does not hold
   if (!archive || !archive.folder.startsWith(dataDir + sep)) return { ...house, done: true };
   const aside = (path: string) => path === archive.folder || path === join(dataDir, "build");
@@ -62,10 +65,12 @@ export async function keepHouse(o: { dataDir: string; catalog: RoomCatalog; stor
     // What nothing names is deleted. The proof and the deletion are one step as far as anyone can see: from here on every
     // write of the store is looked at as well (store.watch), so that a name written after its file was read counts too.
     // One text rule (DESIGN-v6 section 7): a 64-hex string names a build when it is the build's digest, or the digest of a
-    // release of that build (a scene of parts names its releases: in its lock, its history, saved runs, packages).
-    const named = new Map<string, string>();
-    for (const r of catalog.releases) for (const d of catalog.editions.digests(r.id)) named.set(d, r.digest);
-    const old = new Set(archive.old()), unnamed = new Set(old), look = (text: string) => { for (const m of text.matchAll(/[0-9a-f]{64}/g)) { unnamed.delete(m[0]); const b = named.get(m[0]); if (b) unnamed.delete(b); } };
+    // release of that build (a scene of parts names its releases: in its lock, its history, saved runs, packages). Every
+    // release record that can be read says which build it is of, in the catalogue or not; while any cannot be read, nothing
+    // is deleted.
+    const releases = archive.releases(), named = releases.named, old = new Set(archive.old());
+    if (releases.skipped > 0) { house.unread = true; house.kept = old.size; log({ house }); return house; }
+    const unnamed = new Set(old), look = (text: string) => { for (const m of text.matchAll(/[0-9a-f]{64}/g)) { unnamed.delete(m[0]); const b = named.get(m[0]); if (b) unnamed.delete(b); } };
     const unwatch = store.watch(look);
     try {
       for (const name of readdirSync(dataDir)) if (name.startsWith(".project-stage-")) rmSync(join(dataDir, name), { recursive: true, force: true });   // of a stopped start: the store makes and ends them in one step
@@ -86,6 +91,6 @@ export async function keepHouse(o: { dataDir: string; catalog: RoomCatalog; stor
     house.stopped = full ? "disk" : "error";
     if (!full) console.error("housekeeping:", e);
   }
-  if (house.moved || house.pinned || house.stay || house.deleted || house.stopped) log({ house });
+  if (house.moved || house.pinned || house.stay || house.deleted || house.stopped || house.unread) log({ house });
   return house;
 }

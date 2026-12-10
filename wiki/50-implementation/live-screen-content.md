@@ -132,7 +132,7 @@ Start new and Join are one undoable edit each (`simulation.start`), with a note 
 
 So *Start new* with Leitbild's *loss of offsite power* fills both desks, the touchscreens, the wall and, with a view the layout does not use, the freestanding display; Fieldwork then fills the two curved monitors. The supervisor desk's display faces up and keeps its built-in picture.
 
-**Fieldwork is an app** since 2026-12-05 (`fieldwork`, origin `https://fieldwork.mightwork.ai`, list `/live-surfaces.json`): one item, the quarry and transfer yard, with the views *Camera wall*, *Fleet map*, *Work queue* and one camera per machine (31). Its page is `/?room={run}&role=observer&view={view}&embed=1`, so a run is a Fieldwork room. It left the public sites; a scene that showed Fieldwork pages has them turned into one Fieldwork source per room when it is read (`migrateFieldworkPages`), the room kept as the run's name; history entries keep their old form. `SYNERGON_DEMO_CONTENT` is gone: no server starts a run by itself.
+**Fieldwork is an app** since 2026-12-05 (`fieldwork`, origin `https://fieldwork.mightwork.ai`, list `/live-surfaces.json`): one item, the quarry and transfer yard, with the views *Camera wall*, *Fleet map*, *Work queue* and one camera per machine (31). Its page is `/?room={run}&role=observer&view={view}&embed=1`, so a run is a Fieldwork room. It left the public sites. (Until step 5 of the component library, a scene that showed Fieldwork pages had them turned into one Fieldwork source per room when it was read; step 5's scenes of parts never hold them, and that conversion is gone.) `SYNERGON_DEMO_CONTENT` is gone: no server starts a run by itself.
 
 ## What an agent does
 

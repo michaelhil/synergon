@@ -290,13 +290,14 @@ export function storedData(h: any, all = false): { done: boolean; wrong: string[
   for (const [what, n] of counts) if (n === undefined) (all ? wrong : unreported).push(all ? `${what} not reported` : what); else if (n !== 0 && n !== false) wrong.push(`${what} ${JSON.stringify(n)}`);
   return { done: c === undefined || c.done === true, wrong, unreported };
 }
-/** What the health says of the last round of housekeeping (server/room-api.ts health `store.house`): done, not stopped, and
+/** What the health says of the last round of housekeeping (server/room-api.ts health `store.house`): done, not stopped, no release record unread, and
  *  nothing stays on its build (the public site says yes or no, a local server a number; either is read). Each missing field
  *  is wrong. */
 export function roundDone(h: any): string[] {
   const house = h?.store?.house, wrong: string[] = [];
   if (house?.done !== true) wrong.push(`store.house.done ${JSON.stringify(house?.done ?? "not reported")}`);
   if (house?.stopped !== undefined) wrong.push(`store.house.stopped ${JSON.stringify(house.stopped)}`);
+  if (house?.unread === true) wrong.push("store.house.unread: a release record cannot be read, so nothing was deleted");
   if (house?.stay !== 0 && house?.stay !== false) wrong.push(house?.stay === true ? "store.house.stay: some stay on their builds" : `store.house.stay ${JSON.stringify(house?.stay ?? "not reported")}`);
   return wrong;
 }
@@ -321,7 +322,7 @@ async function judgeStored(u: string, ms: number, ready: (h: any) => boolean, wh
 export function storedWaiting(h: any): string | undefined {
   const house = h?.store?.house, c = h?.store?.selfCheck;
   if (house?.round === undefined) return "no round of housekeeping yet (the first comes ten minutes after the start)";
-  if (house.done !== true && house.stopped === undefined) return house.scenesOpen === true ? "a round not done: scenes open (it is tried again ten minutes later)" : "a round not done";
+  if (house.done !== true && house.stopped === undefined && house.unread !== true) return house.scenesOpen === true ? "a round not done: scenes open (it is tried again ten minutes later)" : "a round not done";
   if (c?.round !== house.round || c?.done !== true) return "the check after the round is running";
   return undefined;
 }
@@ -329,7 +330,7 @@ export function storedWaiting(h: any): string | undefined {
  *  and the server's look at the data after it (`store.house.round`, `store.selfCheck.round`), then the same checks as after the
  *  switch, every count required, and the round's (roundDone). Read only. `bun run deploy --stored`, in the release runbook. */
 export async function verifyStored(u: string, ms = STORED_MS, o: { say?: (line: string) => void } = {}): Promise<Check> {
-  const r = await judgeStored(u, ms, h => h?.store?.house?.round >= 1 && (h.store.house.done === true || h.store.house.stopped !== undefined) && h.store.selfCheck?.round === h.store.house.round && h.store.selfCheck.done === true,
+  const r = await judgeStored(u, ms, h => h?.store?.house?.round >= 1 && (h.store.house.done === true || h.store.house.stopped !== undefined || h.store.house.unread === true) && h.store.selfCheck?.round === h.store.house.round && h.store.selfCheck.done === true,
     "the first round of housekeeping and the check after it", h => { const s = storedData(h, true); return { wrong: [...s.wrong, ...roundDone(h)], unreported: [] }; }, storedWaiting, o.say);
   return { what: "server: after its first round of housekeeping, every stored scene and version opens and can be edited, every stored release verifies", url: u + "api/health", ok: r === true || typeof r === "object", detail: r === true ? "ok" : typeof r === "object" ? r.note : r, required: true };
 }

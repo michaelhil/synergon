@@ -13,7 +13,8 @@ import type { SceneContent } from "./room-content.ts";
 export const SCENE_FORMAT = "synergon-scene/1" as const;
 /** The one rule for a part's id: a letter, then letters, digits, hyphens and underscores, at most 80 in all. Unique in the
  *  scene, ignoring case. A leading letter keeps JSON's key order (an all-digit key would be put first). */
-export const PART_ID = /^[A-Za-z][A-Za-z0-9_-]{0,79}$/;
+export const PART_ID_MAX = 80;
+export const PART_ID = new RegExp("^[A-Za-z][A-Za-z0-9_-]{0," + (PART_ID_MAX - 1) + "}$");
 /** The room's own id, and its walls' (wall-0 … wall-<n-1>, counter-clockwise from the first corner). Reserved elsewhere. */
 export const ROOM = "room";
 export const wallId = (n: number) => "wall-" + n;
@@ -66,6 +67,12 @@ export interface SceneDoc {
   design?: Record<string, unknown>;
 }
 
+/** A table (an object that is no list): the one test of a stored table's shape. */
+export const plain = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
+/** What kind of part a part is: "asset" (it has `is`), else its `kind` ("" when it has neither). */
+export const partKind = (p: unknown): string => plain(p) ? typeof p.is === "string" ? "asset" : typeof p.kind === "string" ? p.kind : "" : "";
+/** A lock in its stored order: by release id (DESIGN-v6 section 1). */
+export const lockOrder = <T extends { id: string }>(pins: T[]): T[] => pins.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 export const isAsset = (p: ScenePart | undefined): p is AssetPart => !!p && "is" in p && typeof p.is === "string";
 export const isPerson = (p: ScenePart | undefined): p is PersonPart => !!p && (p as PersonPart).kind === "person";
 export const room = (scene: Pick<SceneDoc, "parts">) => scene.parts[ROOM] as RoomPart;

@@ -201,8 +201,10 @@ function moveHistory(record: RoomRecord, scene: RoomScene, catalog: RoomCatalog,
   const after = new Map<string, RoomInstance | null>(record.scene.instances.map(i => ["instance/" + i.id, i]));
   const move = (i: RoomInstance | null | undefined) => i ? followInstance(i, catalog, pins, held.get(i.id) ?? [], count).instance : null;
   // on the tree (step 5): an asset's prior takes the release of its edition the scene stands on now, its adjustments
-  // renamed and clamped as the scene's are; a lock entry an entry dropped, the edition's current release. (A person's prior
-  // and a removed asset's names are moved with the follow onto the tree, D2.)
+  // renamed as the scene's are; a lock entry an entry dropped, the edition's current release. A prior whose adjustment the
+  // new build lacks, or holds beyond a limit, cannot follow: the history ends at that entry, never with a value changed
+  // that undo would then bring back as if it had been set (DESIGN-v7 I1, REVIEW-D m10). (A person's prior and a removed
+  // asset's names are moved with the follow onto the tree, D2.)
   const editions = catalog.editions, nowOf = (pin: Pin): Pin => { const c = editions.current(pin.id); return c ? { id: c.id, digest: c.digest } : pin; };
   const treeEntry = (e: RoomRecord["history"][number]) => {
     const priors = treePriors(e.before)!.map(p => {
@@ -211,8 +213,8 @@ function moveHistory(record: RoomRecord, scene: RoomScene, catalog: RoomCatalog,
       const build = scene.instances.find(i => i.id === id)?.release ?? editions.current(part.is)?.build, release = build && catalog.releases.find(r => r.id === build);
       if (!release) return p;
       const names = renames.get(id)?.property, pose = names?.size ? Object.fromEntries(Object.entries(part.pose).map(([k, v]) => [names.get(k) ?? k, v])) : part.pose;
-      const fitted = fitPose(pose, release, id, count);
-      return isDeepStrictEqual(fitted, part.pose) ? p : { ...p, part: { ...part, pose: fitted } };
+      if (!isDeepStrictEqual(fitPose(pose, release, id, zero()), pose)) throw stays(id + ": an earlier adjustment is beyond a limit of the current build");
+      return isDeepStrictEqual(pose, part.pose) ? p : { ...p, part: { ...part, pose } };
     });
     const lock = lockChangeOf(e.lock), dropped = lock?.dropped.map(nowOf);
     return { ...e, before: priors, ...(lock && { lock: { added: lock.added, dropped: isDeepStrictEqual(dropped, lock.dropped) ? lock.dropped : dropped! } }) };

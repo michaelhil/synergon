@@ -117,7 +117,8 @@ try {
   await fresh.waitFor("!window.__synergonView.families().held.some(f => /clay/.test(f.name))", "the clay package given back", 20_000);
   const less = await memory(fresh);
   assert(less.geometries < full.geometries, `geometries on the graphics chip: ${full.geometries} with the clay figure, ${less.geometries} without`);
-  await command("person.add", { person: "clay", stand: { x: 1.5, y: 1.5, heading: 90 }, style: "clay", sex: "female" });
+  // back by undo: a new person never takes the id of one the undo history names (REVIEW-D I1)
+  await command("undo", {});
   await settled(fresh, 5);
   assert.deepEqual((await skins(fresh)).clay, clay, "the clay figure came back another");
   const women = await memory(fresh);

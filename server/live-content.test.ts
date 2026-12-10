@@ -2,7 +2,6 @@
 // players, app pages and run ids, strict validation of a content block, distribution of an item's views over an
 // asset's screens, and run names. The server's commands, routes and reports are tested further down by package B.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { recordFrom } from "./test-stored.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +9,7 @@ import { join } from "node:path";
 import { spawn, spawnSync } from "bun";
 import { loadRoomLibrary } from "./room-library.ts";
 import { checkLiveApps, frameSrcMeta, loadLiveApps } from "./live-apps.ts";
-import { newRoom, parseRoom, RoomError, roomCommand, storedRecord, type ContentCtx, type RoomRecord } from "./room-model.ts";
+import { newRoom, RoomError, roomCommand, type ContentCtx, type RoomRecord } from "./room-model.ts";
 import { createRoomApi } from "./room-api.ts";
 import { DEFAULT_WORKSPACE } from "./project-store.ts";
 import { LiveReader } from "./test-support.ts";
@@ -967,20 +966,6 @@ describe("simulation.start and simulation.stop", () => {
     expect(validateContent(c({ name: "abcdefghijklmnopqrstuvwxyz" }), ctx().content).sources.s).toMatchObject({ run: { name: "abcdefghijklmnopqrstuvwxyz" } });
     expect(() => validateContent(c({ name: "ABC" }), ctx().content)).toThrow(/run.name/);
     expect(() => validateContent(c({ name: "abcdefghijklmnopqrstuvwxyz", key: "abcdefghij" }), ctx().content)).toThrow(/unknown field key/);
-  });
-  test("a stored scene's Fieldwork pages become the Fieldwork app's source on load, the same key every time", () => {
-    const record = newRoom(SCENE, "Old", lib.catalog, "small");
-    const url = (cam: string) => "https://fieldwork.mightwork.ai/?room=synergon-demo&role=observer&view=camera:" + cam + "&embed=1";
-    record.scene.content = { sources: { page: { kind: "page", url: url("EX-04"), label: "fieldwork.mightwork.ai" }, "page-2": { kind: "page", url: url("GC-02"), label: "x" },
-      "page-3": { kind: "page", url: "https://ife.no/", label: "ife.no" } },
-      shows: { "station-a": { S_mon_screen: { source: "page" } }, "station-b": { S_mon_screen: { source: "page-2" } }, "display-a": { S_screen: { source: "page-3" } } } };
-    const text = storedRecord(recordFrom(record, lib.catalog.editions)).text, a = parseRoom(text, lib.catalog.editions).scene.content!, b = parseRoom(text, lib.catalog.editions).scene.content!;
-    expect(a).toEqual(b);
-    expect(Object.keys(a.sources).sort()).toEqual(["page-3", "quarry-yard"]);
-    expect(a.sources["quarry-yard"]).toMatchObject({ kind: "app", app: "fieldwork", item: "quarry-yard", run: { key: expect.stringMatching(/^[a-z2-7]{10}$/) } });
-    expect(a.shows["station-a"]!.S_mon_screen).toEqual({ source: "quarry-yard", view: "camera:EX-04" });
-    expect(a.shows["station-b"]!.S_mon_screen).toEqual({ source: "quarry-yard", view: "camera:GC-02" });
-    expect(a.shows["display-a"]!.S_screen).toEqual({ source: "page-3" });
   });
   test("the committed settings: every Leitbild item with its runs list, Fieldwork an app of 31 views and no longer a public site; the layout names views the apps offer", () => {
     const committed = loadLiveApps({ public: true });

@@ -197,7 +197,9 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   const installed = (id: string) => {
     if (!projects.owns(id)) throw missing();
     const stored = projects.open(id);
-    for (const instance of stored.record.scene.instances) {
+    // a scene that opens read-only says why (a lock entry with no build here among the reasons: REVIEW-D m4), and is served
+    // as far as it can be drawn; an editable one needs every build
+    if (!projects.notice(stored)) for (const instance of stored.record.scene.instances) {
       if (!catalog.releases.some(r => r.id === instance.release))
         throw new RoomError("missing_release", instance.id + " needs the exact release " + instance.release, "Restore this release to the installation before opening the room.");
     }
@@ -225,6 +227,9 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   const change = (id: string, wire: RoomWire, self: string, visitor?: string) => {
     const stored = installed(id), current = stored.record;   // read once: the edit below is written against it in the same step
     try {
+      // a read-only scene refuses an edit before it runs: what it cannot draw it cannot edit either (REVIEW-D m4)
+      const refused = roomCommands.find(c => c.id === wire.id)?.edit ? projects.notice(stored) : undefined;
+      if (refused) throw new RoomError("read_only", refused, "Make a copy of the scene on an installation that has those releases.");
       if (wire.id === "lighting.set" && obj(wire.args) && wire.args.live === true && !liveAllowed(id))
         throw new RoomError("rate_limited", "At most 10 live lighting values a second per scene.", "Send fewer updates, or combine them.");
       if (publicMode && wire.id === "person.report") mayReport(current.scene, wire.args, visitor);
@@ -390,7 +395,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   // the builds and releases (house.kept, library). It hides counts, not timing: how long a check or a round takes grows with the
   // store, as the check at the start did before releases.
   // `scenesOpen`: the last round left a move for later because someone had the scene open.
-  const health = () => ({ ...projects.health(), ...(house ? { house: { ...(publicMode ? { stay: house.stay > 0, limited: house.limited > 0, kept: house.kept, done: house.done, scenesOpen: house.open > 0, ...(house.stopped ? { stopped: house.stopped } : {}) } : { ...house, scenesOpen: house.open > 0 }), round: rounds } } : {}) });
+  const health = () => ({ ...projects.health(), ...(house ? { house: { ...(publicMode ? { stay: house.stay > 0, limited: house.limited > 0, kept: house.kept, unread: house.unread, done: house.done, scenesOpen: house.open > 0, ...(house.stopped ? { stopped: house.stopped } : {}) } : { ...house, scenesOpen: house.open > 0 }), round: rounds } } : {}) });
   return { fetch, /** what was left out because it could not be read, as counts */ health, tidy,
     selfCheck: () => { checking = true; return projects.selfCheck(LIMITS.selfCheckPauseMs, () => closed, rounds); },
     close() { closed = true; for (const stop of [...ends]) stop(); unlock(); } };

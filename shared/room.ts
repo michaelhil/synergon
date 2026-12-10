@@ -204,6 +204,9 @@ export interface RoomArchive {
   old(): string[];
   /** Deletes a build from the disk, the catalogue and the served files. */
   discard(digest: string): void;
+  /** The release store as housekeeping reads it: for every release record that can be read, its digest and the digest of
+   *  its build; and how many records could not be read (none is deleted while any is: DESIGN-v6 section 7). */
+  releases(): { named: Map<string, string>; skipped: number };
 }
 export interface RoomCatalog {
   archive?: RoomArchive;

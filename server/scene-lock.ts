@@ -4,10 +4,9 @@
 import { offer, type Offer, type Pin, type Release } from "../shared/components/src/index.ts";
 import type { RoomEditions } from "../shared/room.ts";
 import { shapeProblems } from "../shared/room-shape.ts";
-import { room, sceneTree, type SceneDoc } from "../shared/scene.ts";
+import { plain, room, sceneTree, type SceneDoc } from "../shared/scene.ts";
 import { formProblems } from "../shared/scene-rules.ts";
 
-const plain = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
 /** What a release's own type offers: its frozen frames and ports (component library step 4's release record). */
 export function releaseOffer(r: Release): Offer {
   const types = plain(r.component) && Array.isArray(r.component.types) ? r.component.types : [];

@@ -146,7 +146,7 @@ export function openingProblem(room: Room, key: "door" | "window", opening: Room
   const walls = roomWalls(room);
   if (opening.wall !== undefined && (!Number.isInteger(opening.wall) || opening.wall < 0 || opening.wall >= walls.length)) return "The " + key + "'s wall must be a wall number from 0 to " + (walls.length - 1) + ".";
   const span = openingSpan(room, key, opening)!;
-  if (span.from < -1e-9 || span.to > span.wall.length + 1e-9) return "The " + key + " must fit within the wall width.";
+  if (span.from < -ROOM_RULES.fit_tolerance || span.to > span.wall.length + ROOM_RULES.fit_tolerance) return "The " + key + " must fit within the wall width.";
   return null;
 }
 /** An outline scaled to a new box (when a room's width or depth changes), on the nanometre grid (clean). A corner on the

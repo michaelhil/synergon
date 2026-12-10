@@ -257,6 +257,21 @@ describe("a store", () => {
     pub.close();
   }, 120_000);
 
+  test("a lock entry of an edition with no build here opens the scene read-only with the reason (REVIEW-D m4)", async () => {
+    const s = await installation();
+    await s.api.tidy();
+    const bad = s.stored(s.scene), entry = bad.record.scene.lock.find((p: { id: string }) => p.id.startsWith("video-wall@"));
+    const part = Object.values(bad.record.scene.parts).find((p: any) => p.is === entry.id) as { is: string };
+    entry.id = part.is = "ghost-wall@1"; entry.digest = "f".repeat(64);
+    bad.record.scene.lock.sort((a: { id: string }, b: { id: string }) => a.id < b.id ? -1 : 1);
+    writeFileSync(s.file(s.scene), JSON.stringify(bad));
+    const state = await s.get("scenes/" + s.scene + "/state");
+    expect(state.id).toBe(s.scene);
+    expect(state.instances.find((i: { release: string }) => i.release === "ghost-wall@1")).toBeDefined();
+    const why = (await s.get("scenes/" + s.scene + "/meta")).readOnly as string;
+    expect([why, why]).toEqual([expect.stringContaining("This scene opens read-only"), expect.stringContaining("ghost-wall@1")]);
+    s.api.close();
+  }, 120_000);
   test("an edit keeps a scene's releases, and a pin that does not verify makes it read-only", async () => {
     const s = await installation();
     await s.api.tidy();

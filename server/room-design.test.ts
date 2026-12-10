@@ -196,7 +196,9 @@ describe("design.set", () => {
     expect(decision(back, item.id, "model")).toMatchObject({ s: "deficient", note: "Too old" });
     r = run(r, "design.set", { object: item.id, to: "open" }).record;
     expect(run(r, "design.list").result.removed).toBeUndefined();
-    expect(refused(r, "parts.add", { release: item.release, part: item.id })).toBe("accepted");
+    // the undo history still names it, so a new part still does not take its id (REVIEW-D I1); a fresh scene's does
+    expect(refused(r, "parts.add", { release: item.release, part: item.id })).toBe("duplicate_part");
+    expect(refused({ ...r, history: [], historyStart: r.doc.version }, "parts.add", { release: item.release, part: item.id })).toBe("accepted");
   });
   test("a room change reopens the room's confirmed ceiling and leaves its floor", () => {
     let r = demo();

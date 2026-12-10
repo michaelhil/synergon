@@ -4,12 +4,11 @@
 // (history on the tree, DESIGN-v6 section 7 and DESIGN-v7 B1, I1, I2) are built on these. Pure: nothing here reads the
 // library or throws a command's refusal.
 import type { Pin } from "../shared/components/src/release.ts";
-import { isAsset, isPerson, ROOM, type RoomPart, type SceneConnection, type SceneDoc, type ScenePart, type TrayPart } from "../shared/scene.ts";
+import { isAsset, isPerson, lockOrder, partKind, plain, ROOM, type RoomPart, type SceneConnection, type SceneDoc, type ScenePart, type TrayPart } from "../shared/scene.ts";
 
 type Table = Record<string, ScenePart>;
 /** Where a part is: the table that holds it, its parent (absent: the root) and its index in that table. */
 export interface Spot { id: string; part: ScenePart; parent?: string; index: number; holder: Table }
-const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const sub = (p: ScenePart): Table | undefined => { const parts = (p as { parts?: unknown }).parts; return plain(parts) ? parts as Table : undefined; };
 
 /** Where a part is in the tree, or undefined. */
@@ -26,12 +25,14 @@ export function spotOf(doc: Pick<SceneDoc, "parts">, id: string): Spot | undefin
   };
   return walk(doc.parts);
 }
-/** Every id in the tree, folded to lower case: ids are unique ignoring case. */
-export function foldedIds(doc: Pick<SceneDoc, "parts">): Set<string> {
-  const out = new Set<string>(), walk = (holder: Table) => { for (const [k, p] of Object.entries(holder)) { out.add(k.toLowerCase()); const inner = plain(p) ? sub(p) : undefined; if (inner) walk(inner); } };
+/** Every part in the tree by its id folded to lower case (ids are unique ignoring case): its id and the part. */
+export function byFoldedId(doc: Pick<SceneDoc, "parts">): Map<string, { id: string; part: ScenePart }> {
+  const out = new Map<string, { id: string; part: ScenePart }>(), walk = (holder: Table) => { for (const [k, p] of Object.entries(holder)) { out.set(k.toLowerCase(), { id: k, part: p }); const inner = plain(p) ? sub(p) : undefined; if (inner) walk(inner); } };
   walk(doc.parts);
   return out;
 }
+/** Every id in the tree, folded to lower case. */
+export const foldedIds = (doc: Pick<SceneDoc, "parts">): Set<string> => new Set(byFoldedId(doc).keys());
 /** A part's own fields: everything but the parts it holds, as a copy. */
 export function own(part: ScenePart): Record<string, unknown> {
   const { parts: _, ...rest } = part as ScenePart & { parts?: unknown };
@@ -110,7 +111,6 @@ export function uses(doc: Pick<SceneDoc, "parts">): string[] {
 }
 /** What a change did to the lock: the entries it added and those it dropped (DESIGN-v7 I1, "Lock entries in history"). */
 export interface LockChange { added: Pin[]; dropped: Pin[] }
-const byId = (a: Pin, b: Pin) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 /** The lock kept to rule 4 after a change of the tree: an entry whose last use went is dropped; a use the lock holds no
  *  entry for takes `pick`'s (a new use's chosen release, or on undo the entry the history carried). Entries already held are
  *  never changed: a new use of a locked edition takes the locked build. `missing`: uses `pick` had no entry for. */
@@ -121,7 +121,7 @@ export function relock(doc: SceneDoc, pick: (edition: string) => Pin | undefined
     const pin = pick(e);
     if (pin && pin.id === e) { lock.push({ id: pin.id, digest: pin.digest }); added.push(pin); } else missing.push(e);
   }
-  doc.lock = lock.sort(byId);
+  doc.lock = lockOrder(lock);
   return { added, dropped, missing };
 }
 export const lockChanged = (c: LockChange) => c.added.length > 0 || c.dropped.length > 0;
@@ -141,7 +141,18 @@ export function cablingPrior(doc: SceneDoc): CablingPrior {
 }
 export const isCablingPrior = (x: unknown): x is CablingPrior => plain(x) && Array.isArray(x.trays) &&
   x.trays.every(t => plain(t) && typeof t.id === "string" && Number.isSafeInteger(t.index) && plain(t.part));
-/** The cabling put back as a prior held it: every tray at its index, the connections and the raised floor. */
+/** A tray of a prior whose id a part of another kind holds now (ignoring case), or undefined: such a prior is not put back
+ *  (REVIEW-D B1, as writeCabling refuses a tray id another part holds). */
+export function cablingClash(doc: SceneDoc, prior: CablingPrior | null): { tray: string; id: string; kind: string } | undefined {
+  const now = byFoldedId(doc);
+  for (const t of prior?.trays ?? []) {
+    const held = now.get(t.id.toLowerCase());
+    if (held && partKind(held.part) !== "tray") return { tray: t.id, id: held.id, kind: partKind(held.part) };
+  }
+  return undefined;
+}
+/** The cabling put back as a prior held it: every tray at its index, the connections and the raised floor. Check
+ *  cablingClash first. */
 export function restoreCabling(doc: SceneDoc, prior: CablingPrior | null) {
   const r = doc.parts[ROOM] as RoomPart;
   for (const [id, p] of Object.entries(doc.parts)) if ((p as TrayPart).kind === "tray") delete doc.parts[id];

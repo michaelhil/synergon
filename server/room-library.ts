@@ -133,6 +133,7 @@ export async function loadRoomLibrary(buildDir: string) {
       if (pin) store.drop(pin);
       library.remove(digest); rmSync(join(archive, digest), { recursive: true, force: true });
     },
+    releases: () => store.releases(),
   };
   const store = openEditions(releasesFolder(archive), frozen);
   library.catalog.editions = store.editions;

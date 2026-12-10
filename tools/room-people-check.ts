@@ -271,7 +271,7 @@ try {
   // the scene changes: the result is of the scene as it was
   await page.evaluate("document.querySelector('.as-finding').click()");
   await wait(page, "document.querySelector('.as-card svg.as-figure')", 10_000);
-  const moved = await post("/api/scenes/" + scene + "/command", { id: "person.add", args: { person: "visitor", stand: { x: 1.5, y: 1.5, heading: 90 } } });
+  const moved = await post("/api/scenes/" + scene + "/command", { id: "person.add", args: { person: "visitor-2", stand: { x: 1.5, y: 1.5, heading: 90 } } });
   assert(moved.ok, JSON.stringify(moved.error));
   await wait(page, "!document.querySelector('.as-card') && !document.querySelector('.as-stale-note').hidden && [...document.querySelectorAll('.as-finding')].every(b => b.disabled) && !document.querySelector('.rv-measure')", 20_000);
   // nothing of the old result stays in the room: no mark, no geometry, the overlay hidden
@@ -284,8 +284,8 @@ try {
   await press("Layout");
   await wait(page, "window.__synergonView.assessment().shown === false", 10_000);
   await page.evaluate("{ window.__styles = 0; const real = window.getComputedStyle; window.getComputedStyle = (e, ...more) => { if (e?.classList?.contains('rv-orbit')) window.__styles++; return real.call(window, e, ...more); }; }");
-  await post("/api/scenes/" + scene + "/command", { id: "person.remove", args: { person: "visitor" } });
-  await wait(page, "!document.querySelector('.rv-stage').dataset.people?.split(' ').includes('visitor')");
+  await post("/api/scenes/" + scene + "/command", { id: "person.remove", args: { person: "visitor-2" } });
+  await wait(page, "!document.querySelector('.rv-stage').dataset.people?.split(' ').includes('visitor-2')");
   await Bun.sleep(300);
   assert.equal(await page.evaluate("window.__styles"), 0, "style tokens read while nothing of the check is shown");
   // a server newer than the page: a reply of another schema gives one plain sentence and draws nothing; a finding of the

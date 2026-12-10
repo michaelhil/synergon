@@ -125,8 +125,13 @@ describe("a part goes with what it holds; undo is refused with the reason", () =
     expect((r.doc.parts.c as AssetPart & { parts: Record<string, unknown> }).parts.p).toMatchObject({ kind: "person", label: "Pat" });
     const e = refusal(() => run(r, "undo", { version: added }));
     expect([e.code, e.message]).toEqual(["occupied", expect.stringContaining("which holds Pat")]);
-    // once the person is gone, the undo removes the seat
+    // once the person is gone, a later edit still puts it back into the seat (REVIEW-D m1): that undo first, or it could never
+    // be undone; then the person's add, then the seat's
     r = run(r, "person.remove", { person: "p" }).record;
+    const left = r.doc.version, m1 = refusal(() => run(r, "undo", { version: added }));
+    expect([m1.code, m1.message]).toEqual(["occupied", expect.stringContaining("Undo version " + left + " first")]);
+    r = run(run(r, "undo", { version: left }).record, "undo").record;
+    expect(r.scene.people).toEqual([]);
     expect(run(r, "undo", { version: added }).record.doc.parts.c).toBeUndefined();
   });
   test("undo of a person whose seat has gone names the entry to undo first (I2)", () => {
@@ -161,6 +166,117 @@ describe("room.set on the room's parts", () => {
     raw.scene.connections = { W001: { a: { part: "nowhere", port: "D_port" }, b: { part: "room", port: "D_port" }, carrier: "cable-a" } };
     const e = refusal(() => parseRoom(JSON.stringify(raw), library.catalog.editions));
     expect([e.message.split("untyped part").length - 1, e.message.includes("nowhere")]).toEqual([1, false]);
+  });
+});
+
+describe("undo never replaces a part that has since taken the same id (REVIEW-D B1, I1)", () => {
+  /** A record whose history goes on from `then`'s, after `edit` ran on a copy with no history: as an installation before I1
+   *  could have written it, when a new part could take an id the history still named. */
+  const without = (then: RoomRecord, edit: (r: RoomRecord) => RoomRecord) => {
+    const next = edit({ ...then, history: [] });
+    return parseRoom(storedRecord({ ...next, history: [...then.history, ...next.history] }).text, library.catalog.editions);
+  };
+  const chair = () => pick("task-chair").id, desk = () => pick("operator-desk").id;
+  const kinds = (r: RoomRecord) => Object.entries(r.doc.parts).filter(([k]) => k !== "room").map(([k, p]) => k + ":" + ((p as { is?: string }).is ?? (p as { kind: string }).kind));
+  test("a person removed, a chair under its id, then undo of the removal: the chair is never replaced", () => {
+    let r = run(empty(), "parts.add", { release: chair(), part: "c1", x: 2, y: 2 }).record;
+    r = run(r, "person.add", { person: "x1", stand: { x: 5, y: 4, heading: 0 } }).record;
+    r = run(r, "person.remove", { person: "x1" }).record;
+    const gone = r.doc.version;
+    // a new part never takes an id the history names (I1)
+    expect(refusal(() => run(r, "parts.add", { release: chair(), part: "x1", x: 6, y: 1 })).code).toBe("duplicate_part");
+    const clash = without(r, q => run(q, "parts.add", { release: chair(), part: "x1", x: 6, y: 1 }).record), text = storedRecord(clash).text;
+    const e = refusal(() => run(clash, "undo", { version: gone }));
+    expect([e.code, e.message]).toEqual(["id_taken", expect.stringMatching(/^Undo would put back the person x1 \(.+\), but the scene now has the asset x1 \(.+\) under that id\.$/)]);
+    expect(storedRecord(clash).text).toBe(text);
+  });
+  test("a desk removed, a standing person under its id, then undo of the removal: the person is never replaced", () => {
+    let r = run(empty(), "parts.add", { release: chair(), part: "c1", x: 2, y: 2 }).record;
+    r = run(r, "parts.add", { release: desk(), part: "x1", x: 6, y: 1 }).record;
+    r = run(r, "parts.remove", { part: "x1" }).record;
+    const gone = r.doc.version;
+    expect(refusal(() => run(r, "person.add", { person: "x1", stand: { x: 5, y: 4, heading: 0 } })).code).toBe("duplicate_part");
+    const clash = without(r, q => run(q, "person.add", { person: "x1", stand: { x: 5, y: 4, heading: 0 } }).record);
+    const e = refusal(() => run(clash, "undo", { version: gone }));
+    expect([e.code, e.message]).toEqual(["id_taken", expect.stringContaining("but the scene now has the person x1")]);
+    expect(clash.scene.people.map(p => p.id)).toEqual(["x1"]);
+  });
+  test("a tray removed, a chair under its id, then undo of the removal: the chair is never replaced", () => {
+    const tray = { kind: "tray", points: [[1, 1, 2.5], [5, 1, 2.5]], section: [0.2, 0.05], carries: ["data"] };
+    let r = run(empty(), "parts.add", { release: chair(), part: "c1", x: 2, y: 2 }).record;
+    r = run(r, "layer.set", { paths: { T9: tray } }).record;
+    r = run(r, "layer.set", { paths: { T9: null } }).record;
+    const gone = r.doc.version;
+    expect(refusal(() => run(r, "parts.add", { release: chair(), part: "T9", x: 4, y: 3 })).code).toBe("duplicate_part");
+    const clash = without(r, q => run(q, "parts.add", { release: chair(), part: "T9", x: 4, y: 3 }).record), before = kinds(clash);
+    const e = refusal(() => run(clash, "undo", { version: gone }));
+    expect([e.code, e.message]).toEqual(["id_taken", expect.stringContaining("the tray T9, but the scene now has the asset T9")]);
+    expect(kinds(clash)).toEqual(before);
+  });
+  test("a new workstation never takes the ids of a removed one the history names, so an undo never seats a person in another chair", () => {
+    let r = run(empty(), "workstation.add", { x: 2, y: 2, yaw: 0 }).record;
+    r = run(r, "person.add", { person: "p", seat: "workstation-1-seat" }).record;
+    r = run(r, "person.set", { person: "p", stand: { x: 5, y: 4, heading: 0 } }).record;
+    const stood = r.doc.version;
+    r = run(r, "parts.remove", { part: "workstation-1" }).record;
+    const removed = r.doc.version, again = run(r, "workstation.add", { x: 6, y: 1, yaw: 180 });
+    expect([again.result.workstation.id, again.result.parts.map((p: RoomInstance) => p.id)]).toEqual(["workstation-2", ["workstation-2-desk", "workstation-2-seat"]]);
+    const e = refusal(() => run(again.record, "undo", { version: stood }));
+    expect([e.code, e.message]).toEqual(["parent_gone", "Undo version " + removed + " (parts.remove workstation-1), which removed workstation-1-seat, first."]);
+  });
+  test("an empty seat's add is not undone while a later edit would put its person back into it (m1)", () => {
+    let r = run(empty(), "workstation.add", { x: 2, y: 2, yaw: 0 }).record;
+    const add = r.doc.version;
+    r = run(r, "person.add", { person: "p", seat: "workstation-1-seat" }).record;
+    r = run(r, "person.set", { person: "p", stand: { x: 5, y: 4, heading: 0 } }).record;
+    const stood = r.doc.version, e = refusal(() => run(r, "undo", { version: add }));
+    expect([e.code, e.message]).toEqual(["occupied", "Undo would remove workstation-1-seat, into which version " + stood + " (person.set p) puts p back. Undo version " + stood + " first."]);
+    // in that order every step can be undone, back to the empty room
+    for (let n = 0; n < 3; n++) r = run(r, "undo").record;
+    expect([Object.keys(r.doc.parts), r.doc.lock]).toEqual([["room"], []]);
+  });
+});
+
+describe("undo in any order restores the release a part stood on (REVIEW-D I2)", () => {
+  test("two chairs on a retained build, removed one by one, undone in either order: both on that build, never the current one", () => {
+    const chair = pick("task-chair"), old = earlier("task-chair");
+    let r = run(empty(), "parts.add", { release: chair.id, part: "c1", x: 2, y: 2 }).record;
+    r = run(r, "parts.add", { release: chair.id, part: "c2", x: 4, y: 2 }).record;
+    r = parseRoom(storedRecord({ ...r, doc: { ...r.doc, lock: [{ id: old.release.id, digest: old.release.digest }] } }).text, library.catalog.editions);
+    r = run(r, "parts.remove", { part: "c1" }).record; const v1 = r.doc.version;
+    r = run(r, "parts.remove", { part: "c2" }).record; const v2 = r.doc.version;
+    expect(r.history.at(-2)!.lock).toBeUndefined();
+    for (const order of [[v2, v1], [v1, v2]]) {
+      let q = r;
+      const placed = order.map(v => { const u = run(q, "undo", { version: v }); q = u.record; return u.result.placed; });
+      expect(placed.flat().map((p: { build: string }) => p.build)).toEqual([old.pin, old.pin]);
+      expect(q.doc.lock).toEqual([{ id: old.release.id, digest: old.release.digest }]);
+      expect([at(q, "c1").release, at(q, "c2").release]).toEqual([old.pin, old.pin]);
+    }
+  });
+  test("when the history does not record the release, undo refuses and never takes the current one", () => {
+    const chair = pick("task-chair");
+    let r = run(empty(), "parts.add", { release: chair.id, part: "c1", x: 2, y: 2 }).record;
+    r = run(r, "parts.remove", { part: "c1" }).record;
+    const last = r.history.at(-1)!, forged = { ...r, history: [...r.history.slice(0, -1), { ...last, lock: undefined }] };
+    const e = refusal(() => run(forged, "undo"));
+    expect([e.code, e.message]).toEqual(["missing_release", expect.stringContaining("the history does not record the release")]);
+  });
+});
+
+describe("a stored scene that is malformed is reported, never thrown on (REVIEW-D m2, m3)", () => {
+  test("malformed aims", () => {
+    const base = JSON.parse(storedRecord(newRoom("00000000-0000-4000-8000-0000000000f2", "T", library.catalog, "demo")).text);
+    const standing = Object.entries(base.scene.parts).find(([, p]) => (p as { kind?: string }).kind === "person" && (p as { aims?: unknown }).aims)![0];
+    for (const bad of [true, { look: true }, { look: { instance: "x" } }, { left_hand: { mode: "point" } }, { feet: {} }]) {
+      const d = structuredClone(base);
+      d.scene.parts[standing].aims = bad;
+      const e = refusal(() => parseRoom(JSON.stringify(d), library.catalog.editions));
+      expect([e.code, e.message]).toEqual(["invalid_scene", expect.stringContaining(standing + ": aims is")]);
+    }
+  });
+  test("no record, or no JSON", () => {
+    for (const text of ["undefined", "", "{\"record\":1}", "null"]) expect(refusal(() => parseRoom(text, library.catalog.editions)).code).toBe("unsupported_format");
   });
 });
 

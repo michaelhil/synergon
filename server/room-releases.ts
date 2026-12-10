@@ -41,6 +41,7 @@ export function openEditions(folder: string, shipped: Release[]) {
     } catch (e) { skipped++; console.error(JSON.stringify({ skipped: "releases", what: digest, why: String(e instanceof Error ? e.message : e).slice(0, 300) })); }
   }
   const ships = new Set(shipped.map(r => r.digest)), editions = editionsOver(byDigest, shipped);
+  const buildDigest = (build: string) => build.slice(build.lastIndexOf("#") + 1);
   return {
     editions,
     /** Deletes the releases of a build that goes (never a shipped one, never a project's embedded one: addEmbedded). */
@@ -48,6 +49,9 @@ export function openEditions(folder: string, shipped: Release[]) {
       for (const [digest, r] of byDigest) if (r.build === build && !ships.has(digest)) { byDigest.delete(digest); rmSync(join(folder, digest + ".json"), { force: true }); }
     },
     health: () => ({ releases: byDigest.size, skipped }),
+    /** Every release record that could be read (the store's and projects' embedded ones), by digest: the digest of its
+     *  build, whether that build is in the catalogue or not (REVIEW-D B2). And how many records could not be read. */
+    releases: () => ({ named: new Map([...byDigest.values(), ...EMBEDDED.get(editions)?.values() ?? []].flatMap(r => r.build ? [[r.digest, buildDigest(r.build)] as const] : [])), skipped }),
   };
 }
 
@@ -153,14 +157,16 @@ export function readPins(raw: unknown): Pin[] | undefined {
   return raw.map(p => p && typeof p === "object" && typeof p.id === "string" && typeof p.digest === "string" && /^[0-9a-f]{64}$/.test(p.digest) && Object.keys(p).length === 2 ? { id: p.id, digest: p.digest } : { id: "", digest: "" });
 }
 /** What a scene's pins say when it is opened: nothing when it can be edited, else the plain notice that opens it read-only.
- *  Every pin it names must open and verify in this installation's release store. A build no pin covers (a scene stored
- *  before releases, a build without one, an edit by a release that did not know pins) is read by its own pin, as before. */
-export function pinNotice(pins: Pin[] | undefined, editions: RoomEditions): string | undefined {
+ *  Every pin it names must open and verify in this installation's release store, and its build must be here (`has`: a
+ *  release whose build could not be loaded, REVIEW-D m4). A build no pin covers (a scene stored before releases, a build
+ *  without one, an edit by a release that did not know pins) is read by its own pin, as before. */
+export function pinNotice(pins: Pin[] | undefined, editions: RoomEditions, has: (build: string) => boolean = () => true): string | undefined {
   const problems: string[] = [];
   for (const pin of pins ?? []) {
     if (pin.digest === "") { problems.push("the scene's release list is damaged"); continue; }
     const r = editions.open(pin);
     if ("problem" in r) problems.push(r.problem);
+    else if (r.release.build && !has(r.release.build)) problems.push("the build of " + pin.id + " " + short(pin.digest) + " is not installed here");
   }
   if (!problems.length) return undefined;
   const listed = [...new Set(problems)];

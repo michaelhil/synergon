@@ -2679,3 +2679,19 @@ go; then `bun run deploy --stored --copy-removed`.
 - **A lock entry that does not open** makes the scene open read-only with the reason, as a stored pin that does not
   verify does; it never counts as a scene on a missing edition.
 - Agent guide, operating Skill and [remote commands](80-reference/remote-commands.md) updated.
+
+## 2026-12-10 · Component library step 5, piece D: the review's fix round (on the branch, not released)
+
+- **Undo never replaces a part that has taken the id since** (refused, `id_taken`, naming both), for parts, people and
+  cable trays; and **a new part never takes an id the undo history still names** (`duplicate_part`, with the reason;
+  generated ids skip them).
+- **An undo that brings a part back takes the release the history recorded** for it (the undone edit's, else the first
+  later edit that dropped it), in whatever order steps are undone, never the current one; with no record it is refused.
+- **An undo that would leave a later edit's person without the seat it puts them into** is refused, naming the edit to
+  undo first.
+- **Housekeeping deletes nothing while a release record cannot be read**, and the health says so (`store.house.unread`,
+  yes or no); the builds it keeps are named by every readable release record, also of a build that did not load.
+- **A scene whose build is not here opens read-only** with the reason, and refuses edits.
+- A malformed aim or a scene file without its record is reported, never thrown on. The follow ends the undo history at an
+  earlier adjustment beyond a new limit instead of setting it to the limit. The retired Fieldwork page conversion is
+  deleted, and several second copies with it.

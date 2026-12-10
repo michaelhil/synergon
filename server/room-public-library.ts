@@ -109,6 +109,7 @@ export function openPublicRoomLibrary(release: string, data: string) {
       for (const name of readdirSync(receipts)) if (readFileSync(join(receipts, name), "utf8").includes(digest)) rmSync(join(receipts, name), { force: true });
       renameSync(join(archive, digest), gone); rmSync(gone, { recursive: true, force: true });
     },
+    releases: () => editions.releases(),
   };
   return { catalog, files, health: () => ({ editions: catalog.releases.length, kept: catalog.releases.filter(r => r.retained).length, skipped, repaired, releases: editions.health() }) };
 }

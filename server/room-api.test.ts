@@ -211,14 +211,18 @@ describe("room workspace", () => {
     expect((await ws.state()).version).toBe(6);
   });
 
-  test("reopening a missing release identifies the pin and does not substitute a newer one", async () => {
+  test("reopening a scene whose build is missing opens it read-only, names the release, and does not substitute a newer build (REVIEW-D m4)", async () => {
     const app = setup(), ws = await app.create();
     await ws.command("parts.add", { part: "display", release: display.id });
     const missing = createRoomApi({ dataDir: app.dir, catalog: { ...catalog, releases: [station, wide, wall] } });
     try {
       const res = await missing.fetch(new Request("http://localhost/api/" + ws.path + "/state"));
-      expect(res.status).toBe(422);
-      expect(((await res.json()) as any).error.message).toContain(display.id);
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as RoomScene).instances[0]!.release).toBe(display.id);
+      const why = ((await (await missing.fetch(new Request("http://localhost/api/" + ws.path + "/meta"))).json()) as { readOnly?: string }).readOnly;
+      expect([why, why]).toEqual([expect.stringContaining("This scene opens read-only"), expect.stringContaining("is not installed here")]);
+      const edit = (await (await missing.fetch(new Request("http://localhost/api/" + ws.path + "/command", { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1" }, body: JSON.stringify({ id: "parts.move", args: { part: "display", x: 1 } }) }))).json()) as any;
+      expect([edit.ok, edit.error?.code]).toEqual([false, "read_only"]);
       expect((await ws.state()).instances[0].release).toBe(display.id);
     } finally { missing.close(); }
   });

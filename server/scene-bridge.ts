@@ -7,7 +7,7 @@ import { CABLING, type CablingLayer } from "../shared/room-cabling.ts";
 import { DESIGN } from "../shared/room-design-names.ts";
 import { clean, openingSpan, roomShape } from "../shared/room-shape.ts";
 import { ROOM_SCHEMA, type RoomDimensions, type RoomEditions, type RoomPerson, type RoomScene } from "../shared/room.ts";
-import { FLOOR, isAsset, ROOM, SCENE_FORMAT, wallId, type AssetPart, type OpeningPart, type PersonPart, type RoomPart, type SceneDoc, type ScenePart, type TrayPart, type WallPart } from "../shared/scene.ts";
+import { FLOOR, isAsset, lockOrder, ROOM, SCENE_FORMAT, wallId, type AssetPart, type OpeningPart, type PersonPart, type RoomPart, type SceneDoc, type ScenePart, type TrayPart, type WallPart } from "../shared/scene.ts";
 import { roomWalls } from "../shared/room-shape.ts";
 import { view, type Builds } from "../shared/scene-view.ts";
 import { insertAt, removePart, spotOf, tableOf } from "./scene-edit.ts";
@@ -81,7 +81,7 @@ export function sceneDocOf(scene: RoomScene, editions: RoomEditions): SceneDoc {
   for (const [id, t] of Object.entries(cabling?.paths ?? {}))
     parts[claim(id)] = { kind: "tray", way: t.kind, ...(t.label !== undefined && { label: t.label }), points: t.points.map(p => [...p] as [number, number, number]), section: [...t.section], carries: [...t.carries] } satisfies TrayPart;
   const doc: SceneDoc = { format: SCENE_FORMAT, id: scene.id, name: scene.name, version: scene.version,
-    lock: [...lock.values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0), parts };
+    lock: lockOrder([...lock.values()]), parts };
   const links = Object.entries(cabling?.links ?? {});
   if (links.length) doc.connections = Object.fromEntries(links.map(([id, l]) => [id, { a: { part: l.from.instance, port: l.from.port }, b: { part: l.to.instance, port: l.to.port }, carrier: l.cable, ...(l.via && { via: [...l.via] }) }]));
   if (scene.lighting) doc.lighting = structuredClone(scene.lighting);
@@ -165,6 +165,6 @@ export function followedDoc(doc: SceneDoc, flat: RoomScene, editions: RoomEditio
   if (flat.content) d.content = structuredClone(flat.content); else delete d.content;
   const links = (flat.layers?.[CABLING] as CablingLayer | undefined)?.links ?? {};
   for (const [w, c] of Object.entries(d.connections ?? {})) { const l = links[w]; if (l) { c.a.port = l.from.port; c.b.port = l.to.port; } }
-  d.lock = [...lock.values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  d.lock = lockOrder([...lock.values()]);
   return d;
 }
