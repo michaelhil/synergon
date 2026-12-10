@@ -77,7 +77,7 @@ export async function convert(o: { data: string; release?: string; local?: boole
     const installed = new Set(catalog.releases.map(r => r.id));
     // the store's look at every scene and version as it is, before anything converts
     await store.selfCheck(0, () => false);
-    const before = store.health().selfCheck!;
+    const before = store.selfCheckCounts()!;
     const out = {
       disk,
       /** the entries directly in projects/: folders (projects, and anything else) and files (workspaces.json) */
@@ -120,7 +120,7 @@ export async function convert(o: { data: string; release?: string; local?: boole
       else if (r.state !== "same") out.again++;
     }
     await store.selfCheck(0, () => false);
-    const check = store.health().selfCheck!;
+    const check = store.selfCheckCounts()!;
     out.selfCheck = check;
     out.skipped = store.health().skipped;
     out.ok = !out.unread.length && (Object.keys(disk) as (keyof Counts)[]).every(k => disk[k] === out.read[k]) && Object.values(out.skipped).every(n => n === 0) &&

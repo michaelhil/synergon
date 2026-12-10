@@ -142,6 +142,8 @@ export class ProjectStore {
    *  converted (the marker): how many name no releases, each one a scene or version that did not convert (room-api.ts health
    *  `conversion`). A look that began before the marker says nothing: its number would be how many scenes the store holds. */
   unpinned() { return this.checked?.done && this.checked.converted ? this.checked.unpinned : undefined; }
+  /** The last look's numbers, also where the public health says yes or no: for the owner's tool (tools/room-releases.ts). */
+  selfCheckCounts() { const c=this.checked; return c && {scenes:c.scenes,versions:c.versions,unreadable:c.scenes+c.versions-c.readable,missingEdition:c.missingEdition,readOnly:c.readOnly,round:c.round,done:c.done}; }
   /** Opens every stored scene and named version once, one at a time with a pause between, so that /api/health can say how many
    *  this release reads before anyone asks for them. Changes nothing. `round`: the housekeeping round it follows (0: the start;
    *  room-api.ts runs it again after a round that wrote something). A check started later ends this one. */

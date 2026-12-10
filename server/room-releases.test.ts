@@ -395,6 +395,10 @@ describe("a store", () => {
     expect([run.scenes.converted, run.versions.converted, run.pins.installed, run.pins.released, run.again, run.ok]).toEqual([2, 1, run.pins.builds, run.pins.builds, 0, true]);
     expect([run.unread, run.refusedAgain, run.refused]).toEqual([[], 0, []]);
     expect(run.before).toMatchObject({ unreadable: 0, missingEdition: 0, readOnly: 0, done: true });
+    // the tool reads numbers also from a store of the public layout, whose health says yes or no
+    const pubStore = new ProjectStore(s.dir, s.lib.catalog, () => {}, true);
+    await pubStore.selfCheck(0, () => false);
+    expect([pubStore.health().selfCheck?.readOnly, pubStore.selfCheckCounts()]).toEqual([false, expect.objectContaining({ readOnly: 0, missingEdition: 0, unreadable: 0, done: true })]);
     expect(run.entries).toEqual({ all: 3, folders: 2, files: 1 });   // two project folders and workspaces.json
     expect(run.selfCheck).toMatchObject({ scenes: 2, versions: 1, unreadable: 0, missingEdition: 0, readOnly: 0, done: true });
     // like the server's first round, it begins with the copy and its manifest, then the marker
