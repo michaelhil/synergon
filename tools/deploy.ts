@@ -1,4 +1,6 @@
 // bun run deploy [--dry-run] [--allow-lint] [--allow-dirty] [--no-images] [--force-check "<name>,<name>"]
+// bun run deploy --stored            read only: after the first round of housekeeping of the live release (the conversion of the
+//                                    stored data), wait for it and the server's check after it, and check the stored data
 // bun run deploy --prepared          upload, switch and check a dist/ that a `--dry-run` of the same commit has just built
 //                                    and checked (the CI runs the two as separate steps, so that the deploy key is on disk
 //                                    only while the network part runs; security review S9)
@@ -71,7 +73,7 @@ interface Step { step: string; seconds: number; ok: boolean; note?: string }
 
 const args = process.argv.slice(2), flag = (n: string) => args.includes(n);
 const dryRun = flag("--dry-run"), allowLint = flag("--allow-lint"), allowDirty = flag("--allow-dirty"), noImages = flag("--no-images"), prepared = flag("--prepared");
-const known = ["--dry-run", "--allow-lint", "--allow-dirty", "--no-images", "--config", "--prepared", "--force-check"];
+const known = ["--dry-run", "--allow-lint", "--allow-dirty", "--no-images", "--config", "--prepared", "--force-check", "--stored"];
 const configArg = args.includes("--config") ? args[args.indexOf("--config") + 1] : undefined;
 const forcedArg = args.includes("--force-check") ? args[args.indexOf("--force-check") + 1] ?? "" : undefined, forced = (forcedArg ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 /** The distribution to publish (another one only in tools/deploy-tests/switch-back.test.sh). */
@@ -258,9 +260,46 @@ async function serverHealth(u: string, revision: string, healthMs: number): Prom
 }
 /** The format of the scene API whose routes sceneChecks reads. */
 export const ROOM_FORMAT = ROOM_SCHEMA;
-/** How long the stored data's check may take after the switch: the server opens every stored scene once, 20 ms apart
- *  (LIMITS.selfCheckPauseMs; 112 scenes in December 2026). */
-export const SELF_CHECK_MS = 60_000;
+/** How long the stored data's check may take: it is asked every second until the server says it is done. The server opens every
+ *  stored scene and named version once, 20 ms apart (LIMITS.selfCheckPauseMs): 112 scenes take about 3 s, so this ceiling is
+ *  for some 20 000 of them. */
+export const SELF_CHECK_MS = 600_000;
+/** How long `--stored` waits for the first round of housekeeping (ten minutes after a start) and the check after it. */
+export const STORED_MS = 30 * 60_000;
+/** What a server's health says of its stored data (server/project-store.ts health and selfCheck, server/room-public-library.ts):
+ *  every count of what it could not read (`store.skipped`), what its own look at every stored scene and named version found
+ *  (`store.selfCheck`: unreadable, on a missing edition, read-only) and the stored releases it skipped. Each count it reports
+ *  must be 0. A count it does not report is named as such and does not fail: a release made before the count was there (going
+ *  back to it) cannot report it, and its own checks were those it had. `done`: the look at every scene is over. */
+export function storedData(h: any): { done: boolean; wrong: string[]; unreported: string[] } {
+  const c = h?.store?.selfCheck, skipped = h?.store?.skipped, wrong: string[] = [], unreported: string[] = [];
+  const counts: [string, unknown][] = [
+    ...(skipped && typeof skipped === "object" ? Object.entries(skipped).map(([k, n]) => [`store.skipped.${k}`, n] as [string, unknown]) : [["store.skipped", undefined] as [string, unknown]]),
+    ["store.selfCheck.unreadable", c?.unreadable], ["store.selfCheck.missingEdition", c?.missingEdition], ["store.selfCheck.readOnly", c?.readOnly],
+    ["library.releases.skipped", h?.library?.releases?.skipped],
+  ];
+  for (const [what, n] of counts) if (n === undefined) unreported.push(what); else if (n !== 0) wrong.push(`${what} ${JSON.stringify(n)}`);
+  return { done: c === undefined || c.done === true, wrong, unreported };
+}
+/** Asks for the health every second until `ready` says it is the one to judge, then judges its stored data. */
+async function judgeStored(u: string, ms: number, ready: (h: any) => boolean, what: string): Promise<true | string | { note: string }> {
+  for (const t = Date.now(); ; await sleep(1000)) {
+    const r = await get(u + "api/health"), h: any = r.status === 200 ? await r.json().catch(() => null) : (await r.arrayBuffer(), null);
+    if (h && ready(h)) {
+      const s = storedData(h);
+      if (s.wrong.length) return s.wrong.join(", ");
+      return s.unreported.length ? { note: `ok; not reported by this release: ${s.unreported.join(", ")}` } : true;
+    }
+    if (Date.now() - t >= ms) return `${what} was not done after ${Math.round(ms / 1000)} s`;
+  }
+}
+/** After the first round of housekeeping of a release (the conversion of the stored data, ten minutes after its start): waits
+ *  for that round and the server's look at the data after it (`store.house.round` and `store.selfCheck.round`), then the same
+ *  checks as after the switch. Read only. `bun run deploy --stored`, in the release runbook. */
+export async function verifyStored(u: string, ms = STORED_MS): Promise<Check> {
+  const r = await judgeStored(u, ms, h => h?.store?.house?.round >= 1 && h.store.selfCheck?.round === h.store.house.round && h.store.selfCheck.done === true, "the first round of housekeeping and the check after it");
+  return { what: "server: after its first round of housekeeping, every stored scene and version opens and can be edited, every stored release verifies", url: u + "api/health", ok: r === true || typeof r === "object", detail: r === true ? "ok" : typeof r === "object" ? r.note : r, required: true };
+}
 /** The public scene API, read only: health format, the stored data as this release reads it, the shared workspace and one of its
  *  scenes, the installed editions, the command catalogue, the agent guide and the homepage. Every check is required. */
 async function sceneChecks(u: string, server: { format: string; releases: { id: string; digest: string }[] }, selfCheckMs = SELF_CHECK_MS): Promise<Check[]> {
@@ -271,26 +310,17 @@ async function sceneChecks(u: string, server: { format: string; releases: { id: 
     if (body === null) throw new Error("HTTP 200 but not JSON");
     return body;
   };
-  const check = async (what: string, url: string, fn: () => Promise<string | true>) => {
-    try { const r = await fn(); out.push({ what, url, ok: r === true, detail: r === true ? "ok" : r, required: true }); return r === true; }
+  const check = async (what: string, url: string, fn: () => Promise<string | true | { note: string }>) => {
+    try { const r = await fn(), ok = r === true || typeof r === "object"; out.push({ what, url, ok, detail: r === true ? "ok" : typeof r === "object" ? r.note : r, required: true }); return ok; }
     catch (e: any) { out.push({ what, url, ok: false, detail: e?.message ?? String(e), required: true }); return false; }
   };
   await check(`server: api/health reports the format ${server.format}`, u + "api/health", async () => {
     const h = await read(u + "api/health");
     return h.format === server.format ? true : `reports format ${h.format}`;
   });
-  // the server's own look at every stored scene (server/project-store.ts selfCheck), and the release store (component library
-  // step 4): none it cannot read, none on an edition it lacks, none read-only, no stored release skipped
-  await check("server: every stored scene opens and can be edited, every stored release verifies", u + "api/health", async () => {
-    for (const t = Date.now(); ; await sleep(1000)) {
-      const h = await read(u + "api/health"), c = h?.store?.selfCheck, skipped = h?.library?.releases?.skipped;
-      if (c?.done) {
-        const wrong = [["unreadable", c.unreadable], ["on a missing edition", c.missingEdition], ["read-only", c.readOnly], ["stored releases skipped", skipped]].filter(([, n]) => n !== 0);
-        return wrong.length ? wrong.map(([what, n]) => `${n ?? "no count of"} ${what}`).join(", ") : true;
-      }
-      if (Date.now() - t >= selfCheckMs) return `the stored scenes' check was not done after ${selfCheckMs / 1000} s`;
-    }
-  });
+  // the server's own look at every stored scene and version (server/project-store.ts selfCheck), what it could not read, and the
+  // release store (component library step 4): every count it reports 0 (storedData)
+  await check("server: every stored scene opens and can be edited, every stored release verifies", u + "api/health", () => judgeStored(u, selfCheckMs, h => storedData(h).done, "the stored data's check"));
   let ws = "", scene = "";
   const listed = await check("server: api/workspaces lists the shared workspace", u + "api/workspaces", async () => {
     const body = await read(u + "api/workspaces");
@@ -543,6 +573,11 @@ export async function publish(cfg: Config, checked: ReturnType<typeof requireRec
 
 if (import.meta.main) {
   const cfg = loadConfig();
+  if (flag("--stored")) {
+    const c = await verifyStored(cfg.publicUrl);
+    console.log(`${c.ok ? "ok  " : "FAIL"} ${c.what}: ${c.detail}`);
+    process.exit(c.ok ? 0 : 1);
+  }
   await doDeploy(cfg);
   process.exit(0);
 }

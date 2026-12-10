@@ -38,9 +38,11 @@ export interface Version {
  *  still be live reads them.) Nothing converts stored data in the first ten minutes after a start (server/housekeeping.ts), so that a
  *  failed deploy can go back.
  *
- *  Not every new field needs a name. The releases a scene names (`pins` in its file, <version>.pins.json beside a named version,
- *  component library step 4) are none: the release before reads a scene file with them as one without, and writes it back
- *  without them; such a scene is then read by its builds' own pins and named again at the next round. */
+ *  Not every new field needs a name. The releases a scene or a named version names (`pins` in its file, component library
+ *  step 4) are none: the release before reads such a file as one without them, opens and restores it, and writes a scene back
+ *  without them; it is then read by its builds' own pins and named again at the next round. One thing that release cannot do
+ *  with them: a package it exports of such a project carries its named versions' `pins`, which its own import refuses (step 4's
+ *  release imports it). Export is local only, and the public site has no named version (deployment.md, going back). */
 export const READS: string[] = [];
 /** The names of READS that this release may write. */
 export const WRITES: string[] = [];

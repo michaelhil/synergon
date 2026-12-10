@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, statSync, mkdtempSync, symlinkSync, writeFil
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { verifySite, routeProbe, switchBackRefusal, FIRST_ROLLOUT, HEALTH_MS } from "../deploy.ts";
+import { verifySite, verifyStored, routeProbe, switchBackRefusal, FIRST_ROLLOUT, HEALTH_MS } from "../deploy.ts";
 import { READS, currentVersion } from "../version.ts";
 import { serveFolder } from "../dist.ts";
 
@@ -20,13 +20,14 @@ const expect = (what: string, cond: boolean, detail = "") => { cond ? pass++ : f
 
 /** A stand-in Synergon server: answers /api/health with `status` and `revision()`, and the read-only scene API that the checks of the live
  *  site ask besides the health: the shared workspace, its tree, one scene's meta, the catalog and the command catalogue. `workspaces` false:
- *  no hierarchy (404), as the server of a release before it. `readOnly`: how many stored scenes its own check finds read-only. */
+ *  no hierarchy (404), as the server of a release before it. `stored`: its health's counts of the stored data (default: all 0,
+ *  every count reported, the first round of housekeeping done and checked after). */
 const WS = "00000000-0000-4000-8000-000000000001", PROJECT = "6f1c2a3e-5b7d-4c9a-8e0f-1a2b3c4d5e6f", SCENE = "7a2d3b4f-6c8e-4dab-9f10-2b3c4d5e6f70";
-function fakeApi(status: () => number, revision: () => string, workspaces = true, readOnly = 0) {
+const STORED = { library: { releases: { releases: 12, skipped: 0 } }, store: { skipped: { projects: 0, scenes: 0, workspaces: 0, embedded: 0 }, selfCheck: { unreadable: 0, missingEdition: 0, readOnly: 0, round: 1, done: true }, house: { stay: 0, limited: 0, kept: 0, done: true, round: 1 } } };
+function fakeApi(status: () => number, revision: () => string, workspaces = true, stored: object = STORED) {
   return Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
     const p = new URL(req.url).pathname;
-    if (p === "/api/health") return Response.json({ ok: true, revision: revision(), format: version.server?.format, mode: "deployed",
-      library: { releases: { releases: 12, skipped: 0 } }, store: { selfCheck: { unreadable: 0, missingEdition: 0, readOnly, done: true } } }, { status: status() });
+    if (p === "/api/health") return Response.json({ ok: true, revision: revision(), format: version.server?.format, mode: "deployed", ...stored }, { status: status() });
     if (p === "/api/catalog") return Response.json({ releases: version.server?.releases.map((r: { id: string; digest: string }) => ({ ...r, modelUrl: `/api/library/${r.digest}/model.glb` })) });
     if (p === "/api/commands") return Response.json({ commands: ["instances.move", "assessment.run"].map(id => ({id})) });
     if (!workspaces) return new Response("not found", { status: 404 });
@@ -144,14 +145,29 @@ writeFileSync(join(oldDist, "version.json"), JSON.stringify(noServer, null, 1) +
   expect("no removed address is asked", !asked.some((a) => a.includes("/api/room") || ["/api/live", "/api/command", "/api/mcp"].some((p) => a.endsWith(" " + p))), asked.join(", "));
   s.server.stop(true); api.stop(true); inner.stop(true);
 }
-// 9. a server whose own check finds a stored scene read-only (a release it names does not verify): the deploy goes back
-{
-  const api = fakeApi(() => 200, () => version.revision, true, 1);
+// 9. the stored data: a scene that opens read-only (a release it names does not verify) or a project the server could not read
+// fails the deploy; a server of a release before the counts (going back to it) is judged by what it reports
+for (const [name, stored, ok, detail] of [
+  ["a stored scene that opens read-only", { ...STORED, store: { ...STORED.store, selfCheck: { ...STORED.store.selfCheck, readOnly: 1 } } }, false, "store.selfCheck.readOnly 1"],
+  ["a project.json the server could not read", { ...STORED, store: { ...STORED.store, skipped: { ...STORED.store.skipped, projects: 1 } } }, false, "store.skipped.projects 1"],
+  ["the health of e8c2690", { library: { editions: 12, kept: 0, skipped: { editions: 0, receipts: 0 }, repaired: 0 }, store: { skipped: STORED.store.skipped, selfCheck: { unreadable: 0, missingEdition: 0, done: true } } }, true,
+    "ok; not reported by this release: store.selfCheck.readOnly, library.releases.skipped"],
+] as const) {
+  const api = fakeApi(() => 200, () => version.revision, true, stored);
   const s = serveFolder(dist, "/", { api: `http://127.0.0.1:${api.port}` });
-  const r = await run("9. a stored scene that opens read-only", s, version);
+  const r = await run("9. " + name, s, version);
   const c = r.get("server: every stored scene opens");
-  expect("the stored data check fails, is required and says why", c?.ok === false && c.required && c.detail === "1 read-only", c?.detail);
+  expect(`the stored data check ${ok ? "passes" : "fails, is required"} and says ${detail}`, c?.ok === ok && c.required && c.detail === detail, c?.detail);
   s.server.stop(true); api.stop(true);
+}
+// 9b. after the first round of housekeeping (`deploy --stored`): passes when the check after that round is done, waits otherwise
+{
+  const good = fakeApi(() => 200, () => version.revision), early = fakeApi(() => 200, () => version.revision, true, { ...STORED, store: { ...STORED.store, selfCheck: { ...STORED.store.selfCheck, round: 0 } } });
+  const ok = await verifyStored(`http://127.0.0.1:${good.port}/`, 3000), wait = await verifyStored(`http://127.0.0.1:${early.port}/`, 3000);
+  console.log("9b. the stored data after the first round");
+  expect("passes after the round and its check", ok.ok && ok.detail === "ok", ok.detail);
+  expect("fails while the check after the round has not run", !wait.ok && /was not done after 3 s/.test(wait.detail), wait.detail);
+  good.stop(true); early.stop(true);
 }
 // 10. the way back of a failed deploy: never to a release that cannot read what the failed one may have written
 {
