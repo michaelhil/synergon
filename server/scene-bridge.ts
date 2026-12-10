@@ -1,7 +1,7 @@
 // TEMPORARY (step 5, pieces D to E): the scene of parts (synergon-scene/1) and the flat scene readers took before step 5
-// (RoomScene), each from the other. Only while the readers move onto the view: `roomSceneOf` gives a reader not yet moved
-// what it read before, from the view alone; `sceneDocOf` turns a furnished scene the templates still build flat into the
-// form. Neither is ever stored or sent; both go when the last reader and template have moved (piece E). PROGRESS.md.
+// (RoomScene), each from the other. Left: `roomSceneOf` for the wire until E4 (state, the stream) and for the
+// synergon-project/1 packages, and `sceneDocOf` for those packages only (the templates build the tree since E3). At E6 the
+// package path keeps its two conversions under its own name and this file goes; K deletes them with /2. PROGRESS.md.
 import type { Pin } from "../shared/components/src/release.ts";
 import { CABLING, type CablingLayer } from "../shared/room-cabling.ts";
 import { DESIGN } from "../shared/room-design-names.ts";
@@ -98,32 +98,6 @@ export function sceneDocOf(scene: RoomScene, editions: RoomEditions): SceneDoc {
 // ---- TEMPORARY write-backs (pieces D to E): what a command still works out on the flat scene, written into
 // the tree without touching its structure. They go with the bridge.
 
-/** The release a build stands for here, as the pin a new use of it locks. Throws for a build with no release. */
-function pinOfBuild(editions: RoomEditions, build: string): Pin {
-  const r = editions.of(build);
-  if (!r) throw new Error("The build " + build + " has no release: a scene of parts cannot lock it.");
-  return { id: r.id, digest: r.digest };
-}
-/** A person as the flat scene holds it, put into the tree: in its seat, or standing at the root (`at`, its heading the
- *  turn). It keeps its place when it stays where it was (in the same seat, or standing); a person that stands up goes to
- *  the end of the root, one that sits down into its seat. Returns the pin of the build that draws it, for the lock. */
-export function putPerson(doc: SceneDoc, p: RoomPerson, editions: RoomEditions): Pin | undefined {
-  const part: PersonPart = { kind: "person", label: p.label, state: structuredClone(p.state) };
-  let pin: Pin | undefined;
-  const spot = p.sit ?? p.stand;
-  if (spot) { pin = pinOfBuild(editions, spot.release); part.drawn_by = pin.id; }
-  if (p.stand) part.at = { pos: [p.stand.x, p.stand.y, 0], turn: p.stand.heading };
-  if (spot?.aims) part.aims = structuredClone(spot.aims);
-  const was = spotOf(doc, p.id), parent = p.seat;
-  if (was && was.parent === parent) was.holder[p.id] = part;
-  else {
-    if (was) removePart(doc, p.id);
-    const holder = tableOf(doc, parent);
-    if (!holder) throw new Error(p.id + " sits at " + parent + ", which is not in the scene.");
-    insertAt(holder, p.id, part, parent === undefined ? Object.keys(holder).length : 0);
-  }
-  return pin;
-}
 /** A cabling block as the flat scene holds it, written into the tree: its paths as tray parts at the root (a tray kept in
  *  its place, a new one at the end), its cables as connections, its floor as the room's raised floor. */
 export function writeCabling(doc: SceneDoc, block: CablingLayer | null) {

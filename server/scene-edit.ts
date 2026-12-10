@@ -4,7 +4,8 @@
 // (history on the tree, DESIGN-v6 section 7 and DESIGN-v7 B1, I1, I2) are built on these. Pure: nothing here reads the
 // library or throws a command's refusal.
 import type { Pin } from "../shared/components/src/release.ts";
-import { isAsset, isPerson, lockOrder, partKind, plain, ROOM, type RoomPart, type SceneConnection, type SceneDoc, type ScenePart, type TrayPart } from "../shared/scene.ts";
+import { isAsset, isPerson, lockOrder, partKind, plain, ROOM, type PersonPart, type RoomPart, type SceneConnection, type SceneDoc, type ScenePart, type TrayPart } from "../shared/scene.ts";
+import type { RoomEditions, RoomPerson } from "../shared/room.ts";
 
 type Table = Record<string, ScenePart>;
 /** Where a part is: the table that holds it, its parent (absent: the root) and its index in that table. */
@@ -162,4 +163,33 @@ export function restoreCabling(doc: SceneDoc, prior: CablingPrior | null) {
   for (const t of [...prior?.trays ?? []].sort((a, b) => a.index - b.index)) insertAt(doc.parts, t.id, structuredClone(t.part), t.index);
   if (prior?.raised_floor) r.raised_floor = { ...prior.raised_floor }; else delete r.raised_floor;
   if (prior?.connections && Object.keys(prior.connections).length) doc.connections = structuredClone(prior.connections); else delete doc.connections;
+}
+
+/** The release a build stands for here, as the pin a new use of it locks. Throws for a build with no release. */
+function pinOfBuild(editions: RoomEditions, build: string): Pin {
+  const r = editions.of(build);
+  if (!r) throw new Error("The build " + build + " has no release: a scene of parts cannot lock it.");
+  return { id: r.id, digest: r.digest };
+}
+/** A person edit written into the tree. The person commands work out a person in the view's shape (shared/scene-view.ts:
+ *  in a seat, in a chair with the release that draws it, or standing); this writes it as its part: in its seat, or
+ *  standing at the root (`at`, its heading the turn), `drawn_by` the edition of the build that draws it. It keeps its
+ *  place when it stays where it was (in the same seat, or standing); a person that stands up goes to the end of the root,
+ *  one that sits down into its seat. Returns the pin of the build that draws it, for the lock. */
+export function writePerson(doc: SceneDoc, p: RoomPerson, editions: RoomEditions): Pin | undefined {
+  const part: PersonPart = { kind: "person", label: p.label, state: structuredClone(p.state) };
+  let pin: Pin | undefined;
+  const spot = p.sit ?? p.stand;
+  if (spot) { pin = pinOfBuild(editions, spot.release); part.drawn_by = pin.id; }
+  if (p.stand) part.at = { pos: [p.stand.x, p.stand.y, 0], turn: p.stand.heading };
+  if (spot?.aims) part.aims = structuredClone(spot.aims);
+  const was = spotOf(doc, p.id), parent = p.seat;
+  if (was && was.parent === parent) was.holder[p.id] = part;
+  else {
+    if (was) removePart(doc, p.id);
+    const holder = tableOf(doc, parent);
+    if (!holder) throw new Error(p.id + " sits at " + parent + ", which is not in the scene.");
+    insertAt(holder, p.id, part, parent === undefined ? Object.keys(holder).length : 0);
+  }
+  return pin;
 }
