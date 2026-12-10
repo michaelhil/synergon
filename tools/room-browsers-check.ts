@@ -9,7 +9,8 @@
 //   3. Firefox and WebKit (Safari's engine; Playwright's builds), each when it is installed (`bunx playwright install
 //      firefox webkit`); otherwise skipped with a note;
 // and fails when a compressed texture upload is refused, or when a picture differs from Chrome's beyond what the formats'
-// own rounding gives (block means over the people, tools/room-browsers-check.ts PARITY).
+// own rounding gives (block means over the people, tools/room-browsers-check.ts PARITY). The browsers reach this machine only
+// (SEALED) and are silent; before drawing, it checks that a WebSocket to a name outside is refused (sealed below).
 //   bun tools/room-browsers-check.ts [--keep <dir>]    (--keep writes the pictures as PNG files there)
 import { chromium, firefox, webkit, type Browser, type Page } from "playwright";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -28,6 +29,34 @@ const W = 960, H = 720, BLOCK = 24;
  *  Chrome with Firefox's formats and Firefox both differ from Chrome by at most 1 level in any block, in both lights; before
  *  it 48.8 % of the blocks (lighting view; up to 166 levels) and 42.3 % (daylight; up to 84), and 178 refused uploads. */
 const PARITY = { level: 12, share: 0.05 };
+/** This machine only. Routes (draw) stop the pages' requests to other hosts, but not WebSockets: every browser is also given a
+ *  proxy that does not exist for every host but this machine's (tools/chrome.ts LOCAL_ONLY, for the Chromes of the other checks). */
+const SEALED = { proxy: { server: "http://127.0.0.1:9", bypass: "127.0.0.1,localhost,[::1]" } };
+// Playwright adds "<-loopback>" to Chrome's bypass list, which sends this machine through the proxy too (the page then fails
+// with ERR_PROXY_CONNECTION_FAILED); without it Chrome bypasses the addresses listed, as tools/chrome.ts relies on
+process.env.PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK = "1";
+/** A name outside that Chrome and Firefox are told is this machine (as a name in DNS could be): a WebSocket to it must still be
+ *  refused. WebKit cannot be told (it is refused there all the same, as a name it cannot find or by the proxy). */
+const OUTSIDE = "outside.synergon.test";
+/** Silent: Chrome muted; Firefox's volume at 0 (media.volume_scale). Playwright's WebKit has no switch to mute it (2026-12-10);
+ *  the page drawn plays no sound. Firefox resolves every name to this machine (network.dns.forceResolve), for the test above. */
+const CHROME_ARGS = ["--mute-audio", `--host-resolver-rules=MAP ${OUTSIDE} 127.0.0.1`], FOX_PREFS = { "media.volume_scale": "0.0", "network.dns.forceResolve": "127.0.0.1" };
+
+/** Whether a WebSocket from a page of `browser` reaches a server on this machine, by its own address and by a name outside that
+ *  resolves to it: the first must open, the second must be refused, and the server must see one connection only. */
+async function sealed(browser: Browser, site: string): Promise<string[]> {
+  let connections = 0;
+  const ws = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, srv) => srv.upgrade(req) ? undefined : new Response("no", { status: 400 }), websocket: { open() { connections++; }, message() {} } });
+  const ctx = await browser.newContext(), p = await ctx.newPage(), wrong: string[] = [];
+  try {
+    await p.goto(`${site}/api/health`);
+    const reach = (url: string) => p.evaluate(u => new Promise<string>(res => { const w = new WebSocket(u); w.onopen = () => { w.close(); res("open"); }; w.onerror = () => res("refused"); setTimeout(() => res("no answer"), 10_000); }), url);
+    const own = await reach(`ws://127.0.0.1:${ws.port}/`), outside = await reach(`ws://${OUTSIDE}:${ws.port}/`);
+    if (own !== "open") wrong.push(`a WebSocket to this machine: ${own}`);
+    if (outside !== "refused" || connections > 1) wrong.push(`a WebSocket to a name outside (${OUTSIDE}): ${outside}, ${connections} connection(s)`);
+  } finally { await ctx.close(); ws.stop(true); }
+  return wrong;
+}
 
 /** Before the page's scripts: every compressed upload's GL error recorded; with `s3tcOnly`, the formats Firefox on a Mac does
  *  not offer hidden (the KTX2 loader then picks BC1/BC3 as it does there). */
@@ -102,13 +131,15 @@ for (const signal of ["SIGTERM", "SIGHUP"] as const) process.on(signal, () => se
 let chrome: Browser | null = null, fox: Browser | null = null, kit: Browser | null = null;
 try {
   const { scene } = await (await fetch(site + "/api/projects/command", { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1", origin: site }, body: JSON.stringify({ id: "demo.open", args: {} }) })).json() as { scene: string };
-  chrome = await chromium.launch({ headless: true, executablePath: findChrome(), args: gpu });
+  chrome = await chromium.launch({ headless: true, executablePath: findChrome(), args: [...gpu, ...CHROME_ARGS], ...SEALED });
+  for (const w of await sealed(chrome, site)) problems.push(`Chrome reaches outside: ${w}`);
   const ref = await draw(chrome, "Chrome", site, scene, false), s3tc = await draw(chrome, "Chrome with Firefox's texture formats", site, scene, true);
   let others = [s3tc];
-  if (existsSync(firefox.executablePath())) { fox = await firefox.launch({ headless: true }); others.push(await draw(fox, "Firefox", site, scene, false)); }
+  if (existsSync(firefox.executablePath())) { fox = await firefox.launch({ headless: true, firefoxUserPrefs: FOX_PREFS, ...SEALED }); for (const w of await sealed(fox, site)) problems.push(`Firefox reaches outside: ${w}`); others.push(await draw(fox, "Firefox", site, scene, false)); }
   else notes.push("Firefox not installed (bunx playwright install firefox): Chrome with its texture formats stands in");
-  if (existsSync(webkit.executablePath())) { kit = await webkit.launch({ headless: true }); others.push(await draw(kit, "WebKit", site, scene, false)); }
+  if (existsSync(webkit.executablePath())) { kit = await webkit.launch({ headless: true, ...SEALED }); for (const w of await sealed(kit, site)) problems.push(`WebKit reaches outside: ${w}`); others.push(await draw(kit, "WebKit", site, scene, false)); }
   else notes.push("WebKit not installed (bunx playwright install webkit): Safari's engine not drawn");
+  if (!problems.some(p => p.includes("reaches outside"))) notes.push(`a WebSocket to ${OUTSIDE} (this machine by name) refused in ${["Chrome", fox && "Firefox", kit && "WebKit"].filter(Boolean).join(", ")}`);
   for (const s of [...ref, ...others.flat()]) if (s.errors.length) problems.push(`${s.name}: compressed texture uploads refused (${s.format}): ${JSON.stringify(s.errors)}`);
   for (const set of others) for (const [i, s] of set.entries()) {
     const { share, most } = compare(ref[i]!, s);
