@@ -2635,3 +2635,11 @@ A seventh reviewer found the gate met (still on the branch, not released). Two f
   were rebased onto Leitbild `4480fb4b0`. The files are byte-identical, and so is the digest in `copied-from.json`.
 - **Run on a copy of the public data** (10 December, at this head): every stored scene converted, none refused or
   unreadable, nothing skipped, and each scene file changed only by gaining its release list. The copies were deleted.
+
+## 2026-12-10 · Component library step 4 released (ff6c86b), seen on the public site
+
+Released on the owner's word, after Leitbild's package part (`71254c490`, deployed the same morning). The first round of
+housekeeping kept the checked copy of every stored scene and converted them: `bun run deploy --stored` passed (every
+stored scene and version converted, opens and can be edited, every stored release verifies, nothing refused). The demo
+room opens editable, seated, with live content on its screens. The copy stays on the server until the owner says it may
+go; then `bun run deploy --stored --copy-removed`.
