@@ -104,7 +104,7 @@ class Cdp {
 async function launch() {
   // headed on macOS: opened in the background (open -g) at the screen's far corner, so it never takes focus from other work
   const background = !HEADLESS && process.platform === "darwin";
-  const browser = await launchChrome({ binary: chrome(), prefix: "synergon-startup-", background, flags: [...(background ? ["--window-position=3000,2000"] : []), "--no-default-browser-check", "--window-size=1600,1000",
+  const browser = await launchChrome({ binary: chrome(), prefix: "synergon-startup-", background, outside: true, flags: [...(background ? ["--window-position=3000,2000"] : []), "--no-default-browser-check", "--window-size=1600,1000",
     "--force-device-scale-factor=2", "--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-features=Translate,OptimizationHints,MediaRouter", ...(HEADLESS ? ["--headless=new"] : []), "about:blank"] });
   const version = await (await fetch(`http://127.0.0.1:${browser.port}/json/version`)).json() as { webSocketDebuggerUrl: string };

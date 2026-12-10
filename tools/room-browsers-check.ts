@@ -50,6 +50,8 @@ const initScript = (s3tcOnly: boolean) => `(() => {
 type Shot = { name: string; means: number[]; errors: unknown[]; format: string; png?: Buffer };
 async function draw(browser: Browser, name: string, site: string, scene: string, s3tcOnly: boolean): Promise<Shot[]> {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+  // this machine only: every request to another host is stopped (tools/chrome.ts LOCAL_ONLY, for the Chromes of the other checks)
+  await ctx.route(url => !/^(127\.0\.0\.1|localhost|\[::1\])$/.test(url.hostname) && /^(https?|wss?):$/.test(url.protocol), route => route.abort("blockedbyclient"));
   await ctx.addInitScript(initScript(s3tcOnly));
   const p: Page = await ctx.newPage(), out: Shot[] = [];
   try {

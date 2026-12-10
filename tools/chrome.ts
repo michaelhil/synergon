@@ -55,10 +55,14 @@ export function sweepProfiles(dir = tmpdir()): string[] {
 
 /** Starts `binary` with `flags` (the page to open last) and a new profile folder, and waits for its debugging port.
  *  `background` (macOS, a headed Chrome): opened behind other work with `open -g`. */
-export async function launchChrome(o: { binary: string; flags: string[]; prefix?: string; background?: boolean }): Promise<Chrome> {
+/** What a Chrome of the checks may reach: this machine only. Every request to another host goes to a proxy that does not exist
+ *  and fails (Chrome sends loopback, localhost and [::1], past any proxy), so that no check, and no live screen of a scene it
+ *  opens, ever calls a site outside. `outside`: a measurement of a page elsewhere (tools/startup-measure.ts --url). */
+export const LOCAL_ONLY = "--proxy-server=http://127.0.0.1:9";
+export async function launchChrome(o: { binary: string; flags: string[]; prefix?: string; background?: boolean; outside?: boolean }): Promise<Chrome> {
   sweepProfiles(); watchExit();
   const profile = mkdtempSync(join(tmpdir(), o.prefix ?? "synergon-render-"));
-  const flags = ["--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, ...o.flags];
+  const flags = ["--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, ...(o.outside ? [] : [LOCAL_ONLY]), ...o.flags];
   let child: ChildProcess, callOff = () => {};
   if (o.background) {
     child = spawn("open", ["-g", "-n", "-a", o.binary.replace(/\/Contents\/MacOS\/[^/]+$/, ""), "--args", ...flags], { stdio: "ignore" });
