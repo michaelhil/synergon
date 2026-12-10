@@ -17,7 +17,8 @@ import { id, inspectPackage, invalid, makePackage, markdown, name, object, Proje
 export interface StoredScene { portableId: string; sourceRevision: number; pins?: Pin[]; record: RoomRecord }
 /** What one step of the housekeeping did to a stored scene or named version: "pinned" when only the releases it names were
  *  written. `renamed`: names that went to a new name on the way (a release's earlier names). */
-export interface Renewal { state: "same" | "moved" | "pinned" | "stays" | "unreadable" | "open"; limited: number; renamed?: number }
+/** `why`: of one that stays, why (the notice of a release that does not verify here, or what of it would be lost). */
+export interface Renewal { state: "same" | "moved" | "pinned" | "stays" | "unreadable" | "open"; limited: number; renamed?: number; why?: string }
 interface Location extends ProjectSummary { copiedFrom?:string; dir: string; device: number; inode: number; workspaces: string[] }
 /** Projects written before workspaces existed belong to this one. */
 export const DEFAULT_WORKSPACE = "00000000-0000-4000-8000-000000000001";
@@ -134,18 +135,22 @@ export class ProjectStore {
     const selfCheck=c&&{...(this.publicMode?{}:{scenes:c.scenes,versions:c.versions}),unreadable:c.scenes+c.versions-c.readable,missingEdition:c.missingEdition,readOnly:c.readOnly,round:c.round,done:c.done};
     return {...(this.publicMode?{}:{projects:this.index.size,scenes:this.sceneCount()}),skipped,...(selfCheck?{selfCheck}:{})};
   }
-  private checked?:{scenes:number;versions:number;readable:number;missingEdition:number;readOnly:number;round:number;done:boolean};
+  private checked?:{scenes:number;versions:number;readable:number;missingEdition:number;readOnly:number;unpinned:number;round:number;done:boolean};
+  /** Of the last look at every stored scene and named version, once it is over: how many name no releases (none before the
+   *  first conversion, room-api.ts health `conversion`; after it, one is a scene or version that did not convert). */
+  unpinned() { return this.checked?.done ? this.checked.unpinned : undefined; }
   /** Opens every stored scene and named version once, one at a time with a pause between, so that /api/health can say how many
    *  this release reads before anyone asks for them. Changes nothing. `round`: the housekeeping round it follows (0: the start;
    *  room-api.ts runs it again after a round that wrote something). A check started later ends this one. */
   async selfCheck(pauseMs:number,stopped:()=>boolean,round=0) {
-    const found:NonNullable<typeof this.checked>={scenes:0,versions:0,readable:0,missingEdition:0,readOnly:0,round,done:false}, installed=new Set(this.catalog.releases.map(r=>r.id));
+    const found:NonNullable<typeof this.checked>={scenes:0,versions:0,readable:0,missingEdition:0,readOnly:0,unpinned:0,round,done:false}, installed=new Set(this.catalog.releases.map(r=>r.id));
     this.checked=found; this.registry();
     const pause=()=>new Promise<void>(go=>setTimeout(go,pauseMs).unref?.()), over=()=>stopped() || this.checked!==found;
     const look=(scene:Pick<RoomScene,"instances"|"people">,pins:Pin[]|undefined)=>{
       found.readable++;
       if(sceneReleases(scene).some(pin=>!installed.has(pin))) found.missingEdition++;
       if(pinNotice(pins,this.catalog.editions)) found.readOnly++;
+      if(pins===undefined) found.unpinned++;
     };
     for(const [ws,p] of [...this.owners]) {
       await pause();
@@ -385,7 +390,7 @@ export class ProjectStore {
     if(!p || !stored) return {state:"unreadable",limited:0};
     // a scene whose releases do not verify here is read-only: nothing of it is changed, by an edit or by a round
     const refused=this.notice(stored);
-    if(refused) { this.note("releases",ws,new Error(refused)); return {state:"stays",limited:0}; }
+    if(refused) { this.note("releases",ws,new Error(refused)); return {state:"stays",limited:0,why:refused}; }
     const keep=(record:RoomRecord,pins:Pin[]|undefined)=>this.writeScene(join(p.dir,"scenes",ws+".json"),{portableId:stored.portableId,sourceRevision:record.scene.version},record,pins,storedRecord(record).text);
     try {
       const {record,pins,limited,counts}=currentBuilds(stored.record,this.catalog,stored.pins);
@@ -401,7 +406,7 @@ export class ProjectStore {
       // it stays on its builds; it names the releases of those that have one
       const pins=this.pinsFor(stored.record.scene,stored.pins);
       if(!samePins(pins,stored.pins) && !look) keep(stored.record,pins);
-      return {state:"stays",limited:0};
+      return {state:"stays",limited:0,why:e.message};
     }
   }
   private renewVersion(p:Location, v:string):Renewal {
@@ -411,7 +416,7 @@ export class ProjectStore {
     if(!object(raw) || !object(raw.scene)) return {state:"unreadable",limited:0};
     const held=this.versionPins(p,v);
     const refused=pinNotice(held,this.catalog.editions);
-    if(refused) { this.note("releases",v,new Error(refused)); return {state:"stays",limited:0}; }
+    if(refused) { this.note("releases",v,new Error(refused)); return {state:"stays",limited:0,why:refused}; }
     const scene=raw.scene as unknown as RoomScene, version={id:raw.id,name:raw.name,scene} as NamedVersion;
     try {
       const {scene:moved,pins,counts}=followScene(scene,this.catalog,held), next=this.converted()?pins:held;
@@ -422,7 +427,7 @@ export class ProjectStore {
       if(!(e instanceof RoomError)) throw e;
       this.note("builds",v,e);
       if(!samePins(this.pinsFor(scene,held),held)) this.writeVersion(path,version,held);
-      return {state:"stays",limited:0};
+      return {state:"stays",limited:0,why:e.message};
     }
   }
   /** An edition a package brought along goes when nothing of the project names it any more (its files are kept in the project
@@ -523,7 +528,9 @@ export class ProjectStore {
     if(command==="project.import") return this.import(a);
     if(command==="demo.open") {
       // With the browser's own demo scene: reset it to the furnished default (a new revision, an empty undo history)
-      // and return it. Without one: make a demo scene for this browser.
+      // and return it. Without one: make a demo scene for this browser. The one write of a read-only scene (owner's decision):
+      // opening the demo always resets the visitor's own demo scene to the furnished default on today's releases, read-only or not,
+      // because nothing of it is kept (the demo is a fresh start each time).
       if(a.scene!==undefined) {
         const ws=id(a.scene), p=this.owner(ws);
         if(!p || p.workspace!==DEMO_WORKSPACE) throw new ProjectError("not_demo","That scene is not a demo scene.","Call demo.open without a scene for a new demo.",404);
@@ -595,6 +602,9 @@ export class ProjectStore {
       const key=id(a.scene), stored=this.scenes(p).find(s=>s.portableId===key || s.record.scene.id===key);
       if(!stored) throw missing("scene");
       if(a.expectedVersion!==undefined && a.expectedVersion!==stored.record.scene.version) throw conflict("The scene changed.","Read its revision before saving.");
+      // a read-only scene is written by nothing, a named version of it included (it would hold releases this installation cannot open)
+      const refused=this.notice(stored);
+      if(refused) throw new ProjectError("read_only",refused,"Make a copy of the scene on an installation that has those releases.",409);
       const v:NamedVersion={id:randomUUID(),name:name(a.name),scene:source(stored)};
       this.writeVersion(join(p.dir,"versions",v.id+".json"),v,stored.pins);
     } else if(command==="project.restore" || command==="project.compare") {

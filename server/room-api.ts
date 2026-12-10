@@ -2,7 +2,8 @@
 // (server/project-store.ts). A scene is the live layout: room, placed assets, optional seated operator, undo history.
 // An edit and its bounded undo history are written together in one synchronous step.
 import { createHash, getRandomValues } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { roomCommands } from "../shared/room-commands.ts";
 import { ROOM_SCHEMA, type RoomCatalog } from "../shared/room.ts";
 import { LIMITS } from "./limits.ts";
@@ -20,7 +21,8 @@ import { roomMcp } from "./room-mcp.ts";
 import { LiveEncoder, LiveEvent } from "./live-stream.ts";
 import { takes } from "./compress.ts";
 import { lockDataFolder } from "./data-lock.ts";
-import { keepHouse, type House } from "./housekeeping.ts";
+import { copyChecked, keepHouse, type House } from "./housekeeping.ts";
+import { CONVERTED } from "./room-releases.ts";
 
 interface RoomApiOptions {
   dataDir: string; catalog: RoomCatalog; publicMode?: boolean; standardsPath?: string;
@@ -376,15 +378,25 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
    *  conversion to releases included, and which round it follows (`selfCheck.round`, `house.round`): after every round, not only
    *  one that wrote, so that a check after the deploy can wait for that number. Rounds repeat only while something is left. */
   const tidy = () => round ??= keepHouse({ dataDir, catalog, store: projects, viewers: viewersOf, stopped: () => closed }).then(done => {
-    house = done; round = undefined; rounds++;
+    house = done; round = undefined; rounds++; converted += done.pinned + done.moved; moved += done.moved;
     if (checking) void projects.selfCheck(LIMITS.selfCheckPauseMs, () => closed, rounds);
     if (!done.done) later();
     return done;
   });
   const later = () => { if (!closed && houseAfterMs !== undefined) setTimeout(() => { if (!closed) void tidy(); }, houseAfterMs).unref?.(); };
   later();
-  // on the public site not how much there was to move: that says how much the site is used
-  const health = () => ({ ...projects.health(), ...(house ? { house: { ...(publicMode ? { stay: house.stay, limited: house.limited, kept: house.kept, done: house.done, ...(house.stopped ? { stopped: house.stopped } : {}) } : house), round: rounds } } : {}) });
+  // on the public site not how much there was to move: that says how much the site is used.
+  // The conversion to releases (component library step 4), plainly: the marker is there, the copy was checked before it, how
+  // many stored scenes and versions still name no releases (the look after the last round; 0 once all converted) and how many
+  // the last round refused (they stay on their builds). Locally also how many this server's rounds converted and moved. The
+  // public site says `unpinned` only once the marker is there: before, it would be how many scenes the site holds.
+  let converted = 0, moved = 0;
+  const conversion = () => {
+    const marker = existsSync(join(dataDir, CONVERTED)), unpinned = publicMode && !marker ? undefined : projects.unpinned();
+    return { marker, copyChecked: copyChecked(dataDir), ...(unpinned !== undefined ? { unpinned } : {}),
+      ...(house ? { refused: house.stay } : {}), ...(publicMode ? {} : { converted, moved }) };
+  };
+  const health = () => ({ ...projects.health(), conversion: conversion(), ...(house ? { house: { ...(publicMode ? { stay: house.stay, limited: house.limited, kept: house.kept, done: house.done, ...(house.stopped ? { stopped: house.stopped } : {}) } : house), round: rounds } } : {}) });
   return { fetch, /** what was left out because it could not be read, as counts */ health, tidy,
     selfCheck: () => { checking = true; return projects.selfCheck(LIMITS.selfCheckPauseMs, () => closed, rounds); },
     close() { closed = true; for (const stop of [...ends]) stop(); unlock(); } };
