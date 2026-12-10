@@ -51,7 +51,8 @@ const live = () => JSON.parse(readFileSync("$T/srv/synergon/current/version.json
 const api = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
   const path = new URL(req.url).pathname;
   if (path === "/api/health" && live().broken) return new Response("a release that fails its checks", { status: 404 });
-  if (path === "/api/health") return Response.json({ ok: true, revision: live().revision, format: live().server?.format, mode: "deployed" });
+  if (path === "/api/health") return Response.json({ ok: true, revision: live().revision, format: live().server?.format, mode: "deployed",
+    library: { releases: { releases: 0, skipped: 0 } }, store: { selfCheck: { unreadable: 0, missingEdition: 0, readOnly: 0, done: true } } });
   if (path === "/api/workspaces") return Response.json({ workspaces: [WS] });
   if (path === "/api/workspaces/" + WS.id) return Response.json({ ...WS, projects: [{ id: PROJECT, name: "Control room", scenes: [{ id: SCENE, name: "Control room" }] }] });
   if (path === "/api/scenes/" + SCENE + "/meta") return Response.json({ id: SCENE, name: "Control room", version: 0, liveConnections: 0, workspace: WS, project: { id: PROJECT, name: "Control room" } });
