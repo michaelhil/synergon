@@ -191,9 +191,30 @@ describe("a store", () => {
     writeFileSync(join(s.dir, COPY, "manifest.json"), JSON.stringify({ files: 99, bytes: 1 }));
     expect(await s.api.tidy()).toMatchObject({ stopped: "copy", moved: 0, pinned: 0 });
     expect(existsSync(join(s.dir, CONVERTED))).toBe(false);
+    expect(s.api.health().conversion).toMatchObject({ marker: false, copyChecked: false, converted: 0, moved: 0, refused: 0 });
     rmSync(join(s.dir, COPY), { recursive: true });
+    // a copy whose file changed, its size the same: the manifest's sha256 says so, and nothing is converted
+    const { copyBeforeReleases } = await import("./housekeeping.ts"), logged: any[] = [], log = (w: object) => logged.push(w);
+    const sceneIn = (dir: string) => under(dir).find(f => f.endsWith("scenes/" + s.scene + ".json"))!;
+    const copy = mkdtempSync(join(root, "copy-")); cpSync(join(s.dir, "projects"), join(copy, "projects"), { recursive: true });
+    expect(copyBeforeReleases(copy, log)).toBe(true);   // made, checked, marker
+    expect(JSON.parse(readFileSync(join(copy, COPY, "manifest.json"), "utf8")).sha256[relative(join(copy, "projects"), sceneIn(join(copy, "projects"))).split("\\").join("/")]).toMatch(/^[0-9a-f]{64}$/);
+    rmSync(join(copy, CONVERTED));
+    const inCopy = sceneIn(join(copy, COPY, "projects")), text = readFileSync(inCopy, "utf8");
+    writeFileSync(inCopy, text.replace(/"version":(\d)/, (_, d) => `"version":${(+d + 1) % 10}`));
+    expect(copyBeforeReleases(copy, log)).toBe(false);
+    expect(existsSync(join(copy, CONVERTED))).toBe(false);
+    // a copy of an earlier state (a start that stopped before the marker, then edits under the release before): made again
+    writeFileSync(inCopy, text);
+    writeFileSync(sceneIn(join(copy, "projects")), text.replace(/"name":"([^"]*)"/, '"name":"$1 edited"'));
+    expect(copyBeforeReleases(copy, log)).toBe(true);
+    expect(logged.some(w => "copyRemade" in w)).toBe(true);
+    expect(readFileSync(sceneIn(join(copy, COPY, "projects")), "utf8")).toBe(readFileSync(sceneIn(join(copy, "projects")), "utf8"));
+    expect(JSON.parse(readFileSync(join(copy, CONVERTED), "utf8"))).toMatchObject({ checked: true, copy: COPY });
+    rmSync(copy, { recursive: true });
     expect(await s.api.tidy()).toMatchObject({ moved: 1, pinned: 2, stay: 0, deleted: 0, kept: 1, done: true });
     expect(existsSync(join(s.dir, CONVERTED))).toBe(true);
+    expect(s.api.health().conversion).toMatchObject({ marker: true, copyChecked: true, converted: 3, moved: 1, refused: 0 });
     expect(JSON.parse(readFileSync(join(s.dir, COPY, "manifest.json"), "utf8"))).toMatchObject({ files: under(join(s.dir, COPY, "projects")).length });
     const copied = under(join(s.dir, COPY)).find(f => f.endsWith("scenes/" + s.scene + ".json"))!;
     expect(readFileSync(copied, "utf8")).toBe(before);
@@ -236,8 +257,23 @@ describe("a store", () => {
       const r = await s.post("scenes/" + s.scene + "/command", { id, args });
       expect([id, r.ok, r.error?.code]).toEqual([id, false, "read_only"]);
     }
+    // nor a named version saved of it
+    const versions = under(join(s.dir, "projects")).filter(f => f.includes("/versions/")).length;
+    const save = await s.post("projects/command", { id: "project.save", args: { project: s.made.project, scene: s.scene, name: "Of a read-only scene" } });
+    expect([save.ok, save.error?.code]).toEqual([false, "read_only"]);
+    expect(under(join(s.dir, "projects")).filter(f => f.includes("/versions/")).length).toBe(versions);
     expect(await s.api.tidy()).toMatchObject({ stay: 1 });
+    expect(s.api.health().conversion).toMatchObject({ refused: 1 });
     expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
+    // the one write of a read-only scene: opening the demo resets the visitor's own demo scene to the furnished default, on
+    // today's releases (the owner's decision: the demo is a fresh start each time)
+    const own = (await s.post("projects/command", { id: "demo.open", args: {} })).scene as string;
+    const ownBad = s.stored(own); ownBad.pins[0].digest = "f".repeat(64); writeFileSync(s.file(own), JSON.stringify(ownBad));
+    expect((await s.get("scenes/" + own + "/meta")).readOnly).toContain("This scene opens read-only");
+    const reset = await s.post("projects/command", { id: "demo.open", args: { scene: own } });
+    expect(reset).toMatchObject({ scene: own, reset: true });
+    expect((await s.get("scenes/" + own + "/meta")).readOnly).toBeUndefined();
+    expect(pinNotice(s.stored(own).pins, s.lib.catalog.editions)).toBeUndefined();
     s.api.close();
   }, 120_000);
   test("the tool: what it reads matches the disk, it copies first, a second run changes nothing; it refuses a folder in use", async () => {
@@ -253,7 +289,8 @@ describe("a store", () => {
     expect(run.read).toEqual(run.disk);
     expect([run.disk.projects, run.disk.scenes, run.disk.versions]).toEqual([2, 2, 1]);
     expect([run.scenes.converted, run.versions.converted, run.pins.installed, run.pins.released, run.again, run.ok]).toEqual([2, 1, run.pins.builds, run.pins.builds, 0, true]);
-    expect([run.unread, run.refusedAgain]).toEqual([[], 0]);
+    expect([run.unread, run.refusedAgain, run.refused]).toEqual([[], 0, []]);
+    expect(run.entries).toEqual({ all: 3, folders: 2, files: 1 });   // two project folders and workspaces.json
     expect(run.selfCheck).toMatchObject({ scenes: 2, versions: 1, unreadable: 0, missingEdition: 0, readOnly: 0, done: true });
     // like the server's first round, it begins with the copy and its manifest, then the marker
     expect(under(join(s.dir, COPY, "projects")).map(f => readFileSync(f, "utf8")).sort()).toEqual([...before].sort());
@@ -269,6 +306,14 @@ describe("a store", () => {
     const damaged = await convert({ data: s.dir, local: true });
     expect([damaged.disk.projects, damaged.read.projects, damaged.skipped.projects, damaged.ok]).toEqual([3, 2, 1, false]);
     rmSync(join(s.dir, "projects", "damaged"), { recursive: true });
+    // a scene refused (a release it names does not verify here): the tool fails, and names it with why
+    const good = readFileSync(s.file(s.scene), "utf8"), bad = JSON.parse(good);
+    bad.pins[0].digest = "f".repeat(64); writeFileSync(s.file(s.scene), JSON.stringify(bad));
+    const refused = await convert({ data: s.dir, local: true });
+    expect([refused.scenes.refused, refused.refusedAgain, refused.ok]).toEqual([1, 1, false]);
+    expect(refused.refused).toEqual([{ file: relative(join(s.dir, "projects"), s.file(s.scene)), why: expect.stringContaining("This scene opens read-only") }]);
+    expect(Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "tools", "room-releases.ts"), "--data", s.dir, "--local"]).exitCode).toBe(1);
+    writeFileSync(s.file(s.scene), good);
     // files the store would never read: each listed by its path, and the tool fails
     const project = dirname(dirname(s.file(s.scene))), scene = readFileSync(s.file(s.scene), "utf8"), rel = (p: string) => relative(join(s.dir, "projects"), p);
     const odd = [
