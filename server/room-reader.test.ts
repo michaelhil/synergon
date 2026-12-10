@@ -1,6 +1,7 @@
 // Release A, the reader: a scene that carries `content` (what its flat screens show) or `lighting` opens, undoes,
 // exports, imports, compares and replays its assessments, although no command of this release writes `content`.
 // Records with `content` are made by hand here, as a later release would write them.
+import { testEditions } from "./test-editions.ts";
 import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +23,7 @@ const catalog: RoomCatalog = { editions: NO_EDITIONS,
   releases: [station, display], point: i => i.release === station.id ? [.6, 0, 1] : [0, 0, 1], eye: () => [0, 0, 1],
   defaultPerson: () => ({ style: "clay", sex: "female", tone: "light", glasses: false, headset: false, preset: "Fixture", body: {}, posture: "operating" }),
 };
+catalog.editions = testEditions(catalog);   // one release per build: a scene can lock what it places
 const blockA: SceneContent = {
   sources: { page: { kind: "page", url: "https://example.org/a", label: "Page A" } },
   shows: { display: { S_screen: { source: "page" } } },

@@ -1,3 +1,4 @@
+import { testEditions } from "./test-editions.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +23,7 @@ const catalog: RoomCatalog = { editions: NO_EDITIONS,
   point: i => [1, 2, .6 + Number(i.pose.J_slide ?? 0)], eye: () => [0, 0, 1.6],
   defaultPerson: () => ({ style: "clay", sex: "male", tone: "medium", glasses: false, headset: false, preset: null, body: {}, posture: "operating" }),
 };
+catalog.editions = testEditions(catalog);   // one release per build: a scene can lock what it places
 const dirs: string[] = [], servers: ReturnType<typeof createRoomApi>[] = [];
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), "synergon-room-test-")); dirs.push(dir);

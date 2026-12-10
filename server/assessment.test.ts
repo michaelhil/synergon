@@ -1,3 +1,4 @@
+import { testEditions } from "./test-editions.ts";
 import { expect,test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -16,6 +17,7 @@ function asset(asset:string,member:string,station:boolean):RoomRelease {
 }
 const station=asset("console","S_mon_screen",true), display=asset("panel","D_screen_center",false);
 const catalog:RoomCatalog={editions:NO_EDITIONS,releases:[station,display],point:i=>i.release===station.id?[.6,0,1]:[0,0,1],eye:()=>[0,0,1]};
+catalog.editions = testEditions(catalog);   // one release per build: a scene can lock what it places
 function fixture() {
   const {scene}=newRoom("22789024-3caa-409a-bccc-ea03966308f7","Test fixture",catalog);
   scene.instances=[{id:"station",label:"Station",release:station.id,x:2,y:2,yaw:0,pose:{}},

@@ -1,5 +1,6 @@
 // The undo history's bounds (campaign B1): a public scene is never locked by its own history, the stored file stays small, and
 // what is stored opens in the releases before this one. Both wrong ways to do it (data review S7) are held here as refused.
+import { testEditions } from "./test-editions.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +13,7 @@ import { HISTORY_BYTES, HISTORY_KEEP, newRoom, parseRoom, ROOM_HISTORY, roomComm
 const box: RoomRelease = { id: "box@1#aaa", label: "Box", asset: "box", version: "1", digest: "aaa", modelUrl: "/a", manifestUrl: "/b", anchor: [0, 0, 0], kind: "furniture",
   members: [], joints: [], footprint: { min: [-.3, -.3], max: [.3, .3] } };
 const catalog: RoomCatalog = { editions: NO_EDITIONS, releases: [box], point: () => [0, 0, 0] };
+catalog.editions = testEditions(catalog);   // one release per build: a scene can lock what it places
 /** A cabling block of about `paths` × 1.5 KB. */
 const trays = (paths: number, n: number) => Object.fromEntries(Array.from({ length: paths }, (_, p) => ["T" + p, { kind: "tray", label: "Tray " + p,
   points: Array.from({ length: 40 }, (_, k) => [1 + (k * 7 + n) % 60 / 10.1, 1.123456 + p / 100, -0.2]), section: [0.3, 0.06], carries: ["data"] }]));
