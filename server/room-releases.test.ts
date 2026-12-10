@@ -1,7 +1,7 @@
 // Releases of the editions (component library step 4): every build frozen with a digest and a lock, its own pin its second
 // key; a stored scene names its releases, verified when it is opened (one that fails opens it read-only, and nothing changes);
-// following to a new release passes the names a scene holds through the release's earlier names (was), and refuses a name
-// that is gone; the one-time rewrite of a store, on a copy first, a second time changing nothing.
+// following to a new release passes the names a scene and its undo history hold through the release's earlier names (was),
+// and refuses a name that is gone; the first round copies the projects once, then names releases; the tool for a copy.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,11 +10,11 @@ import { open } from "../shared/components/src/index.ts";
 import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
 import { COPY } from "./housekeeping.ts";
 import { createRoomApi } from "./room-api.ts";
-import { followScene } from "./room-builds.ts";
+import { currentBuilds, followScene } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
 import { editionRelease, loadRoomLibrary } from "./room-library.ts";
-import { newRoom, RoomError } from "./room-model.ts";
-import { openEditions, pinNotice, pinsFor } from "./room-releases.ts";
+import { newRoom, RoomError, type RoomRecord } from "./room-model.ts";
+import { CONVERTED, openEditions, pinNotice, pinsFor, readPins } from "./room-releases.ts";
 import { convert } from "../tools/room-releases.ts";
 
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
@@ -25,39 +25,58 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 const shipped = (asset: string) => library.catalog.releases.find(r => r.asset === asset && r.version === "1" && !r.retained)!;
 const demo = () => newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo").scene;
 const refusal = (f: () => unknown) => { try { f(); } catch (e) { if (e instanceof RoomError) return e; throw e; } throw new Error("accepted"); };
+const under = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? under(join(d, e.name)) : [join(d, e.name)]);
+/** The files of a build of an edition, with another description: another build of it. */
+function another(asset: string, change: (manifest: string) => string) {
+  const now = shipped(asset), inventory = JSON.parse(library.files.get(servedAt(now, "inventory.json"))!.toString()) as { path: string }[];
+  const payload = new Map(inventory.map(f => [f.path, Buffer.from(library.files.get(servedAt(now, f.path))!)]));
+  payload.set("manifest.json", Buffer.from(change(payload.get("manifest.json")!.toString())));
+  const { digest } = releaseInventory(payload);
+  return { digest, pin: asset + "@1#" + digest, payload };
+}
 
 describe("the releases of the editions", () => {
   test("every edition's build is released: its id the edition, its second key the build's pin, and it opens by its pin", () => {
     expect(library.shipped.length).toBe(12);
     for (const r of library.shipped) {
-      const build = library.catalog.releases.find(b => r.keys.includes(b.id))!;
-      expect([r.id, r.keys]).toEqual([build.asset + "@" + build.version, [build.id]]);
+      const build = library.catalog.releases.find(b => r.build === b.id)!;
+      expect([r.id, r.build, r.format]).toEqual([build.asset + "@" + build.version, build.id, "components-release/1"]);
       expect("release" in open(r, { id: r.id, digest: r.digest })).toBe(true);
-      expect(library.catalog.editions!.of(build.id)!.digest).toBe(r.digest);
-      expect(library.catalog.editions!.current(r.id)!.digest).toBe(r.digest);
+      expect(library.catalog.editions.of(build.id)!.digest).toBe(r.digest);
+      expect(library.catalog.editions.current(r.id)!.digest).toBe(r.digest);
     }
     // the same build released twice gives the same digest (the release is of what the build is, not of when it was made)
-    const rig = library.shipped.find(r => r.id === "rig-b@1")!, again = editionRelease({ asset: "rig-b", version: "1", lifted: join(root, "lib", "build", "rig-b@1", "lifted"), build: rig.keys[0]!.slice(-64) });
+    const rig = library.shipped.find(r => r.id === "rig-b@1")!, again = editionRelease({ asset: "rig-b", version: "1", lifted: join(root, "lib", "build", "rig-b@1", "lifted"), build: rig.build!.slice(-64) });
     expect(again.digest).toBe(rig.digest);
   });
   test("a scene names the releases of its builds; a pin that does not verify opens it read-only, with a plain notice", () => {
-    const scene = demo(), pins = pinsFor(scene, library.catalog)!;
+    const editions = library.catalog.editions, scene = demo(), pins = pinsFor(scene, editions);
     expect(pins.length).toBe(new Set(sceneReleases(scene).map(b => b.split("#")[0])).size);
-    expect(pinNotice(pins, library.catalog)).toBeUndefined();
+    expect(pinNotice(pins, editions)).toBeUndefined();
     const wrong = [{ ...pins[0]!, digest: "0".repeat(64) }], other = [{ ...pins[0]!, id: pins[1]!.id }];
-    expect(pinNotice(wrong, library.catalog)).toMatch(/^This scene opens read-only: it names releases this installation cannot verify \(.* is not a release of this installation\)\. Nothing in it has been changed\./);
-    expect(pinNotice(other, library.catalog)).toContain("is of " + pins[0]!.id + ", not of " + pins[1]!.id);
-    // a stored release file that was changed does not verify, and is left out of the store
+    expect(pinNotice(wrong, editions)).toMatch(/^This scene opens read-only: it names releases this installation cannot verify \(.* is not a release of this installation\)\. Nothing in it has been changed\./);
+    expect(pinNotice(other, editions)).toContain("is of " + pins[0]!.id + ", not of " + pins[1]!.id);
+    // a release list out of its shape says so, in words
+    for (const raw of ["x", [{ id: 1 }], [{ ...pins[0], more: 1 }]]) expect(pinNotice(readPins(raw), editions)).toContain("(the scene's release list is damaged)");
+    // a stored release file that was changed does not verify, and is left out of the store; a write left half done goes
     const folder = join(root, "tampered"), r = library.shipped[0]!;
     openEditions(folder, [r]);
     const file = join(folder, r.digest + ".json"), text = readFileSync(file, "utf8");
-    writeFileSync(file, text.replace(/"keys":\["/, "\"keys\":[\"x"));
+    writeFileSync(file, text.replace(/"build":"/, "\"build\":\"x"));
+    writeFileSync(join(folder, "." + r.digest + ".1.tmp"), "{");
     const back = openEditions(folder, []);
     expect(back.health()).toEqual({ releases: 0, skipped: 1 });
-    expect(pinNotice([{ id: r.id, digest: r.digest }], { editions: back })).toContain("is not a release of this installation");
+    expect(readdirSync(folder)).toEqual([r.digest + ".json"]);
+    expect(pinNotice([{ id: r.id, digest: r.digest }], back.editions)).toContain("is not a release of this installation");
     // a release this installation ships is written again from the release when its file was changed
-    expect(openEditions(folder, [r]).health()).toEqual({ releases: 1, skipped: 0 });
+    const again = openEditions(folder, [r]);
+    expect(again.health()).toEqual({ releases: 1, skipped: 0 });
     expect(readFileSync(file, "utf8")).toBe(text);
+    // the releases of a build go with it, but never one that ships
+    again.drop(r.build!);
+    expect(existsSync(file)).toBe(true);
+    openEditions(folder, []).drop(r.build!);
+    expect(existsSync(file)).toBe(false);
   });
 });
 
@@ -66,12 +85,7 @@ describe("following to a new release", () => {
   // an earlier name (was): the build's description and its release are both made from the built ones.
   function renamed(withWas = true) {
     const now = shipped("video-wall"), names: [string, string][] = [["S_screen", "S_display"], ["D_port_power", "D_power_in"], ["D_port_video", "D_video_in"], ["J_mount_height", "J_lift"]];
-    const inventory = JSON.parse(library.files.get(servedAt(now, "inventory.json"))!.toString()) as { path: string }[];
-    const payload = new Map(inventory.map(f => [f.path, Buffer.from(library.files.get(servedAt(now, f.path))!)]));
-    let manifest = payload.get("manifest.json")!.toString();
-    for (const [a, b] of names) manifest = manifest.replaceAll(a, b);
-    payload.set("manifest.json", Buffer.from(manifest));
-    const { digest } = releaseInventory(payload), pin = "video-wall@1#" + digest;
+    const { digest, pin, payload } = another("video-wall", m => { for (const [a, b] of names) m = m.replaceAll(a, b); return m; });
     if (!library.catalog.releases.some(r => r.id === pin)) library.install(pin, payload);
     const lifted = join(root, "renamed-" + withWas + "-" + digest.slice(0, 8)), from = join(root, "lib", "build", "video-wall@1", "lifted");
     cpSync(from, lifted, { recursive: true });
@@ -90,7 +104,7 @@ describe("following to a new release", () => {
     // the store keeps the release of the build the scene comes from, as an installation keeps it after a new one ships
     const old = library.shipped.find(r => r.id === "video-wall@1")!, others = library.shipped.filter(r => r !== old);
     openEditions(store, [old]);
-    const catalog: RoomCatalog = { ...library.catalog, releases, shipped: new Set([...library.catalog.shipped!].filter(id => id !== now.id).concat(pin)), editions: openEditions(store, [...others, release]) };
+    const catalog: RoomCatalog = { ...library.catalog, releases, shipped: new Set([...library.catalog.shipped!].filter(id => id !== now.id).concat(pin)), editions: openEditions(store, [...others, release]).editions };
     return { catalog, pin, release, old };
   }
   /** The demo with the wall's lift set, a page on its screen, a person looking at it; its cables end at the wall's ports. */
@@ -101,30 +115,42 @@ describe("following to a new release", () => {
     scene.people.find(p => p.stand)!.stand!.aims = { look: { instance: wall.id, member: "S_screen" } };
     return scene;
   }
+  type Ends = { links: Record<string, { from: { instance: string; port: string }; to: { instance: string; port: string } }> };
+  const ends = (cabling: unknown, wall: string) => Object.values((cabling as Ends).links).flatMap(l => [l.from, l.to]).filter(e => e.instance === wall).map(e => e.port).sort();
   test("a rename through was is followed: the build, the adjustment, the screen, the look and the cables, each counted once", () => {
     const { catalog, pin, release, old } = renamed(), scene = holding(), wall = scene.instances.find(i => i.release.startsWith("video-wall@1#"))!;
-    const cabled = JSON.stringify(scene.layers?.cabling).includes('"instance":"' + wall.id + '"');
-    const f = followScene(scene, catalog, pinsFor(scene, library.catalog));
+    const f = followScene(scene, catalog, pinsFor(scene, library.catalog.editions));
     const now = f.scene.instances.find(i => i.id === wall.id)!;
     expect([now.release, now.pose]).toEqual([pin, { J_lift: 0.1 }]);
     expect(f.scene.content!.shows![wall.id]).toEqual({ S_display: { source: "page" } });
     expect(f.scene.people.find(p => p.stand)!.stand!.aims!.look).toEqual({ instance: wall.id, member: "S_display" });
-    const ends = (s: RoomScene) => Object.values((s.layers!.cabling as { links: Record<string, { from: { instance: string; port: string }; to: { instance: string; port: string } }> }).links)
-      .flatMap(l => [l.from, l.to]).filter(e => e.instance === wall.id).map(e => e.port).sort();
-    expect(cabled).toBe(true);
-    expect([ends(scene), ends(f.scene)]).toEqual([["D_port_power", "D_port_video"], ["D_power_in", "D_video_in"]]);
+    expect([ends(scene.layers!.cabling, wall.id), ends(f.scene.layers!.cabling, wall.id)]).toEqual([["D_port_power", "D_port_video"], ["D_power_in", "D_video_in"]]);
     expect(f.counts.renamed).toBe(4);   // the screen, the lift, the two ports
     expect(f.counts.moved).toBe(1);
-    expect(f.pins!.find(p => p.id === "video-wall@1")).toEqual({ id: "video-wall@1", digest: release.digest });
-    expect(f.pins!.some(p => p.digest === old.digest)).toBe(false);
+    expect(f.pins.find(p => p.id === "video-wall@1")).toEqual({ id: "video-wall@1", digest: release.digest });
+    expect(f.pins.some(p => p.digest === old.digest)).toBe(false);
     // the scene it came from is as it was, and following again changes nothing
     expect(scene.instances.find(i => i.id === wall.id)!.pose).toEqual({ J_mount_height: 0.1 });
     const again = followScene(f.scene, catalog, f.pins);
     expect([again.scene === f.scene, again.pins]).toEqual([true, f.pins]);
   });
+  test("the undo history follows the same renames: an undo brings back no name the build does not have", () => {
+    const { catalog } = renamed(), scene = holding(), wall = scene.instances.find(i => i.release.startsWith("video-wall@1#"))!, person = scene.people.find(p => p.stand)!;
+    const record: RoomRecord = { scene: { ...scene, version: 4 }, history: [
+      { version: 1, command: "content.set", key: "content", before: scene.content! },
+      { version: 2, command: "cabling.set", key: "layer/cabling", before: scene.layers!.cabling },
+      { version: 3, command: "people.aim", key: "person/" + person.id, before: person },
+      { version: 4, command: "poses.set", key: "poses", before: [{ instance: wall.id, pose: { J_mount_height: 0.2 } }] },
+    ] as unknown as RoomRecord["history"] };
+    const h = currentBuilds(record, catalog, pinsFor(scene, library.catalog.editions)).record.history;
+    expect((h[0]!.before as RoomScene["content"])!.shows![wall.id]).toEqual({ S_display: { source: "page" } });
+    expect(ends(h[1]!.before, wall.id)).toEqual(["D_power_in", "D_video_in"]);
+    expect((h[2]!.before as typeof person).stand!.aims!.look).toEqual({ instance: wall.id, member: "S_display" });
+    expect((h[3]!.before as { pose: object }[])[0]!.pose).toEqual({ J_lift: 0.2 });
+  });
   test("a name that is gone without an earlier name is refused, and the scene keeps its build", () => {
     const { catalog } = renamed(false), scene = holding();
-    const e = refusal(() => followScene(scene, catalog, pinsFor(scene, library.catalog)));
+    const e = refusal(() => followScene(scene, catalog, pinsFor(scene, library.catalog.editions)));
     expect(e.code).toBe("stays");
     expect(e.message).toContain('video-wall@1 has no property "J_mount_height"');
     expect(e.message).toContain('video-wall@1 has no frame "S_screen"');
@@ -132,28 +158,65 @@ describe("following to a new release", () => {
 });
 
 describe("a store", () => {
+  /** A local installation with a demo scene and, beside its builds, an earlier build of the rig (`older`). */
   async function installation() {
-    const dir = mkdtempSync(join(root, "data-")), build = join(dir, "build");
-    mkdirSync(build, { recursive: true });
+    const dir = mkdtempSync(join(root, "data-")), build = join(dir, "build"), older = another("rig-b", m => { const j = JSON.parse(m); j.title += " (a build before)"; return JSON.stringify(j); });
+    for (const [name, bytes] of older.payload) { const path = join(dir, "library-archive", older.digest, name); mkdirSync(join(path, ".."), { recursive: true }); writeFileSync(path, bytes); }
+    writeFileSync(join(dir, "library-archive", older.digest, ".pin"), older.pin); rmSync(join(dir, "library-archive", older.digest, "inventory.json"), { force: true });
     cpSync(join(root, "lib", "build"), build, { recursive: true });
     const lib = await loadRoomLibrary(build);
     const api = createRoomApi({ dataDir: dir, catalog: lib.catalog });
     const post = async (path: string, body: unknown) => (await api.fetch(new Request("http://localhost/api/" + path, { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1" }, body: JSON.stringify(body) }))).json() as Promise<any>;
     const get = async (path: string) => (await api.fetch(new Request("http://localhost/api/" + path))).json() as Promise<any>;
     const made = await post("projects/command", { id: "workspace.create", args: { template: "demo" } });
-    const under = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? under(join(d, e.name)) : [join(d, e.name)]);
     const file = (id: string) => under(join(dir, "projects")).find(f => f.endsWith("scenes/" + id + ".json"))!;
-    return { dir, lib, api, post, get, made, scene: made.scene as string, file, under };
+    const stored = (id: string) => JSON.parse(readFileSync(file(id), "utf8"));
+    return { dir, lib, older, api, post, get, made, scene: made.scene as string, file, stored };
   }
-  test("a scene is made naming its releases, an edit keeps them, and a pin that does not verify makes it read-only", async () => {
-    const s = await installation(), stored = JSON.parse(readFileSync(s.file(s.scene), "utf8"));
-    expect(stored.pins.length).toBeGreaterThan(5);
-    const wall = stored.record.scene.instances.find((i: { release: string }) => i.release.startsWith("video-wall@1#"));
+  test("the first round copies the projects once, then scenes name their releases; the copy's builds are kept while it is there", async () => {
+    const s = await installation();
+    // before the first round nothing names a release: a scene made, an edit, a version saved
+    expect(s.stored(s.scene).pins).toBeUndefined();
+    await s.post("projects/command", { id: "project.save", args: { project: s.made.project, scene: s.scene, name: "Then" } });
+    const version = under(join(s.dir, "projects")).find(f => f.includes("/versions/"))!;
+    expect(Object.keys(JSON.parse(readFileSync(version, "utf8")))).toEqual(["id", "name", "scene"]);
+    // the scene as the earlier rig build left it
+    const d = s.stored(s.scene);
+    for (const i of d.record.scene.instances) if (i.release.startsWith("rig-b@1#")) i.release = s.older.pin;
+    for (const p of d.record.scene.people) for (const at of [p.sit, p.stand]) if (at?.release.startsWith("rig-b@1#")) at.release = s.older.pin;
+    writeFileSync(s.file(s.scene), JSON.stringify(d));
+    const before = readFileSync(s.file(s.scene), "utf8");
+    expect(await s.api.tidy()).toMatchObject({ moved: 1, pinned: 2, stay: 0, deleted: 0, kept: 1, done: true });
+    expect(existsSync(join(s.dir, CONVERTED))).toBe(true);
+    const copied = under(join(s.dir, COPY)).find(f => f.endsWith("scenes/" + s.scene + ".json"))!;
+    expect(readFileSync(copied, "utf8")).toBe(before);
+    // from now on every scene names its releases; a named version holds them in its own file
+    const pins = s.stored(s.scene).pins;
+    expect(pins.length).toBeGreaterThan(5);
+    expect(pinNotice(pins, s.lib.catalog.editions)).toBeUndefined();
+    expect(Object.keys(JSON.parse(readFileSync(version, "utf8")))).toEqual(["id", "name", "scene", "pins"]);
+    expect(existsSync(version.replace(".json", ".pins.json"))).toBe(false);
+    // going back to the copy: the scene put back opens on the build it names, kept for it
+    const now = readFileSync(s.file(s.scene), "utf8");
+    writeFileSync(s.file(s.scene), before);
+    expect((await s.get("scenes/" + s.scene + "/state")).instances.some((i: { release: string }) => i.release === s.older.pin)).toBe(true);
+    writeFileSync(s.file(s.scene), now);
+    // with the copy removed (on the owner's word) its builds go, and no copy is ever made again: the data is converted
+    rmSync(join(s.dir, COPY), { recursive: true });
+    expect(await s.api.tidy()).toMatchObject({ moved: 0, deleted: 1, kept: 0, done: true });
+    expect(existsSync(join(s.dir, COPY))).toBe(false);
+    expect(s.stored(s.scene).pins).toEqual(pins);
+    s.api.close();
+  }, 120_000);
+  test("an edit keeps a scene's releases, and a pin that does not verify makes it read-only", async () => {
+    const s = await installation();
+    await s.api.tidy();
+    const stored = s.stored(s.scene), wall = stored.record.scene.instances.find((i: { release: string }) => i.release.startsWith("video-wall@1#"));
     expect((await s.post("scenes/" + s.scene + "/command", { id: "instances.move", args: { instance: wall.id, x: wall.x + 0.1 } })).ok).toBe(true);
-    expect(JSON.parse(readFileSync(s.file(s.scene), "utf8")).pins).toEqual(stored.pins);
+    expect(s.stored(s.scene).pins).toEqual(stored.pins);
     expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toBeUndefined();
     // a pin to a release this installation does not have: the scene opens, says why it is read-only, and refuses edits
-    const bad = JSON.parse(readFileSync(s.file(s.scene), "utf8"));
+    const bad = s.stored(s.scene);
     bad.pins[0].digest = "f".repeat(64); writeFileSync(s.file(s.scene), JSON.stringify(bad));
     const text = readFileSync(s.file(s.scene), "utf8");
     expect((await s.get("scenes/" + s.scene + "/state")).id).toBe(s.scene);
@@ -164,30 +227,30 @@ describe("a store", () => {
     expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
     s.api.close();
   }, 120_000);
-  test("the one-time rewrite: a scene from before releases comes to name them, on a complete copy first; a second run changes nothing", async () => {
+  test("the tool, on a copy: what it reads matches the disk, a second run changes nothing; it refuses a folder in use", async () => {
     const s = await installation();
     await s.post("projects/command", { id: "project.save", args: { project: s.made.project, scene: s.scene, name: "Then" } });
+    // a server holds the folder: the tool is refused, before it reads anything
+    const busy = Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "tools", "room-releases.ts"), "--data", s.dir, "--local"]);
+    expect([busy.exitCode, busy.stderr.toString()]).toEqual([1, expect.stringContaining("uses the data folder")]);
     s.api.close();
-    // as a release before releases left it: no pins anywhere
-    for (const f of s.under(join(s.dir, "projects"))) {
-      if (f.endsWith(".pins.json")) rmSync(f);
-      else if (f.includes("/scenes/")) { const d = JSON.parse(readFileSync(f, "utf8")); delete d.pins; writeFileSync(f, JSON.stringify(d)); }
-    }
-    const before = s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"));
-    const dry = await convert({ data: s.dir, local: true, dryRun: true });
-    // the example a new installation opens with, the demo scene, and its named version
-    expect([dry.scenes, dry.versions]).toEqual([{ read: 2, converted: 2, moved: 0, unchanged: 0, refused: 0, unreadable: 0 }, { read: 1, converted: 1, moved: 0, unchanged: 0, refused: 0, unreadable: 0 }]);
-    expect(s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"))).toEqual(before);
-    expect(existsSync(join(s.dir, COPY))).toBe(false);
+    const before = under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"));
     const run = await convert({ data: s.dir, local: true });
-    expect([run.scenes.converted, run.versions.converted, run.pins.installed, run.pins.released]).toEqual([2, 1, run.pins.builds, run.pins.builds]);
-    expect((run as { after: object }).after).toEqual({ pinned: 3, unpinned: 0, readOnly: 0, missingBuild: 0, unreadable: 0 });
-    // the copy holds the files as they were
-    expect(s.under(join(s.dir, COPY, "projects")).map(f => readFileSync(f, "utf8")).sort()).toEqual([...before].sort());
-    expect(JSON.parse(readFileSync(join(s.dir, COPY, "copied.json"), "utf8"))).toMatchObject({ scenes: 2 });
-    const after = s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"));
+    // the example a new installation opens with, the demo scene, and its named version
+    expect(run.read).toEqual(run.disk);
+    expect([run.disk.projects, run.disk.scenes, run.disk.versions]).toEqual([2, 2, 1]);
+    expect([run.scenes.converted, run.versions.converted, run.pins.installed, run.pins.released, run.again, run.ok]).toEqual([2, 1, run.pins.builds, run.pins.builds, 0, true]);
+    expect(run.selfCheck).toMatchObject({ unreadable: 0, missingEdition: 0, readOnly: 0, done: true });
+    expect(existsSync(join(s.dir, COPY))).toBe(false);
+    const after = under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"));
+    expect(after).not.toEqual(before);
     const again = await convert({ data: s.dir, local: true });
-    expect([again.scenes.unchanged, again.versions.unchanged, again.scenes.converted, again.versions.converted]).toEqual([2, 1, 0, 0]);
-    expect(s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"))).toEqual(after);
+    expect([again.scenes.unchanged, again.versions.unchanged, again.scenes.converted, again.versions.converted, again.ok]).toEqual([2, 1, 0, 0, true]);
+    expect(under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"))).toEqual(after);
+    // a project the store cannot read is counted on the disk, not read, and the tool says so
+    mkdirSync(join(s.dir, "projects", "damaged"));
+    writeFileSync(join(s.dir, "projects", "damaged", "project.json"), "{");
+    const damaged = await convert({ data: s.dir, local: true });
+    expect([damaged.disk.projects, damaged.read.projects, damaged.skipped.projects, damaged.ok]).toEqual([3, 2, 1, false]);
   }, 180_000);
 });

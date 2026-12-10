@@ -8,10 +8,11 @@ import { dirname, join } from "node:path";
 import type { Manifest } from "../shared/manifest.ts";
 import { currentBuild, sceneReleases, type RoomInstance, type RoomScene } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
-import { currentBuilds, moveScene } from "./room-builds.ts";
+import { currentBuilds, followScene } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
 import { assetRoles, loadRoomLibrary } from "./room-library.ts";
 import { openPublicRoomLibrary, releaseLibrary } from "./room-public-library.ts";
+import { CONVERTED } from "./room-releases.ts";
 import { newRoom, parseRoom, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
@@ -56,31 +57,31 @@ describe("a scene on the current builds", () => {
     expect(refusal(() => roomCommand(record, library.catalog, { id: "undo" })).code).toBe("undo_unavailable");
     expect(currentBuilds(record, library.catalog).record).toBe(record);
     // a build that is lost already (a damaged archive) does not lock its scenes: they open again on the current one
-    const lost = moveScene(pinTo(demo().scene, "rig-b", "rig-b@1#" + "0".repeat(64)), library.catalog).scene;
+    const lost = followScene(pinTo(demo().scene, "rig-b", "rig-b@1#" + "0".repeat(64)), library.catalog).scene;
     expect(bare(lost)).toEqual(bare(demo().scene));
     expect(sceneReleases(lost)).toEqual(sceneReleases(demo().scene));
   });
   test("a value beyond the new limits is set to the limit and counted; what the new build lacks keeps the scene as it is", () => {
     const high = earlier(library, "operator-desk", m => { m.joints.find(j => j.id === "J_desk_height")!.upper = 0.9; });
     const add = (pin: string, pose: RoomInstance["pose"]): RoomScene => ({ ...newRoom("00000000-0000-4000-8000-0000000000e2", "T", library.catalog).scene, instances: [{ id: "desk", label: "Desk", release: pin, x: 4, y: 3, yaw: 30, pose }] });
-    const upper = current(library, "operator-desk").joints.find(j => j.id === "J_desk_height")!.upper, moved = moveScene(add(high.pin, { J_desk_height: 0.85 }), library.catalog);
-    expect([moved.limited, moved.scene.instances[0]]).toEqual([1, { id: "desk", label: "Desk", release: current(library, "operator-desk").id, x: 4, y: 3, yaw: 30, pose: { J_desk_height: upper } }]);
+    const upper = current(library, "operator-desk").joints.find(j => j.id === "J_desk_height")!.upper, moved = followScene(add(high.pin, { J_desk_height: 0.85 }), library.catalog);
+    expect([moved.counts.limited, moved.scene.instances[0]]).toEqual([1, { id: "desk", label: "Desk", release: current(library, "operator-desk").id, x: 4, y: 3, yaw: 30, pose: { J_desk_height: upper } }]);
     const named = earlier(library, "operator-desk", m => { m.title += " (with another joint)"; });
-    expect(refusal(() => moveScene(add(named.pin, { J_gone: 0.1 }), library.catalog)).message).toContain('desk: operator-desk@1 has no property "J_gone"');
-    expect(refusal(() => moveScene(add(named.pin.replace("operator-desk", "old-desk"), {}), library.catalog)).message).toContain("not shipped any more");
+    expect(refusal(() => followScene(add(named.pin, { J_gone: 0.1 }), library.catalog)).message).toContain('desk: operator-desk@1 has no property "J_gone"');
+    expect(refusal(() => followScene(add(named.pin.replace("operator-desk", "old-desk"), {}), library.catalog)).message).toContain("not shipped any more");
   });
   test("a person's aim, a screen with content and a cable that would find nothing keep the scene as it is", () => {
     const wall = earlier(library, "video-wall", m => { m.surfaces.push({ ...m.surfaces[0]!, id: "S_second" }); m.title += " (two screens)"; });
     const rig = earlier(library, "rig-b", m => { const d = m.datums.find(d => d.port)!; m.datums.push({ ...structuredClone(d), id: "D_port_second" }); m.title += " (two ports)"; });
     const scene = pinTo(pinTo(demo().scene, "video-wall", wall.pin), "rig-b", rig.pin);
-    expect(moveScene(scene, library.catalog).scene).not.toBe(scene);
+    expect(followScene(scene, library.catalog).scene).not.toBe(scene);
     const looking = structuredClone(scene); looking.people.find(p => p.stand)!.stand!.aims = { look: { instance: "wall-display", member: "S_second" } };
-    expect(refusal(() => moveScene(looking, library.catalog)).message).toContain('wall-display: video-wall@1 has no frame "S_second"');
+    expect(refusal(() => followScene(looking, library.catalog)).message).toContain('wall-display: video-wall@1 has no frame "S_second"');
     const showing: RoomScene = { ...scene, content: { sources: { page: { kind: "page", url: "https://example.org/", label: "x" } }, shows: { "wall-display": { S_second: { source: "page" } } } } };
-    expect(refusal(() => moveScene(showing, library.catalog)).message).toContain('wall-display: video-wall@1 has no frame "S_second"');
+    expect(refusal(() => followScene(showing, library.catalog)).message).toContain('wall-display: video-wall@1 has no frame "S_second"');
     const cabled = structuredClone(scene), links = (cabled.layers!.cabling as { links: Record<string, { to: { instance: string; port: string } }> }).links;
     Object.values(links).find(l => l.to.instance === "station-a")!.to.port = "D_port_second";
-    expect(refusal(() => moveScene(cabled, library.catalog)).message).toContain('station-a: rig-b@1 has no port "D_port_second"');
+    expect(refusal(() => followScene(cabled, library.catalog)).message).toContain('station-a: rig-b@1 has no port "D_port_second"');
   });
   test("no undo step brings an earlier build back, none is stuck, and at a state that cannot be moved the history ends", () => {
     const rig = earlier(library, "rig-b", m => { m.title += " (a)"; }), other = earlier(library, "rig-b", m => { m.title += " (b)"; });
@@ -113,9 +114,9 @@ test("an edition that only packages brought along: each of its builds is its own
   const now = current(library, "task-chair"), foreign = (d: string) => ({ ...now, id: "cabin@1#" + d.repeat(64), asset: "cabin", digest: d.repeat(64), retained: undefined });
   const rig = earlier(library, "rig-b", m => { m.title += " (beside a package)"; }), catalog = { ...library.catalog, shipped: library.catalog.shipped, releases: [...library.catalog.releases, foreign("a"), foreign("b")] };
   const scene: RoomScene = { ...newRoom("00000000-0000-4000-8000-0000000000e3", "T", library.catalog).scene, instances: ["a", "b"].map((d, n) => ({ id: "cabin-" + d, label: d, release: "cabin@1#" + d.repeat(64), x: 2 + n, y: 3, yaw: 0, pose: {} })) };
-  expect(moveScene(scene, catalog).scene).toBe(scene);
+  expect(followScene(scene, catalog).scene).toBe(scene);
   const mixed = { ...scene, instances: [...scene.instances, { id: "rig", label: "Rig", release: rig.pin, x: 5, y: 3, yaw: 0, pose: {} }] };
-  expect(moveScene(mixed, catalog).scene.instances.map(i => i.release)).toEqual([...scene.instances.map(i => i.release), current(library, "rig-b").id]);
+  expect(followScene(mixed, catalog).scene.instances.map(i => i.release)).toEqual([...scene.instances.map(i => i.release), current(library, "rig-b").id]);
 });
 
 describe("a round of housekeeping", () => {
@@ -129,6 +130,7 @@ describe("a round of housekeeping", () => {
     for (const [name, bytes] of library.onDisk()) if (shipped.some(r => name.startsWith(r.digest))) { const path = join(releaseLibrary(release), name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); }
     writeFileSync(join(release, "server", "room-catalog.json"), JSON.stringify(shipped.map(({ id, digest }) => ({ id, digest }))));
     writeFileSync(join(release, "server", "room-roles.json"), JSON.stringify(assetRoles()));
+    writeFileSync(join(release, "server", "room-releases.json"), "[]");
   });
   async function installation(publicMode = false, local = false) {
     const dir = join(root, "data-" + n++), folder = join(dir, local ? "library-archive" : "public-library-v1");
@@ -139,6 +141,8 @@ describe("a round of housekeeping", () => {
       writeFileSync(join(folder, "pins", createHash("sha256").update(b.pin).digest("hex") + ".json"), JSON.stringify({ id: b.pin, digest: b.digest }));
     };
     put(rig); put(desk);
+    // converted to releases already (server/room-releases.test.ts follows the first round): no copy of the projects is made
+    writeFileSync(join(dir, CONVERTED), "{}");
     const lib = local ? await loadRoomLibrary(join(dir, "build")) : openPublicRoomLibrary(release, dir);
     let api = createRoomApi({ dataDir: dir, catalog: lib.catalog, publicMode });
     const post = async (path: string, body: unknown) => (await api.fetch(new Request("http://localhost/api/" + path, { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1" }, body: JSON.stringify(body) }))).json() as Promise<any>;
@@ -155,7 +159,7 @@ describe("a round of housekeeping", () => {
   test("the scenes move, the unused builds go, and so does release B's copy of the projects; done again it changes nothing", async () => {
     const s = await installation(true), before = s.age(s.scene);
     for (const name of ["before-2026-12-02T22-00-00-000Z", ".before-stage"]) { mkdirSync(join(s.dir, name, "projects"), { recursive: true }); writeFileSync(join(s.dir, name, "projects", "old.json"), s.rig.digest); }
-    expect(await s.api().tidy()).toEqual({ moved: 1, limited: 0, pinned: 0, renamed: 0, releases: 0, stay: 0, open: 0, deleted: 2, kept: 0, done: true });
+    expect(await s.api().tidy()).toEqual({ moved: 1, limited: 0, pinned: 0, renamed: 0, stay: 0, open: 0, deleted: 2, kept: 0, done: true });
     const now = await s.get("scenes/" + s.scene + "/state");
     expect(bare(now)).toEqual(bare(before));
     expect(now.version).toBe(1);
@@ -170,7 +174,7 @@ describe("a round of housekeeping", () => {
     expect(s.lib.files.has("/api/library/" + rig.digest + "/manikin/operator-m/operator-m.avatar.json")).toBe(false);
     expect(readdirSync(s.dir).filter(f => f.includes("before-"))).toEqual([]);
     const files = s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"));
-    expect(await s.api().tidy()).toEqual({ moved: 0, limited: 0, pinned: 0, renamed: 0, releases: 0, stay: 0, open: 0, deleted: 0, kept: 0, done: true });
+    expect(await s.api().tidy()).toEqual({ moved: 0, limited: 0, pinned: 0, renamed: 0, stay: 0, open: 0, deleted: 0, kept: 0, done: true });
     expect(s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"))).toEqual(files);
     // what the public health page may say: not how much there was to move
     expect((await s.get("health")).store.house).toEqual({ stay: 0, limited: 0, kept: 0, done: true });

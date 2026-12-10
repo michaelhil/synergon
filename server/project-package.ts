@@ -203,7 +203,10 @@ function snapshot(x: unknown): ProjectSnapshot {
   unique(scenes, (s) => s.id, "scene ID");
   const sceneIds = new Set(scenes.map((s) => s.id));
   const versions = array(x.versions, 10000, "versions").map((v) => {
-    fields(v, ["id", "name", "scene"]);
+    // a version may carry the releases it named where it came from (a release that does not know them exports the stored file as
+    // it is): they are not part of a package, and go
+    fields(v, ["id", "name", "scene", "pins"], ["id", "name", "scene"]);
+    delete v.pins;
     id(v.id);
     name(v.name);
     if (!sceneIds.has(sceneShape(v.scene).id)) throw invalid("A named version references an unknown scene.");
