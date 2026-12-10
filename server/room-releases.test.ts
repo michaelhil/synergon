@@ -3,19 +3,20 @@
 // following to a new release passes the names a scene and its undo history hold through the release's earlier names (was),
 // and refuses a name that is gone.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { recordFrom } from "./test-stored.ts";
+import { followScene, recordFrom } from "./test-stored.ts";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { open } from "../shared/components/src/index.ts";
-import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
+import { sceneReleases, type RoomCatalog, type RoomEditions, type RoomScene } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
 import { currentBuilds, followDoc } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
 import { editionRelease, loadRoomLibrary } from "./room-library.ts";
-import { flatOf, newRoom, RoomError, type RoomRecord } from "./room-model.ts";
+import { flatOf, newRoom, RoomError, roomCommand, storedRecord, type RoomRecord } from "./room-model.ts";
+import type { SceneDoc } from "../shared/scene.ts";
 import { addEmbedded, dropEmbedded, memoryEditions, openEditions, pinNotice } from "./room-releases.ts";
-import { cablingPrior, priorOf, type CablingPrior, type TreePrior } from "./scene-edit.ts";
+import { cablingPrior, idOfKey, lockChangeOf, priorOf, treePriors, type CablingPrior, type TreePrior } from "./scene-edit.ts";
 
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
 const root = mkdtempSync(join(tmpdir(), "synergon-releases-"));
@@ -140,10 +141,6 @@ describe("following to a new release", () => {
   }
   type Ends = { links: Record<string, { from: { instance: string; port: string }; to: { instance: string; port: string } }> };
   /** A flat scene followed on the tree: the follow of its scene of parts, and the flat scene it then gives. */
-  function followScene(scene: RoomScene, catalog: RoomCatalog) {
-    const doc = recordFrom({ scene }, catalog.editions).doc, f = followDoc(doc, catalog);
-    return { ...f, scene: f.doc === doc ? scene : flatOf(f.doc, catalog.editions) };
-  }
   const ends = (cabling: unknown, wall: string) => Object.values((cabling as Ends).links).flatMap(l => [l.from, l.to]).filter(e => e.instance === wall).map(e => e.port).sort();
   test("a rename through was is followed: the build, the adjustment, the screen, the look and the cables, each counted once", () => {
     const { catalog, pin, release, old } = renamed(), scene = holding(), wall = scene.instances.find(i => i.release.startsWith("video-wall@1#"))!;
@@ -189,6 +186,59 @@ describe("following to a new release", () => {
     expect(e.code).toBe("stays");
     expect(e.message).toContain('video-wall@1 has no property "J_mount_height"');
     expect(e.message).toContain('video-wall@1 has no frame "S_screen"');
+  });
+  // REVIEW-D-COMPLETE I-1 to I-3 and m-2: the history of a part removed before a round
+  const bare = (doc: SceneDoc) => { const { version: _, ...rest } = doc; return rest; };
+  const wallOf = (r: RoomRecord) => Object.entries(r.doc.parts).find(([, p]) => typeof (p as { is?: unknown }).is === "string" && (p as { is: string }).is.startsWith("video-wall@"))![0];
+  test("a part removed before a round has what the scene holds of it renamed too: undo brings it back as if it had followed (I-1)", () => {
+    const { catalog } = renamed(), start = recordFrom({ scene: holding() }, library.catalog.editions), wall = wallOf(start);
+    const removed = roomCommand(start, library.catalog, { id: "parts.remove", args: { part: wall } }).record;
+    const round = currentBuilds(removed, catalog).record;
+    expect(round.history.map(e => e.command)).toEqual(["parts.remove", "builds.current"]);
+    const back = roomCommand(round, catalog, { id: "undo" }).record, followed = followDoc(start.doc, catalog).doc;
+    const parts = back.doc.parts as Record<string, { aims?: { look?: unknown }; pose?: unknown }>, ends = Object.values(back.doc.connections ?? {}).flatMap(c => [c.a, c.b]).filter(e => e.part === wall);
+    expect([parts["standing-1"]!.aims!.look, parts[wall]!.pose, ends.map(e => e.port).sort(), back.doc.content!.shows![wall]])
+      .toEqual([{ instance: wall, member: "S_display" }, { J_lift: 0.1 }, ["D_power_in", "D_video_in"], { S_display: { source: "page" } }]);
+    // the whole scene as the scene followed without the remove: the look, the screen's page, the cables' ends, the lift
+    expect(bare(back.doc)).toEqual(bare(followed));
+  });
+  test("a round moves the lock entries the history added as it does those it dropped: no old build stays named (I-2)", () => {
+    const { catalog, old, release } = renamed(), empty = newRoom("00000000-0000-4000-8000-0000000000f2", "E", library.catalog, "empty");
+    const added = roomCommand(empty, library.catalog, { id: "parts.add", args: { release: shipped("video-wall").id, part: "wall", x: 4, y: 4 } }).record;
+    expect(lockChangeOf(added.history.at(-1)!.lock)!.added.map(p => p.digest)).toEqual([old.digest]);
+    const round = currentBuilds(added, catalog).record;
+    expect(lockChangeOf(round.history.find(e => e.command === "parts.add")!.lock)!.added).toEqual([{ id: "video-wall@1", digest: release.digest }]);
+    expect(storedRecord(round).text).not.toContain(old.digest);
+  });
+  test("a lock entry the history carries whose release does not open here ends the history there, never moved (I-3)", () => {
+    const { catalog, release } = renamed(), others = library.shipped.filter(r => r.id !== "video-wall@1");
+    // the same installation, but the old wall's release is not in its store
+    const blind: RoomCatalog = { ...catalog, editions: openEditions(join(root, "blind-" + release.digest.slice(0, 8)), [...others, release]).editions };
+    let r = newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo");
+    const wall = wallOf(r);
+    r = roomCommand(r, library.catalog, { id: "pose.set", args: { instance: wall, member: "J_mount_height", value: 0.3, allowAssumed: true } }).record;
+    r = roomCommand(r, library.catalog, { id: "parts.remove", args: { part: wall } }).record;
+    expect(refusal(() => roomCommand(r, blind, { id: "undo" })).code).toBe("missing_release");
+    const round = currentBuilds(r, blind).record;
+    expect(round.history.some(e => e.command === "parts.remove" || e.command === "pose.set")).toBe(false);
+    expect(refusal(() => roomCommand(round, blind, { id: "undo" })).code).toBe("undo_unavailable");
+    expect(round.doc.parts[wall]).toBeUndefined();
+  });
+  test("an edition renamed: the priors and the carried entries of the history name it by its new id, and undo brings it back (m-2)", () => {
+    const { catalog, release } = renamed(), now = { ...release, id: "big-wall@1" }, base = catalog.editions;
+    // an installation on which video-wall@1 ships as big-wall@1 (the asset's earlier name): its current release is that
+    const editions: RoomEditions = { ...base, current: e => e === "video-wall@1" || e === now.id ? now : base.current(e),
+      open: pin => pin.id === now.id && pin.digest === now.digest ? { release: now } : base.open(pin) };
+    const moved: RoomCatalog = { ...catalog, editions };
+    let r = newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo");
+    const wall = wallOf(r);
+    r = roomCommand(r, library.catalog, { id: "pose.set", args: { instance: wall, member: "J_mount_height", value: 0.1, allowAssumed: true } }).record;
+    r = roomCommand(r, library.catalog, { id: "parts.remove", args: { part: wall } }).record;
+    const round = currentBuilds(r, moved).record, priors = round.history.flatMap(e => treePriors(e.before) ?? []).filter(p => idOfKey(p.key) === wall);
+    expect(priors.map(p => p.part!.is)).toEqual([now.id, now.id]);
+    expect(round.history.flatMap(e => lockChangeOf(e.lock)?.dropped ?? []).map(p => p.id)).toEqual([now.id]);
+    const back = roomCommand(round, moved, { id: "undo" }).record;
+    expect([(back.doc.parts[wall] as { is: string }).is, back.doc.lock.some(p => p.id === now.id)]).toEqual([now.id, true]);
   });
 });
 

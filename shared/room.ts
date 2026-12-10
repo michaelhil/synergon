@@ -179,8 +179,8 @@ export function currentBuild(catalog: Pick<RoomCatalog, "releases" | "shipped">,
   return same.find(r => !catalog.shipped || catalog.shipped.has(r.id)) ?? same.find(r => r.id === pin);
 }
 /** The releases of an installation's editions (server/room-releases.ts): each build of an edition frozen with its digest and
- *  a lock; the build's own pin is its second key (`build`). A stored scene names the releases it stands on by their pins
- *  ({id, digest}), beside its record (server/project-store.ts). */
+ *  a lock; the build's own pin is its second key (`build`). A scene locks the releases it stands on by their pins
+ *  ({id, digest}), in its `lock` (shared/scene.ts). */
 export interface RoomEditions {
   /** A pin verified: its release, or what is wrong with it. */
   open(pin: Pin): { release: Release } | { problem: string };

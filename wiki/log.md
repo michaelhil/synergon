@@ -2734,3 +2734,8 @@ go; then `bun run deploy --stored --copy-removed`.
   person's earlier state included; an earlier state that cannot follow ends the history there.
 - **A scene names its releases only in its lock**: step 4's `pins` beside the record are gone from scene and named-version
   files, and `store.house.pinned` with them ([workspaces, projects and scenes](50-implementation/workspaces-projects-scenes.md)).
+- **A part removed before housekeeping comes back right** (review of D): what the scene and its undo history hold of it
+  (who looks at it, what its screens show, where its cables end) follows its new release too, so an Undo after the round
+  brings it back with every name on the new build. The history no longer keeps old builds named after a round, and an
+  earlier state whose release does not open here ends the history instead of being moved
+  ([workspaces, projects and scenes](50-implementation/workspaces-projects-scenes.md)).

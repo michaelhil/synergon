@@ -2,7 +2,7 @@
 // package (shared/components/src/release.ts): what the asset's component.toml and the build's lifted view say, a lock of every
 // type it reaches, the GLB's checksum, the release format, and the build's own pin (<asset>@<version>#<build digest>) as its
 // second key (`build`), so that every pin a scene, a named version, a saved assessment or a package holds still resolves.
-// A stored scene names the releases it stands on (`pins`, beside its record in its file: server/project-store.ts). They are
+// A stored scene locks the releases it stands on (its `lock`, one entry per edition it uses: shared/scene.ts). They are
 // verified when the scene is opened; a pin that fails opens it read-only with a plain notice, and nothing is changed at read.
 // The releases lie in <archive>/releases/<digest>.json, inside the folder the housekeeping never reads for names; a release
 // goes with its build (the archive's discard).
@@ -148,9 +148,9 @@ export function servedReleases(catalog: Pick<RoomCatalog, "releases" | "editions
 /** What a scene's lock says when it is opened: nothing when it can be edited, else the plain notice that opens it read-only.
  *  Every entry must open and verify in this installation's release store, and its build must be here (`has`: a release
  *  whose build could not be loaded, REVIEW-D m4). */
-export function pinNotice(pins: Pin[] | undefined, editions: RoomEditions, has: (build: string) => boolean = () => true): string | undefined {
+export function pinNotice(pins: Pin[], editions: RoomEditions, has: (build: string) => boolean = () => true): string | undefined {
   const problems: string[] = [];
-  for (const pin of pins ?? []) {
+  for (const pin of pins) {
     const r = editions.open(pin);
     if ("problem" in r) problems.push(r.problem);
     else if (r.release.build && !has(r.release.build)) problems.push("the build of " + pin.id + " " + short(pin.digest) + " is not installed here");

@@ -14,7 +14,7 @@ import { assetRoles, loadRoomLibrary } from "./room-library.ts";
 import { openPublicRoomLibrary, releaseLibrary } from "./room-public-library.ts";
 import { addEmbedded, releasesFolder } from "./room-releases.ts";
 import { canonical, releaseDigest, type Release } from "../shared/components/src/index.ts";
-import { readStored, recordFrom } from "./test-stored.ts";
+import { readStored, followScene, recordFrom } from "./test-stored.ts";
 import { flatOf, newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 import type { TreePrior } from "./scene-edit.ts";
 
@@ -48,10 +48,6 @@ const pinTo = (s: RoomScene, asset: string, pin: string): RoomScene => {
 const demo = () => newRoom("00000000-0000-4000-8000-0000000000e1", "T", library.catalog, "demo");
 const bare = (s: RoomScene) => { const c = structuredClone(s); c.version = 0; for (const i of c.instances) i.release = ""; for (const p of c.people) { if (p.stand) p.stand.release = ""; if (p.sit) p.sit.release = ""; } return c; };
 /** A flat scene followed on the tree: the follow of its scene of parts, and the flat scene it then gives. */
-function followScene(scene: RoomScene, catalog: typeof library.catalog = library.catalog) {
-  const doc = recordFrom({ scene }, catalog.editions).doc, f = followDoc(doc, catalog);
-  return { ...f, scene: f.doc === doc ? scene : flatOf(f.doc, catalog.editions) };
-}
 const refusal = (f: () => unknown) => { try { f(); } catch (e) { if (e instanceof RoomError) return e; throw e; } throw new Error("accepted"); };
 
 describe("a scene on the current builds", () => {
@@ -324,6 +320,23 @@ describe("a round of housekeeping", () => {
     const replayed = await command("assessment.replay", { id: saved.result.saved.id });
     expect([replayed.ok, replayed.result.report]).toEqual([true, saved.result.report]);
     expect((await s.get("catalog")).releases.filter((r: { retained?: boolean }) => r.retained).map((r: { digest: string }) => r.digest)).toEqual([s.rig.digest]);
+    s.close();
+  }, 60_000);
+  test("a saved run whose scene's only use of an edition is a standing person, then a round: the build is kept, the replay the same (DESIGN-v6 section 7's gate scene, REVIEW-D-COMPLETE m-4)", async () => {
+    const s = await installation(), only = (await s.project("project.scene", { project: s.made.project, template: "empty" })).scene as string;
+    const command = (id: string, args: object = {}) => s.post("scenes/" + only + "/command", { id, args });
+    expect((await command("person.add", { stand: { x: 3, y: 3, heading: 0 } })).ok).toBe(true);
+    s.age(only);
+    const saved = await command("assessment.run", { saveName: "Standing" });
+    expect(saved.ok).toBe(true);
+    const file = s.under(join(s.dir, "projects")).find(f => f.endsWith("assessment.json"))!, text = readFileSync(file, "utf8");
+    expect(text).toContain(s.rig.digest);
+    expect(await s.api().tidy()).toMatchObject({ moved: 1, stay: 0, kept: 1, done: true });
+    // the scene is on the current release now; the run's build stays, and the run is unchanged
+    expect(JSON.parse(readFileSync(s.file(only), "utf8")).record.scene.lock.map((p: { digest: string }) => p.digest)).not.toContain(s.rig.release.digest);
+    expect([s.archived(s.rig.digest), readFileSync(file, "utf8")]).toEqual([true, text]);
+    const replayed = await command("assessment.replay", { id: saved.result.saved.id });
+    expect([replayed.ok, replayed.result.report]).toEqual([true, saved.result.report]);
     s.close();
   }, 60_000);
   test("named versions and embedded editions: the version moves too, a package's older build is dropped from the project when nothing names it", async () => {
