@@ -254,7 +254,13 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
       // Reading, evaluating and saving form one synchronous step after optional module loading.
       {
         const record = read(id);
-        const storage = { read: () => projects.readAssessment(id), write: (attachment: unknown) => projects.writeAssessment(id, attachment) };
+        // a scene that opens read-only (a release it names does not verify) has its assessments read, run and replayed, never
+        // saved or configured: what would be stored is refused like an edit
+        const storage = { read: () => projects.readAssessment(id), write: (attachment: unknown) => {
+          const why = projects.readOnly(id);
+          if (why) throw new RoomError("read_only", why, "Make a copy of the scene on an installation that has those releases.");
+          projects.writeAssessment(id, attachment);
+        } };
         try {
           const scene = { ...record.scene, id: projects.portableId(id) };
           const result = assessmentCommand(scene,catalog,wire,storage,{ standardsPath,publicMode });
@@ -364,14 +370,22 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
       return fail(500, "internal", "The room request could not be completed.");
     }
   }
-  let closed = false, house: House | undefined, round: Promise<House> | undefined;
-  /** One round of housekeeping (server/housekeeping.ts); the next is set when something is left to do. */
-  const tidy = () => round ??= keepHouse({ dataDir, catalog, store: projects, viewers: viewersOf, stopped: () => closed }).then(done => { house = done; round = undefined; if (!done.done) later(); return done; });
+  let closed = false, house: House | undefined, round: Promise<House> | undefined, rounds = 0, checking = false;
+  /** One round of housekeeping (server/housekeeping.ts); the next is set when something is left to do. After every round
+   *  the stored data's check runs again (when it ran at the start), so that /api/health says what the data is now, the first
+   *  conversion to releases included, and which round it follows (`selfCheck.round`, `house.round`): after every round, not only
+   *  one that wrote, so that a check after the deploy can wait for that number. Rounds repeat only while something is left. */
+  const tidy = () => round ??= keepHouse({ dataDir, catalog, store: projects, viewers: viewersOf, stopped: () => closed }).then(done => {
+    house = done; round = undefined; rounds++;
+    if (checking) void projects.selfCheck(LIMITS.selfCheckPauseMs, () => closed, rounds);
+    if (!done.done) later();
+    return done;
+  });
   const later = () => { if (!closed && houseAfterMs !== undefined) setTimeout(() => { if (!closed) void tidy(); }, houseAfterMs).unref?.(); };
   later();
   // on the public site not how much there was to move: that says how much the site is used
-  const health = () => ({ ...projects.health(), ...(house ? { house: publicMode ? { stay: house.stay, limited: house.limited, kept: house.kept, done: house.done, ...(house.stopped ? { stopped: house.stopped } : {}) } : house } : {}) });
+  const health = () => ({ ...projects.health(), ...(house ? { house: { ...(publicMode ? { stay: house.stay, limited: house.limited, kept: house.kept, done: house.done, ...(house.stopped ? { stopped: house.stopped } : {}) } : house), round: rounds } } : {}) });
   return { fetch, /** what was left out because it could not be read, as counts */ health, tidy,
-    selfCheck: () => projects.selfCheck(LIMITS.selfCheckPauseMs, () => closed),
+    selfCheck: () => { checking = true; return projects.selfCheck(LIMITS.selfCheckPauseMs, () => closed, rounds); },
     close() { closed = true; for (const stop of [...ends]) stop(); unlock(); } };
 }

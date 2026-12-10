@@ -131,24 +131,37 @@ export class ProjectStore {
   health() {
     const skipped:Record<Kind,number>={projects:0,scenes:0,workspaces:0,embedded:0}, c=this.checked;
     for(const kind of this.problems.values()) skipped[kind]++;
-    const selfCheck=c&&{...(this.publicMode?{}:{scenes:c.scenes}),unreadable:c.scenes-c.readable,missingEdition:c.missingEdition,readOnly:c.readOnly,done:c.done};
+    const selfCheck=c&&{...(this.publicMode?{}:{scenes:c.scenes,versions:c.versions}),unreadable:c.scenes+c.versions-c.readable,missingEdition:c.missingEdition,readOnly:c.readOnly,round:c.round,done:c.done};
     return {...(this.publicMode?{}:{projects:this.index.size,scenes:this.sceneCount()}),skipped,...(selfCheck?{selfCheck}:{})};
   }
-  private checked?:{scenes:number;readable:number;missingEdition:number;readOnly:number;done:boolean};
-  /** Opens every stored scene once, one at a time with a pause between, so that /api/health can say how many this release
-   *  reads before anyone asks for them. Changes nothing. */
-  async selfCheck(pauseMs:number,stopped:()=>boolean) {
-    const found:NonNullable<typeof this.checked>={scenes:0,readable:0,missingEdition:0,readOnly:0,done:false}, installed=new Set(this.catalog.releases.map(r=>r.id));
+  private checked?:{scenes:number;versions:number;readable:number;missingEdition:number;readOnly:number;round:number;done:boolean};
+  /** Opens every stored scene and named version once, one at a time with a pause between, so that /api/health can say how many
+   *  this release reads before anyone asks for them. Changes nothing. `round`: the housekeeping round it follows (0: the start;
+   *  room-api.ts runs it again after a round that wrote something). A check started later ends this one. */
+  async selfCheck(pauseMs:number,stopped:()=>boolean,round=0) {
+    const found:NonNullable<typeof this.checked>={scenes:0,versions:0,readable:0,missingEdition:0,readOnly:0,round,done:false}, installed=new Set(this.catalog.releases.map(r=>r.id));
     this.checked=found; this.registry();
+    const pause=()=>new Promise<void>(go=>setTimeout(go,pauseMs).unref?.()), over=()=>stopped() || this.checked!==found;
+    const look=(scene:Pick<RoomScene,"instances"|"people">,pins:Pin[]|undefined)=>{
+      found.readable++;
+      if(sceneReleases(scene).some(pin=>!installed.has(pin))) found.missingEdition++;
+      if(pinNotice(pins,this.catalog.editions)) found.readOnly++;
+    };
     for(const [ws,p] of [...this.owners]) {
-      await new Promise<void>(go=>setTimeout(go,pauseMs).unref?.());
-      if(stopped()) return;
+      await pause();
+      if(over()) return;
       if(this.owners.get(ws)!==p) continue;
       const stored=this.readable(p,ws); found.scenes++;
-      if(!stored) continue;
-      found.readable++;
-      if(sceneReleases(stored.record.scene).some(pin=>!installed.has(pin))) found.missingEdition++;
-      if(this.notice(stored)) found.readOnly++;
+      if(stored) look(stored.record.scene,stored.pins);
+    }
+    for(const p of [...this.index.values()]) for(const v of existsSync(join(p.dir,"versions"))?fileIds(join(p.dir,"versions")):[]) {
+      await pause();
+      if(over()) return;
+      found.versions++;
+      try {
+        const raw=JSON.parse(load(join(p.dir,"versions",v+".json")));
+        if(object(raw) && object(raw.scene) && Array.isArray(raw.scene.instances) && Array.isArray(raw.scene.people)) look(raw.scene as unknown as RoomScene,readPins(raw.pins));
+      } catch { /* counted as unreadable */ }
     }
     found.done=true;
   }
