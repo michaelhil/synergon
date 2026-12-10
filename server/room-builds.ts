@@ -7,19 +7,27 @@
 // through the new release's earlier names (`was`), each rename counted; an adjustment beyond a new limit is set to it and
 // counted. Nothing a person placed may get lost on the way, so a scene follows as a whole or not at all: not when a name it
 // holds is gone or retired, not when its person packages lack a posture, a tone or a control it uses. A build from before
-// releases (no release names it) follows by what the new release holds. Pure: the store writes (project-store.ts renew).
+// releases (no release names it) follows by what the new release holds. The undo history goes the same way: every prior
+// state passes through the same renames. Pure: the store writes (project-store.ts renew).
+//
+// One clamp: Synergon's own (fitPose), the rule every edit is held to (limitViolation: a ball joint's angles about its neutral),
+// which also holds for a build without a release. The package's follow is asked for the names, and refuses a value whose
+// new limit is in another unit; the values it would set are not used.
 import { isDeepStrictEqual } from "node:util";
-import { follow, type Release } from "../shared/components/src/index.ts";
+import { follow, type Pin, type Release } from "../shared/components/src/index.ts";
 import { AIM_LIMBS } from "../shared/person-aims.ts";
 import { limitViolation, type JointValue } from "../shared/pose.ts";
-import { cablingOf, portOf } from "../shared/room-cabling.ts";
+import { CABLING, cablingOf, portOf } from "../shared/room-cabling.ts";
 import { contentShapeOk } from "../shared/room-content.ts";
-import { currentBuild, editionOf, SEATED, STANDING, sceneReleases, type RoomCatalog, type RoomInstance, type RoomPerson, type RoomRelease, type RoomScene, type ScenePin } from "../shared/room.ts";
+import { currentBuild, editionOf, SEATED, STANDING, sceneReleases, type RoomCatalog, type RoomInstance, type RoomPerson, type RoomRelease, type RoomScene } from "../shared/room.ts";
 import { pinsFor } from "./room-releases.ts";
 import { ROOM_HISTORY, RoomError, validateInstance, validatePeople, type RoomRecord } from "./room-model.ts";
 
 type Find = (pin: string) => RoomRelease | undefined;
 type Named = "frame" | "port";
+/** What changed name on one placed asset: by kind, old name to new. */
+interface Renames { frame: Map<string, string>; port: Map<string, string>; property: Map<string, string> }
+const noRenames = (): Renames => ({ frame: new Map(), port: new Map(), property: new Map() });
 const stays = (why: string) => new RoomError("stays", why, "The scene keeps its builds.");
 const BALL = ["roll", "pitch", "yaw"] as const;
 /** What following counts: values set to a limit, names that changed, placed assets that went to another build. */
@@ -30,19 +38,19 @@ const zero = (): Counts => ({ limited: 0, renamed: 0, moved: 0 });
  *  release it comes from (the one the scene names, else the one the build stands for) and the one it goes to. An edition that
  *  ships no release (one a package brought, an installation without releases) goes to its current build, as before. */
 interface Step { now: RoomRelease; from?: Release; to?: Release }
-function stepOf(build: string, catalog: RoomCatalog, pins: ScenePin[]): Step | undefined {
-  const editions = catalog.editions, to = editions?.current(editionOf(build));
-  const now = to ? catalog.releases.find(r => to.keys.includes(r.id)) : currentBuild(catalog, build);
+function stepOf(build: string, catalog: RoomCatalog, pins: Pin[]): Step | undefined {
+  const editions = catalog.editions, to = editions.current(editionOf(build));
+  const now = to ? catalog.releases.find(r => r.id === to.build) : currentBuild(catalog, build);
   if (!now) return undefined;
-  const named = pins.map(p => editions?.open(p)).map(x => x && "release" in x ? x.release : undefined).find(r => r?.keys.includes(build));
-  const from = named ?? editions?.of(build);
+  const named = pins.map(p => editions.open(p)).map(x => "release" in x ? x.release : undefined).find(r => r?.build === build);
+  const from = named ?? editions.of(build);
   return { now, ...(from ? { from } : {}), ...(to ? { to } : {}) };
 }
 
 /** The scene with every name it holds of its placed assets besides their pose given to `rename`: people's aims at members,
  *  the screens that show content (frames), cable ends (ports). Returns a copy with the names `rename` returns. */
 function walkNames(scene: RoomScene, rename: (instance: string, kind: Named, name: string) => string): RoomScene {
-  const c = structuredClone(scene), at = (instance: string, name: string) => rename(instance, "frame", name);
+  const c = structuredClone({ ...scene, people: scene.people ?? [] }), at = (instance: string, name: string) => rename(instance, "frame", name);
   const target = (t: unknown) => {
     if (t && typeof t === "object" && "instance" in t && "member" in t) { const x = t as { instance: string; member: string }; x.member = at(x.instance, x.member); }
   };
@@ -95,8 +103,8 @@ function fitPose(pose: RoomInstance["pose"], release: RoomRelease, what: string,
 
 /** One placed asset followed: on its new build, its pose under the new names and limits, and the renames of the other names
  *  the scene holds of it (`held`). The same object when it stays. Throws `stays` with what is gone. */
-function followInstance(i: RoomInstance, catalog: RoomCatalog, pins: ScenePin[], held: { kind: Named; name: string }[], count: Counts) {
-  const renames = { frame: new Map<string, string>(), port: new Map<string, string>() };
+function followInstance(i: RoomInstance, catalog: RoomCatalog, pins: Pin[], held: { kind: Named; name: string }[], count: Counts) {
+  const renames = noRenames();
   const step = stepOf(i.release, catalog, pins);
   if (!step) throw stays(i.id + ": " + editionOf(i.release) + " is not shipped any more");
   if (step.now.id === i.release && (!step.to || !step.from || step.from.digest === step.to.digest)) return { instance: i, renames };
@@ -107,18 +115,19 @@ function followInstance(i: RoomInstance, catalog: RoomCatalog, pins: ScenePin[],
     const values = Object.fromEntries(Object.entries(i.pose).flatMap(([id, v]) => Array.isArray(v) ? BALL.map((b, k) => [id + "." + b, v[k]!]) : [[id, v]]));
     const f = follow(from, step.to, { names: held, values });
     if (f.refused.length) throw stays(i.id + ": " + f.refused.slice(0, 5).join(", "));
-    count.renamed += f.counts.renamed; count.limited += f.counts.clamped;
+    count.renamed += f.counts.renamed;
     for (const [key, name] of Object.entries(f.renamed)) {
       const at = key.indexOf(":"), kind = key.slice(0, at), old = key.slice(at + 1);
-      if (kind === "frame" || kind === "port") renames[kind].set(old, name);
+      if (kind === "frame" || kind === "port" || kind === "property") renames[kind].set(old, name);
     }
     const now = (n: string) => f.renamed["property:" + n] ?? n;
     pose = {};
     for (const [id, v] of Object.entries(i.pose)) {
-      if (!Array.isArray(v)) { pose[now(id)] = f.values[now(id)] as number; continue; }
+      if (!Array.isArray(v)) { pose[now(id)] = v; continue; }
       const parts = BALL.map(b => now(id + "." + b)), joint = parts[0]!.slice(0, -".roll".length);
       if (!parts.every((p, k) => p === joint + "." + BALL[k])) throw stays(i.id + ": the three angles of " + id + " are not one joint on the current build");
-      pose[joint] = parts.map(p => f.values[p] as number) as JointValue;
+      if (joint !== id) renames.property.set(id, joint);
+      pose[joint] = v;
     }
   }
   if (step.now.id === i.release && isDeepStrictEqual(pose, i.pose)) return { instance: i, renames };
@@ -126,7 +135,7 @@ function followInstance(i: RoomInstance, catalog: RoomCatalog, pins: ScenePin[],
   return { instance: { ...i, release: step.now.id, pose: fitPose(pose, step.now, i.id, count) }, renames };
 }
 /** A person on the person packages of the current build. `host`: the release it sits at, for a person at a station. */
-function movePerson(p: RoomPerson, host: RoomRelease | undefined, catalog: RoomCatalog, pins: ScenePin[], count: Counts): RoomPerson {
+function movePerson(p: RoomPerson, host: RoomRelease | undefined, catalog: RoomCatalog, pins: Pin[], count: Counts): RoomPerson {
   const own = p.stand?.release ?? p.sit?.release, now = own === undefined ? host : stepOf(own, catalog, pins)?.now;
   if (own !== undefined && !now) throw stays(p.id + ": " + editionOf(own) + " is not shipped any more");
   const moved: RoomPerson = { ...p, ...(p.stand ? { stand: { ...p.stand, release: now!.id } } : {}), ...(p.sit ? { sit: { ...p.sit, release: now!.id } } : {}) };
@@ -157,12 +166,13 @@ function unresolved(scene: RoomScene, find: Find): Set<string> {
 /** The scene followed to the current releases (the same object when it is on them), the pins it then names (undefined when a
  *  build of it has no release), and what was counted. Throws `stays` with the reason when it cannot follow without losing
  *  something. `pins`: the releases it names now. */
-export function followScene(scene: RoomScene, catalog: RoomCatalog, pins: ScenePin[] = []): { scene: RoomScene; pins: ScenePin[] | undefined; counts: Counts } {
+export function followScene(scene: RoomScene, catalog: RoomCatalog, pins: Pin[] = []): { scene: RoomScene; pins: Pin[]; counts: Counts; renames: Map<string, Renames> } {
   const count = zero(), find: Find = pin => catalog.releases.find(r => r.id === pin), held = heldNames(scene);
   const steps = scene.instances.map(i => followInstance(i, catalog, pins, held.get(i.id) ?? [], count));
   const own = scene.people.map(p => p.stand?.release ?? p.sit?.release).filter((b): b is string => b !== undefined);
-  if (steps.every((s, n) => s.instance === scene.instances[n]) && own.every(b => stepOf(b, catalog, pins)?.now.id === b)) return { scene, pins: pinsFor(scene, catalog), counts: count };
-  const instances = steps.map(s => s.instance), renames = new Map(scene.instances.map((i, n) => [i.id, steps[n]!.renames]));
+  const renames = new Map(scene.instances.map((i, n) => [i.id, steps[n]!.renames]));
+  if (steps.every((s, n) => s.instance === scene.instances[n]) && own.every(b => stepOf(b, catalog, pins)?.now.id === b)) return { scene, pins: pinsFor(scene, catalog.editions), counts: count, renames };
+  const instances = steps.map(s => s.instance);
   const renamed = walkNames({ ...scene, instances }, (instance, kind, name) => renames.get(instance)?.[kind].get(name) ?? name);
   const host = (p: RoomPerson) => { const i = instances.find(x => x.id === p.seat); return i && find(i.release); };
   const moved: RoomScene = { ...renamed, people: renamed.people.map(p => movePerson(p, host(p), catalog, pins, count)) };
@@ -174,23 +184,20 @@ export function followScene(scene: RoomScene, catalog: RoomCatalog, pins: SceneP
   // The rules every edit is held to. The people are not solved here: one solve takes up to a second on a cold server, and the
   // current packages are the ones every other person is drawn from.
   try { for (const i of moved.instances) validateInstance(moved, catalog, i); validatePeople(moved, catalog); } catch (e) { throw stays(e instanceof Error ? e.message : String(e)); }
-  return { scene: moved, pins: pinsFor(moved, catalog), counts: count };
-}
-/** The scene on the current builds, and how many values were set to a limit (without its pins). */
-export function moveScene(scene: RoomScene, catalog: RoomCatalog): { scene: RoomScene; limited: number } {
-  const { scene: moved, counts } = followScene(scene, catalog);
-  return { scene: moved, limited: counts.limited };
+  return { scene: moved, pins: pinsFor(moved, catalog.editions), counts: count, renames };
 }
 
 /** The undo history on the current builds, so that no undo step can bring an older one back: every stored prior state is moved
- *  like the scene. A step that went only from one build of an edition to another changes nothing any more and is no longer
- *  offered (its entry stays under a key no release undoes, because a history has no gaps). At a prior state that cannot be
- *  moved the history ends: that entry and the older ones go. */
-function moveHistory(record: RoomRecord, scene: RoomScene, catalog: RoomCatalog, pins: ScenePin[]): RoomRecord["history"] {
-  const count = zero(), out: RoomRecord["history"] = [];
+ *  like the scene, through the same renames (the names the scene holds of each asset, its adjustments, the members people
+ *  aim at, the screens with content, the cable ends). A step that went only from one build of an edition to another changes
+ *  nothing any more and is no longer offered (its entry stays under a key no release undoes, because a history has no gaps).
+ *  At a prior state that cannot be moved the history ends: that entry and the older ones go. */
+function moveHistory(record: RoomRecord, scene: RoomScene, catalog: RoomCatalog, pins: Pin[], renames: Map<string, Renames>): RoomRecord["history"] {
+  const count = zero(), out: RoomRecord["history"] = [], held = heldNames(record.scene);
+  const renamed = (part: Partial<RoomScene>) => walkNames({ ...scene, people: [], content: undefined, layers: undefined, ...part }, (instance, kind, name) => renames.get(instance)?.[kind].get(name) ?? name);
   // each asset as it was after the entry being looked at, from the newest entry back
   const after = new Map<string, RoomInstance | null>(record.scene.instances.map(i => ["instance/" + i.id, i]));
-  const move = (i: RoomInstance | null | undefined) => i ? followInstance(i, catalog, pins, [], count).instance : null;
+  const move = (i: RoomInstance | null | undefined) => i ? followInstance(i, catalog, pins, held.get(i.id) ?? [], count).instance : null;
   try {
     for (const e of [...record.history].reverse()) {
       if (e.key.startsWith("instance/")) {
@@ -199,14 +206,19 @@ function moveHistory(record: RoomRecord, scene: RoomScene, catalog: RoomCatalog,
         if (before && now && before.release !== now.release && isDeepStrictEqual(next, move(now))) out.push({ version: e.version, command: e.command, key: "same-build/" + e.key, before: null });
         else out.push(next === before ? e : { ...e, before: next });
       } else if (e.key.startsWith("person/") && e.before) {
-        const p = e.before as RoomPerson, seat = scene.instances.find(i => i.id === p.seat);
+        const p = renamed({ people: [e.before as RoomPerson] }).people[0]!, seat = scene.instances.find(i => i.id === p.seat);
         out.push({ ...e, before: movePerson(p, seat && catalog.releases.find(r => r.id === seat.release), catalog, pins, count) });
       } else if (e.key === "poses") {
         out.push({ ...e, before: (e.before as { instance: string; pose: RoomInstance["pose"] }[]).map(row => {
           const i = scene.instances.find(x => x.id === row.instance), key = "instance/" + row.instance, then = after.get(key), release = i && catalog.releases.find(r => r.id === i.release);
           if (then) after.set(key, { ...then, pose: row.pose });
-          return release ? { ...row, pose: fitPose(row.pose, release, row.instance, count) } : row;
+          const names = renames.get(row.instance)?.property, pose = names?.size ? Object.fromEntries(Object.entries(row.pose).map(([k, v]) => [names.get(k) ?? k, v])) : row.pose;
+          return release ? { ...row, pose: fitPose(pose, release, row.instance, count) } : row;
         }) });
+      } else if (e.key === "content" && e.before) {
+        out.push({ ...e, before: renamed({ content: e.before as RoomScene["content"] }).content as typeof e.before });
+      } else if (e.key === "layer/" + CABLING && e.before) {
+        out.push({ ...e, before: renamed({ layers: { [CABLING]: e.before } }).layers![CABLING] as typeof e.before });
       } else out.push(e);
     }
   } catch (e) { if (!(e instanceof RoomError)) throw e; }
@@ -216,9 +228,9 @@ function moveHistory(record: RoomRecord, scene: RoomScene, catalog: RoomCatalog,
 /** A stored record followed to the current releases: the scene as one new revision (an entry that Undo does not offer), its
  *  history moved with it, and the pins it then names. The same record when nothing of it moved. Throws `stays` when the
  *  scene cannot follow. `pins`: the releases the scene names now. */
-export function currentBuilds(record: RoomRecord, catalog: RoomCatalog, pins: ScenePin[] = []): { record: RoomRecord; pins: ScenePin[] | undefined; limited: number; counts: Counts } {
-  const { scene, pins: next, counts } = followScene(record.scene, catalog, pins), moved = scene !== record.scene;
-  let history = moveHistory(record, scene, catalog, pins);
+export function currentBuilds(record: RoomRecord, catalog: RoomCatalog, pins: Pin[] = []): { record: RoomRecord; pins: Pin[]; limited: number; counts: Counts } {
+  const { scene, pins: next, counts, renames } = followScene(record.scene, catalog, pins), moved = scene !== record.scene;
+  let history = moveHistory(record, scene, catalog, pins, renames);
   if (!moved && isDeepStrictEqual(history, record.history)) return { record, pins: next, limited: 0, counts };
   const version = record.scene.version + (moved ? 1 : 0), cut = history.length < record.history.length;
   if (moved) history = [...history, { version, command: "builds.current", key: "builds", before: null }].slice(-ROOM_HISTORY);
