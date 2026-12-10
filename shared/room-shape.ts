@@ -19,7 +19,7 @@ export interface OpeningSpan { wall: RoomWall; from: number; to: number; a: XY; 
 /** The rules of every room's walls and openings where the scene sets nothing (runtime-scene.toml [room]). */
 export interface RoomRules {
   wall_thickness: number; wall_thickness_share: number; window_sill_share: number; window_head_share: number;
-  door_head_share: number; door_head_max: number; double_door: number; fit_tolerance: number;
+  door_head_share: number; door_head_max: number; window_sash_share: number; double_door: number; fit_tolerance: number;
   outline_points: [number, number]; outline_side: number;
 }
 export const ROOM_RULES = (stripRuntime(raw) as { room: RoomRules }).room;
@@ -149,10 +149,13 @@ export function openingProblem(room: Room, key: "door" | "window", opening: Room
   if (span.from < -1e-9 || span.to > span.wall.length + 1e-9) return "The " + key + " must fit within the wall width.";
   return null;
 }
-/** An outline scaled to a new box (when a room's width or depth changes). */
+/** An outline scaled to a new box (when a room's width or depth changes), on the nanometre grid (clean). A corner on the
+ *  box's far side goes exactly to the new size and one at 0 stays 0, so the outline always spans its box and those corners
+ *  come back exactly after any walk of resizes; a corner inside the box comes back to within about 1e-7 m, as each scale
+ *  builds on the last. */
 export function scaleOutline(outline: XY[], from: [number, number], to: [number, number]): XY[] {
-  const r = (n: number) => Math.round(n * 1e6) / 1e6;
-  return outline.map(([x, y]) => [r(x * to[0] / from[0]), r(y * to[1] / from[1])]);
+  const s = (v: number, k: 0 | 1) => v === from[k] ? to[k] : clean(v * to[k] / from[k]);
+  return outline.map(([x, y]) => [s(x, 0), s(y, 1)]);
 }
 
 // ---- the room of a scene of parts (synergon-scene/1, step 5) ------------------------------------------------------------
@@ -202,9 +205,10 @@ export function shapeRuns(shape: RoomShape, wall: ShapeWall, rules: RoomRules = 
 /** Why a room's walls and openings are not as they must be: its outline (when it has one) a room's, each opening on its
  *  wall within the tolerance, under the ceiling, a window's head above its sill, no two overlapping on one wall, and at
  *  least one door. */
-export function shapeProblems(room: RoomPart, shape: RoomShape = roomShape(room), rules: RoomRules = ROOM_RULES): string[] {
-  const out: string[] = [], tol = rules.fit_tolerance;
-  if (room.outline) { const why = outlineProblem(room.outline, room.width, room.depth); if (why) out.push(why); }
+export function shapeProblems(room: RoomPart, given?: RoomShape, rules: RoomRules = ROOM_RULES): string[] {
+  // the outline first: a malformed one is reported, and the walls are not built from it
+  if (room.outline !== undefined) { const why = outlineProblem(room.outline, room.width, room.depth); if (why) return [why]; }
+  const out: string[] = [], tol = rules.fit_tolerance, shape = given ?? roomShape(room, rules);
   for (const w of shape.walls) if (!(w.thickness > 0)) out.push(w.id + ": a wall's thickness is above 0");
   for (const o of shape.openings) {
     if (!(o.width > 0) || !(o.from >= -tol) || !(o.to <= o.wall.length + tol)) out.push(o.id + " does not fit " + o.wall.id + " (" + clean(o.wall.length) + " m long)");
@@ -247,13 +251,18 @@ export function resizeRoom(room: RoomPart, patch: RoomPatch, rules: RoomRules = 
   if (![width, depth, height].every(n => Number.isFinite(n) && n > 0)) return { problem: "A room's width, depth and height are above 0." };
   // a new outline brings its own box unless the same change states one; a box change scales the outline with it
   let outline = patch.outline === null ? undefined : patch.outline ?? room.outline;
-  let w = width, d = depth;
-  if (patch.outline) { if (patch.width === undefined) w = Math.max(...patch.outline.map(p => p[0])); if (patch.depth === undefined) d = Math.max(...patch.outline.map(p => p[1])); }
+  // sizes on the nanometre grid, as offsets are, before the outline is scaled: with every input on it, a measured offset
+  // is exact, so nothing drifts
+  let w = clean(width), d = clean(depth);
+  if (patch.outline !== undefined && patch.outline !== null) {
+    const corners: unknown[] = Array.isArray(patch.outline) ? patch.outline : [], far = (k: 0 | 1) => Math.max(...corners.map(p => Array.isArray(p) ? p[k] : NaN));
+    const why = outlineProblem(patch.outline, patch.width ?? far(0), patch.depth ?? far(1));
+    if (why) return { problem: why };
+    if (patch.width === undefined) w = clean(Math.max(...patch.outline.map(p => p[0]))); if (patch.depth === undefined) d = clean(Math.max(...patch.outline.map(p => p[1])));
+  }
   else if (outline && (w !== room.width || d !== room.depth)) outline = scaleOutline(outline, [room.width, room.depth], [w, d]);
   if (outline) { const why = outlineProblem(outline, w, d); if (why) return { problem: why }; }
   const { parts: _, outline: _o, ...own } = room;
-  // sizes on the nanometre grid, as offsets are: with every input on it, a measured offset is exact, so nothing drifts
-  w = clean(w); d = clean(d);
   const next: RoomPart = { ...own, width: w, depth: d, height, ...(outline && { outline: outline.map(([x, y]) => [x, y] as [number, number]) }), parts: {} };
   const before = roomWalls(room), after = roomWalls(next), same = before.length === after.length, dropped: string[] = [];
   const named = patch.openings ?? {}, places = placeOf(room);
@@ -279,6 +288,7 @@ export function resizeRoom(room: RoomPart, patch: RoomPatch, rules: RoomRules = 
   if (!same) for (const [id, wall] of Object.entries(room.parts ?? {})) if (wall.thickness !== undefined) dropped.push(id + " thickness " + wall.thickness);
   // thickness: by wall, or the room's one value
   for (const [id, v] of Object.entries(patch.walls ?? {})) {
+    if (!v || typeof v !== "object" || v.thickness === undefined) return { problem: "A wall's change is { thickness: <metres above 0> or null for the rule }." };
     if (v.thickness !== null && !(Number.isFinite(v.thickness) && v.thickness > 0)) return { problem: "A wall's thickness is above 0 (metres), or null for the rule." };
     if (id === "*") { if (v.thickness === null) delete next.wall_thickness; else next.wall_thickness = v.thickness; continue; }
     const part = next.parts[id];

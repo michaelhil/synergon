@@ -1014,9 +1014,9 @@ export class RoomOrbit {
       // the outer corners are closed by running each wall on to where its outer face meets its neighbour's
       const turn = (a: RoomWall, b: RoomWall) => Math.atan2(a.along[0] * b.along[1] - a.along[1] * b.along[0], a.along[0] * b.along[0] + a.along[1] * b.along[1]);
       const before = Math.max(0, t * Math.tan(turn(walls[(wall.index + n - 1) % n], wall) / 2)), after = Math.max(0, t * Math.tan(turn(wall, walls[(wall.index + 1) % n]) / 2));
-      for (const [from, to] of wallRuns(r, wall)) part(g, from < 1e-9 ? -before : from, to > wall.length - 1e-9 ? wall.length + after : to, 0, h, plaster);
+      for (const [from, to] of wallRuns(r, wall)) part(g, from < R.fit_tolerance ? -before : from, to > wall.length - R.fit_tolerance ? wall.length + after : to, 0, h, plaster);
       if (win?.wall.index === wall.index) {
-        const a = win.from, b = win.to, sash = t * .34;
+        const a = win.from, b = win.to, sash = t * R.window_sash_share;
         part(g, a, b, 0, sill, plaster); part(g, a, b, head, h, plaster);
         for (const y of [sill, head - sash]) part(g, a, b, y, y + sash, trim);
         for (const x of [a, (a + b) / 2 - sash / 2, b - sash]) part(g, x, x + sash, sill, head, trim);

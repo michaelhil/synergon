@@ -3,6 +3,7 @@
 // installed releases (the lock's releases, the frames and ports they offer, poses, seats) the server checks against them.
 import { ends } from "./components/src/place.ts";
 import { CABLING_LIMITS, CABLING_PATTERNS } from "./room-cabling.ts";
+import { outlineProblem } from "./room-shape.ts";
 import { FLOOR, PART_ID, reserved, ROOM, sceneTree, wallId, type SceneDoc } from "./scene.ts";
 import { ROOM_PEOPLE_MAX as PEOPLE_MAX } from "./room.ts";
 
@@ -65,8 +66,11 @@ export function formProblems(scene: SceneDoc): string[] {
       if (!finite(p.width, p.depth, p.height) || !(p.width > 0 && p.depth > 0 && p.height > 0)) say("width, depth and height are metres above 0");
       if (p.wall_thickness !== undefined && !(finite(p.wall_thickness) && p.wall_thickness > 0)) say("wall_thickness is metres above 0");
       if (p.raised_floor !== undefined && !(plain(p.raised_floor) && finite(p.raised_floor.void) && p.raised_floor.void >= 0 && Object.keys(p.raised_floor).length === 1)) say("raised_floor is { void: <metres> }");
-      const n = Array.isArray(p.outline) ? p.outline.length : 4, walls = Object.keys(plain(p.parts) ? p.parts : {});
-      if (walls.length !== n || walls.some((w, k) => w !== wallId(k))) say("the room has one wall per edge, wall-0 to wall-" + (n - 1) + ", in order");
+      // the outline's form first (an empty list, a text, a point that is no pair: one message each), then one wall per edge
+      const bad = p.outline === undefined ? null : outlineProblem(p.outline, p.width, p.depth);
+      if (bad) say(bad);
+      const n = p.outline === undefined ? 4 : Array.isArray(p.outline) ? p.outline.length : 0, walls = Object.keys(plain(p.parts) ? p.parts : {});
+      if (!bad && (walls.length !== n || walls.some((w, k) => w !== wallId(k)))) say("the room has one wall per edge, wall-0 to wall-" + (n - 1) + ", in order");
       if (p.at !== undefined) say("the room is not placed: it is the frame everything else is in");
     } else if (kind === "wall") {
       if (p.thickness !== undefined && !(finite(p.thickness) && p.thickness > 0)) say("thickness is metres above 0");

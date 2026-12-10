@@ -40,5 +40,14 @@ describe("the bridge", () => {
     const seated = back.people.filter(p => p.seat !== undefined).map(p => p.seat!), order = back.instances.map(i => i.id);
     expect(seated).toEqual([...seated].sort((a, b) => order.indexOf(a) - order.indexOf(b)));
     expect(back.people.findIndex(p => p.stand)).toBe(back.people.some(p => p.stand) ? seated.length : -1);
+  });  test("refuses what it cannot carry over: two parts with one id, a room without a door (REVIEW-BC-2 b2, b4)", () => {
+    const flat = newRoom("00000000-0000-4000-8000-0000000000c1", "T", catalog, "small").scene;
+    const clash = structuredClone(flat), person = clash.people[0]!;
+    person.id = clash.instances[0]!.id;
+    expect(() => sceneDocOf(clash, catalog.editions)).toThrow("Two parts of the scene are called " + person.id);
+    const doc = sceneDocOf(flat, catalog.editions);
+    for (const wall of Object.values((doc.parts.room as { parts: Record<string, { parts?: Record<string, { kind: string }> }> }).parts))
+      for (const [id, o] of Object.entries(wall.parts ?? {})) if (o.kind === "door") delete wall.parts![id];
+    expect(() => roomSceneOf(doc, lockBuild(catalog.editions))).toThrow("has no door");
   });
 });

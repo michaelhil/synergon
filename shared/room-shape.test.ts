@@ -21,7 +21,7 @@ const ok = (r: ReturnType<typeof resizeRoom>) => { if ("problem" in r) throw new
 describe("the rules", () => {
   test("the records hold the numbers the release before step 5 drew with", () => {
     const { outline_points, ...rest } = ROOM_RULES;
-    expect(rest).toEqual({ wall_thickness: 0.10, wall_thickness_share: 0.018, window_sill_share: 0.34, window_head_share: 0.77, door_head_share: 0.82, door_head_max: 2.4, double_door: 1.8, fit_tolerance: 1e-9, outline_side: 0.2 });
+    expect(rest).toEqual({ wall_thickness: 0.10, wall_thickness_share: 0.018, window_sill_share: 0.34, window_head_share: 0.77, door_head_share: 0.82, door_head_max: 2.4, window_sash_share: 0.34, double_door: 1.8, fit_tolerance: 1e-9, outline_side: 0.2 });
     expect(outline_points).toEqual([3, 32]);
   });
 });
@@ -91,6 +91,38 @@ describe("resizeRoom", () => {
     for (let k = 0; k < 3000; k++) r = ok(resizeRoom(r, { width: 8 + random() * 3 + 1e-12 * random(), depth: 6 + random() * 2 + 1e-12 * random() })).room;
     expect(ok(resizeRoom(r, { width: 8, depth: 6 })).room).toEqual(start);
   });
+  test("an outline room: thousands of resizes, off the grid or in millimetres, never refuse, and the outline and the door come back", () => {
+    for (const grid of [0, 1000]) {
+      let seed = 7;
+      const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+      const size = (base: number, spread: number) => { const v = base + random() * spread + 1e-12 * random(); return grid ? Math.round(v * grid) / grid : v; };
+      const start = outlined();
+      let r = start;
+      for (let k = 0; k < 3000; k++) r = ok(resizeRoom(r, { width: size(11.5, 5), depth: size(10, 4) })).room;
+      const back = ok(resizeRoom(r, { width: start.width, depth: start.depth })).room;
+      expect([back.width, back.depth]).toEqual([start.width, start.depth]);
+      // a corner at 0 or on the box's far side comes back exactly, one inside the box to within 1e-7 m (each scale builds on the last)
+      back.outline!.forEach(([x, y], k) => {
+        const [x0, y0] = start.outline![k]!;
+        for (const [v, v0, far] of [[x, x0, start.width], [y, y0, start.depth]] as const) {
+          if (v0 === 0 || v0 === far) expect(v).toBe(v0); else expect(Math.abs(v - v0)).toBeLessThan(1e-7);
+        }
+      });
+      const offset = (room: RoomPart) => room.parts["wall-0"]!.parts!["door-1"]!.at.pos[0];
+      expect(Math.abs(offset(back) - offset(start))).toBeLessThan(1e-7);
+    }
+  });
+  test("a malformed outline is reported, never thrown on", () => {
+    for (const outline of [[1, 2, 3, 4], "abcd", [[0, 0], null, [8, 6], [0, 6]], []]) {
+      const r = { ...box(), outline } as unknown as RoomPart;
+      let found: string[] = [];
+      expect(() => { found = shapeProblems(r); }).not.toThrow();
+      expect(found.length).toBe(1);
+      expect(found[0]).toMatch(/^(The outline needs 3 to 32 points|Each outline point is \[x, y\] in metres)\.$/);
+      expect(resizeRoom(box(), { outline: outline as never })).toHaveProperty("problem");
+    }
+    expect(resizeRoom(box(), { walls: { "wall-0": null as never } })).toEqual({ problem: "A wall's change is { thickness: <metres above 0> or null for the rule }." });
+  });
   test("no drift: a room resized back and forth many times stores the offsets it started with", () => {
     let r = box();
     for (let k = 0; k < 40; k++) r = ok(resizeRoom(r, { width: k % 2 ? 8 : 8 + 0.1 * (k + 1) / 3 })).room;
@@ -159,6 +191,13 @@ describe("an opening's design decision", () => {
     // the north wall runs east to west; seen from inside, its left end is the west corner, 3 m from the window
     expect(openingDecision(before)).toEqual({ id: "window-1", label: "window-1", value: "2.00 m wide, wall 2, 3.00 m from its left end (seen from inside)", basis: "5.00, 6.00 – 3.00, 6.00" });
     expect(openingDecision(after)).toEqual(openingDecision(before));
+  });  test("an opening flush at its wall's far end is 0.00 m from that end, never -0.00", () => {
+    // a window on the octagon's east wall, flush at its far end: its length less its end is a float's breadth below 0 (-4e-16)
+    const r = outlined(), w = roomShape(r).walls[3]!, width = w.length * 0.2;
+    r.parts["wall-3"] = { kind: "wall", parts: { "window-9": window_(w.length - width, width) } };
+    const o = roomShape(r).openings.find(o => o.id === "window-9")!;
+    expect(o.wall.length - o.to).toBeLessThan(0);
+    expect(openingDecision(roomShape(r).openings.find(o => o.id === "window-9")!).value).toMatch(/, 0\.00 m from its left end/);
   });
 });
 

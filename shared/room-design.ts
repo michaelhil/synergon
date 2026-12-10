@@ -18,7 +18,7 @@
 // wall changed), the decision counts as unchecked again and says what it was. Values are formatted here, once, with fixed
 // decimals, so that the rounding is the tolerance and the server and the viewer agree.
 import { editionOf, roomPoint, type RoomInstance, type RoomJoint, type RoomRelease, type RoomScene } from "./room.ts";
-import { openingSpan, roomOutline, roomWalls, type RoomWall, type ShapeOpening, type XY } from "./room-shape.ts";
+import { clean, openingSpan, roomOutline, roomWalls, type RoomWall, type ShapeOpening, type XY } from "./room-shape.ts";
 import type { JointValue } from "./pose.ts";
 import { adjWords } from "./words.ts";
 import { DESIGN, ROOM_OBJECT } from "./room-design-names.ts";
@@ -115,7 +115,7 @@ function placement(i: RoomInstance, r: RoomRelease, walls: readonly RoomWall[]):
  *  the opening's far end (the stored offset runs from the wall's first corner, its right end seen from inside). */
 export function openingDecision(o: ShapeOpening): Decision {
   const end = (p: XY) => p[0].toFixed(2) + ", " + p[1].toFixed(2);
-  return { id: o.id, label: o.label ?? o.id, value: m(o.width) + " wide, wall " + o.wall.index + ", " + m(o.wall.length - o.to) + " from its left end (seen from inside)", basis: end(o.a) + " – " + end(o.b) };
+  return { id: o.id, label: o.label ?? o.id, value: m(o.width) + " wide, wall " + o.wall.index + ", " + m(Math.max(0, clean(o.wall.length - o.to))) + " from its left end (seen from inside)", basis: end(o.a) + " – " + end(o.b) };
 }
 
 /** Every object of the scene (each placed asset whose build is known, and the room) with its decisions. */
