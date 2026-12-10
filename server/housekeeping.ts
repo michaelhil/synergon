@@ -26,8 +26,10 @@ export interface House {
   /** Why the round ended early, if it did. */
   stopped?: "disk" | "error";
   /** A release record could not be read, so no build was deleted: a record that cannot be read cannot say which build it
-   *  names (DESIGN-v6 section 7, REVIEW-D B2). The round is not done until it can be read or is removed; the records are read
-   *  again at every round, so a repaired one counts at the next round, without a restart (REVIEW-D-2 m-g). */
+   *  names (DESIGN-v6 section 7, REVIEW-D B2). No scene was followed either: a scene whose history carries that release would
+   *  have its history ended there, for a fault that may be repaired (REVIEW-D-COMPLETE-2 m-d). The round is not done until
+   *  it can be read or is removed; the records are read again at every round, so a repaired one counts at the next round,
+   *  without a restart (REVIEW-D-2 m-g). */
   unread: boolean;
   done: boolean;
 }
@@ -49,8 +51,9 @@ export async function keepHouse(o: { dataDir: string; catalog: RoomCatalog; stor
     // with release E's first round, and this line with the release after it
     for (const name of readdirSync(dataDir)) if (/^\.?before-/.test(name)) { rmSync(join(dataDir, name), { recursive: true, force: true }); log({ deleted: name }); }
     // the release records not yet read are read again first (REVIEW-D-2 m-g): one repaired while the server runs counts in
-    // this round, for the scenes it opens as for the names it gives
-    archive.releases();
+    // this round, for the scenes it opens as for the names it gives. While one cannot be read, nothing moves and nothing is
+    // deleted (REVIEW-D-COMPLETE-2 m-d): a scene whose history carries its release would lose its undo there for good.
+    if (archive.releases().skipped > 0) { house.unread = true; house.kept = archive.old().length; log({ house }); return house; }
     for (const item of store.renewals()) {
       await pause();
       if (stopped()) return house;

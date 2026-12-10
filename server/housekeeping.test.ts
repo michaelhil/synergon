@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Manifest } from "../shared/manifest.ts";
-import { currentBuild, sceneReleases, type RoomInstance, type RoomScene } from "../shared/room.ts";
+import { editionOf, sceneReleases, type RoomInstance, type RoomScene } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
 import { currentBuilds, followDoc } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
@@ -74,8 +74,9 @@ describe("a scene on the current builds", () => {
     expect(was).toEqual(before);
     expect(start.doc).toEqual(startDoc);
     expect(bareDoc(record.doc)).toEqual(bareDoc(start.doc));
-    expect(releasesIn(view(start)).every(p => currentBuild(library.catalog, p)!.id === p)).toBe(false);
-    expect(releasesIn(view(record)).every(p => currentBuild(library.catalog, p)!.id === p)).toBe(true);
+    const isCurrent = (p: string) => library.catalog.editions.current(editionOf(p))?.build === p;
+    expect(releasesIn(view(start)).every(isCurrent)).toBe(false);
+    expect(releasesIn(view(record)).every(isCurrent)).toBe(true);
     expect([record.doc.version, record.history.map(e => e.command)]).toEqual([1, ["builds.current"]]);
     // it opens, Undo does not offer the move, and a second pass changes nothing
     expect(parseRoom(storedRecord(record).text, library.catalog.editions).doc).toEqual(readStored(JSON.parse(storedRecord(record).text), library.catalog.editions).doc);
@@ -169,8 +170,8 @@ describe("a round of housekeeping", () => {
     writeFileSync(join(release, "server", "room-roles.json"), JSON.stringify(assetRoles()));
     writeFileSync(join(release, "server", "room-releases.json"), JSON.stringify(library.shipped));
   });
-  /** `damage`: the earlier rig build's release record cannot be read ("release"), or its folder cannot be loaded ("build"). */
-  async function installation(publicMode = false, local = false, damage?: "release" | "build", more: ReturnType<typeof earlier>[] = []) {
+  /** `damage`: the earlier rig build's (or `damaged`'s) release record cannot be read ("release"), or its folder cannot be loaded ("build"). */
+  async function installation(publicMode = false, local = false, damage?: "release" | "build", more: ReturnType<typeof earlier>[] = [], damaged?: ReturnType<typeof earlier>) {
     const dir = join(root, "data-" + n++), folder = join(dir, local ? "library-archive" : "public-library-v1");
     const put = (b: { digest: string; pin: string; payload: Map<string, Buffer>; release: Release }) => {
       for (const [name, bytes] of b.payload) { const path = join(folder, b.digest, name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); }
@@ -180,8 +181,8 @@ describe("a round of housekeeping", () => {
       writeFileSync(join(folder, "pins", createHash("sha256").update(b.pin).digest("hex") + ".json"), JSON.stringify({ id: b.pin, digest: b.digest }));
     };
     put(rig); put(desk); more.forEach(put);
-    if (damage === "release") writeFileSync(join(releasesFolder(folder), rig.release.digest + ".json"), "{\"damaged\":");
-    if (damage === "build") writeFileSync(join(folder, rig.digest, "manifest.json"), "{\"damaged\":");
+    if (damage === "release") writeFileSync(join(releasesFolder(folder), (damaged ?? rig).release.digest + ".json"), "{\"damaged\":");
+    if (damage === "build") writeFileSync(join(folder, (damaged ?? rig).digest, "manifest.json"), "{\"damaged\":");
     const lib = local ? await loadRoomLibrary(join(dir, "build")) : openPublicRoomLibrary(release, dir);
     let api = createRoomApi({ dataDir: dir, catalog: lib.catalog, publicMode });
     const post = async (path: string, body: unknown) => (await api.fetch(new Request("http://localhost/api/" + path, { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1" }, body: JSON.stringify(body) }))).json() as Promise<any>;
@@ -238,6 +239,28 @@ describe("a round of housekeeping", () => {
     writeFileSync(join(releasesFolder(s.lib.catalog.archive!.folder), s.rig.release.digest + ".json"), canonical(s.rig.release));
     expect(await s.api().tidy()).toMatchObject({ moved: 1, deleted: 2, unread: false, done: true });
     expect((await s.get("health")).store.house).toMatchObject({ unread: false, done: true });
+    s.close();
+  }, 60_000);
+  test("while a release record cannot be read a round follows no scene, so no history ends for a fault that is repaired (REVIEW-D-COMPLETE-2 m-d)", async () => {
+    // the wall's earlier release cannot be read; the scene stands on the earlier rig (readable) and its history carries the
+    // earlier wall, removed while it stood on that build: a round would follow the scene and end the history at the removal
+    const s = await installation(false, false, "release", [wall], wall);
+    const display = (await s.get("scenes/" + s.scene + "/state")).instances.find((i: { release: string }) => i.release.startsWith("video-wall@1#")).id as string;
+    expect((await s.post("scenes/" + s.scene + "/command", { id: "parts.remove", args: { part: display } })).error).toBeUndefined();
+    s.age(s.scene);
+    const d = JSON.parse(readFileSync(s.file(s.scene), "utf8")), entry = d.record.history.at(-1);
+    entry.lock.dropped = entry.lock.dropped.map((p: { id: string }) => p.id === "video-wall@1" ? { id: p.id, digest: wall.release.digest } : p);
+    writeFileSync(s.file(s.scene), JSON.stringify(d));
+    const text = readFileSync(s.file(s.scene), "utf8");
+    expect(await s.api().tidy()).toMatchObject({ moved: 0, stay: 0, deleted: 0, unread: true, done: false });
+    expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
+    expect((await s.get("health")).store.house).toMatchObject({ unread: true, done: false });
+    // repaired: the next round follows the scene, the removal is still in its history, and its undo brings the wall back
+    writeFileSync(join(releasesFolder(s.lib.catalog.archive!.folder), wall.release.digest + ".json"), canonical(wall.release));
+    expect(await s.api().tidy()).toMatchObject({ moved: 1, unread: false, done: true });
+    expect(JSON.parse(readFileSync(s.file(s.scene), "utf8")).record.history.map((e: { command: string }) => e.command)).toEqual(["parts.remove", "builds.current"]);
+    expect((await s.post("scenes/" + s.scene + "/command", { id: "undo", args: {} })).error).toBeUndefined();
+    expect((await s.get("scenes/" + s.scene + "/state")).instances.find((i: { id: string }) => i.id === display).release).toBe(current(s.lib, "video-wall").id);
     s.close();
   }, 60_000);
   test("a build whose folder cannot be loaded is kept while anything stored names its release: the name is read from its release record (REVIEW-D B2)", async () => {

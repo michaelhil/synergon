@@ -241,6 +241,52 @@ describe("following to a new release", () => {
     const back = roomCommand(round, moved, { id: "undo" }).record;
     expect([(back.doc.parts[wall] as { is: string }).is, back.doc.lock.some(p => p.id === now.id)]).toEqual([now.id, true]);
   });
+  // REVIEW-D-COMPLETE-2: a swap gives one part id two editions in the history; a part's id taken while the scene still names it
+  const ofPart = (d: SceneDoc, id: string) => ({ is: (d.parts[id] as { is?: string } | undefined)?.is?.split("#")[0],
+    look: (d.parts["standing-1"] as { aims?: { look?: unknown } }).aims?.look,
+    ends: Object.entries(d.connections ?? {}).flatMap(([w, c]) => [c.a, c.b].filter(e => e.part === id).map(e => w + ":" + e.port)).sort() });
+  test("a swap across editions whose follow renames a name held of the part ends the history there; undo up to it is exact (I-A)", () => {
+    const { catalog } = renamed(), run = (r: RoomRecord, id: string, args: object) => roomCommand(r, library.catalog, { id, args }).record;
+    // S1: the wall (a video wall) swapped to a wall display, the look moved away; S2: a floor display looked at, swapped to a
+    // video wall, the look moved away. The round renames the video wall's names: undo past either swap would bring back
+    // names of the other edition (S2: the floor display with the video wall's S_display), so the history ends at the swap.
+    const s1: RoomRecord[] = [newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo")];
+    s1.push(run(s1[0]!, "parts.swap", { part: "wall-display", release: shipped("wall-display").id }));
+    s1.push(run(s1[1]!, "person.set", { person: "standing-1", aims: { look: { instance: "display-a", member: "S_screen" } } }));
+    const s2: RoomRecord[] = [newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo")];
+    s2.push(run(s2[0]!, "person.set", { person: "standing-1", aims: { look: { instance: "display-a", member: "S_screen" } } }));
+    s2.push(run(s2[1]!, "parts.swap", { part: "display-a", release: shipped("video-wall").id }));
+    s2.push(run(s2[2]!, "person.set", { person: "standing-1", aims: { look: { instance: "wall-display", member: "S_screen" } } }));
+    for (const [states, id, cut] of [[s1, "wall-display", 2], [s2, "display-a", 3]] as const) {
+      const round = currentBuilds(states.at(-1)!, catalog).record;
+      // S1's scene holds no video wall any more: only its history moves (no builds.current entry)
+      expect(round.history.map(e => e.command)).toEqual([...states.slice(cut).map(() => "person.set"), ...id === "display-a" ? ["builds.current"] : []]);
+      // the undo after the swap is exact: the state before it, followed
+      const back = roomCommand(round, catalog, { id: "undo" }).record, followed = followDoc(states.at(-2)!.doc, catalog).doc;
+      expect(bare(back.doc)).toEqual(bare(followed));
+      // and past the swap there is none
+      expect(refusal(() => roomCommand(back, catalog, { id: "undo" })).code).toBe("undo_unavailable");
+      if (id === "display-a") expect(ofPart(back.doc, id)).toEqual({ is: "video-wall@1", look: { instance: id, member: "S_display" }, ends: ["W017:D_power_in", "W018:D_video_in"] });
+      else expect(ofPart(back.doc, id)).toEqual({ is: "wall-display@1", look: { instance: id, member: "S_screen" }, ends: ["W019:D_port_power", "W020:D_port_video"] });
+    }
+    // a swap between editions the round does not rename stays undoable: the floor display and the wall display
+    const kept = currentBuilds(run(newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo"), "parts.swap", { part: "display-a", release: shipped("wall-display").id }), catalog).record;
+    expect(kept.history.map(e => e.command)).toEqual(["parts.swap", "builds.current"]);
+    expect(ofPart(roomCommand(kept, catalog, { id: "undo" }).record.doc, "display-a").is).toBe("floor-display@1");
+  });
+  test("a removed part's id is never taken while the scene still names it: its look and its cables wait (m-a)", () => {
+    const { catalog, release } = renamed(), others = library.shipped.filter(r => r.id !== "video-wall@1");
+    // the I-3 case: the old wall's release does not open here, so the round ends the history at the wall's removal
+    const blind: RoomCatalog = { ...catalog, editions: openEditions(join(root, "ghost-" + release.digest.slice(0, 8)), [...others, release]).editions };
+    let r = newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo");
+    r = roomCommand(r, library.catalog, { id: "parts.remove", args: { part: "wall-display" } }).record;
+    const round = currentBuilds(r, blind).record;
+    expect(round.history).toEqual([]);
+    expect(ofPart(round.doc, "wall-display")).toEqual({ is: undefined, look: { instance: "wall-display", member: "S_screen" }, ends: ["W019:D_port_power", "W020:D_port_video"] });
+    const e = refusal(() => roomCommand(round, blind, { id: "parts.add", args: { release: shipped("wall-display").id, part: "wall-display", x: 5, y: 5 } }));
+    expect([e.code, e.message]).toEqual(["duplicate_part", expect.stringContaining("wall-display is still named by ")]);
+    expect(e.message).toContain("standing-1's look and right hand, standing-2's look, cables W019 and W020");
+  });
 });
 
 describe("a store", () => {

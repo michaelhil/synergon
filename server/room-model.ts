@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
 import { check, Refusal } from "../shared/schema.ts";
-import { AIM_LIMBS, type PersonAims } from "../shared/person-aims.ts";
+import { AIM_LIMBS, AIM_TARGETS, type PersonAims } from "../shared/person-aims.ts";
 import { limitViolation, type JointValue } from "../shared/pose.ts";
 import { doorClearance, footprint } from "../shared/room-geometry.ts";
 import { clean, insideRoom, openingProblem, openingSpan, outlineProblem, resizeRoom, roomShape, roomWalls, type RoomPatch } from "../shared/room-shape.ts";
-import { FLOOR, isAsset, isPerson, lockOrder, PART_ID, PART_ID_MAX, partKind, reserved, room as roomOf, ROOM, SCENE_FORMAT, sceneTree, wallId, type AssetPart, type RoomPart, type SceneDoc, type ScenePart, type TrayPart, type WorkstationPart } from "../shared/scene.ts";
+import { FLOOR, isAsset, isPerson, lockOrder, PART_ID, plain, PART_ID_MAX, partKind, reserved, room as roomOf, ROOM, SCENE_FORMAT, sceneTree, wallId, type AssetPart, type RoomPart, type SceneDoc, type ScenePart, type TrayPart, type WorkstationPart } from "../shared/scene.ts";
 import { ends, IDENTITY, relative } from "../shared/components/src/place.ts";
 import type { Pin } from "../shared/components/src/release.ts";
 import { cablingLayerOf, roomSceneOf, writeCabling } from "./scene-bridge.ts";
@@ -1476,24 +1476,69 @@ function namedRefusal(record: RoomRecord, id: string, what: string) {
   const by = bringsBack(record, id), undo = by ? " or undo version " + by.version + " (" + by.command + ") to bring it back" : "";
   return new RoomError("duplicate_part", "The undo history still names " + id + ": " + what + " never takes its id, so that no undo puts something else back under it.", "Choose another id" + undo + ".");
 }
+/** One thing in the scene that names an id: a person (`by`) and which of its aims, or a cable or the content (`by` empty). */
+type Namer = { by: string; what: string };
+/** What in the scene names a part or a person by its id, by id folded to lower case: a person's look or aim at it (a target in
+ *  the room: a member of a part, or a person), a connection's end, the content shown on it. What names an id the scene does
+ *  not hold waits for it, for an undo that may bring it back, so a new part never takes such an id over (REVIEW-D-COMPLETE-2
+ *  m-a): newId refuses it, freeId skips it. */
+function namedIn(doc: SceneDoc): Map<string, Namer[]> {
+  const out = new Map<string, Namer[]>();
+  const note = (id: unknown, by: string, what: string) => {
+    if (typeof id !== "string") return;
+    const list = out.get(id.toLowerCase()) ?? out.set(id.toLowerCase(), []).get(id.toLowerCase())!;
+    if (!list.some(x => x.by === by && x.what === what)) list.push({ by, what });
+  };
+  // a target in the room names a part (its first field) or a person: the shapes the aims' table gives (AIM_TARGETS)
+  const target = (t: unknown, person: string, what: string) => { if (plain(t)) for (const shape of [AIM_TARGETS.ref, AIM_TARGETS.person]) note(t[shape.fields[0]], person, what); };
+  const walk = (parts: Record<string, ScenePart> | undefined) => {
+    for (const [id, p] of Object.entries(parts ?? {})) {
+      if (!plain(p)) continue;
+      const aims = (p as { aims?: unknown }).aims;
+      if (isPerson(p) && plain(aims)) {
+        target(aims.look, id, "look");
+        for (const l of AIM_LIMBS) if (plain(aims[l])) target((aims[l] as { target?: unknown }).target, id, l.replace("_", " "));
+      }
+      walk((p as { parts?: Record<string, ScenePart> }).parts);
+    }
+  };
+  walk(doc.parts);
+  for (const [w, c] of Object.entries(doc.connections ?? {})) for (const e of [c?.a, c?.b]) if (plain(e)) note(e.part, "", "cable " + w);
+  if (contentShapeOk(doc.content) && doc.content!.shows) for (const id of Object.keys(doc.content!.shows)) note(id, "", "the content shown on it");
+  return out;
+}
+/** What names an id, as a refusal says it: each person's aims, then the cables and the content ("standing-1's look and right
+ *  hand, cables W019 and W020"). */
+function namersOf(list: Namer[]): string {
+  const and = (xs: string[]) => xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs.at(-1);
+  const people = [...new Set(list.filter(x => x.by).map(x => x.by))].map(p => p + "'s " + and(list.filter(x => x.by === p).map(x => x.what)));
+  const cables = list.filter(x => x.what.startsWith("cable ")).map(x => x.what.slice("cable ".length));
+  const rest = list.filter(x => !x.by && !x.what.startsWith("cable ")).map(x => x.what);
+  const all = [...people, ...cables.length ? [(cables.length > 1 ? "cables " : "cable ") + and(cables)] : [], ...rest];
+  return all.slice(0, 6).join(", ") + (all.length > 6 ? " and " + (all.length - 6) + " more" : "");
+}
 /** An unused id from a stem: the stem and its suffix, else with a number (from `from`), the stem cut so that the whole keeps
  *  to the id rule's length (the suffix kept, REVIEW-D-2 m-f); never one of the scene's ids (ignoring case), one of `also`
- *  (ids being made in the same edit), a reserved one, one the history names, or one whose removed object's design decisions
- *  are kept. */
+ *  (ids being made in the same edit), a reserved one, one the history names, one the scene still names (namedIn), or one
+ *  whose removed object's design decisions are kept. */
 function freeId(doc: SceneDoc, named: Named, stem: string, o: { numbered?: boolean; from?: number; suffix?: string; also?: string[] } = {}) {
-  const taken = foldedIds(doc), suffix = o.suffix ?? "", also = new Set((o.also ?? []).map(x => x.toLowerCase()));
+  const taken = foldedIds(doc), waiting = namedIn(doc), suffix = o.suffix ?? "", also = new Set((o.also ?? []).map(x => x.toLowerCase()));
   const base = PART_ID.test((stem + suffix).slice(0, PART_ID_MAX)) ? stem : "part";
   const fit = (n: string) => base.slice(0, PART_ID_MAX - suffix.length - n.length) + suffix + n;
-  const free = (id: string) => { const k = id.toLowerCase(); return !taken.has(k) && !also.has(k) && !named.has(k) && !reserved(id) && !(doc.design && Object.hasOwn(doc.design, id)); };
+  const free = (id: string) => { const k = id.toLowerCase(); return !taken.has(k) && !also.has(k) && !named.has(k) && !waiting.has(k) && !reserved(id) && !(doc.design && Object.hasOwn(doc.design, id)); };
   if (!o.numbered && free(fit(""))) return fit("");
   for (let n = o.from ?? 1; ; n++) if (free(fit("-" + n))) return fit("-" + n);
 }
 /** A new part's id as given: the one rule for ids, unused in the scene ignoring case, not reserved, not named by the retained
- *  history, not a removed object's kept design decisions. */
+ *  history, not named by what the scene holds (namedIn: a new part never silently takes over what waits for an earlier one),
+ *  not a removed object's kept design decisions. */
 function newId(record: RoomRecord, doc: SceneDoc, named: Named, id: string) {
   if (!PART_ID.test(id) || reserved(id)) throw invalid(id + ": a part's id is a letter, then letters, digits, hyphens or underscores, at most " + PART_ID_MAX + " in all (not room or wall-<n>).");
   if (foldedIds(doc).has(id.toLowerCase())) throw new RoomError("duplicate_part", "The scene already has a part " + id + " (ids are unique ignoring case).", "Choose an unused id or omit it.");
   if (named.has(id.toLowerCase())) throw namedRefusal(record, id, "a new part");
+  const by = namedIn(doc).get(id.toLowerCase());
+  if (by) throw new RoomError("duplicate_part", id + " is still named by " + namersOf(by) + ": a new part never takes over what waits for an earlier one.",
+    "Choose another id, or point those elsewhere (or remove them) first.");
   // a removed object's design decisions are kept for its Undo: a new object never takes them over
   if (doc.design && Object.hasOwn(doc.design, id)) throw new RoomError("duplicate_part", "Design decisions of a removed object " + id + " are kept.", "Choose another id, or discard them with design.set {\"object\": \"" + id + "\", \"to\": \"open\"}.");
   return id;

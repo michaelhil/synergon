@@ -228,7 +228,8 @@ copy, a file missing from the archive) counts as lost for that run. Its scenes o
 names the lost build, so the round deletes it. Nothing in a scene is lost, because the scene moves to the current release.
 But a build that was only damaged for a moment is gone after that first round. So when the health or the log reports an
 edition or a build that could not be read, put the archive right first (copy the build back from the release folder or from
-an archive), and only then restart.
+an archive), and only then restart. A release record that cannot be read is safer: while one cannot be read, housekeeping
+moves no scene and deletes no build (`store.house.unread`), and the first round after the repair goes on as usual.
 
 ## Live screen content in a release
 

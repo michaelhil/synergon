@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { addEmbedded } from "./room-releases.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
 import { loadRoomLibrary } from "./room-library.ts";
-import { newRoom, parseRoom, RoomError, roomCommand, storedRecord, type RoomRecord } from "./room-model.ts";
+import { newRoom, parseRoom, recordOf, RoomError, roomCommand, storedRecord, type RoomRecord } from "./room-model.ts";
 import { releaseDigest, type Release } from "../shared/components/src/index.ts";
 import { editionOf, type RoomInstance } from "../shared/room.ts";
 import { aimModes } from "../shared/person-aims.ts";
@@ -311,6 +311,42 @@ describe("the REVIEW-D-2 fixes", () => {
   test("a workstation's id may use the id rule's whole length: its assets' ids keep their suffix (m-f)", () => {
     const id = "w" + "x".repeat(79), out = run(empty(), "workstation.add", { part: id, x: 3, y: 3 });
     expect(out.result.parts.map((p: RoomInstance) => [p.id.length, p.id.slice(-5)])).toEqual([[80, "-desk"], [80, "-seat"]]);
+  });
+});
+
+describe("the REVIEW-D-COMPLETE-2 fixes", () => {
+  // what the scene still names of a part whose history has ended (a round's I-3 or m10, the 200-entry limit): here the
+  // history is dropped by hand
+  const forgotten = (r: RoomRecord) => recordOf(r.doc, []);
+  const stand = { x: 5, y: 4, heading: 0 }, look = (r: RoomRecord, p: string) => (r.doc.parts[p] as { aims?: { look?: unknown } }).aims?.look;
+  test("a new part never takes an id the scene's looks and aims still name: given, it is refused naming them; generated, it is skipped (m-a)", () => {
+    let r = run(empty(), "parts.add", { release: pick("video-wall").id, x: 3, y: 1 }).record;
+    for (const [person, x] of [["watcher", 5], ["visitor", 6], ["guest", 7]] as const) r = run(r, "person.add", { person, stand: { ...stand, x } }).record;
+    const screen = pick("video-wall").members.find(m => m.id.startsWith("S_"))!.id;
+    r = run(r, "person.set", { person: "watcher", aims: { look: { instance: "video-wall-1", member: screen }, right_hand: { mode: "point", target: { instance: "video-wall-1", member: screen } } } }).record;
+    r = run(r, "person.set", { person: "visitor", aims: { look: { person: "guest" } } }).record;
+    r = forgotten(run(run(r, "parts.remove", { part: "video-wall-1" }).record, "person.remove", { person: "guest" }).record);
+    // generated: the next free id
+    const added = run(r, "parts.add", { release: pick("video-wall").id, x: 3, y: 1 });
+    expect([added.result.part.id, look(added.record, "watcher")]).toEqual(["video-wall-2", { instance: "video-wall-1", member: screen }]);
+    // given: refused for a part, a person and a workstation, naming what names it
+    for (const [id, args] of [["parts.add", { release: pick("video-wall").id, part: "Video-Wall-1", x: 3, y: 1 }], ["person.add", { person: "video-wall-1", stand }], ["workstation.add", { part: "video-wall-1", x: 2, y: 2 }]] as const) {
+      const e = refusal(() => run(r, id, args));
+      expect([id, e.code, e.message]).toEqual([id, "duplicate_part", expect.stringContaining(" is still named by watcher's look and right hand")]);
+    }
+    // a look at a person names it too
+    expect(refusal(() => run(r, "person.add", { person: "guest", stand })).message).toContain("guest is still named by visitor's look");
+    expect(refusal(() => run(r, "parts.add", { release: pick("video-wall").id, part: "video-wall-1", x: 3, y: 1 })).message).toBe(
+      "video-wall-1 is still named by watcher's look and right hand: a new part never takes over what waits for an earlier one.");
+  });
+  test("a workstation's desk and seat ids skip what the scene still names (m-a)", () => {
+    let r = run(empty(), "workstation.add", { x: 3, y: 3 }).record;
+    const screen = library.catalog.releases.find(x => x.id === at(r, "workstation-1-desk").release)!.members.find(m => m.id.startsWith("S_"))!.id;
+    r = run(run(r, "person.add", { person: "p", stand }).record, "person.set", { person: "p", aims: { look: { instance: "workstation-1-desk", member: screen } } }).record;
+    r = forgotten(run(r, "parts.remove", { part: "workstation-1" }).record);
+    const made = run(r, "workstation.add", { x: 3, y: 3 });
+    expect([made.result.workstation.id, ...made.result.parts.map((p: RoomInstance) => p.id), look(made.record, "p")])
+      .toEqual(["workstation-1", "workstation-1-desk-1", "workstation-1-seat", { instance: "workstation-1-desk", member: screen }]);
   });
 });
 

@@ -2750,3 +2750,12 @@ go; then `bun run deploy --stored --copy-removed`.
 - **A saved assessment stores the scene of parts** as it was, and is replayed only on the exact releases its lock names
   ([assessment](50-implementation/assessment.md)). The golden fixture was written again in that shape, after a probe showed
   the same report.
+
+## 2026-12-10 · Component library step 5: the second review of piece D (on the branch, not released)
+
+- **A swapped part no longer carries the wrong names through housekeeping:** when a round follows a scene, the undo
+  history ends at a swap to another edition whenever either edition renames a name the scene or its history holds of
+  that part ([workspaces, projects and scenes](50-implementation/workspaces-projects-scenes.md)).
+- **A new part never takes over waiting references:** an id that a cable end, a look, an aim or a screen show still names
+  is refused ("still named by …") or skipped when the id is generated ([remote commands](80-reference/remote-commands.md)).
+- **A round follows nothing while a release record cannot be read**, as it already deleted nothing then.
