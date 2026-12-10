@@ -26,10 +26,30 @@ outline_side = { value = 0.2, unit = "m", range = 0.05, class = "invented", tier
 [workstation]
 seat_setback = { value = 0.10, unit = "m", range = 0.05, class = "assumed", basis = "by_eye", tier = "layout", evidence = "A workstation's seat is placed with its swivel axis this far behind the desk's front edge (D_desk_front_edge), on the edge's line across the desk, facing the desk: as the demo's chair A at operator desk A ([demo.place] chair_a, the median man seated at work). A person seated there is then 0.02 to 0.05 m from the edge; move the seat with parts.move for another person." }
 
+# ---- a new empty scene (newRoom "empty"; the small room starts from it) ---------------------------------------------------
+
+[empty_room]
+size = { value = [8, 6], unit = "m", range = 0.5, class = "invented", tier = "layout", evidence = "The box of a new scene, width (east) by depth (north) (server/room-model.ts newRoom before step 5): room for two stations side by side with a passage, the size of a small office; the owner resizes it with room.set." }
+height = { value = 2.8, unit = "m", range = 0.5, class = "invented", tier = "layout", evidence = "The ceiling height of a new scene (newRoom before step 5): a common office storey's clear height." }
+door = { value = [1, 1.2], unit = "m", range = 0.5, class = "invented", tier = "layout", evidence = "A new scene's door on the first wall (the south wall): its offset from the wall's start and its clear width (newRoom before step 5); 1.2 m passes a wheelchair or a trolley." }
+window = { value = [3, 2], unit = "m", range = 0.5, class = "invented", tier = "layout", evidence = "A new scene's window on the second wall (the east wall): its offset from the wall's start and its width (newRoom before step 5)." }
+
 # ---- the small room (8 x 6 m; owner: the several-people feature, 2026-11-29) ---------------------------------------------
 # The operator desk (desk-a) stands with its back to the east wall: its front edge at x 6.78, its two big screens' centres at
 # x 7.72, y 0.84 and 1.96, 1.44 m up. Two people stand in front of it, side by side, each turned partly toward the other and
 # partly toward the screens, as for a conversation about what the screens show.
+
+[small_room.place]
+window = { value = [0.65, 2], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The small room's window on the east wall, offset and width (server/room-model.ts smallRoom before step 5): moved to the wall's south end, clear of the wall display's sightlines and of the operator desk's back." }
+station_a = { value = [2.65, 3.6, 90], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Station A (x, y metres; yaw degrees; smallRoom before step 5: 1.35 m west of the room's middle, facing north toward the wall display); the two stations 2.7 m apart, each clear of the other's reach." }
+station_b = { value = [5.35, 3.6, 90], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Station B (x, y metres; yaw degrees; smallRoom before step 5: 1.35 m east of the room's middle, facing north)." }
+display_a = { value = [7.25, 4.2, 23], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The freestanding display (x, y metres; yaw degrees; smallRoom before step 5): in the north-east corner, turned toward both stations." }
+wall_display = { value = [4, 6, 90], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "Where the wall display's back meets the north wall (x, y metres; yaw degrees; smallRoom before step 5: the middle of the north wall, facing south into the room; the display is set in front of it by its own depth)." }
+desk_a = { value = [6.9, 1.4, 0], unit = "1", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The operator desk (x, y metres; yaw degrees; smallRoom before step 5): its back to the east wall, clear of the door and of both stations." }
+
+[small_room.pose]
+station_monitor_height = { value = -0.075, unit = "m", range = 0.03, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The stations' monitors lowered (J_mon_height, smallRoom before step 5) so that they sit below the wall display's sightlines from both seats." }
+wall_mount_height = { value = 0.54, unit = "m", range = 0.1, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The wall display's mounting height (J_mount_height, smallRoom before step 5), above both stations' monitors as seen from the seats." }
 
 [small_room.standing_1]
 at = { value = [6.22, 1.88], unit = "m", range = 0.3, class = "assumed", basis = "by_eye", tier = "layout", evidence = "The demo's first standing person: 0.56 m in front of the desk's front edge (clear of it with the body's depth and the pointing arm's reach), level with the desk's left big screen, which this person points at." }

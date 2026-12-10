@@ -66,8 +66,9 @@ export interface RoomWire { id: string; args?: unknown; expectedVersion?: unknow
 /** What a new scene starts with: nothing, the demo (a control room), or the small two-station room. */
 export type RoomTemplate = "demo" | "small" | "empty";
 export function newRoom(id: string, name: string, catalog: RoomCatalog, template: RoomTemplate = "empty"): RoomRecord {
+  const E = SCENE_NUMBERS.empty_room;
   const scene: RoomScene = { schema: ROOM_SCHEMA, id, name, version: 0,
-    room: { width: 8, depth: 6, height: 2.8, door: { offset: 1, width: 1.2 }, window: { offset: 3, width: 2 } },
+    room: { width: E.size[0], depth: E.size[1], height: E.height, door: { offset: E.door[0], width: E.door[1] }, window: { offset: E.window[0], width: E.window[1] } },
     instances: [], people: [] };
   if (template === "small") smallRoom(scene, catalog);
   else if (template === "demo") controlRoom(scene, catalog);
@@ -109,20 +110,21 @@ function smallRoom(scene: RoomScene, catalog: RoomCatalog) {
   const parts = demoParts(catalog);
   if (!parts) throw missingRelease();
   const { station, display, walls } = parts, adjustableWall = adjustable(walls), wall = adjustableWall ?? walls[0]!;
-  scene.room.window = { offset: 0.65, width: 2 };
-  const center = scene.room.width / 2;
+  const P = SCENE_NUMBERS.small_room.place, Q = SCENE_NUMBERS.small_room.pose;
+  scene.room.window = { offset: P.window[0], width: P.window[1] };
   // The station monitors sit below the shared wall screen's sightlines from both seats.
-  const stationPose: RoomInstance["pose"] = station.joints.some(j => j.id === "J_mon_height") ? { J_mon_height: -0.075 } : {};
-  const wallPose: RoomInstance["pose"] = adjustableWall ? { J_mount_height: 0.54 } : {};
-  for (const [id, label, release, x, y, yaw, pose] of [
-    ["station-a", "Station A", station.id, center - 1.35, 3.6, 90, stationPose],
-    ["station-b", "Station B", station.id, center + 1.35, 3.6, 90, stationPose],
-    ["display-a", "Freestanding display", display.id, 7.25, 4.2, 23, {}],
-    [WALL, "Wall display", wall.id, center, scene.room.depth - wall.footprint.max[0], 90, wallPose],
+  const stationPose: RoomInstance["pose"] = station.joints.some(j => j.id === "J_mon_height") ? { J_mon_height: Q.station_monitor_height } : {};
+  const wallPose: RoomInstance["pose"] = adjustableWall ? { J_mount_height: Q.wall_mount_height } : {};
+  for (const [id, label, release, [x, y, yaw], pose] of [
+    ["station-a", "Station A", station.id, P.station_a, stationPose],
+    ["station-b", "Station B", station.id, P.station_b, stationPose],
+    ["display-a", "Freestanding display", display.id, P.display_a, {}],
+    // the wall display's back on the north wall
+    [WALL, "Wall display", wall.id, [P.wall_display[0], P.wall_display[1] - wall.footprint.max[0], P.wall_display[2]], wallPose],
   ] as const) scene.instances.push({ id, label, release, x, y, yaw, pose: { ...pose } });
   // An operator desk, when the library has one: back to the east wall, clear of the door and of both stations.
   const desk = operatorDesk(catalog);
-  if (desk) scene.instances.push({ id: "desk-a", label: "Operator desk", release: desk.id, x: 6.9, y: 1.4, yaw: 0, pose: {} });
+  if (desk) scene.instances.push({ id: "desk-a", label: "Operator desk", release: desk.id, x: P.desk_a[0], y: P.desk_a[1], yaw: P.desk_a[2], pose: {} });
   if (station.seat && station.people && catalog.defaultPerson) scene.people = smallRoomPeople(scene, catalog, station, !!desk);
   const cabling = demoCabling(scene, catalog, CABLING_DEMOS.small, [RACK, "station-a", "station-b", "desk-a", "display-a", WALL]);
   if (cabling) scene.layers = { [CABLING]: cabling };
@@ -131,7 +133,10 @@ function smallRoom(scene: RoomScene, catalog: RoomCatalog) {
 type Placed = [number, number, number];
 const SCENE_NUMBERS = stripRuntime(rawScene) as {
   workstation: { seat_setback: number };
-  small_room: Record<string, { at: [number, number]; heading: number }>;
+  empty_room: { size: [number, number]; height: number; door: [number, number]; window: [number, number] };
+  small_room: Record<"standing_1" | "standing_2", { at: [number, number]; heading: number }> & {
+    place: { window: [number, number] } & Record<"station_a" | "station_b" | "display_a" | "wall_display" | "desk_a", Placed>;
+    pose: { station_monitor_height: number; wall_mount_height: number } };
   demo: { room: { size: [number, number]; height: number; outline: [number, number][]; door: [number, number]; lights: [number, number] };
     place: Record<"supervisor_desk" | "wall_display" | "desk_a" | "desk_b" | "station_a" | "station_b" | "display_a" | "chair_a" | "chair_b" | "chair_s", Placed>;
     pose: { supervisor_desk_height: number; station_monitor_height: number; chair_s_height: number; chair_a_height: number; chair_b_height: number } } & Record<"standing_1" | "standing_2", { at: [number, number]; heading: number }>;
@@ -234,7 +239,7 @@ function smallRoomPeople(scene: RoomScene, catalog: RoomCatalog, station: RoomRe
   if (scene.instances.some(i => i.id === "station-b")) people.push({ id: "operator-b", label: "Operator B", seat: "station-b", state: as({ preset: "P5 woman", tone: "light", glasses: false }) });
   if (desk) {
     const screen: RoomTarget = { instance: "desk-a", member: "S_big_screen_L" };
-    const stand = (key: string, aims: StandAims): StandSpot => { const d = SCENE_NUMBERS.small_room[key]; return { x: d.at[0], y: d.at[1], heading: d.heading, release: station.id, aims }; };
+    const stand = (key: "standing_1" | "standing_2", aims: StandAims): StandSpot => { const d = SCENE_NUMBERS.small_room[key]; return { x: d.at[0], y: d.at[1], heading: d.heading, release: station.id, aims }; };
     people.push(
       { id: "standing-1", label: "Standing person 1", stand: stand("standing_1", { look: screen, right_hand: { mode: "point", target: screen } }), state: { ...as({ preset: "P50 man", tone: "light", glasses: false, headset: false }), posture: STANDING } },
       { id: "standing-2", label: "Standing person 2", stand: stand("standing_2", { look: screen }), state: { ...as({ preset: "Median woman", sex: "female", tone: "light", glasses: false, headset: false }), posture: STANDING } });
