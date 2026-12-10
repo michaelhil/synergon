@@ -15,7 +15,9 @@
 // scenes/, a scene file ending .JSON, anything else) is listed by its path. It exits 1 when any file is unread, when the counts
 // differ, when the store or the release store skipped anything, when any scene or version is refused (it stays on its builds:
 // each listed by its path with the reason), when a second run would change or refuse anything (counted apart), or when the
-// store's own self-check finds a scene or version it cannot read, one on a build not installed, or one that opens read-only.
+// store's own self-check, before the conversion (`before`) or after it, finds a scene or version it cannot read, one on a build
+// not installed, or one that opens read-only, or when a build a scene or version names is not installed here. A scene that
+// names no releases yet and stands on a build not installed is refused, never moved (server/project-store.ts gone).
 // There is no flag to accept a refusal: a refused scene is a question for the owner before the release.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
@@ -73,6 +75,9 @@ export async function convert(o: { data: string; release?: string; local?: boole
     for (const p of store.list()) for (const name of ["project.json", "project.md", "assessment.json", join("dependencies", "embedded.json")]) read.add(join(root, p.folder, name));
     for (const item of store.renewals()) if (item.file) read.add(item.file);
     const installed = new Set(catalog.releases.map(r => r.id));
+    // the store's look at every scene and version as it is, before anything converts
+    await store.selfCheck(0, () => false);
+    const before = store.health().selfCheck!;
     const out = {
       disk,
       /** the entries directly in projects/: folders (projects, and anything else) and files (workspaces.json) */
@@ -92,6 +97,8 @@ export async function convert(o: { data: string; release?: string; local?: boole
       again: 0, refusedAgain: 0,
       /** every scene and version refused, by its path, with why (the first run's, and any the second run refuses that the first did not) */
       refused: [] as { file: string; why: string }[],
+      /** the store's self-check before the conversion, and after it */
+      before,
       selfCheck: undefined as unknown,
       ok: false,
     };
@@ -118,7 +125,8 @@ export async function convert(o: { data: string; release?: string; local?: boole
     out.skipped = store.health().skipped;
     out.ok = !out.unread.length && (Object.keys(disk) as (keyof Counts)[]).every(k => disk[k] === out.read[k]) && Object.values(out.skipped).every(n => n === 0) &&
       !releases?.skipped && !out.refused.length && out.refusedAgain === 0 && out.again === 0 && [out.scenes, out.versions].every(t => t.refused === 0 && t.unreadable === 0) &&
-      check.unreadable === 0 && check.readOnly === 0 && check.missingEdition === 0;
+      check.unreadable === 0 && check.readOnly === 0 && check.missingEdition === 0 &&
+      before.unreadable === 0 && before.readOnly === 0 && before.missingEdition === 0 && out.pins.installed === out.pins.builds;
     return out;
   } finally { unlock(); }
 }

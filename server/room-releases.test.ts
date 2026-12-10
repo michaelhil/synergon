@@ -175,6 +175,8 @@ describe("a store", () => {
   }
   test("the first round copies the projects once, then scenes name their releases; the copy's builds are kept while it is there", async () => {
     const s = await installation();
+    await s.api.selfCheck();   // the look at the start, as the server makes it
+    expect(s.api.health().conversion).not.toHaveProperty("unpinned");   // before the marker: it would say how many scenes there are
     // before the first round nothing names a release: a scene made, an edit, a version saved
     expect(s.stored(s.scene).pins).toBeUndefined();
     await s.post("projects/command", { id: "project.save", args: { project: s.made.project, scene: s.scene, name: "Then" } });
@@ -188,7 +190,7 @@ describe("a store", () => {
     const before = readFileSync(s.file(s.scene), "utf8");
     // a copy that does not hold what its manifest says is left for the owner: nothing is converted
     mkdirSync(join(s.dir, COPY, "projects"), { recursive: true });
-    writeFileSync(join(s.dir, COPY, "manifest.json"), JSON.stringify({ files: 99, bytes: 1 }));
+    writeFileSync(join(s.dir, COPY, "manifest.json"), JSON.stringify({ files: 99, bytes: 1, sha256: {} }));
     expect(await s.api.tidy()).toMatchObject({ stopped: "copy", moved: 0, pinned: 0 });
     expect(existsSync(join(s.dir, CONVERTED))).toBe(false);
     expect(s.api.health().conversion).toMatchObject({ marker: false, copyChecked: false, converted: 0, moved: 0, refused: 0 });
@@ -204,6 +206,14 @@ describe("a store", () => {
     writeFileSync(inCopy, text.replace(/"version":(\d)/, (_, d) => `"version":${(+d + 1) % 10}`));
     expect(copyBeforeReleases(copy, log)).toBe(false);
     expect(existsSync(join(copy, CONVERTED))).toBe(false);
+    // a manifest of an earlier kind, without a sha256 per file: the copy is made again
+    writeFileSync(inCopy, text);
+    const manifest = JSON.parse(readFileSync(join(copy, COPY, "manifest.json"), "utf8"));
+    writeFileSync(join(copy, COPY, "manifest.json"), JSON.stringify({ files: manifest.files, bytes: manifest.bytes }));
+    expect(copyBeforeReleases(copy, log)).toBe(true);
+    expect(logged.some(w => w.why === "its manifest has no sha256 per file")).toBe(true);
+    expect(Object.keys(JSON.parse(readFileSync(join(copy, COPY, "manifest.json"), "utf8")).sha256).length).toBe(manifest.files);
+    rmSync(join(copy, CONVERTED));
     // a copy of an earlier state (a start that stopped before the marker, then edits under the release before): made again
     writeFileSync(inCopy, text);
     writeFileSync(sceneIn(join(copy, "projects")), text.replace(/"name":"([^"]*)"/, '"name":"$1 edited"'));
@@ -212,9 +222,17 @@ describe("a store", () => {
     expect(readFileSync(sceneIn(join(copy, COPY, "projects")), "utf8")).toBe(readFileSync(sceneIn(join(copy, "projects")), "utf8"));
     expect(JSON.parse(readFileSync(join(copy, CONVERTED), "utf8"))).toMatchObject({ checked: true, copy: COPY });
     rmSync(copy, { recursive: true });
-    expect(await s.api.tidy()).toMatchObject({ moved: 1, pinned: 2, stay: 0, deleted: 0, kept: 1, done: true });
+    // during the round and the check after it, the health never says how many scenes name no releases: the look that began
+    // before the marker says nothing, the one after it says 0
+    const seen = new Set<unknown>(), round = s.api.tidy();
+    for (let done = false; !done; await Bun.sleep(2)) {
+      const h: any = s.api.health(); seen.add(h.conversion.unpinned);
+      done = h.house?.round === 2 && h.selfCheck?.round === 2 && h.selfCheck.done;
+    }
+    expect(await round).toMatchObject({ moved: 1, pinned: 2, stay: 0, deleted: 0, kept: 1, done: true });
+    expect([...seen].sort()).toEqual([0, undefined]);
     expect(existsSync(join(s.dir, CONVERTED))).toBe(true);
-    expect(s.api.health().conversion).toMatchObject({ marker: true, copyChecked: true, converted: 3, moved: 1, refused: 0 });
+    expect(s.api.health().conversion).toMatchObject({ marker: true, copyChecked: true, copy: true, unpinned: 0, converted: 3, moved: 1, refused: 0 });
     expect(JSON.parse(readFileSync(join(s.dir, COPY, "manifest.json"), "utf8"))).toMatchObject({ files: under(join(s.dir, COPY, "projects")).length });
     const copied = under(join(s.dir, COPY)).find(f => f.endsWith("scenes/" + s.scene + ".json"))!;
     expect(readFileSync(copied, "utf8")).toBe(before);
@@ -232,9 +250,29 @@ describe("a store", () => {
     // with the copy removed (on the owner's word) its builds go, and no copy is ever made again: the data is converted
     rmSync(join(s.dir, COPY), { recursive: true });
     expect(await s.api.tidy()).toMatchObject({ moved: 0, deleted: 1, kept: 0, done: true });
+    expect(s.api.health().conversion).toMatchObject({ marker: true, copyChecked: true, copy: false });
     expect(existsSync(join(s.dir, COPY))).toBe(false);
     expect(s.stored(s.scene).pins).toEqual(pins);
     s.api.close();
+  }, 120_000);
+  test("the conversion never moves a scene off a build that is gone: refused, counted, unchanged", async () => {
+    const s = await installation();
+    const d = s.stored(s.scene), lost = "rig-b@1#" + "0".repeat(64);
+    for (const i of d.record.scene.instances) if (i.release.startsWith("rig-b@1#")) i.release = lost;
+    writeFileSync(s.file(s.scene), JSON.stringify(d));
+    const text = readFileSync(s.file(s.scene), "utf8");
+    await s.api.selfCheck();
+    expect(s.api.health().selfCheck).toMatchObject({ missingEdition: 1 });
+    expect(await s.api.tidy()).toMatchObject({ stay: 1, done: true });
+    expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
+    expect(s.api.health().conversion).toMatchObject({ refused: 1 });
+    s.api.close();
+    // the tool: its look before says so, the scene is refused with why, and it fails
+    rmSync(join(s.dir, CONVERTED)); rmSync(join(s.dir, COPY), { recursive: true });
+    const run = await convert({ data: s.dir, local: true });
+    expect([run.before.missingEdition, run.pins.installed < run.pins.builds, run.scenes.refused, run.ok]).toEqual([1, true, 1, false]);
+    expect(run.refused).toEqual([{ file: relative(join(s.dir, "projects"), s.file(s.scene)), why: expect.stringContaining("stands on a build this installation does not have (" + lost) }]);
+    expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
   }, 120_000);
   test("an edit keeps a scene's releases, and a pin that does not verify makes it read-only", async () => {
     const s = await installation();
@@ -290,6 +328,7 @@ describe("a store", () => {
     expect([run.disk.projects, run.disk.scenes, run.disk.versions]).toEqual([2, 2, 1]);
     expect([run.scenes.converted, run.versions.converted, run.pins.installed, run.pins.released, run.again, run.ok]).toEqual([2, 1, run.pins.builds, run.pins.builds, 0, true]);
     expect([run.unread, run.refusedAgain, run.refused]).toEqual([[], 0, []]);
+    expect(run.before).toMatchObject({ unreadable: 0, missingEdition: 0, readOnly: 0, done: true });
     expect(run.entries).toEqual({ all: 3, folders: 2, files: 1 });   // two project folders and workspaces.json
     expect(run.selfCheck).toMatchObject({ scenes: 2, versions: 1, unreadable: 0, missingEdition: 0, readOnly: 0, done: true });
     // like the server's first round, it begins with the copy and its manifest, then the marker
