@@ -72,7 +72,29 @@ export function newRoom(id: string, name: string, catalog: RoomCatalog, template
     instances: [], people: [] };
   if (template === "small") smallRoom(scene, catalog);
   else if (template === "demo") controlRoom(scene, catalog);
-  return recordOf(sceneDocOf(scene, catalog.editions), [], catalog.editions);
+  const doc = sceneDocOf(scene, catalog.editions);
+  if (template === "demo") for (const [id, label, desk, seat] of demoWorkstations()) workstationOf(doc, id, label, desk, seat);
+  return recordOf(doc, [], catalog.editions);
+}
+/** The demo's workstations: each operator desk and the supervisor's desk with its chair (DESIGN-v6 section 1). */
+const demoWorkstations = () => [["workstation-a", "Workstation A", "desk-a", "chair-a"], ["workstation-b", "Workstation B", "desk-b", "chair-b"],
+  ["workstation-s", "Supervisor's workstation", SUPERVISOR_DESK, "chair-s"]] as const;
+/** A desk and its chair at the root made one workstation, in the desk's place among the root's parts: the workstation
+ *  where the desk stands (its place and turn), the desk at its origin, the chair where it stood, taken into the
+ *  workstation's frame by the inverse of compose (DESIGN-v6 section 1, m1). Nothing when the room lacks either (a library
+ *  without them). */
+function workstationOf(doc: SceneDoc, id: string, label: string, deskId: string, seatId: string) {
+  const desk = doc.parts[deskId], seat = doc.parts[seatId];
+  if (!desk || !seat || partKind(desk) !== "asset" || partKind(seat) !== "asset") return;
+  const d = desk as AssetPart, c = seat as AssetPart, at = { pos: d.at.pos, turn: d.at.turn ?? 0 };
+  const local = relative(at, { pos: c.at.pos, turn: c.at.turn ?? 0 }), index = Object.keys(doc.parts).indexOf(deskId);
+  const entries = Object.entries(doc.parts).filter(([k]) => k !== deskId && k !== seatId);
+  const ws: WorkstationPart = { kind: "workstation", label, at: { pos: [at.pos[0], at.pos[1], 0], turn: at.turn }, parts: {
+    [deskId]: { ...d, at: { pos: [0, 0, 0], frame: FLOOR } },
+    [seatId]: { ...c, at: { pos: [local.pos[0], local.pos[1], 0], turn: local.turn, frame: FLOOR } },
+  } };
+  entries.splice(index, 0, [id, ws]);
+  doc.parts = Object.fromEntries(entries);
 }
 // The furnished rooms find what they place by its roles (assets/library.toml), never by an asset's name: the first current
 // edition that states the role, in the library's order (the editions table, server/room-library.ts).

@@ -12,6 +12,7 @@ import { footprint } from "../shared/room-geometry.ts";
 import { insideRoom, openingSpan, roomWalls } from "../shared/room-shape.ts";
 import type { RoomCatalog, RoomInstance } from "../shared/room.ts";
 import { deskOf, sitAround } from "../shared/room-sit.ts";
+import type { AssetPart, WorkstationPart } from "../shared/scene.ts";
 
 // a build folder inside a folder of the test's own: the library keeps earlier editions in library-archive/ beside the build folder,
 // which was the Mac's temp folder itself here, shared by every checkout (56 editions, 845 MB on 2026-12-02; T-01)
@@ -48,7 +49,13 @@ describe("the demo: a control room", () => {
   test("everything stands where the owner's clock puts it", () => {
     const { scene } = demo(), at = (id: string) => scene.instances.find(i => i.id === id)!;
     expect(scene.instances.filter(i => !release(i).layer).map(i => i.id)).toEqual(
-      ["station-a", "station-b", "display-a", "wall-display", "desk-a", "desk-b", "supervisor-desk", "chair-a", "chair-b", "chair-s"]);
+      ["station-a", "station-b", "display-a", "wall-display", "desk-a", "chair-a", "desk-b", "chair-b", "supervisor-desk", "chair-s"]);
+    // each desk and its chair are one workstation, the desk at its origin (DESIGN-v6 section 1)
+    const { doc } = demo(), ws = (id: string) => doc.parts[id] as WorkstationPart;
+    expect(Object.keys(doc.parts).filter(k => k.startsWith("workstation-"))).toEqual(["workstation-a", "workstation-b", "workstation-s"]);
+    expect([["workstation-a", "desk-a", "chair-a"], ["workstation-b", "desk-b", "chair-b"], ["workstation-s", "supervisor-desk", "chair-s"]].map(([w, d, c]) =>
+      [Object.keys(ws(w!).parts), (ws(w!).parts[d!] as AssetPart).at.pos, ws(w!).at.pos[0] === at(d!).x && ws(w!).at.turn === at(d!).yaw])).toEqual([
+      [["desk-a", "chair-a"], [0, 0, 0], true], [["desk-b", "chair-b"], [0, 0, 0], true], [["supervisor-desk", "chair-s"], [0, 0, 0], true]]);
     expect(release(at("wall-display")).asset).toBe("video-wall");
     expect(release(at("supervisor-desk")).kind).toBe("desk");
     expect(release(at("chair-a")).kind).toBe("furniture");
