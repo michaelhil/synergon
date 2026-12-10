@@ -276,10 +276,13 @@ export const STORED_MS = 30 * 60_000;
  *  `all` (the release being deployed, or the live one after its first round): every count must be there too, one missing is
  *  wrong. Otherwise (the release switched back to after a failed deploy) a count it does not report is named and does not
  *  fail: a release made before the count was there cannot report it. `done`: the look at every scene is over. */
+/** The kinds of file the store counts when it cannot read one (server/project-store.ts health `skipped`). */
+const SKIPPED_KINDS = ["projects", "scenes", "workspaces", "embedded"];
 export function storedData(h: any, all = false): { done: boolean; wrong: string[]; unreported: string[] } {
   const c = h?.store?.selfCheck, skipped = h?.store?.skipped, wrong: string[] = [], unreported: string[] = [];
   const counts: [string, unknown][] = [
-    ...(skipped && typeof skipped === "object" ? Object.entries(skipped).map(([k, n]) => [`store.skipped.${k}`, n] as [string, unknown]) : [["store.skipped", undefined] as [string, unknown]]),
+    // every kind of file the store reads, each required (an empty store.skipped reports none), and any other kind it names
+    ...[...new Set([...SKIPPED_KINDS, ...(skipped && typeof skipped === "object" ? Object.keys(skipped) : [])])].map(k => [`store.skipped.${k}`, skipped?.[k]] as [string, unknown]),
     ["store.selfCheck.unreadable", c?.unreadable], ["store.selfCheck.missingEdition", c?.missingEdition], ["store.selfCheck.readOnly", c?.readOnly],
     ["library.releases.skipped", h?.library?.releases?.skipped],
   ];

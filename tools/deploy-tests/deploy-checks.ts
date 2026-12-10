@@ -155,6 +155,7 @@ const E8C2690 = { library: { editions: 12, kept: 0, skipped: { editions: 0, rece
 for (const [name, stored, ok, detail, back] of [
   ["a stored scene that opens read-only", { ...STORED, store: { ...STORED.store, selfCheck: { ...STORED.store.selfCheck, readOnly: true } } }, false, "store.selfCheck.readOnly true"],
   ["a project.json the server could not read", { ...STORED, store: { ...STORED.store, skipped: { ...STORED.store.skipped, projects: true } } }, false, "store.skipped.projects true"],
+  ["an empty store.skipped", { ...STORED, store: { ...STORED.store, skipped: {} } }, false, "store.skipped.projects not reported, store.skipped.scenes not reported, store.skipped.workspaces not reported, store.skipped.embedded not reported"],
   ["stored scenes that could not be read", { ...STORED, store: { ...STORED.store, selfCheck: { ...STORED.store.selfCheck, unreadable: true } } }, false, "store.selfCheck.unreadable true"],
   ["stored scenes on a build not installed", { ...STORED, store: { ...STORED.store, selfCheck: { ...STORED.store.selfCheck, missingEdition: true } } }, false, "store.selfCheck.missingEdition true"],
   ["the health of e8c2690, switched back to, with a scene it could not read", { ...E8C2690, store: { ...E8C2690.store, skipped: { ...E8C2690.store.skipped, scenes: 2 } } }, false, "store.skipped.scenes 2", true],
