@@ -109,7 +109,9 @@ function freeSpotIn(scene: RoomScene, releases: Map<string, RoomRelease>) {
   }
   return best;
 }
-/** `readOnly`: why the scene opens read-only (a release it names does not verify on this installation); the server refuses its edits. */
+/** `readOnly`: why the scene opens read-only (a release it names does not verify on this installation). The page is then for
+ *  viewing only: no edit is sent (the server refuses them too), the panel's controls and undo are off, nothing in the view can be
+ *  dragged into a new place or pose (a drag pans the plan); the scene can still be looked at from every side, in plan and 3D, and selected. */
 function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPublic: boolean, demo: boolean, readOnly?: string) {
   let scene = first, selected: string | null = null, member = '', tab: PanelTab = 'layout', library = false;
   let mode: 'plan' | '3d' = 'plan', measurementToken = 0, chosenRelease = releases.find(r => !r.retained)?.id ?? '', newLabel = '';
@@ -179,13 +181,15 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       workspaceTools.refresh();
     },
     onSelect: (id, part, additional) => { pickComponent(id, part, additional); },
-    onAdjust: (id,values,version) => {
+    // view-only: no handle to drag a joint by
+    onAdjust: readOnly ? undefined : (id,values,version) => {
       const item=scene.instances.find(i=>i.id===id), release=item && byRelease.get(item.release);
       const assumed=release?.joints.some(j=>j.assumed && j.locked && Object.hasOwn(values,j.id));
       void write('pose.apply',{instance:id,values,...(assumed?{allowAssumed:true}:{})},version);
     },
-    onPersonPlace: (id, spot) => { void write('person.set', { person: id, stand: spot }, placementVersion).then(ok => { if (!ok) view.setScene(scene, releases); }); },
-    onPlace: (id, placement) => { void write('instances.move', { instance: id, ...placement }, placementVersion).then(ok => { if (!ok) view.setScene(scene, releases); }); },
+    // view-only: a drag on an asset or a person pans the plan
+    onPersonPlace: readOnly ? undefined : (id, spot) => { void write('person.set', { person: id, stand: spot }, placementVersion).then(ok => { if (!ok) view.setScene(scene, releases); }); },
+    onPlace: readOnly ? undefined : (id, placement) => { void write('instances.move', { instance: id, ...placement }, placementVersion).then(ok => { if (!ok) view.setScene(scene, releases); }); },
     onError: message => tell(message, true),
   }, { api: apiRoot(first.id) });
   stage.addEventListener('pointerdown', () => { placementVersion = scene.version; }, true);
@@ -481,6 +485,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     return request<Receipt<T>>(api + '/command', { id, args, ...(expectedVersion !== undefined ? { expectedVersion } : {}) });
   }
   async function write(id: string, args: Args, base = scene.version) {
+    if (readOnly) { tell(readOnly, true); return false; }
     try {
       const reply = await command(id, args, base);
       await reached(reply.version);
@@ -492,6 +497,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   }
   /** A content command: its receipt, or null after saying why it was refused. */
   async function contentWrite<T>(id: string, args: Args): Promise<Receipt<T> | null> {
+    if (readOnly) { tell(readOnly, true); return null; }
     try {
       const reply = await command<T>(id, args, scene.version);
       await reached(reply.version);
@@ -1321,5 +1327,8 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     tell(note); notice.classList.add('rm-notice-top');
     setTimeout(() => { if (notice.querySelector('span')?.textContent === note) notice.hidden = true; notice.classList.remove('rm-notice-top'); }, 12000);
   }
-  if (readOnly) { tell(readOnly, true); notice.classList.add('rm-notice-top'); }
+  if (readOnly) {
+    tell(readOnly, true); notice.classList.add('rm-notice-top');
+    scroll.inert = true; undo.disabled = true; shell.classList.add('rm-view-only');
+  }
 }

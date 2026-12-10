@@ -35,8 +35,9 @@ export type RoomPlacement = Pick<RoomInstance, "x" | "y" | "yaw">;
 export interface RoomViewCallbacks {
   onFocusChange?(instance:string|null, mode:"plan"|"3d", selected:string|null, member?:string):void;
   onSelect(instanceId: string | null, memberId?: string, additional?: boolean): void;
-  onPlace(instanceId: string, placement: RoomPlacement): void;
-  /** A standing person dragged to a new spot on the floor (east, north metres). */
+  /** An asset dragged to a new place or turned. Without it (a page for viewing only) a drag on an asset pans the plan. */
+  onPlace?(instanceId: string, placement: RoomPlacement): void;
+  /** A standing person dragged to a new spot on the floor (east, north metres). Without it a drag on a person pans the plan. */
   onPersonPlace?(personId: string, spot: { x: number; y: number }): void;
   onAdjust?(instanceId:string,values:Record<string,JointValue>,version:number):void;
   onError?(message: string): void;
@@ -168,10 +169,10 @@ export class RoomPlan {
     const p = this.pointer(e), dx = p[0] - g.start[0], dy = p[1] - g.start[1];
     if (!g.moved && Math.hypot(dx, dy) < 3) return;
     g.moved = true; this.svg.classList.add("rv-dragging");
-    if (g.person) {
+    if (g.person && this.callbacks.onPersonPlace) {
       const [px, py] = this.local(p), st = g.person.stand!;
       this.personPreview = { id: g.person.id, x: meter(st.x + px - g.local[0]), y: meter(st.y + py - g.local[1]) };
-    } else if (!g.object) this.pan = [g.pan[0] + dx, g.pan[1] + dy];
+    } else if (g.person || !g.object || !this.callbacks.onPlace) this.pan = [g.pan[0] + dx, g.pan[1] + dy];
     else {
       const [px, py] = this.local(p), i = g.object;
       if (g.rotate) {
@@ -195,7 +196,7 @@ export class RoomPlan {
     }
     if (preview && g.moved) {
       this.callbacks.onSelect(preview.id);
-      this.callbacks.onPlace(preview.id, { x: preview.x, y: preview.y, yaw: preview.yaw });
+      this.callbacks.onPlace?.(preview.id, { x: preview.x, y: preview.y, yaw: preview.yaw });
     }
     else if (g.object && !g.moved && !g.rotate) this.callbacks.onSelect(g.object.id, g.member, e.shiftKey);
     else if (!g.object && !g.moved && e.button === 0) this.callbacks.onSelect(null);
