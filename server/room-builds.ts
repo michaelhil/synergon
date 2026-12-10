@@ -6,7 +6,7 @@
 // adjustments, the members people look at, point at or touch, the screens that show content, the ports cables end at) passes
 // through the new release's earlier names (`was`), each rename counted; an adjustment beyond a new limit is set to it and
 // counted. Nothing a person placed may get lost on the way, so a scene follows as a whole or not at all: not when a name it
-// holds is gone or retired, not when its person packages lack a posture, a tone or a control it uses. A build from before
+// holds is gone, not when its person packages lack a posture, a tone or a control it uses. A build from before
 // releases (no release names it) follows by what the new release holds. The undo history goes the same way: every prior
 // state passes through the same renames. Pure: the store writes (project-store.ts renew).
 //
