@@ -101,12 +101,17 @@ describe("the view", () => {
     expect(v.people[1]).toMatchObject({ seat: "chair-a", sit: { release: "rig@1#" + "0".repeat(64) } });
     expect(v.people[2]!.stand).toMatchObject({ x: 4, y: 4, heading: 370, release: "rig@1#" + "0".repeat(64) });
   });
-  test("a viewer finds a lock entry's build by the catalogue's release digests, of the entry's own edition", () => {
-    const b = (id: string, releases?: string[]) => ({ id, releases }) as never;
-    const builds = catalogBuilds([b("desk@1#" + digest("1")), b("desk@1#" + digest("2"), [digest("a"), digest("e")]), b("chair@1#" + digest("3"), [digest("b")])]);
-    expect(builds({ id: "desk@1", digest: digest("a") })).toBe("desk@1#" + digest("2"));
-    expect(builds({ id: "chair@1", digest: digest("a") })).toBeUndefined();
-    expect(builds({ id: "desk@1", digest: digest("b") })).toBeUndefined();
+  test("a viewer finds a lock entry's build by the catalogue's release digests, of the entry's own edition, else its edition's current build", () => {
+    const b = (id: string, releases?: string[], retained?: boolean) => ({ id, releases, ...(retained && { retained }) }) as never;
+    const builds = catalogBuilds([b("desk@1#" + digest("1"), [digest("a")], true), b("desk@1#" + digest("2"), [digest("e")]),
+      b("chair@1#" + digest("3"), [digest("b")]), b("lamp@1#" + digest("4"), [digest("c")], true)]);
+    expect(builds({ id: "desk@1", digest: digest("a") })).toBe("desk@1#" + digest("1"));
+    // an entry no build lists: its edition's current build (the server's lockBuild), never a build of another edition
+    expect(builds({ id: "chair@1", digest: digest("a") })).toBe("chair@1#" + digest("3"));
+    expect(builds({ id: "desk@1", digest: digest("b") })).toBe("desk@1#" + digest("2"));
+    // an edition with no current build here, or none at all: nothing
+    expect(builds({ id: "lamp@1", digest: digest("d") })).toBeUndefined();
+    expect(builds({ id: "shelf@1", digest: digest("a") })).toBeUndefined();
   });
   test("an entry this installation cannot resolve leaves the release id, which no build has", () => {
     expect(view(scene(), () => undefined).assets[0]!.release).toBe("rig@1");

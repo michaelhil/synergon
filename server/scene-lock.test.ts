@@ -44,6 +44,13 @@ describe("the lock's releases", () => {
       n++;
     }
     expect(n).toBeGreaterThanOrEqual(library.shipped.length);
+    // an entry that does not open here: both sides give its edition's current build; an edition not here: both nothing
+    for (const r of library.shipped) {
+      const pin = { id: r.id, digest: "0".repeat(64) };
+      expect([pin.id, viewer(pin), server(pin)]).toEqual([pin.id, editions.current(r.id)!.build, editions.current(r.id)!.build]);
+    }
+    const none = { id: "no-such-asset@1", digest: "0".repeat(64) };
+    expect([viewer(none), server(none)]).toEqual([undefined, undefined]);
   });
   test("every shipped release has D_floor, with the identity rotation and no joint that moves it", () => {
     expect(library.shipped.length).toBe(12);

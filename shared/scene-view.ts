@@ -27,9 +27,12 @@ export interface SceneView {
 }
 /** The build pin ("desk@1#<build digest>") a lock entry stands for, or undefined when this installation cannot resolve it. */
 export type Builds = (pin: Pin) => string | undefined;
-/** A viewer's Builds: the catalogue's build of the lock entry's edition that lists the entry's digest. */
+/** A viewer's Builds, the server's lockBuild from the catalogue it is served: the build of the entry's edition that lists
+ *  the entry's digest; an entry no build lists stands for its edition's current build (the one not retained), as on the
+ *  server, so that the viewer draws a read-only scene as the server reads it (REVIEW-D m4). */
 export const catalogBuilds = (releases: readonly RoomRelease[]): Builds => pin =>
-  releases.find(r => editionOf(r.id) === pin.id && r.releases?.includes(pin.digest))?.id;
+  (releases.find(r => editionOf(r.id) === pin.id && r.releases?.includes(pin.digest))
+    ?? releases.find(r => editionOf(r.id) === pin.id && !r.retained))?.id;
 
 export function view(scene: SceneDoc, builds: Builds): SceneView {
   const t = sceneTree(scene), lock = new Map((Array.isArray(scene.lock) ? scene.lock : []).filter(p => !!p && typeof p === "object").map(p => [p.id, p]));
