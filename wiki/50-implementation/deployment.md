@@ -167,7 +167,7 @@ stored in the repository.
    200 (the server's code is in the release folder but never served). For a release with a server:
    `api/health` must report the deployed revision within 20 s, asked every second (a 404, or a 502 or
    another revision after 20 s, is a failure); then, asked every second until it is done (at most 10 min), every count of the stored data must be there and 0 (`store.skipped`, `store.selfCheck`, `library.releases.skipped`); only a release switched back to may lack a count that came after it (named in the receipt).
-   After a release that converts the stored data, run `bun run deploy --stored` (read only): it waits for the first round of housekeeping that is done or stopped and the check after it, and requires the same counts, the round not stopped, nothing refused (`store.house.stay`), and under `store.conversion` the marker, the copy checked and no stored scene or version without releases (`unpinned` 0).
+   After a release that converts the stored data, run `bun run deploy --stored` (read only): it waits for the first round of housekeeping that is done or stopped and the check after it, and requires the same counts, the round not stopped, nothing refused (`store.house.stay`), and under `store.conversion` the marker, the copy checked, the copy there and no stored scene or version without releases (`unpinned` 0). While it waits it says why (for example "a round not done: scenes open"; never a count).
    Each check is tried three times a second apart. If one
    fails, the link goes back to the previous release, that release is checked, and the command ends with
    an error; the failed release stays on the server to be looked at. The link does **not** go back when the failed release may
@@ -211,7 +211,7 @@ release names them again at its next round. Only a package it exports of a conve
 which its own import refuses (step 4's release imports it). *The copy* `copy-before-releases/` holds every scene and version
 as before the first conversion: with the service stopped, its `projects/` replaces the live one (edits since are lost). Its
 builds are kept while it is there, so a restored scene opens; the marker `releases-converted.json` stays, and the next round
-converts again without a new copy. The copy goes on the owner's word after the next release.
+converts again without a new copy. The copy goes on the owner's word after the next release; from then on `bun run deploy --stored` fails by design (`store.conversion.copy false`), and `bun run deploy --stored --copy-removed` confirms the removal (it then requires the copy gone).
 
 **Before that release**, run `bun tools/room-releases.ts` on a copy of the data ([how](workspaces-projects-scenes.md#housekeeping)); it must exit 0. A file it lists as unread that a crash left (`scenes/.write-<id>`, an unfinished write: the scene file beside it is whole; or `workspaces.json.damaged-<time>`, kept when a damaged list was replaced) is removed on the live data with the service stopped, after a look at it; then run the tool again on a fresh copy. Anything else it lists, or a scene it refuses, is a question for the owner before the release.
 

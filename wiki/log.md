@@ -2563,3 +2563,18 @@ round agreed byte for byte, and the copy, undo, going back and the read-only gua
 - **A read-only scene** refuses a named version too. The demo reset stays the one write of a read-only scene (decided).
 - **Runbook**: what to do when the tool lists files a crash left (deployment.md).
 - Test browsers of the step's probe reach no outside host (request interception, and a proxy that does not exist).
+
+## 2026-12-10 · Component library step 4: the fourth fix round
+
+A third reviewer found the earlier holes closed and the 113 entries of step 0 explained (112 projects and `workspaces.json`).
+Two narrow faults and three smaller points (still on the branch, not released):
+
+- **The public health no longer shows the store's size during the first round**: `unpinned` comes only from a check that
+  began after the marker; the check at the start, made before it, says nothing.
+- **A scene on a build that is gone is never moved by the conversion**: it is refused and counted (`house.stay`), so the tool
+  and `--stored` fail; the owner decides. Every round before step 4 moved scenes off lost builds, so one still on such a
+  build lost it since. The tool also runs the store's self-check before converting (`before`) and requires every named
+  build installed.
+- **The copy**: the health says whether it is there (`copy`), and `--stored` requires it until the owner removes it; then
+  `--stored --copy-removed` confirms the removal. A manifest without a SHA-256 per file makes the copy again (no marker yet).
+- **`--stored` says why it waits** ("a round not done: scenes open", a yes or no, never a count).
