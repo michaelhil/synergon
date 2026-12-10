@@ -282,21 +282,30 @@ export function storedData(h: any, all = false): { done: boolean; wrong: string[
     ["store.selfCheck.unreadable", c?.unreadable], ["store.selfCheck.missingEdition", c?.missingEdition], ["store.selfCheck.readOnly", c?.readOnly],
     ["library.releases.skipped", h?.library?.releases?.skipped],
   ];
-  for (const [what, n] of counts) if (n === undefined) (all ? wrong : unreported).push(all ? `${what} not reported` : what); else if (n !== 0) wrong.push(`${what} ${JSON.stringify(n)}`);
+  // a count the public site gives as a yes or no (selfCheck.readOnly): false is as good as 0
+  for (const [what, n] of counts) if (n === undefined) (all ? wrong : unreported).push(all ? `${what} not reported` : what); else if (n !== 0 && n !== false) wrong.push(`${what} ${JSON.stringify(n)}`);
   return { done: c === undefined || c.done === true, wrong, unreported };
 }
 /** What the health says of the conversion of the stored data to name releases, after a round of housekeeping (server/room-api.ts
  *  health `store.conversion` and `store.house`): the round is done and did not stop, it refused nothing, the marker is there, the
- *  copy was checked before it, the copy is there (its folder and manifest) and the look after the round found no stored scene or
- *  version that names no releases. Each missing field is wrong. `copyRemoved`: the owner has removed the copy (after the next
- *  release, on the owner's word); then it must be gone, and `--stored` says so only with `--copy-removed`. */
+ *  copy was checked before it, the copy is there (its folder and manifest) and the look after the round found every stored scene
+ *  and version naming its releases. The public site says yes or no where a local server gives numbers (`allConverted` for
+ *  `unpinned` 0, `refused` and `house.stay` as true or false); either is read. Each missing field is wrong. `copyRemoved`: the
+ *  owner has removed the copy (after the next release, on the owner's word); then it must be gone, and `--stored` says so only
+ *  with `--copy-removed`. Some refused: the owner runs the tool on a copy of the data to see which (tools/room-releases.ts). */
 export function conversionDone(h: any, copyRemoved = false): string[] {
   const house = h?.store?.house, c = h?.store?.conversion, wrong: string[] = [];
+  const none = (what: string, v: unknown, some: string) => v === 0 || v === false ? undefined : v === true ? `${what}: ${some}` : `${what} ${JSON.stringify(v ?? "not reported")}`;
   if (house?.done !== true) wrong.push(`store.house.done ${JSON.stringify(house?.done ?? "not reported")}`);
   if (house?.stopped !== undefined) wrong.push(`store.house.stopped ${JSON.stringify(house.stopped)}`);
-  if (house?.stay !== 0) wrong.push(`store.house.stay ${JSON.stringify(house?.stay ?? "not reported")}`);
-  for (const [what, want] of [["marker", true], ["copyChecked", true], ["copy", !copyRemoved], ["unpinned", 0], ["refused", 0]] as const)
+  const stay = none("store.house.stay", house?.stay, "some stay on their builds");
+  if (stay) wrong.push(stay);
+  for (const [what, want] of [["marker", true], ["copyChecked", true], ["copy", !copyRemoved]] as const)
     if (c?.[what] !== want) wrong.push(`store.conversion.${what} ${JSON.stringify(c?.[what] ?? "not reported")}`);
+  if (c?.allConverted !== true && c?.unpinned !== 0)
+    wrong.push(c?.allConverted === false ? "store.conversion.allConverted false" : c?.unpinned !== undefined ? `store.conversion.unpinned ${JSON.stringify(c.unpinned)}` : 'store.conversion.allConverted "not reported"');
+  const refused = none("store.conversion.refused", c?.refused, "some refused (run tools/room-releases.ts on a copy of the data to see which)");
+  if (refused) wrong.push(refused);
   return wrong;
 }
 /** Asks for the health every second until `ready` says it is the one to judge, then judges it. `waiting`: why it is not ready

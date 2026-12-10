@@ -23,7 +23,9 @@ const expect = (what: string, cond: boolean, detail = "") => { cond ? pass++ : f
  *  no hierarchy (404), as the server of a release before it. `stored`: its health's counts of the stored data (default: all 0,
  *  every count reported, the first round of housekeeping done and checked after). */
 const WS = "00000000-0000-4000-8000-000000000001", PROJECT = "6f1c2a3e-5b7d-4c9a-8e0f-1a2b3c4d5e6f", SCENE = "7a2d3b4f-6c8e-4dab-9f10-2b3c4d5e6f70";
-const STORED = { library: { releases: { releases: 12, skipped: 0 } }, store: { skipped: { projects: 0, scenes: 0, workspaces: 0, embedded: 0 }, selfCheck: { unreadable: 0, missingEdition: 0, readOnly: 0, round: 1, done: true }, house: { stay: 0, limited: 0, kept: 0, done: true, round: 1 }, conversion: { marker: true, copyChecked: true, copy: true, unpinned: 0, refused: 0 } } };
+// the public site's health: no count that grows with the store, yes or no instead (selfCheck.readOnly, house.stay and limited,
+// conversion.allConverted and refused); a local server gives the numbers
+const STORED = { library: { releases: { releases: 12, skipped: 0 } }, store: { skipped: { projects: 0, scenes: 0, workspaces: 0, embedded: 0 }, selfCheck: { unreadable: 0, missingEdition: 0, readOnly: false, round: 1, done: true }, house: { stay: false, limited: false, kept: 0, done: true, scenesOpen: false, round: 1 }, conversion: { marker: true, copyChecked: true, copy: true, allConverted: true, refused: false } } };
 function fakeApi(status: () => number, revision: () => string, workspaces = true, stored: object = STORED) {
   return Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
     const p = new URL(req.url).pathname;
@@ -150,7 +152,7 @@ writeFileSync(join(oldDist, "version.json"), JSON.stringify(noServer, null, 1) +
 // is judged by what it reports
 const E8C2690 = { library: { editions: 12, kept: 0, skipped: { editions: 0, receipts: 0 }, repaired: 0 }, store: { skipped: STORED.store.skipped, selfCheck: { unreadable: 0, missingEdition: 0, done: true } } };
 for (const [name, stored, ok, detail, back] of [
-  ["a stored scene that opens read-only", { ...STORED, store: { ...STORED.store, selfCheck: { ...STORED.store.selfCheck, readOnly: 1 } } }, false, "store.selfCheck.readOnly 1"],
+  ["a stored scene that opens read-only", { ...STORED, store: { ...STORED.store, selfCheck: { ...STORED.store.selfCheck, readOnly: true } } }, false, "store.selfCheck.readOnly true"],
   ["a project.json the server could not read", { ...STORED, store: { ...STORED.store, skipped: { ...STORED.store.skipped, projects: 1 } } }, false, "store.skipped.projects 1"],
   ["the health of e8c2690, switched back to", E8C2690, true, "ok; not reported by this release: store.selfCheck.readOnly, library.releases.skipped", true],
   ["the health of e8c2690 as the release deployed", E8C2690, false, "store.selfCheck.readOnly not reported, library.releases.skipped not reported"],
@@ -173,12 +175,15 @@ for (const [name, stored, ok, detail, back] of [
   // a round that converted nothing, or refused a scene, or a release that does not report the conversion: each fails, by name
   const store = STORED.store;
   for (const [name, st, detail] of [
-    ["the copy could not be made (nothing converted)", { ...store, house: { stay: 0, limited: 0, kept: 0, done: false, stopped: "copy", round: 1 }, conversion: { marker: false, copyChecked: false, unpinned: 18 } },
-      "store.house.done false, store.house.stopped \"copy\", store.conversion.marker false, store.conversion.copyChecked false, store.conversion.copy \"not reported\", store.conversion.unpinned 18, store.conversion.refused \"not reported\""],
-    ["a scene refused", { ...store, house: { ...store.house, stay: 1 }, conversion: { ...store.conversion, refused: 1 } }, "store.house.stay 1, store.conversion.refused 1"],
-    ["a scene that names no releases after the round", { ...store, conversion: { ...store.conversion, unpinned: 1 } }, "store.conversion.unpinned 1"],
+    ["the copy could not be made (nothing converted)", { ...store, house: { stay: false, limited: false, kept: 0, done: false, stopped: "copy", scenesOpen: false, round: 1 }, conversion: { marker: false, copyChecked: false, copy: true, refused: false } },
+      "store.house.done false, store.house.stopped \"copy\", store.conversion.marker false, store.conversion.copyChecked false, store.conversion.allConverted \"not reported\""],
+    ["a scene refused", { ...store, house: { ...store.house, stay: true }, conversion: { ...store.conversion, refused: true } },
+      "store.house.stay: some stay on their builds, store.conversion.refused: some refused (run tools/room-releases.ts on a copy of the data to see which)"],
+    ["not every scene names its releases after the round", { ...store, conversion: { ...store.conversion, allConverted: false } }, "store.conversion.allConverted false"],
+    ["a local server's numbers: one refused, one not converted", { ...store, selfCheck: { ...store.selfCheck, readOnly: 0 }, house: { ...store.house, stay: 1 }, conversion: { marker: true, copyChecked: true, copy: true, unpinned: 1, refused: 1 } },
+      "store.house.stay 1, store.conversion.unpinned 1, store.conversion.refused 1"],
     ["a release without the conversion's report", { ...store, selfCheck: { unreadable: 0, missingEdition: 0, round: 1, done: true }, conversion: undefined },
-      "store.selfCheck.readOnly not reported, store.conversion.marker \"not reported\", store.conversion.copyChecked \"not reported\", store.conversion.copy \"not reported\", store.conversion.unpinned \"not reported\", store.conversion.refused \"not reported\""],
+      "store.selfCheck.readOnly not reported, store.conversion.marker \"not reported\", store.conversion.copyChecked \"not reported\", store.conversion.copy \"not reported\", store.conversion.allConverted \"not reported\", store.conversion.refused \"not reported\""],
     ["the copy removed, without --copy-removed", { ...store, conversion: { ...store.conversion, copy: false } }, "store.conversion.copy false"],
   ] as const) {
     const api = fakeApi(() => 200, () => version.revision, true, { ...STORED, store: st });
