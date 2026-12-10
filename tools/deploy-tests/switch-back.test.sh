@@ -62,7 +62,7 @@ const api = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
   if (path === "/api/workspaces/" + WS.id) return Response.json({ ...WS, projects: [{ id: PROJECT, name: "Control room", scenes: [{ id: SCENE, name: "Control room" }] }] });
   if (path === "/api/scenes/" + SCENE + "/meta") return Response.json({ id: SCENE, name: "Control room", version: 0, liveConnections: 0, workspace: WS, project: { id: PROJECT, name: "Control room" } });
   if (path === "/api/catalog") return Response.json({ releases: (live().server?.releases ?? []).map((r) => ({ ...r, modelUrl: "/api/library/" + r.digest + "/model.glb" })) });
-  if (path === "/api/commands") return Response.json({ commands: [{ id: "instances.move" }, { id: "assessment.run" }] });
+  if (path === "/api/commands") return Response.json({ commands: [{ id: "parts.move" }, { id: "assessment.run" }] });
   return new Response("no", { status: 404 });
 } });
 const s = serveFolder("$T/srv/synergon/current", "/", { api: "http://127.0.0.1:" + api.port });
