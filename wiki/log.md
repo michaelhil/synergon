@@ -2527,3 +2527,21 @@ After an independent gate review and a simplicity review, on the same branch, st
   pin opens with the notice, for viewing only: Undo off, the panel inert, the same drag sends nothing, the file unchanged.
   Step 0's counts of the public data (113 projects, 112 scenes, 108 demo, 3 empty, 0 versions) are for the tool's run on a
   copy of that data before the release, on the owner's word.
+
+## 2026-12-10 · Component library step 4: the second fix round
+
+After a second gate review on a store built like the public one; still on the branch, not released.
+- **Deploy**: every count of the stored data the server reports must be 0, `store.skipped` included (a damaged
+  `project.json` failed nothing before); a count a release before it does not report is named, not failed, so going back to
+  `e8c2690` passes. The check is asked every second until done (ceiling 10 min). `bun run deploy --stored` waits for the first
+  round of housekeeping and the server's check after it: the server now checks its stored scenes and named versions again
+  after every round (`selfCheck.round`, `house.round`).
+- **The tool** classifies every file under `projects/` and lists each one the store does not read: a project without
+  `project.json`, one in a dot folder or inside another's `scenes/`, a scene ending `.JSON` all fail it now. It makes the copy
+  first, as the server does, so there is a way back even on the live folder. A scene refused again is counted apart.
+- **The copy** carries a manifest of its files and bytes, checked before the marker.
+- **Package** copied again from Leitbild `863f478ce`: the known release formats are one list and a release of any of them
+  verifies; a release records every property's unit, and `follow` refuses a unit change also where there are no limits.
+- **Read-only scene**: its assessments are run and read, never saved or configured. A read-only demo scene is still reset
+  when its visitor opens the demo: the reset writes fresh content naming this installation's releases.
+- **Export after going back**: kept as it is and stated (`tools/version.ts`, deployment.md).

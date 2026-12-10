@@ -166,9 +166,11 @@ stored in the repository.
    and two wiki pages answer 200. New in step 1, for every release: `server/server.js` must **not** answer
    200 (the server's code is in the release folder but never served). For a release with a server:
    `api/health` must report the deployed revision within 20 s, asked every second (a 404, or a 502 or
-   another revision after 20 s, is a failure); then, within 60 s, the server's own look at every stored scene must be done
-   (`store.selfCheck.done`) with none unreadable, none on a missing edition, none read-only and no stored release skipped
-   (`library.releases.skipped`). Each check is tried three times a second apart. If one
+   another revision after 20 s, is a failure); then, asked every second until it is done (at most 10 min), every count of the
+   stored data that the server reports must be 0 (`store.skipped`, `store.selfCheck`, `library.releases.skipped`); a count it
+   does not report, as a release before it, is named in the receipt. After a release that converts the stored data, run
+   `bun run deploy --stored` (read only): it waits for the first round of housekeeping and checks the same after it.
+   Each check is tried three times a second apart. If one
    fails, the link goes back to the previous release, that release is checked, and the command ends with
    an error; the failed release stays on the server to be looked at. The link does **not** go back when the failed release may
    have written data that the previous one cannot read ([going back](#going-back)): it stays live, and the command says so
@@ -209,10 +211,9 @@ the project folders from before the first such move (`before-<time>/`) goes ten 
 stored file: it reads a converted scene like any other (it ignores `pins`), edits it and writes it back without them; step 4's
 release names them again at its next round. Only a package it exports of a converted project carries the versions' `pins`,
 which its own import refuses (step 4's release imports it). *The copy* `copy-before-releases/` holds every scene and version
-as it was before the first conversion: with the service stopped, its `projects/` replaces the live one, exactly as it was
-(what was edited since is lost). Its builds are kept while it is there, so a restored scene opens; the marker
-`releases-converted.json` stays, and the next round converts again without a new copy. The copy goes on the owner's word
-after the next release.
+as before the first conversion: with the service stopped, its `projects/` replaces the live one (edits since are lost). Its
+builds are kept while it is there, so a restored scene opens; the marker `releases-converted.json` stays, and the next round
+converts again without a new copy. The copy goes on the owner's word after the next release.
 
 **When it does not go back by itself.** The failed release's `version.json` `writes` names something that the previous one's
 `reads` does not: a scene saved in between could not be opened there. The deploy says so before the switch, and the failed
