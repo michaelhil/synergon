@@ -69,7 +69,7 @@ POST /api/scenes/{scene}/command
 | `assessment.profiles`, `assessment.configure`, `assessment.run`, `assessment.replay` | the screening, which needs site evidence: [assessment](../50-implementation/room-layout.md) |
 | `undo` | undo a recorded edit by its version, or the latest |
 
-Part ids are unique in the scene, ignoring case. A new part, tray, door or window never takes an id the undo history still names (something an undo could bring back): `duplicate_part`, whose hint names the undo that brings the earlier one back. An undo that would put something back under an id another kind of part holds now is refused with `id_taken`.
+Part ids are unique in the scene, ignoring case. A new part never takes an id the undo history still names (something an undo could bring back), and a new tray, door or window never takes one it names as another kind of part (a tray may take a removed tray's id, an opening a removed opening's): `duplicate_part`. When an undo on offer brings the earlier one back, the hint names it; otherwise it says to choose another id. An undo that would put something back under an id another kind of part holds now is refused with `id_taken`.
 
 A success returns `ok`, `version`, `result` and, for an edit, `recorded`. A refusal returns `error.code`, `message` and `hint`; a failed edit changes nothing. `expectedVersion` guards against overwriting a change made in between.
 

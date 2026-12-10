@@ -452,6 +452,14 @@ export function validateInstance(scene: RoomScene, catalog: RoomCatalog, i: Room
   if (problems.length) throw new RoomError("incompatible", problems.join(", "), "Clear the listed pose values with pose.set value null, or clear/rebind the seated person or their named aims with person.set.");
 }
 const personKey = (id: string) => "person/" + id;
+/** Whether a seat's release can seat a person, the one rule (REVIEW-D-3 m-2): `validatePeople` and undo's check of a
+ *  restored seat (REVIEW-D-2 m-c) both go by it. `chair`: the person names the release that draws it (a chair's person). */
+function seatFault(host: RoomRelease | undefined, chair: boolean): "no seat" | "a chair without a release" | "a station with a chair's aims" | undefined {
+  if (!host?.seat) return "no seat";
+  if (!host.people && !chair) return "a chair without a release";
+  if (host.people && chair) return "a station with a chair's aims";
+  return undefined;
+}
 /** Every person of a scene against the scene and the installed library: a seat at an existing station with a seat (one person
  *  each), a standing spot on the floor of the room with an installed release that has person packages. Throws `incompatible`
  *  with the problems. A standing person's aim at something the scene no longer has waits (resolvedTarget: undefined). */
@@ -463,11 +471,11 @@ export function validatePeople(scene: RoomScene, catalog: RoomCatalog) {
       const i = scene.instances.find(x => x.id === p.seat);
       if (!i) problems.push(p.id + " sits at " + p.seat + ", which is not in the scene");
       else {
-        const host = catalog.releases.find(x => x.id === i.release);
-        if (!host?.seat) problems.push(p.id + " sits at " + i.label + ", which has no seat");
         // a plain chair carries no person packages: its person names the release that has them (sit)
-        else if (!host.people && !p.sit) problems.push(p.id + " sits in " + i.label + ", a chair, without the release whose person packages draw it");
-        else if (host.people && p.sit) problems.push(p.id + " sits at " + i.label + ", a station, with a chair's aims");
+        const fault = seatFault(catalog.releases.find(x => x.id === i.release), !!p.sit);
+        if (fault === "no seat") problems.push(p.id + " sits at " + i.label + ", which has no seat");
+        else if (fault === "a chair without a release") problems.push(p.id + " sits in " + i.label + ", a chair, without the release whose person packages draw it");
+        else if (fault) problems.push(p.id + " sits at " + i.label + ", a station, with a chair's aims");
         else if (p.sit && !catalog.releases.find(x => x.id === p.sit!.release)?.people) problems.push(p.id + " needs the person packages of " + p.sit.release + ", which is not installed");
         if (p.sit?.aims?.look && "person" in p.sit.aims.look && p.sit.aims.look.person === p.id) problems.push(p.id + " looks at itself");
       }
@@ -699,6 +707,8 @@ function editStandAims(scene: RoomScene, catalog: RoomCatalog, person: RoomPerso
   for (const k of ["left_hand", "right_hand"] as const) {
     const h = patch[k];
     if (h === undefined) continue;
+    // a standing hand at rest hangs at the side: a target with it is refused, never dropped unseen (REVIEW-D-3 m-5)
+    if (h !== null && h.mode === "rest" && h.target !== undefined) throw invalid("A standing person's resting hand hangs at the side and takes no target: {\"mode\": \"rest\"}, or {\"mode\": \"point\", \"target\": …} to point.");
     if (h === null || h.mode === "rest") delete aims[k];
     else if (h.mode === "point" && h.target !== undefined) aims[k] = { mode: "point", target: target(h.target) };
     else throw invalid("A standing person's hand is {\"mode\": \"rest\"} or {\"mode\": \"point\", \"target\": …}.");
@@ -1364,15 +1374,23 @@ function useOf(doc: SceneDoc, catalog: RoomCatalog, given: string): { build: Roo
  *  undo can put something back under an id a different part has since taken (REVIEW-D I1). A tray or an opening may come
  *  back under its own id: a cabling or room entry puts back the whole cabling or room. */
 type Named = Map<string, Set<"part" | "tray" | "opening">>;
-function historyIds(record: RoomRecord): Named {
-  const undone = new Set(record.history.flatMap(e => e.undoes === undefined ? [] : [e.undoes])), out: Named = new Map();
-  const add = (id: string, as: "part" | "tray" | "opening") => { const k = id.toLowerCase(); (out.get(k) ?? out.set(k, new Set()).get(k)!).add(as); };
+/** One walk of the history for both questions (REVIEW-D-3 m-2): each id it names (folded), as what, by which entry, and
+ *  whether undoing that entry puts the id back (a prior that held it). */
+type Naming = { id: string; as: "part" | "tray" | "opening"; entry: Change; back: boolean };
+function namings(record: RoomRecord): Naming[] {
+  const undone = new Set(record.history.flatMap(e => e.undoes === undefined ? [] : [e.undoes])), out: Naming[] = [];
   for (const e of record.history) {
     if (e.undoes !== undefined || undone.has(e.version) || !knownEntry(e)) continue;
-    for (const k of e.keys ?? [e.key]) if (/^(part|person)\//.test(k)) add(idOfKey(k), "part");
-    if (e.key === layerKey(CABLING) && isCablingPrior(e.before)) for (const t of e.before.trays) add(t.id, "tray");
-    if (e.key === "room") for (const o of openingsOf(e.before as RoomPart)) add(o, "opening");
+    const held = new Set((treePriors(e.before) ?? []).filter(p => p.part !== null).map(p => p.key));
+    for (const k of e.keys ?? [e.key]) if (/^(part|person)\//.test(k)) out.push({ id: idOfKey(k).toLowerCase(), as: "part", entry: e, back: held.has(k) });
+    if (e.key === layerKey(CABLING) && isCablingPrior(e.before)) for (const t of e.before.trays) out.push({ id: t.id.toLowerCase(), as: "tray", entry: e, back: true });
+    if (e.key === "room") for (const o of openingsOf(e.before as RoomPart)) out.push({ id: o.toLowerCase(), as: "opening", entry: e, back: true });
   }
+  return out;
+}
+function historyIds(record: RoomRecord): Named {
+  const out: Named = new Map();
+  for (const n of namings(record)) (out.get(n.id) ?? out.set(n.id, new Set()).get(n.id)!).add(n.as);
   return out;
 }
 /** The ids of a room part's doors and windows. */
@@ -1381,10 +1399,8 @@ const openingsOf = (r: RoomPart | null | undefined) => Object.values(r?.parts ??
 const namedOther = (named: Named, id: string, as?: "tray" | "opening") => [...named.get(id.toLowerCase()) ?? []].some(k => k !== as);
 /** The undo that would bring an id back now, for a refusal that names it (REVIEW-D-2 m-a). */
 function bringsBack(record: RoomRecord, id: string): Change | undefined {
-  const is = (x: string) => x.toLowerCase() === id.toLowerCase();
-  return undoable(record).find(e => treePriors(e.before)?.some(p => p.part !== null && is(idOfKey(p.key))) ||
-    (e.key === layerKey(CABLING) && isCablingPrior(e.before) && e.before.trays.some(t => is(t.id))) ||
-    (e.key === "room" && openingsOf(e.before as RoomPart).some(is)));
+  const by = new Set(namings(record).filter(n => n.back && n.id === id.toLowerCase()).map(n => n.entry));
+  return undoable(record).find(e => by.has(e));
 }
 /** The refusal of a new id the history names, with the undo that brings the earlier one back. */
 function namedRefusal(record: RoomRecord, id: string, what: string) {
@@ -1608,7 +1624,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
         const back = treePriors(e.before)?.find(q => q.part !== null && q.parent === id && q.key.startsWith("person/"));
         if (!back) continue;
         const chair = (back.part as { drawn_by?: unknown }).drawn_by !== undefined;
-        if (!r?.seat || (r.people ? chair : !chair)) throw strands(record, target, back, who => "put " + id + " back as " + (r?.label ?? item.release) + ", which cannot seat " + who + ", whom a later edit puts back into it");
+        if (seatFault(r, chair)) throw strands(record, target, back, who => "put " + id + " back as " + (r?.label ?? item.release) + ", which cannot seat " + who + ", whom a later edit puts back into it");
       }
     }
     for (const item of f.instances) validateInstance(f, catalog, item);

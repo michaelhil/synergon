@@ -1,6 +1,6 @@
 import { operatorFields } from "./room-person.ts";
 import { REPORT_PARTS } from "./person-report.ts";
-import { AIM_FORMS, aimModes } from "./person-aims.ts";
+import { AIM_FORMS, AIM_TARGETS, aimModes } from "./person-aims.ts";
 import { assessmentCommands, viewingCommands } from "./assessment-commands.ts";
 // HTTP, the agent guide, and MCP derive their argument contracts from this list.
 import type { Schema } from "./schema.ts";
@@ -30,7 +30,8 @@ const contentBlock = object({
   ] } },
   shows: { type: "object", additionalProperties: { type: "object", additionalProperties: object({ source: word(64), view: word(64) }, ["source"]) } },
 }, ["sources", "shows"]);
-const target: Schema = { anyOf: [text, ref, object({ person: text }, ["person"])] };
+// an aim's target: every shape of the one table the read check takes too (AIM_TARGETS, REVIEW-D-3 m-2)
+const target: Schema = { anyOf: Object.values(AIM_TARGETS).map(s => s.fields.length ? object(Object.fromEntries(s.fields.map(f => [f, text])), [...s.fields]) : text) };
 // a hand's and a foot's aims: the forms of the one table the scene's read check takes too (AIM_FORMS, REVIEW-D-2 I-A)
 const limb = (kind: keyof typeof AIM_FORMS, to: Schema) => { const { bare, aimed } = aimModes(kind);
   return nullable({ anyOf: [object({ mode: modes(bare) }, ["mode"]), object({ mode: modes(aimed), target: to }, ["mode", "target"])] }); };

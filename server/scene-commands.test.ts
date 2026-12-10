@@ -260,6 +260,9 @@ describe("the REVIEW-D-2 fixes", () => {
     // armrest and lap are a chair's: at a station they are refused with a plain message
     expect(accepted.filter(a => /^operator-a left_hand (armrest|lap)/.test(a))).toEqual([]);
     expect(refusal(() => run(r, "person.set", { person: "operator-a", aims: { left_hand: { mode: "lap" } } })).message).toContain("for a person on a chair");
+    // a standing person's resting hand takes no target: refused plainly, never dropped unseen (REVIEW-D-3 m-5)
+    expect(accepted).not.toContain("standing-1 left_hand rest on");
+    expect(refusal(() => run(r, "person.set", { person: "standing-1", aims: { left_hand: { mode: "rest", target: screen } } })).message).toContain("takes no target");
   });
   test("an id no undo can bring back is free again; one an undo can is refused, naming that undo (m-a)", () => {
     const stand = { x: 5, y: 4, heading: 0 };

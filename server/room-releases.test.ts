@@ -279,6 +279,11 @@ describe("a store", () => {
       const out = await command(id, args);
       expect([id, out.ok, out.error?.code, out.error?.message]).toEqual([id, false, "read_only", why]);
     }
+    // the page's own reads of content (polled every minute) and discover go by the same rule (REVIEW-D-3 I-1)
+    for (const route of ["content", "discover"]) {
+      const res = await s.api.fetch(new Request("http://localhost/api/scenes/" + s.scene + "/" + route)), out = await res.json() as any;
+      expect([route, res.status < 500, JSON.stringify(out).includes("read_only"), JSON.stringify(out).includes("ghost-wall@1")]).toEqual([route, true, true, true]);
+    }
     s.api.close();
   }, 120_000);
   test("an edit keeps a scene's releases, and a pin that does not verify makes it read-only", async () => {

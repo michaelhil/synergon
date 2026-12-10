@@ -222,6 +222,14 @@ releases, the reader first
 After any switch the service exits by itself (it watches where `current` points, every 2 s) and systemd starts it again from the
 release now live.
 
+**Repair the release archive before you restart the server.** A build that fails to load when the server starts (a damaged
+copy, a file missing from the archive) counts as lost for that run. Its scenes open read-only, and the server's first round of
+[housekeeping](workspaces-projects-scenes.md#housekeeping) moves them on to the edition's current release. After that, nothing
+names the lost build, so the round deletes it. Nothing in a scene is lost, because the scene moves to the current release.
+But a build that was only damaged for a moment is gone after that first round. So when the health or the log reports an
+edition or a build that could not be read, put the archive right first (copy the build back from the release folder or from
+an archive), and only then restart.
+
 ## Live screen content in a release
 
 Since release B of [live screen content](live-screen-content.md) (2026-11-28):

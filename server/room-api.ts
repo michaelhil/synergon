@@ -194,26 +194,28 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     void projects.run("project.create", { workspace: DEFAULT_WORKSPACE, name: "Examples", sceneName: "Control room", template: demo ? example : "empty" });
   }
   const missing = () => new RequestError(404, "no_scene", "Unknown scene.");
+  /** The scene's builds that are not installed here, its assets' and its people's, each with the part that names it: the
+   *  one list both the opening rule below and `blind` go by (REVIEW-D-3 m-3). */
+  const absent = (scene: RoomRecord["scene"]) => [...scene.instances.map(i => [i.id, i.release] as const),
+    ...scene.people.flatMap(p => [p.sit?.release, p.stand?.release].filter((b): b is string => !!b).map(b => [p.id, b] as const))]
+    .filter(([, build]) => !catalog.releases.some(r => r.id === build));
   const installed = (id: string) => {
     if (!projects.owns(id)) throw missing();
     const stored = projects.open(id);
     // a scene that opens read-only says why (a lock entry with no build here among the reasons: REVIEW-D m4), and is served
     // as far as it can be drawn; an editable one needs every build
-    if (!projects.notice(stored)) for (const instance of stored.record.scene.instances) {
-      if (!catalog.releases.some(r => r.id === instance.release))
-        throw new RoomError("missing_release", instance.id + " needs the exact release " + instance.release, "Restore this release to the installation before opening the room.");
-    }
+    const [lost] = projects.notice(stored) ? [] : absent(stored.record.scene);
+    if (lost) throw new RoomError("missing_release", lost[0] + " needs the exact release " + lost[1], "Restore this release to the installation before opening the room.");
     return stored;
   };
   const read = (id: string) => installed(id).record;
-  /** A read-only scene some of whose builds are not installed here answers state and history.list only: every other
-   *  command reads the builds, and is refused with the reason the scene is read-only, never with an internal error
-   *  (REVIEW-D-2 I-B.1). */
+  /** A read-only scene some of whose builds are not installed here answers state and history.list only (and the page's
+   *  state and meta): every other command and read, the GET routes for content and discover too, reads the builds, and is
+   *  refused with the reason the scene is read-only, never with an internal error (REVIEW-D-2 I-B.1, REVIEW-D-3 I-1). */
   const blind = (stored: ReturnType<typeof installed>, command: string) => {
     if (command === "state" || command === "history.list") return;
-    const why = projects.notice(stored), s = stored.record.scene;
-    const builds = [...s.instances.map(i => i.release), ...s.people.flatMap(p => [p.sit?.release, p.stand?.release].filter((b): b is string => !!b))];
-    if (why && builds.some(b => !catalog.releases.some(r => r.id === b)))
+    const why = projects.notice(stored);
+    if (why && absent(stored.record.scene).length)
       throw new RoomError("read_only", why, "Only state and history.list answer until those builds are installed here. Make a copy of the scene on an installation that has them.");
   };
   // Live lighting values (a simulation's): at most 10 a second per scene.
@@ -365,8 +367,9 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
       const [, id, action = "state"] = m;
       if (action === "state" || action === "live" || action === "discover" || action === "meta" || action === "content") {
         if (req.method !== "GET") return method();
-        const record = read(id);
+        const stored = installed(id), record = stored.record;
         const liveConnections = viewersOf(id);
+        if (action === "discover" || action === "content") blind(stored, action === "discover" ? "discover" : "content.list");
         // a scene that names a release this installation cannot verify opens read-only, and its page says why
         if (action === "meta") { const readOnly = projects.readOnly(id); return json({id, name:record.scene.name, version:record.scene.version, liveConnections, ...projects.location(id), ...(readOnly ? { readOnly } : {})}); }
         if (action === "discover") return json(roomCommand(record, catalog, { id: "discover", args: Object.fromEntries(url.searchParams) },liveConnections).result);

@@ -32,3 +32,18 @@ export function aimForm(kind: keyof typeof AIM_FORMS, aim: unknown, target: (t: 
   const rule = forms[a.mode];
   return a.target === undefined ? rule !== "required" : rule !== "none" && target(a.target);
 }
+/** Every shape an aim's target takes, in one table (REVIEW-D-3 m-2): the commands' schema offers them all (a look and a
+ *  hand's target; a foot's is a member) and the scene's read check accepts each where it is stored. `fields` are the shape's
+ *  text fields (none: the target is a text itself); `in` is where it is stored: a person's state at a station holds member
+ *  ids of that station, a person in a chair or standing holds targets in the room. */
+export const AIM_TARGETS = {
+  member: { fields: [], in: "state" },
+  ref: { fields: ["instance", "member"], in: "aims" },
+  person: { fields: ["person"], in: "aims" },
+} as const satisfies Record<string, { fields: readonly string[]; in: "state" | "aims" }>;
+/** Whether a target is one of the shapes stored in `where`, its texts judged by `text`. */
+export function aimTarget(t: unknown, where: "state" | "aims", text: (x: unknown) => boolean): boolean {
+  return Object.values(AIM_TARGETS).some(s => s.in === where && (s.fields.length === 0 ? text(t) :
+    !!t && typeof t === "object" && !Array.isArray(t) && Object.keys(t).length === s.fields.length &&
+    s.fields.every(f => Object.hasOwn(t, f) && text((t as Record<string, unknown>)[f]))));
+}
