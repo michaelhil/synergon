@@ -1,7 +1,8 @@
 // bun run deploy [--dry-run] [--allow-lint] [--allow-dirty] [--no-images] [--force-check "<name>,<name>"]
 // bun run deploy --stored            read only: after the first round of housekeeping of the live release (the conversion of the
 //                                    stored data), wait for it and the server's check after it, and check the stored data:
-//                                    every scene and version converted, nothing refused, the copy checked, every count 0
+//                                    every scene and version converted, nothing refused, the copy checked and there, every count 0
+// bun run deploy --stored --copy-removed   the same once the owner has removed the copy before releases: it must be gone
 // bun run deploy --prepared          upload, switch and check a dist/ that a `--dry-run` of the same commit has just built
 //                                    and checked (the CI runs the two as separate steps, so that the deploy key is on disk
 //                                    only while the network part runs; security review S9)
@@ -74,7 +75,7 @@ interface Step { step: string; seconds: number; ok: boolean; note?: string }
 
 const args = process.argv.slice(2), flag = (n: string) => args.includes(n);
 const dryRun = flag("--dry-run"), allowLint = flag("--allow-lint"), allowDirty = flag("--allow-dirty"), noImages = flag("--no-images"), prepared = flag("--prepared");
-const known = ["--dry-run", "--allow-lint", "--allow-dirty", "--no-images", "--config", "--prepared", "--force-check", "--stored"];
+const known = ["--dry-run", "--allow-lint", "--allow-dirty", "--no-images", "--config", "--prepared", "--force-check", "--stored", "--copy-removed"];
 const configArg = args.includes("--config") ? args[args.indexOf("--config") + 1] : undefined;
 const forcedArg = args.includes("--force-check") ? args[args.indexOf("--force-check") + 1] ?? "" : undefined, forced = (forcedArg ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 /** The distribution to publish (another one only in tools/deploy-tests/switch-back.test.sh). */
@@ -286,19 +287,22 @@ export function storedData(h: any, all = false): { done: boolean; wrong: string[
 }
 /** What the health says of the conversion of the stored data to name releases, after a round of housekeeping (server/room-api.ts
  *  health `store.conversion` and `store.house`): the round is done and did not stop, it refused nothing, the marker is there, the
- *  copy was checked before it, and the look after the round found no stored scene or version that names no releases. Each
- *  missing field is wrong. */
-export function conversionDone(h: any): string[] {
+ *  copy was checked before it, the copy is there (its folder and manifest) and the look after the round found no stored scene or
+ *  version that names no releases. Each missing field is wrong. `copyRemoved`: the owner has removed the copy (after the next
+ *  release, on the owner's word); then it must be gone, and `--stored` says so only with `--copy-removed`. */
+export function conversionDone(h: any, copyRemoved = false): string[] {
   const house = h?.store?.house, c = h?.store?.conversion, wrong: string[] = [];
   if (house?.done !== true) wrong.push(`store.house.done ${JSON.stringify(house?.done ?? "not reported")}`);
   if (house?.stopped !== undefined) wrong.push(`store.house.stopped ${JSON.stringify(house.stopped)}`);
   if (house?.stay !== 0) wrong.push(`store.house.stay ${JSON.stringify(house?.stay ?? "not reported")}`);
-  for (const [what, want] of [["marker", true], ["copyChecked", true], ["unpinned", 0], ["refused", 0]] as const)
+  for (const [what, want] of [["marker", true], ["copyChecked", true], ["copy", !copyRemoved], ["unpinned", 0], ["refused", 0]] as const)
     if (c?.[what] !== want) wrong.push(`store.conversion.${what} ${JSON.stringify(c?.[what] ?? "not reported")}`);
   return wrong;
 }
-/** Asks for the health every second until `ready` says it is the one to judge, then judges it. */
-async function judgeStored(u: string, ms: number, ready: (h: any) => boolean, what: string, judge: (h: any) => { wrong: string[]; unreported: string[] }): Promise<true | string | { note: string }> {
+/** Asks for the health every second until `ready` says it is the one to judge, then judges it. `waiting`: why it is not ready
+ *  yet, if the health says (said to `say` each time it changes, and with the failure when the time is up). */
+async function judgeStored(u: string, ms: number, ready: (h: any) => boolean, what: string, judge: (h: any) => { wrong: string[]; unreported: string[] }, waiting: (h: any) => string | undefined = () => undefined, say: (line: string) => void = () => {}): Promise<true | string | { note: string }> {
+  let why: string | undefined;
   for (const t = Date.now(); ; await sleep(1000)) {
     const r = await get(u + "api/health"), h: any = r.status === 200 ? await r.json().catch(() => null) : (await r.arrayBuffer(), null);
     if (h && ready(h)) {
@@ -306,16 +310,27 @@ async function judgeStored(u: string, ms: number, ready: (h: any) => boolean, wh
       if (s.wrong.length) return s.wrong.join(", ");
       return s.unreported.length ? { note: `ok; not reported by this release: ${s.unreported.join(", ")}` } : true;
     }
-    if (Date.now() - t >= ms) return `${what} was not done after ${Math.round(ms / 1000)} s`;
+    const now = h ? waiting(h) : undefined;
+    if (now && now !== why) say(`waiting: ${now}`);
+    why = now;
+    if (Date.now() - t >= ms) return `${what} was not done after ${Math.round(ms / 1000)} s${why ? `; ${why}` : ""}`;
   }
+}
+/** Why the first round and the check after it are not ready to judge, as far as the health says: never a count. */
+export function storedWaiting(h: any): string | undefined {
+  const house = h?.store?.house, c = h?.store?.selfCheck;
+  if (house?.round === undefined) return "no round of housekeeping yet (the first comes ten minutes after the start)";
+  if (house.done !== true && house.stopped === undefined) return house.scenesOpen === true ? "a round not done: scenes open (it is tried again ten minutes later)" : "a round not done";
+  if (c?.round !== house.round || c?.done !== true) return "the check after the round is running";
+  return undefined;
 }
 /** After the first round of housekeeping of a release (the conversion of the stored data, ten minutes after its start): waits
  *  for a round that is done or stopped and the server's look at the data after it (`store.house.round`, `store.selfCheck.round`),
  *  then the same checks as after the switch, every count required, and the conversion's (conversionDone). Read only.
- *  `bun run deploy --stored`, in the release runbook. */
-export async function verifyStored(u: string, ms = STORED_MS): Promise<Check> {
+ *  `bun run deploy --stored`, in the release runbook; `--copy-removed` once the owner has removed the copy. */
+export async function verifyStored(u: string, ms = STORED_MS, o: { copyRemoved?: boolean; say?: (line: string) => void } = {}): Promise<Check> {
   const r = await judgeStored(u, ms, h => h?.store?.house?.round >= 1 && (h.store.house.done === true || h.store.house.stopped !== undefined) && h.store.selfCheck?.round === h.store.house.round && h.store.selfCheck.done === true,
-    "the first round of housekeeping and the check after it", h => { const s = storedData(h, true); return { wrong: [...s.wrong, ...conversionDone(h)], unreported: [] }; });
+    "the first round of housekeeping and the check after it", h => { const s = storedData(h, true); return { wrong: [...s.wrong, ...conversionDone(h, o.copyRemoved)], unreported: [] }; }, storedWaiting, o.say);
   return { what: "server: after its first round of housekeeping, every stored scene and version converted, opens and can be edited, every stored release verifies", url: u + "api/health", ok: r === true || typeof r === "object", detail: r === true ? "ok" : typeof r === "object" ? r.note : r, required: true };
 }
 /** The public scene API, read only: health format, the stored data as this release reads it, the shared workspace and one of its
@@ -592,7 +607,7 @@ export async function publish(cfg: Config, checked: ReturnType<typeof requireRec
 if (import.meta.main) {
   const cfg = loadConfig();
   if (flag("--stored")) {
-    const c = await verifyStored(cfg.publicUrl);
+    const c = await verifyStored(cfg.publicUrl, STORED_MS, { copyRemoved: flag("--copy-removed"), say: line => console.log(line) });
     console.log(`${c.ok ? "ok  " : "FAIL"} ${c.what}: ${c.detail}`);
     process.exit(c.ok ? 0 : 1);
   }

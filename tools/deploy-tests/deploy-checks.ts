@@ -23,7 +23,7 @@ const expect = (what: string, cond: boolean, detail = "") => { cond ? pass++ : f
  *  no hierarchy (404), as the server of a release before it. `stored`: its health's counts of the stored data (default: all 0,
  *  every count reported, the first round of housekeeping done and checked after). */
 const WS = "00000000-0000-4000-8000-000000000001", PROJECT = "6f1c2a3e-5b7d-4c9a-8e0f-1a2b3c4d5e6f", SCENE = "7a2d3b4f-6c8e-4dab-9f10-2b3c4d5e6f70";
-const STORED = { library: { releases: { releases: 12, skipped: 0 } }, store: { skipped: { projects: 0, scenes: 0, workspaces: 0, embedded: 0 }, selfCheck: { unreadable: 0, missingEdition: 0, readOnly: 0, round: 1, done: true }, house: { stay: 0, limited: 0, kept: 0, done: true, round: 1 }, conversion: { marker: true, copyChecked: true, unpinned: 0, refused: 0 } } };
+const STORED = { library: { releases: { releases: 12, skipped: 0 } }, store: { skipped: { projects: 0, scenes: 0, workspaces: 0, embedded: 0 }, selfCheck: { unreadable: 0, missingEdition: 0, readOnly: 0, round: 1, done: true }, house: { stay: 0, limited: 0, kept: 0, done: true, round: 1 }, conversion: { marker: true, copyChecked: true, copy: true, unpinned: 0, refused: 0 } } };
 function fakeApi(status: () => number, revision: () => string, workspaces = true, stored: object = STORED) {
   return Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
     const p = new URL(req.url).pathname;
@@ -174,16 +174,32 @@ for (const [name, stored, ok, detail, back] of [
   const store = STORED.store;
   for (const [name, st, detail] of [
     ["the copy could not be made (nothing converted)", { ...store, house: { stay: 0, limited: 0, kept: 0, done: false, stopped: "copy", round: 1 }, conversion: { marker: false, copyChecked: false, unpinned: 18 } },
-      "store.house.done false, store.house.stopped \"copy\", store.conversion.marker false, store.conversion.copyChecked false, store.conversion.unpinned 18, store.conversion.refused \"not reported\""],
+      "store.house.done false, store.house.stopped \"copy\", store.conversion.marker false, store.conversion.copyChecked false, store.conversion.copy \"not reported\", store.conversion.unpinned 18, store.conversion.refused \"not reported\""],
     ["a scene refused", { ...store, house: { ...store.house, stay: 1 }, conversion: { ...store.conversion, refused: 1 } }, "store.house.stay 1, store.conversion.refused 1"],
     ["a scene that names no releases after the round", { ...store, conversion: { ...store.conversion, unpinned: 1 } }, "store.conversion.unpinned 1"],
     ["a release without the conversion's report", { ...store, selfCheck: { unreadable: 0, missingEdition: 0, round: 1, done: true }, conversion: undefined },
-      "store.selfCheck.readOnly not reported, store.conversion.marker \"not reported\", store.conversion.copyChecked \"not reported\", store.conversion.unpinned \"not reported\", store.conversion.refused \"not reported\""],
+      "store.selfCheck.readOnly not reported, store.conversion.marker \"not reported\", store.conversion.copyChecked \"not reported\", store.conversion.copy \"not reported\", store.conversion.unpinned \"not reported\", store.conversion.refused \"not reported\""],
+    ["the copy removed, without --copy-removed", { ...store, conversion: { ...store.conversion, copy: false } }, "store.conversion.copy false"],
   ] as const) {
     const api = fakeApi(() => 200, () => version.revision, true, { ...STORED, store: st });
     const c = await verifyStored(`http://127.0.0.1:${api.port}/`, 3000);
     expect(`fails: ${name}`, !c.ok && c.detail === detail, c.detail);
     api.stop(true);
+  }
+  // the copy removed on the owner's word, said with --copy-removed: passes; with the copy still there it does not
+  {
+    const gone = fakeApi(() => 200, () => version.revision, true, { ...STORED, store: { ...store, conversion: { ...store.conversion, copy: false } } }), there = fakeApi(() => 200, () => version.revision);
+    const a = await verifyStored(`http://127.0.0.1:${gone.port}/`, 3000, { copyRemoved: true }), b = await verifyStored(`http://127.0.0.1:${there.port}/`, 3000, { copyRemoved: true });
+    expect("--copy-removed passes once the copy is gone", a.ok && a.detail === "ok", a.detail);
+    expect("--copy-removed fails while the copy is there", !b.ok && b.detail === "store.conversion.copy true", b.detail);
+    gone.stop(true); there.stop(true);
+  }
+  // a round not done because scenes are open: it waits, says why (yes or no, no count), and fails when the time is up
+  {
+    const open = fakeApi(() => 200, () => version.revision, true, { ...STORED, store: { ...store, house: { ...store.house, done: false, scenesOpen: true } } }), said: string[] = [];
+    const c = await verifyStored(`http://127.0.0.1:${open.port}/`, 3000, { say: l => said.push(l) });
+    expect("waits for a round with scenes open and says so", !c.ok && /was not done after 3 s; a round not done: scenes open/.test(c.detail) && said.length === 1 && /scenes open/.test(said[0]!), c.detail + " | " + said.join(" | "));
+    open.stop(true);
   }
 }
 // 10. the way back of a failed deploy: never to a release that cannot read what the failed one may have written
