@@ -84,6 +84,10 @@ Twelve o'clock is the direction from the supervisor desk toward the head wall.
 | Three [task chairs](#the-task-chair) | `chair-a`, `chair-b`, `chair-s` | at desk A, at desk B and at the supervisor desk, each 0.07 to 0.16 m behind its desk's edge with a person seated in it |
 | Entrance | | 6 o'clock |
 
+Each desk and its chair are one workstation (`workstation-a`, `workstation-b`, `workstation-s`): the workstation stands
+where its desk does, so moving it moves the desk with its chair and the person in it, and removing it removes all three.
+The desk and the chair keep their ids, and commands that name them work as before.
+
 *Tested* (`server/control-room.test.ts`): each object stands at its hour, everything stands inside the walls, and no two
 pieces of furniture share floor, except each chair and the desk it stands at (the chair's base is under the worktop).
 If a library lacks the supervisor desk, the operator desk, the chair or the video wall, the demo opens without that

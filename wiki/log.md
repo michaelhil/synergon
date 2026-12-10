@@ -2711,3 +2711,11 @@ go; then `bun run deploy --stored --copy-removed`.
 - **A release record repaired while the server runs** counts at the next housekeeping round, without a restart.
 - Agent guide, operating Skill and [remote commands](80-reference/remote-commands.md): the id rule, `duplicate_part` and
   `id_taken`.
+
+## 2026-12-10 · Component library step 5, piece D: the demo's workstations (on the branch, not released)
+
+- In the demo, each operator desk and the supervisor's desk with its chair are one workstation (`workstation-a`,
+  `workstation-b`, `workstation-s`): moving it moves the desk, the chair and the person in it; removing it removes all
+  three, and one undo brings them back. Everything stands exactly where it stood, the people are listed in the same order,
+  and the desks and chairs keep their ids. [Control-room demo](50-implementation/control-room-demo.md) and the agent guide
+  updated.
