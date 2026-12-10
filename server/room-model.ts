@@ -277,7 +277,7 @@ export function sceneShapeOk(d: unknown): d is Pick<RoomScene, "instances" | "pe
   const people = new Set<string>(), seats = new Set<string>();
   for (const p of s.people) {
     if (!p || typeof p !== "object" || typeof p.id !== "string" || !PERSON_ID.test(p.id) || people.has(p.id) || typeof p.label !== "string" ||
-      !p.state || typeof p.state !== "object" || !p.state.body || typeof p.state.body !== "object" || typeof p.state.posture !== "string") return false;
+      !p.state || typeof p.state !== "object" || !p.state.body || typeof p.state.posture !== "string") return false;
     people.add(p.id);
     if ((p.seat === undefined) === (p.stand === undefined)) return false;
     if (p.seat !== undefined && (!ids.has(p.seat) || seats.has(p.seat))) return false;
