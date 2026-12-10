@@ -203,6 +203,9 @@ begins ten minutes after its start.
 minutes with the check). `bun run deploy --rollback` and the older release folders are gone since 2026-12-02. The stored scenes
 have followed to the newer builds of the assets by then, and follow back to the older commit's builds the same way. The copy of
 the project folders from before the first such move (`before-<time>/`) goes ten minutes after the start of release E.
+The release of step 4 (releases) copies the projects folder to `copy-before-releases/` before its first round rewrites any
+scene to name its releases, and converts nothing without that copy. The release before it reads a scene that names releases
+as one that does not, so going back needs nothing; such a scene is named again at the next round of a release that has them.
 
 **When it does not go back by itself.** The failed release's `version.json` `writes` names something that the previous one's
 `reads` does not: a scene saved in between could not be opened there. The deploy says so before the switch, and the failed

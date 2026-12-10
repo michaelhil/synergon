@@ -122,6 +122,23 @@ report number and picture is unchanged ([what was built](../log.md#2026-12-09--c
 For step 4: what Synergon reads of an asset beside its roles (`[carried.synergon]`) is keyed by asset, not frozen per
 edition, so a kept build takes its asset's current facts; it belongs in the build's manifest, which changes the digests.
 
+## Step 4 in Synergon: frozen versions and the store
+
+Every build of an edition is a release of the shared package: its id the edition, its digest of what the asset says and
+the build is, a lock of every type it reaches, and the build's own pin as its second key, so every old pin resolves. A
+stored scene names its releases beside its record and is verified when opened; one that fails opens read-only with a plain
+notice, and nothing changes at read. Housekeeping follows each scene to the current releases through the package's
+`follow`: names a scene holds pass through earlier names (`was`), renames and clamps are counted, a gone or retired name
+keeps the scene as it is. The one-time rewrite runs in the first round after the release, after a full copy of the projects
+folder (`copy-before-releases/`); `tools/room-releases.ts` runs it on a copy of a store with a dry run and counts
+([how it works](../50-implementation/workspaces-projects-scenes.md#releases),
+[what was built](../log.md#2026-12-10--component-library-step-4-frozen-versions-and-the-store)).
+
+Not done in step 4: what Synergon reads of an asset beside its roles (`[carried.synergon]`, the cable wiring of a port) is
+frozen in each release (it is in the lifted view), but the server still reads it per asset from `room-roles.json`, so a kept
+build takes its asset's current facts. Moving it into the build's manifest changes every build's digest; it is left for a
+later step.
+
 ## What the programme does not fix
 
 - **LD-01** is described and gets its identity, but its engine takes no values from outside. The wear study runs on the reference plant only.

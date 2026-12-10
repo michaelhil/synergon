@@ -2473,3 +2473,27 @@ outside the editions table and `INSTANCE_IDS`. The shared package is copied from
 released half an hour earlier with its step 7 (`3d981291d`). Live as `1f297c3`, model `7a4db893` unchanged. On the public
 site: health ok, 16 editions (4 kept), no scene unreadable and none missing its edition. The demo room opens with
 everyone seated and no page error.
+
+## 2026-12-10 · Component library step 4: frozen versions and the store
+
+Built on the owner's "start step 4 now"; on branch `component-library-step4`, not released (it rewrites every stored scene
+once, and waits for the owner's word with the counts).
+- **Shared package** copied again from Leitbild `bc80b410b`: earlier names (`was`) on types, properties, frames and
+  ports, retired names (`retired` in `library.toml`), and releases: `release` (digest and lock), `open` (by pin,
+  verified), `follow` (new pins and stated values, every rename and clamp counted, refused when a held name is gone or
+  retired), a release store. Corpus cases 23 to 25; the digests of cases 01 to 22 and of the dispatch library unchanged.
+- **Releases.** Every edition's build is released when it is built; the dist ships them (`server/room-releases.json`) and
+  the public server keeps them verified in `<archive>/releases`. The build's pin is the release's second key.
+- **Pins.** A scene file names its releases (`pins`), a named version beside it (`<id>.pins.json`). A pin that does not
+  verify opens the scene read-only with a plain notice; edits and housekeeping refuse it.
+- **Follow.** Housekeeping's move to current builds is now the package's `follow`: adjustments, aims, screens and cable ends
+  pass through earlier names; a name that is gone keeps the scene on its builds. Refusal messages now say which release
+  lacks which name (`video-wall@1 has no frame "S_second"`).
+- **The one-time rewrite** runs in the first round, after a full copy of the projects folder to `copy-before-releases/`;
+  nothing converts without it. `tools/room-releases.ts` runs it on a copy of a store, with a dry run and counts.
+- **Proof** on a local store made at `e8c2690` with the builds of `7759543` kept (18 scenes: 7 demo, 11 other, 4 empty;
+  5 named versions): the step-4 server opens all 18 before and after; the dry run writes nothing; the run converts 18 scenes
+  and 5 versions (11 of them moved off the kept builds), refuses none; a second and a third run change no byte; every build
+  pin resolves (153 of 153); the demo opens seated in a headless, muted browser, an existing demo scene and a new one; a pin
+  changed by hand opens its scene read-only with the notice. The probe and `proof.json` are under
+  `work/component-library/step4/` (not committed).
