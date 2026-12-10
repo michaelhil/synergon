@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { open } from "../shared/components/src/index.ts";
 import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
-import { COPY } from "./housekeeping.ts";
+import { COPY, keepHouse } from "./housekeeping.ts";
+import { ProjectStore } from "./project-store.ts";
 import { createRoomApi } from "./room-api.ts";
 import { currentBuilds, followScene } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
@@ -133,6 +134,9 @@ describe("following to a new release", () => {
     expect(scene.instances.find(i => i.id === wall.id)!.pose).toEqual({ J_mount_height: 0.1 });
     const again = followScene(f.scene, catalog, f.pins);
     expect([again.scene === f.scene, again.pins]).toEqual([true, f.pins]);
+    // the same for a stored record with its undo history (what a round writes): a second follow changes nothing
+    const once = currentBuilds({ scene, history: [] }, catalog, pinsFor(scene, library.catalog.editions)), twice = currentBuilds(once.record, catalog, once.pins);
+    expect([once.record.scene.version, twice.record === once.record, twice.pins, twice.limited]).toEqual([scene.version + 1, true, once.pins, 0]);
   });
   test("the undo history follows the same renames: an undo brings back no name the build does not have", () => {
     const { catalog } = renamed(), scene = holding(), wall = scene.instances.find(i => i.release.startsWith("video-wall@1#"))!, person = scene.people.find(p => p.stand)!;
@@ -254,6 +258,68 @@ describe("a store", () => {
     expect(existsSync(join(s.dir, COPY))).toBe(false);
     expect(s.stored(s.scene).pins).toEqual(pins);
     s.api.close();
+  }, 120_000);
+  /** The scene as the earlier rig build left it: something to move, not only pins. */
+  const aged = (s: Awaited<ReturnType<typeof installation>>, id: string) => {
+    const d = s.stored(id);
+    for (const i of d.record.scene.instances) if (i.release.startsWith("rig-b@1#")) i.release = s.older.pin;
+    for (const p of d.record.scene.people) for (const at of [p.sit, p.stand]) if (at?.release.startsWith("rig-b@1#")) at.release = s.older.pin;
+    writeFileSync(s.file(id), JSON.stringify(d));
+  };
+  /** Everything the public health says of the conversion and the round, as it is asked every 2 ms until `until`. */
+  async function watch(api: ReturnType<typeof createRoomApi>, until: (h: any) => boolean) {
+    const seen: unknown[] = [];
+    for (let h: any = api.health(); ; await Bun.sleep(2), h = api.health()) { seen.push(h.conversion, h.house, h.selfCheck?.readOnly); if (until(h)) return seen; }
+  }
+  /** A public health says no number that grows with the store: yes or no, but the round, the builds kept and the stop. */
+  const noCount = (seen: unknown[]) => seen.every(x => x === undefined || typeof x === "boolean" || Object.entries(x as object).every(([k, v]) => typeof v === "boolean" || ["round", "kept", "stopped"].includes(k)));
+  test("the public health says no count of the store, also after a restart in the middle of the first round", async () => {
+    const s = await installation();
+    for (let n = 0; n < 5; n++) await s.post("projects/command", { id: "project.scene", args: { project: s.made.project, template: "demo" } });
+    s.api.close();
+    const files = () => under(join(s.dir, "projects")).filter(f => f.includes("/scenes/")), pinned = () => files().filter(f => JSON.parse(readFileSync(f, "utf8")).pins).length;
+    // the first round, stopped after three scenes (the service killed): the marker is written, some scenes converted, not all
+    let n = 0;
+    const killed = await keepHouse({ dataDir: s.dir, catalog: s.lib.catalog, store: new ProjectStore(s.dir, s.lib.catalog, () => {}, true), viewers: () => 0, stopped: () => ++n > 3, log: () => {} });
+    expect([killed.done, existsSync(join(s.dir, CONVERTED)), pinned() > 0, pinned() < files().length]).toEqual([false, true, true, true]);
+    // the restart: its look at the start begins after the marker, and the public health says whether all converted, not how many did not
+    const pub = createRoomApi({ dataDir: s.dir, catalog: s.lib.catalog, publicMode: true });
+    void pub.selfCheck();
+    const first = await watch(pub, h => h.selfCheck?.done === true);
+    expect(noCount(first)).toBe(true);
+    expect(pub.health().conversion).toEqual({ marker: true, copyChecked: true, copy: true, allConverted: false });
+    // the round after it converts the rest; through the round and the check after it, still no count
+    const round = pub.tidy(), after = await watch(pub, h => h.house?.round === 1 && h.selfCheck?.round === 1 && h.selfCheck.done === true);
+    await round;
+    expect(noCount(after)).toBe(true);
+    expect(pinned()).toBe(files().length);
+    expect(pub.health().conversion).toEqual({ marker: true, copyChecked: true, copy: true, allConverted: true, refused: false });
+    pub.close();
+  }, 120_000);
+  test("scenes open during the first round: pins are written all the same, a move waits; the public health says yes or no", async () => {
+    const s = await installation(), other = (await s.post("projects/command", { id: "project.scene", args: { project: s.made.project, template: "demo" } })).scene as string;
+    aged(s, s.scene);   // something to move
+    s.api.close();
+    const pub = createRoomApi({ dataDir: s.dir, catalog: s.lib.catalog, publicMode: true, houseAfterMs: 100_000 });
+    void pub.selfCheck();
+    const hold = async (id: string) => { const r = (await pub.fetch(new Request("http://localhost/api/scenes/" + id + "/live"))).body!.getReader(); await r.read(); return r; };
+    const movers = await hold(s.scene), current = await hold(other), before = readFileSync(s.file(s.scene), "utf8");
+    const round = pub.tidy(), seen = await watch(pub, h => h.house?.round === 1 && h.selfCheck?.round === 1 && h.selfCheck.done === true);
+    expect(await round).toMatchObject({ open: 1, moved: 0, stay: 0, done: false });
+    expect(noCount(seen)).toBe(true);
+    // the scene that only needed its pins has them though it is open; the one with a move waits, unchanged
+    expect(s.stored(other).pins?.length).toBeGreaterThan(0);
+    expect(readFileSync(s.file(s.scene), "utf8")).toBe(before);
+    expect(pub.health().house).toMatchObject({ done: false, scenesOpen: true, stay: false });
+    expect(pub.health().conversion).toMatchObject({ allConverted: false, refused: false });
+    // once its visitor leaves, the next round moves it
+    await movers.cancel();
+    const next = pub.tidy(), seen2 = await watch(pub, h => h.house?.round === 2 && h.selfCheck?.round === 2 && h.selfCheck.done === true);
+    expect(await next).toMatchObject({ open: 0, moved: 1, done: true });
+    expect(noCount(seen2)).toBe(true);
+    expect(pub.health().conversion).toMatchObject({ allConverted: true, refused: false });
+    await current.cancel();
+    pub.close();
   }, 120_000);
   test("the conversion never moves a scene off a build that is gone: refused, counted, unchanged", async () => {
     const s = await installation();

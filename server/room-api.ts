@@ -385,20 +385,21 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   });
   const later = () => { if (!closed && houseAfterMs !== undefined) setTimeout(() => { if (!closed) void tidy(); }, houseAfterMs).unref?.(); };
   later();
-  // on the public site not how much there was to move: that says how much the site is used.
+  // The public health says no count that grows with how much the site holds (how much it is used is nobody's business): what
+  // could not be read, as before, and otherwise yes or no. It hides counts, not timing: how long a check or a round takes grows
+  // with the store, as the check at the start did before releases.
   // The conversion to releases (component library step 4), plainly: the marker is there, the copy was checked before it, the
-  // copy is there (its folder and manifest, until the owner removes it), how many stored scenes and versions still name no
-  // releases (only from a look that began after the marker, projects.unpinned: an earlier one would say how many scenes the
-  // site holds; 0 once all converted) and how many the last round refused (they stay on their builds). Locally also how many
-  // this server's rounds converted and moved. `scenesOpen`: the last round left scenes to a later one because someone had
-  // them open; on the public site a yes or no, never how many.
+  // copy is there (its folder and manifest, until the owner removes it), whether every stored scene and version names its
+  // releases (`allConverted`; only from a look that began after the marker, projects.unpinned) and whether the last round
+  // refused any (they stay on their builds). Locally the numbers instead (`unpinned`, `refused`) and how many this server's
+  // rounds converted and moved. `scenesOpen`: the last round left a move for later because someone had the scene open.
   let converted = 0, moved = 0;
   const conversion = () => {
-    const unpinned = projects.unpinned();
-    return { marker: existsSync(join(dataDir, CONVERTED)), copyChecked: copyChecked(dataDir), copy: existsSync(join(dataDir, COPY, "manifest.json")), ...(unpinned !== undefined ? { unpinned } : {}),
-      ...(house ? { refused: house.stay } : {}), ...(publicMode ? {} : { converted, moved }) };
+    const unpinned = projects.unpinned(), head = { marker: existsSync(join(dataDir, CONVERTED)), copyChecked: copyChecked(dataDir), copy: existsSync(join(dataDir, COPY, "manifest.json")) };
+    if (publicMode) return { ...head, ...(unpinned !== undefined ? { allConverted: unpinned === 0 } : {}), ...(house ? { refused: house.stay > 0 } : {}) };
+    return { ...head, ...(unpinned !== undefined ? { unpinned } : {}), ...(house ? { refused: house.stay } : {}), converted, moved };
   };
-  const health = () => ({ ...projects.health(), conversion: conversion(), ...(house ? { house: { ...(publicMode ? { stay: house.stay, limited: house.limited, kept: house.kept, done: house.done, scenesOpen: house.open > 0, ...(house.stopped ? { stopped: house.stopped } : {}) } : { ...house, scenesOpen: house.open > 0 }), round: rounds } } : {}) });
+  const health = () => ({ ...projects.health(), conversion: conversion(), ...(house ? { house: { ...(publicMode ? { stay: house.stay > 0, limited: house.limited > 0, kept: house.kept, done: house.done, scenesOpen: house.open > 0, ...(house.stopped ? { stopped: house.stopped } : {}) } : { ...house, scenesOpen: house.open > 0 }), round: rounds } } : {}) });
   return { fetch, /** what was left out because it could not be read, as counts */ health, tidy,
     selfCheck: () => { checking = true; return projects.selfCheck(LIMITS.selfCheckPauseMs, () => closed, rounds); },
     close() { closed = true; for (const stop of [...ends]) stop(); unlock(); } };

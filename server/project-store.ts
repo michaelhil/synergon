@@ -132,7 +132,9 @@ export class ProjectStore {
   health() {
     const skipped:Record<Kind,number>={projects:0,scenes:0,workspaces:0,embedded:0}, c=this.checked;
     for(const kind of this.problems.values()) skipped[kind]++;
-    const selfCheck=c&&{...(this.publicMode?{}:{scenes:c.scenes,versions:c.versions}),unreadable:c.scenes+c.versions-c.readable,missingEdition:c.missingEdition,readOnly:c.readOnly,round:c.round,done:c.done};
+    // readOnly, new with releases, says on the public site only whether there are any: a release store that fails would make it
+    // every scene there is (unreadable and missingEdition were public before)
+    const selfCheck=c&&{...(this.publicMode?{}:{scenes:c.scenes,versions:c.versions}),unreadable:c.scenes+c.versions-c.readable,missingEdition:c.missingEdition,readOnly:this.publicMode?c.readOnly>0:c.readOnly,round:c.round,done:c.done};
     return {...(this.publicMode?{}:{projects:this.index.size,scenes:this.sceneCount()}),skipped,...(selfCheck?{selfCheck}:{})};
   }
   private checked?:{scenes:number;versions:number;readable:number;missingEdition:number;readOnly:number;unpinned:number;converted:boolean;round:number;done:boolean};
@@ -395,7 +397,9 @@ export class ProjectStore {
     const installed=new Set(this.catalog.releases.map(r=>r.id)), lost=sceneReleases(scene).filter(b=>!installed.has(b));
     return lost.length?`It stands on a build this installation does not have (${lost.slice(0,3).join(", ")}${lost.length>3?", …":""}): converting it would guess what it stood on. Nothing in it has been changed. Put the build back, or ask the owner.`:undefined;
   }
-  /** `look`: someone has the scene open. Nothing is written then; "open" says that something would have been. */
+  /** `look`: someone has the scene open. A move then waits ("open": it would have been written); pins alone are written all the
+   *  same, since they change nothing the visitor sees (the record and its revision stay), so that a tab left open does not hold
+   *  the conversion up. */
   private renewScene(ws:string,look=false):Renewal {
     const p=this.owner(ws), stored=p && this.readable(p,ws);
     if(!p || !stored) return {state:"unreadable",limited:0};
@@ -409,7 +413,7 @@ export class ProjectStore {
       const {record,pins,limited,counts}=currentBuilds(stored.record,this.catalog,stored.pins);
       const next=this.converted()?pins:stored.pins;
       if(record===stored.record && samePins(next,stored.pins)) return {state:"same",limited:0};
-      if(look) return {state:"open",limited:0};
+      if(look && record!==stored.record) return {state:"open",limited:0};
       // the pins go into the same file as the record: one atomic write
       keep(record,next);
       return {state:record===stored.record?"pinned":"moved",limited,renamed:counts.renamed};
@@ -418,7 +422,7 @@ export class ProjectStore {
       this.note("builds",ws,e);
       // it stays on its builds; it names the releases of those that have one
       const pins=this.pinsFor(stored.record.scene,stored.pins);
-      if(!samePins(pins,stored.pins) && !look) keep(stored.record,pins);
+      if(!samePins(pins,stored.pins)) keep(stored.record,pins);
       return {state:"stays",limited:0,why:e.message};
     }
   }
