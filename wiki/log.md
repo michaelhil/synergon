@@ -2545,3 +2545,21 @@ After a second gate review on a store built like the public one; still on the br
 - **Read-only scene**: its assessments are run and read, never saved or configured. A read-only demo scene is still reset
   when its visitor opens the demo: the reset writes fresh content naming this installation's releases.
 - **Export after going back**: kept as it is and stated (`tools/version.ts`, deployment.md).
+
+## 2026-12-10 · Component library step 4: the third fix round
+
+A second reviewer built a 116-scene store through the real APIs of the two releases before: the tool and the server's first
+round agreed byte for byte, and the copy, undo, going back and the read-only guard held. Two holes in the checks were left
+(still on the branch, not released):
+
+- **`bun run deploy --stored`** passed when nothing converted. It now waits for a round that is done or stopped and requires
+  it done, not stopped, nothing refused, and what the health now reports plainly under `store.conversion`: the marker, the
+  copy checked, and no stored scene or version that names no releases (`unpinned`, said on the public site only once the
+  marker is there). A release deployed must report every count; only one switched back to may lack a count that came later.
+- **The tool** exits 1 on any scene or version refused, each listed by its path with why; no flag accepts one. It also prints
+  the entries directly in `projects/` beside the project folders, for comparison with step 0.
+- **The copy** has a SHA-256 per file in its manifest. Before the marker the copy must match it and the projects folder as it
+  is now; a copy of an earlier state is made again (safe: nothing converts before the marker).
+- **A read-only scene** refuses a named version too. The demo reset stays the one write of a read-only scene (decided).
+- **Runbook**: what to do when the tool lists files a crash left (deployment.md).
+- Test browsers of the step's probe reach no outside host (request interception, and a proxy that does not exist).
