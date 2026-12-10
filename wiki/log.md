@@ -2633,3 +2633,5 @@ A seventh reviewer found the gate met (still on the branch, not released). Two f
   release before.
 - **The package copy names Leitbild `71254c490`.** Leitbild step 8 was released first, so the package's step 4 commits
   were rebased onto Leitbild `4480fb4b0`. The files are byte-identical, and so is the digest in `copied-from.json`.
+- **Run on a copy of the public data** (10 December, at this head): every stored scene converted, none refused or
+  unreadable, nothing skipped, and each scene file changed only by gaining its release list. The copies were deleted.
