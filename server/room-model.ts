@@ -10,7 +10,7 @@ import { IDENTITY, relative } from "../shared/components/src/place.ts";
 import type { Pin } from "../shared/components/src/release.ts";
 import { putPerson, roomSceneOf, sceneDocOf, writeCabling } from "./scene-bridge.ts";
 import { lockBuild, sceneProblems } from "./scene-lock.ts";
-import { byFoldedId, cablingClash, cablingPrior, foldedIds, held, idOfKey, insertAt, isCablingPrior, keyOf, lockChanged, lockChangeOf, own, priorOf, relock, removePart, restoreCabling, spotOf, tableOf, treePriors,
+import { byFoldedId, cablingClash, trayClash, cablingPrior, foldedIds, held, idOfKey, insertAt, isCablingPrior, keyOf, lockChanged, lockChangeOf, own, priorOf, relock, removePart, restoreCabling, spotOf, tableOf, treePriors,
   type CablingPrior, type LockChange, type TreePrior } from "./scene-edit.ts";
 import { operatorFields,type OperatorPatch } from "../shared/room-person.ts";
 import { roomCommands } from "../shared/room-commands.ts";
@@ -652,6 +652,7 @@ function editAims(person: RoomPerson, patch: AimPatch, release: RoomRelease, hos
     const aim = patch[k];
     if (aim === undefined) continue;
     if (aim === null) delete aims[k];
+    else if (aim.mode === "armrest" || aim.mode === "lap") throw invalid("At a station a hand grips its joystick (null), rests (rest, on a member if named), points at or touches a member of the station; armrest and lap are for a person on a chair.");
     else Object.assign(aims, { [k]: "target" in aim && aim.target !== undefined ? { ...aim, target: target(aim.target as AimTarget) } : aim });
   }
   if (Object.keys(aims).length) person.state.aims = aims as PersonAims;
@@ -1334,33 +1335,58 @@ function useOf(doc: SceneDoc, catalog: RoomCatalog, given: string): { build: Roo
   if (!release) throw new RoomError("no_release", "The build " + r.id + " has no release: a scene of parts cannot lock it.", "Place an asset of an edition this installation has a release of.");
   return { build: r, pin: { id: release.id, digest: release.digest } };
 }
-/** The ids the retained history names, folded to lower case: its part/<id> and person/<id> keys (and instance/<id> of an
- *  older shape) and the trays its cabling entries hold. A new part never takes one, so that no undo can put something back
- *  under an id a different part has since taken (REVIEW-D I1). */
-function historyIds(record: RoomRecord): Set<string> {
-  const out = new Set<string>();
+/** What the history names, by id folded to lower case: whether an undo could still bring it back as a part or a person
+ *  (part/<id>, person/<id>), as a tray (a cabling entry's) or as a door or window (a room entry's). Only entries an undo can
+ *  still take count: none undone, no undo's own entry, none in a shape from before step 5, which is never offered
+ *  (REVIEW-D-2 m-a). A new part never takes such an id, nor a new tray or opening one named as another kind (I-C), so that no
+ *  undo can put something back under an id a different part has since taken (REVIEW-D I1). A tray or an opening may come
+ *  back under its own id: a cabling or room entry puts back the whole cabling or room. */
+type Named = Map<string, Set<"part" | "tray" | "opening">>;
+function historyIds(record: RoomRecord): Named {
+  const undone = new Set(record.history.flatMap(e => e.undoes === undefined ? [] : [e.undoes])), out: Named = new Map();
+  const add = (id: string, as: "part" | "tray" | "opening") => { const k = id.toLowerCase(); (out.get(k) ?? out.set(k, new Set()).get(k)!).add(as); };
   for (const e of record.history) {
-    for (const k of e.keys ?? [e.key]) if (/^(part|person|instance)\//.test(k)) out.add(idOfKey(k).toLowerCase());
-    if (e.key === layerKey(CABLING) && isCablingPrior(e.before)) for (const t of e.before.trays) out.add(t.id.toLowerCase());
+    if (e.undoes !== undefined || undone.has(e.version) || !knownEntry(e)) continue;
+    for (const k of e.keys ?? [e.key]) if (/^(part|person)\//.test(k)) add(idOfKey(k), "part");
+    if (e.key === layerKey(CABLING) && isCablingPrior(e.before)) for (const t of e.before.trays) add(t.id, "tray");
+    if (e.key === "room") for (const o of openingsOf(e.before as RoomPart)) add(o, "opening");
   }
   return out;
 }
-/** An unused id from a stem: the stem itself, else the stem and a number (from `from`), cut to the id rule's length, never one
- *  of the scene's ids (ignoring case), a reserved one, one the retained history names or one whose removed object's design
- *  decisions are kept. */
-function freeId(doc: SceneDoc, named: Set<string>, stem: string, numbered = false, from = 1) {
-  const taken = foldedIds(doc), base = PART_ID.test(stem.slice(0, PART_ID_MAX)) ? stem : "part";
-  const fit = (suffix: string) => base.slice(0, PART_ID_MAX - suffix.length) + suffix;
-  const free = (id: string) => !taken.has(id.toLowerCase()) && !named.has(id.toLowerCase()) && !reserved(id) && !(doc.design && Object.hasOwn(doc.design, id));
-  if (!numbered && free(fit(""))) return fit("");
-  for (let n = from; ; n++) if (free(fit("-" + n))) return fit("-" + n);
+/** The ids of a room part's doors and windows. */
+const openingsOf = (r: RoomPart | null | undefined) => Object.values(r?.parts ?? {}).flatMap(w => Object.keys((w as { parts?: object }).parts ?? {}));
+/** Whether the history names an id as something other than `as` (a new part: as anything). */
+const namedOther = (named: Named, id: string, as?: "tray" | "opening") => [...named.get(id.toLowerCase()) ?? []].some(k => k !== as);
+/** The undo that would bring an id back now, for a refusal that names it (REVIEW-D-2 m-a). */
+function bringsBack(record: RoomRecord, id: string): Change | undefined {
+  const is = (x: string) => x.toLowerCase() === id.toLowerCase();
+  return undoable(record).find(e => treePriors(e.before)?.some(p => p.part !== null && is(idOfKey(p.key))) ||
+    (e.key === layerKey(CABLING) && isCablingPrior(e.before) && e.before.trays.some(t => is(t.id))) ||
+    (e.key === "room" && openingsOf(e.before as RoomPart).some(is)));
+}
+/** The refusal of a new id the history names, with the undo that brings the earlier one back. */
+function namedRefusal(record: RoomRecord, id: string, what: string) {
+  const by = bringsBack(record, id), undo = by ? " or undo version " + by.version + " (" + by.command + ") to bring it back" : "";
+  return new RoomError("duplicate_part", "The undo history still names " + id + ": " + what + " never takes its id, so that no undo puts something else back under it.", "Choose another id" + undo + ".");
+}
+/** An unused id from a stem: the stem and its suffix, else with a number (from `from`), the stem cut so that the whole keeps
+ *  to the id rule's length (the suffix kept, REVIEW-D-2 m-f); never one of the scene's ids (ignoring case), one of `also`
+ *  (ids being made in the same edit), a reserved one, one the history names, or one whose removed object's design decisions
+ *  are kept. */
+function freeId(doc: SceneDoc, named: Named, stem: string, o: { numbered?: boolean; from?: number; suffix?: string; also?: string[] } = {}) {
+  const taken = foldedIds(doc), suffix = o.suffix ?? "", also = new Set((o.also ?? []).map(x => x.toLowerCase()));
+  const base = PART_ID.test((stem + suffix).slice(0, PART_ID_MAX)) ? stem : "part";
+  const fit = (n: string) => base.slice(0, PART_ID_MAX - suffix.length - n.length) + suffix + n;
+  const free = (id: string) => { const k = id.toLowerCase(); return !taken.has(k) && !also.has(k) && !named.has(k) && !reserved(id) && !(doc.design && Object.hasOwn(doc.design, id)); };
+  if (!o.numbered && free(fit(""))) return fit("");
+  for (let n = o.from ?? 1; ; n++) if (free(fit("-" + n))) return fit("-" + n);
 }
 /** A new part's id as given: the one rule for ids, unused in the scene ignoring case, not reserved, not named by the retained
  *  history, not a removed object's kept design decisions. */
-function newId(doc: SceneDoc, named: Set<string>, id: string) {
+function newId(record: RoomRecord, doc: SceneDoc, named: Named, id: string) {
   if (!PART_ID.test(id) || reserved(id)) throw invalid(id + ": a part's id is a letter, then letters, digits, hyphens or underscores, at most " + PART_ID_MAX + " in all (not room or wall-<n>).");
   if (foldedIds(doc).has(id.toLowerCase())) throw new RoomError("duplicate_part", "The scene already has a part " + id + " (ids are unique ignoring case).", "Choose an unused id or omit it.");
-  if (named.has(id.toLowerCase())) throw new RoomError("duplicate_part", "The undo history still names a part " + id + ": a new part never takes its id, so that no undo puts something else back under it.", "Choose another id, or omit it.");
+  if (named.has(id.toLowerCase())) throw namedRefusal(record, id, "a new part");
   // a removed object's design decisions are kept for its Undo: a new object never takes them over
   if (doc.design && Object.hasOwn(doc.design, id)) throw new RoomError("duplicate_part", "Design decisions of a removed object " + id + " are kept.", "Choose another id, or discard them with design.set {\"object\": \"" + id + "\", \"to\": \"open\"}.");
   return id;
@@ -1412,8 +1438,7 @@ function undoTree(record: RoomRecord, target: Change, draft: SceneDoc, priors: T
   // a later edit that would put a person back into a part this undo removes: that edit first, or it could never be undone
   if (removed.size) for (const e of laterThan(record, target).reverse()) {
     const into = treePriors(e.before)?.find(p => p.part !== null && p.parent !== undefined && removed.has(p.parent));
-    if (into) throw new RoomError("occupied", "Undo would remove " + into.parent + ", into which version " + e.version + " (" + e.command + " " + idOfKey(into.key) + ") puts " + idOfKey(into.key) + " back. Undo version " + e.version + " first.",
-      "Undo the later edits of " + idOfKey(into.key) + " first (history.list), then this one.");
+    if (into) throw strands(record, target, into, who => "remove " + into.parent + ", into which a later edit puts " + who + " back");
   }
   const now = byFoldedId(draft);
   for (const p of priors) {
@@ -1428,11 +1453,21 @@ function undoTree(record: RoomRecord, target: Change, draft: SceneDoc, priors: T
     else { if (s) removePart(draft, id); insertAt(tableOf(draft, p.parent)!, id, next, p.index); }
   }
 }
+/** The refusal of an undo that would strand a later edit's prior (REVIEW-D m1, REVIEW-D-2 m-b, m-c): `into`, a person a later
+ *  edit puts back into a part this undo removes or changes. It names the newest edit not undone that holds that person, the
+ *  one undo offers first. */
+function strands(record: RoomRecord, target: Change, into: TreePrior, what: (who: string) => string) {
+  const who = idOfKey(into.key), by = laterThan(record, target).filter(e => (e.keys ?? [e.key]).includes(into.key)).at(-1)!;
+  return new RoomError("occupied", "Undo would " + what(who) + ". Undo version " + by.version + " (" + by.command + " " + idOfKey(by.key) + ") first.",
+    "Undo the later edits of " + who + " first (history.list), then this one.");
+}
 /** The lock after an undo, by rule 4 (DESIGN-v7 I1): an entry goes when its last use goes; a use whose edition the lock holds
  *  takes the locked build; a use the lock has no entry for takes the release it stood on when the edit was made: the entry
  *  the undone edit dropped, else the one the first later edit that dropped it did (REVIEW-D I2: the lock entry held at
- *  that time stays until it is dropped, so the result is the same in any order of undo). Never the current release
- *  (DESIGN-v6 section 7). Refused when that release does not open here (m2), or when the history does not record it. */
+ *  that time stays until it is dropped). The result is the same in any order of undo while every use of the edition stood
+ *  on one release; when a later use took another, the order decides which release the restored parts share, each order
+ *  keeping the lock's rule, and the answer's placed names the build (REVIEW-D-2 m-d). Never the current release unless a
+ *  restored part finds it locked (DESIGN-v6 section 7). Refused when that release does not open here (m2), or when the history does not record it. */
 function lockAfterUndo(doc: SceneDoc, catalog: RoomCatalog, record: RoomRecord, target: Change): LockChange {
   const editions = catalog.editions, later = record.history.filter(e => e.version > target.version);
   const { added, dropped, missing } = relock(doc, e => {
@@ -1541,6 +1576,19 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
       throw new RoomError("occupied", "Undo would leave " + (x.label ?? x.id) + " without an asset.", "Undo the edits of its assets first, or remove the workstation.");
     checkTree(draft, catalog);
     const f = flat();
+    // a restored asset that can no longer seat a person a later edit puts back into it (an undone swap, REVIEW-D-2 m-c): that
+    // edit first, or it could never be undone
+    for (const p of priors ?? []) {
+      const id = idOfKey(p.key), item = p.part && typeof (p.part as { is?: unknown }).is === "string" ? f.instances.find(i => i.id === id) : undefined;
+      if (!item) continue;
+      const r = catalog.releases.find(x => x.id === item.release);
+      for (const e of laterThan(record, target)) {
+        const back = treePriors(e.before)?.find(q => q.part !== null && q.parent === id && q.key.startsWith("person/"));
+        if (!back) continue;
+        const chair = (back.part as { drawn_by?: unknown }).drawn_by !== undefined;
+        if (!r?.seat || (r.people ? chair : !chair)) throw strands(record, target, back, who => "put " + id + " back as " + (r?.label ?? item.release) + ", which cannot seat " + who + ", whom a later edit puts back into it");
+      }
+    }
     for (const item of f.instances) validateInstance(f, catalog, item);
     validatePeople(f, catalog);
     // the builds restored assets are placed on (a restored part takes the locked build of its edition: I1)
@@ -1561,6 +1609,11 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     const fd = structuredClone(scene);
     result = layerEdit(fd, catalog, wire);
     before = cablingPrior(record.doc);
+    // a new tray takes no id another part holds, nor one the history names as another kind (REVIEW-D-2 I-C, m-i)
+    const paths = Object.keys((fd.layers?.[layer] as CablingLayer | undefined)?.paths ?? {}), named = historyIds(record);
+    const clash = trayClash(draft, paths);
+    if (clash) throw new RoomError("duplicate_part", "The scene already has a part " + clash.id + ": the tray " + clash.tray + " needs an id of its own (ids are unique ignoring case).", "Choose another path id.");
+    for (const t of paths) if (!before.trays.some(x => x.id === t) && namedOther(named, t, "tray")) throw namedRefusal(record, t, "a new tray");
     try { writeCabling(draft, (fd.layers?.[layer] ?? null) as CablingLayer | null); } catch (e) { throw invalid(e instanceof Error ? e.message : String(e)); }
     checkTree(draft, catalog);
   } else if (wire.id === "design.set") {
@@ -1610,6 +1663,9 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     for (const kind of ["door", "window"] as const) if (openings.filter(o => o.kind === kind).length > 1)
       throw new RoomError("one_" + kind, "A room holds one door and one window until the drawings read every opening.", "Change the room's " + kind + " (room.set {\"openings\": {\"<its id>\": {…}}}) instead of adding another.");
     before = structuredClone(roomOf(record.doc));
+    // a new door or window takes no id the history names as another kind (REVIEW-D-2 I-C)
+    const had = new Set(openingsOf(before as RoomPart)), named = historyIds(record), live = foldedIds(record.doc);
+    for (const o of openings) if (!had.has(o.id) && !live.has(o.id.toLowerCase()) && namedOther(named, o.id, "opening")) throw namedRefusal(record, o.id, "a new " + o.kind);
     draft.parts[ROOM] = resized.room;
     const hung = scene.lighting?.ceiling.height;
     if (typeof hung === "number" && hung > resized.room.height) throw invalid("The ceiling lights hang at " + hung + " m, above the new room height. Lower them first with lighting.set, or set their height to null (under the ceiling).");
@@ -1625,7 +1681,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
       if (fd.people.length >= ROOM_PEOPLE_MAX) throw new RoomError("too_many", "A scene holds at most " + ROOM_PEOPLE_MAX + " people.", "Remove a person first with person.remove.");
       // a person's id by the rule of every part's (the command's schema holds it to PERSON_ID too, until piece E)
       const named = historyIds(record);
-      const id = a.person !== undefined ? newId(record.doc, named, a.person) : freeId(record.doc, named, "person", true, fd.people.length + 1);
+      const id = a.person !== undefined ? newId(record, record.doc, named, a.person) : freeId(record.doc, named, "person", { numbered: true, from: fd.people.length + 1 });
       const seatRelease = a.seat !== undefined ? releaseFor(catalog, getInstance(fd, catalog, a.seat).release) : undefined;
       const release = addRelease = seatRelease?.people ? seatRelease.id : peopleRelease(fd, catalog);
       if (!release || !catalog.defaultPerson) throw new RoomError("incompatible", "No installed station release has person packages.", "Install a station release with its operator package.");
@@ -1710,7 +1766,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     result = { person: wire.id === "person.remove" ? { id: person.id, removed: true } : flat().people.find(p => p.id === person.id) };
   } else if (wire.id === "parts.add") {
     const use = useOf(draft, catalog, a.release), r = use.build;
-    const named = historyIds(record), id = a.part !== undefined ? newId(draft, named, a.part) : freeId(draft, named, r.asset, true);
+    const named = historyIds(record), id = a.part !== undefined ? newId(record, draft, named, a.part) : freeId(draft, named, r.asset, { numbered: true });
     key = partKey(id); guard(record, wire.expectedVersion, [key]);
     if (!a.allowAssumed && Object.keys(a.pose ?? {}).some(id=>r.joints.some(j=>j.id===id && j.locked && j.assumed)))
       throw invalid("Set allowAssumed to use this modeled adjustment.");
@@ -1736,8 +1792,8 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     const desk = useOf(draft, catalog, deskGiven), seat = useOf(draft, catalog, seatGiven);
     if (!hasRole(desk.build, "desk") || !desk.build.members.some(m => m.id === EDGE)) throw invalid(desk.build.label + " is no desk with a front edge (" + EDGE + "): a workstation's seat is placed by it.");
     if (!seat.build.seat) throw invalid(seat.build.label + " has no seat for a person.");
-    const named = historyIds(record), id = W.part !== undefined ? newId(draft, named, W.part) : freeId(draft, named, "workstation", true);
-    const deskId = freeId(draft, named, id + "-desk"), seatId = freeId({ ...draft, parts: { ...draft.parts, [deskId]: {} as ScenePart } }, named, id + "-seat");
+    const named = historyIds(record), id = W.part !== undefined ? newId(record, draft, named, W.part) : freeId(draft, named, "workstation", { numbered: true });
+    const deskId = freeId(draft, named, id, { suffix: "-desk", also: [id] }), seatId = freeId(draft, named, id, { suffix: "-seat", also: [id, deskId] });
     keys = [partKey(id), partKey(deskId), partKey(seatId)]; key = keys[0]!;
     guard(record, wire.expectedVersion, keys);
     let label: string;

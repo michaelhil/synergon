@@ -141,16 +141,19 @@ export function cablingPrior(doc: SceneDoc): CablingPrior {
 }
 export const isCablingPrior = (x: unknown): x is CablingPrior => plain(x) && Array.isArray(x.trays) &&
   x.trays.every(t => plain(t) && typeof t.id === "string" && Number.isSafeInteger(t.index) && plain(t.part));
-/** A tray of a prior whose id a part of another kind holds now (ignoring case), or undefined: such a prior is not put back
- *  (REVIEW-D B1, as writeCabling refuses a tray id another part holds). */
-export function cablingClash(doc: SceneDoc, prior: CablingPrior | null): { tray: string; id: string; kind: string } | undefined {
+/** The one tray-id rule (REVIEW-D-2 m-i): a tray's id is no other kind of part's (ignoring case). The first of `trays` whose
+ *  id a part of another kind holds now, or undefined. layer.set refuses such a tray, and undo does not put one back (REVIEW-D
+ *  B1). */
+export function trayClash(doc: Pick<SceneDoc, "parts">, trays: string[]): { tray: string; id: string; kind: string } | undefined {
   const now = byFoldedId(doc);
-  for (const t of prior?.trays ?? []) {
-    const held = now.get(t.id.toLowerCase());
-    if (held && partKind(held.part) !== "tray") return { tray: t.id, id: held.id, kind: partKind(held.part) };
+  for (const t of trays) {
+    const held = now.get(t.toLowerCase());
+    if (held && partKind(held.part) !== "tray") return { tray: t, id: held.id, kind: partKind(held.part) };
   }
   return undefined;
 }
+/** A tray of a prior whose id a part of another kind holds now: such a prior is not put back (trayClash). */
+export const cablingClash = (doc: SceneDoc, prior: CablingPrior | null) => trayClash(doc, (prior?.trays ?? []).map(t => t.id));
 /** The cabling put back as a prior held it: every tray at its index, the connections and the raised floor. Check
  *  cablingClash first. */
 export function restoreCabling(doc: SceneDoc, prior: CablingPrior | null) {

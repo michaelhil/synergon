@@ -11,6 +11,7 @@ import { loadRoomLibrary } from "./room-library.ts";
 import { newRoom, parseRoom, RoomError, roomCommand, storedRecord, type RoomRecord } from "./room-model.ts";
 import { releaseDigest, type Release } from "../shared/components/src/index.ts";
 import { editionOf, type RoomInstance } from "../shared/room.ts";
+import { aimModes } from "../shared/person-aims.ts";
 import type { AssetPart, WorkstationPart } from "../shared/scene.ts";
 import runtimeScene from "../assets/manikin/params/runtime-scene.toml";
 
@@ -129,7 +130,7 @@ describe("a part goes with what it holds; undo is refused with the reason", () =
     // be undone; then the person's add, then the seat's
     r = run(r, "person.remove", { person: "p" }).record;
     const left = r.doc.version, m1 = refusal(() => run(r, "undo", { version: added }));
-    expect([m1.code, m1.message]).toEqual(["occupied", expect.stringContaining("Undo version " + left + " first")]);
+    expect([m1.code, m1.message]).toEqual(["occupied", expect.stringContaining("Undo version " + left + " (person.remove p) first")]);
     r = run(run(r, "undo", { version: left }).record, "undo").record;
     expect(r.scene.people).toEqual([]);
     expect(run(r, "undo", { version: added }).record.doc.parts.c).toBeUndefined();
@@ -230,10 +231,80 @@ describe("undo never replaces a part that has since taken the same id (REVIEW-D 
     r = run(r, "person.add", { person: "p", seat: "workstation-1-seat" }).record;
     r = run(r, "person.set", { person: "p", stand: { x: 5, y: 4, heading: 0 } }).record;
     const stood = r.doc.version, e = refusal(() => run(r, "undo", { version: add }));
-    expect([e.code, e.message]).toEqual(["occupied", "Undo would remove workstation-1-seat, into which version " + stood + " (person.set p) puts p back. Undo version " + stood + " first."]);
+    expect([e.code, e.message]).toEqual(["occupied", "Undo would remove workstation-1-seat, into which a later edit puts p back. Undo version " + stood + " (person.set p) first."]);
     // in that order every step can be undone, back to the empty room
     for (let n = 0; n < 3; n++) r = run(r, "undo").record;
     expect([Object.keys(r.doc.parts), r.doc.lock]).toEqual([["room"], []]);
+  });
+});
+
+describe("the REVIEW-D-2 fixes", () => {
+  const demo = () => newRoom("00000000-0000-4000-8000-0000000000f3", "T", library.catalog, "demo");
+  const chair = () => pick("task-chair").id;
+  const tray = { kind: "tray", points: [[1, 1, 2.5], [5, 1, 2.5]], section: [0.2, 0.05], carries: ["data"] };
+  test("every aim form the commands' schema offers is refused plainly or reads back, at a station, in a chair and standing (I-A)", () => {
+    const r = demo(), rig = library.catalog.releases.find(x => x.id === at(r, "station-a").release)!;
+    const own = rig.members.find(m => m.id.startsWith("S_"))!.id, screen = { instance: "desk-a", member: "S_big_screen_L" }, accepted: string[] = [];
+    for (const [person, target] of [["operator-a", own], ["operator-d", screen], ["standing-1", screen]] as const) for (const kind of ["hand", "foot"] as const) {
+      const { bare, aimed } = aimModes(kind), limb = "left_" + kind;
+      for (const form of [...bare.map(mode => ({ mode })), ...aimed.map(mode => ({ mode, target }))]) {
+        try {
+          const out = run(r, "person.set", { person, aims: { [limb]: form } });
+          parseRoom(storedRecord(out.record).text, library.catalog.editions);
+          accepted.push(person + " " + limb + " " + form.mode + ("target" in form ? " on" : ""));
+        } catch (e) { expect([person, limb, form.mode, (e as RoomError).code]).toEqual([person, limb, form.mode, "invalid_args"]); }
+      }
+    }
+    expect(accepted).toEqual(expect.arrayContaining(["operator-a left_hand rest", "operator-a left_hand rest on", "operator-a left_hand touch on", "operator-a left_foot on on",
+      "operator-d left_hand armrest", "operator-d left_hand lap", "operator-d left_hand rest on", "standing-1 left_hand point on"]));
+    // armrest and lap are a chair's: at a station they are refused with a plain message
+    expect(accepted.filter(a => /^operator-a left_hand (armrest|lap)/.test(a))).toEqual([]);
+    expect(refusal(() => run(r, "person.set", { person: "operator-a", aims: { left_hand: { mode: "lap" } } })).message).toContain("for a person on a chair");
+  });
+  test("an id no undo can bring back is free again; one an undo can is refused, naming that undo (m-a)", () => {
+    const stand = { x: 5, y: 4, heading: 0 };
+    let r = run(empty(), "person.add", { person: "visitor", stand }).record;
+    r = run(run(r, "undo").record, "person.add", { person: "visitor", stand }).record;
+    r = run(r, "person.remove", { person: "visitor" }).record;
+    const e = refusal(() => run(r, "person.add", { person: "visitor", stand }));
+    expect([e.code, e.hint]).toEqual(["duplicate_part", "Choose another id or undo version " + r.doc.version + " (person.remove) to bring it back."]);
+  });
+  test("a new tray or opening never takes an id the history names as another part, and comes back under its own (I-C)", () => {
+    let r = run(empty(), "parts.add", { release: chair(), part: "t1", x: 2, y: 2 }).record;
+    r = run(r, "parts.remove", { part: "t1" }).record;
+    expect(refusal(() => run(r, "layer.set", { paths: { T1: tray } })).code).toBe("duplicate_part");
+    expect(refusal(() => run(r, "room.set", { openings: { "window-1": null, T1: { kind: "window", wall: "wall-0", offset: 4, width: 1 } } })).code).toBe("duplicate_part");
+    // a tray removed comes back under its own id; so does a window
+    r = run(run(r, "layer.set", { paths: { T9: tray } }).record, "layer.set", { paths: { T9: null } }).record;
+    r = run(r, "layer.set", { paths: { T9: tray } }).record;
+    r = run(r, "room.set", { openings: { "window-1": null, hatch: { kind: "window", wall: "wall-0", offset: 4, width: 1 } } }).record;
+    expect(refusal(() => run(r, "parts.add", { release: chair(), part: "window-1", x: 4, y: 3 })).code).toBe("duplicate_part");
+    r = run(r, "room.set", { openings: { hatch: null, "window-1": { kind: "window", wall: "wall-2", offset: 1, width: 1 } } }).record;
+    expect(r.scene.room.window?.id).toBe("window-1");
+    // a live part's id is refused for a tray, ignoring case (the one tray-id rule, m-i)
+    r = run(r, "parts.add", { release: chair(), part: "c5", x: 4, y: 3 }).record;
+    expect(refusal(() => run(r, "layer.set", { paths: { C5: tray } })).code).toBe("duplicate_part");
+  });
+  test("a refusal that a later edit would be stranded names the newest edit to undo first, also for a swap (m-b, m-c)", () => {
+    let r = run(empty(), "workstation.add", { x: 2, y: 2, yaw: 0 }).record;
+    const add = r.doc.version, stand = { x: 5, y: 4, heading: 0 };
+    r = run(r, "person.add", { person: "p", seat: "workstation-1-seat" }).record;
+    r = run(r, "person.set", { person: "p", stand }).record;
+    r = run(r, "person.set", { person: "p", stand: { x: 6 } }).record;
+    expect(refusal(() => run(r, "undo", { version: add })).message).toContain("Undo version " + r.doc.version + " (person.set p) first.");
+    // a desk swapped into a chair, a person seated in it and removed: the swap's undo would leave no seat to put them back in
+    let q = run(empty(), "parts.add", { release: pick("operator-desk").id, part: "d1", x: 3, y: 3 }).record;
+    q = run(q, "parts.swap", { part: "d1", release: chair() }).record;
+    const swap = q.doc.version;
+    q = run(run(q, "person.add", { person: "p", seat: "d1" }).record, "person.remove", { person: "p" }).record;
+    const e = refusal(() => run(q, "undo", { version: swap }));
+    expect([e.code, e.message]).toEqual(["occupied", expect.stringContaining("which cannot seat p, whom a later edit puts back into it. Undo version " + q.doc.version + " (person.remove p) first.")]);
+    for (let n = 0; n < 4; n++) q = run(q, "undo").record;
+    expect(Object.keys(q.doc.parts)).toEqual(["room"]);
+  });
+  test("a workstation's id may use the id rule's whole length: its assets' ids keep their suffix (m-f)", () => {
+    const id = "w" + "x".repeat(79), out = run(empty(), "workstation.add", { part: id, x: 3, y: 3 });
+    expect(out.result.parts.map((p: RoomInstance) => [p.id.length, p.id.slice(-5)])).toEqual([[80, "-desk"], [80, "-seat"]]);
   });
 });
 

@@ -30,16 +30,27 @@ export function openEditions(folder: string, shipped: Release[]) {
     const tmp = join(folder, "." + r.digest + "." + process.pid + ".tmp");
     try { writeFileSync(tmp, text); renameSync(tmp, file); } finally { rmSync(tmp, { force: true }); }
   }
-  const byDigest = new Map<string, Release>();
+  const byDigest = new Map<string, Release>(), told = new Set<string>();
   let skipped = 0;
-  for (const name of readdirSync(folder)) {
-    const digest = name.slice(0, 64);
-    try {
-      const raw = JSON.parse(readFileSync(join(folder, name), "utf8")), ok = open(raw, { id: typeof raw?.id === "string" ? raw.id : "?", digest });
-      if ("problem" in ok) throw new Error(ok.problem);
-      byDigest.set(digest, ok.release);
-    } catch (e) { skipped++; console.error(JSON.stringify({ skipped: "releases", what: digest, why: String(e instanceof Error ? e.message : e).slice(0, 300) })); }
-  }
+  // every record not yet read, read and verified; one that cannot be is counted (and logged once). At the start, and again
+  // at each round's look at the records (releases()), so that a record repaired while the server runs is read then, and the
+  // round no longer reports it unread (REVIEW-D-2 m-g)
+  const read = () => {
+    skipped = 0;
+    for (const name of readdirSync(folder)) {
+      const digest = name.slice(0, 64);
+      if (!FILE.test(name) || byDigest.has(digest)) continue;
+      try {
+        const raw = JSON.parse(readFileSync(join(folder, name), "utf8")), ok = open(raw, { id: typeof raw?.id === "string" ? raw.id : "?", digest });
+        if ("problem" in ok) throw new Error(ok.problem);
+        byDigest.set(digest, ok.release);
+      } catch (e) {
+        skipped++;
+        if (!told.has(digest)) { told.add(digest); console.error(JSON.stringify({ skipped: "releases", what: digest, why: String(e instanceof Error ? e.message : e).slice(0, 300) })); }
+      }
+    }
+  };
+  read();
   const ships = new Set(shipped.map(r => r.digest)), editions = editionsOver(byDigest, shipped);
   const buildDigest = (build: string) => build.slice(build.lastIndexOf("#") + 1);
   return {
@@ -51,7 +62,7 @@ export function openEditions(folder: string, shipped: Release[]) {
     health: () => ({ releases: byDigest.size, skipped }),
     /** Every release record that could be read (the store's and projects' embedded ones), by digest: the digest of its
      *  build, whether that build is in the catalogue or not (REVIEW-D B2). And how many records could not be read. */
-    releases: () => ({ named: new Map([...byDigest.values(), ...EMBEDDED.get(editions)?.values() ?? []].flatMap(r => r.build ? [[r.digest, buildDigest(r.build)] as const] : [])), skipped }),
+    releases: () => (read(), { named: new Map([...byDigest.values(), ...EMBEDDED.get(editions)?.values() ?? []].flatMap(r => r.build ? [[r.digest, buildDigest(r.build)] as const] : [])), skipped }),
   };
 }
 

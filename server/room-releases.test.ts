@@ -270,6 +270,15 @@ describe("a store", () => {
     expect(state.instances.find((i: { release: string }) => i.release === "ghost-wall@1")).toBeDefined();
     const why = (await s.get("scenes/" + s.scene + "/meta")).readOnly as string;
     expect([why, why]).toEqual([expect.stringContaining("This scene opens read-only"), expect.stringContaining("ghost-wall@1")]);
+    // its state and history answer; every command that reads the builds is refused with the reason, never an internal error
+    // (REVIEW-D-2 I-B.1)
+    const ghost = Object.entries(bad.record.scene.parts).find(([, p]) => p === part)![0], command = (id: string, args: object = {}) => s.post("scenes/" + s.scene + "/command", { id, args });
+    for (const id of ["state", "history.list"]) expect((await command(id)).ok).toBe(true);
+    for (const [id, args] of [["content.list", {}], ["measure.clearance", { part: ghost }], ["person.report", {}], ["person.measure", { person: "operator-a", to: { instance: "station-a", member: "floor" } }],
+      ["discover", {}], ["layer.list", {}], ["design.list", {}], ["assessment.check", {}]] as const) {
+      const out = await command(id, args);
+      expect([id, out.ok, out.error?.code, out.error?.message]).toEqual([id, false, "read_only", why]);
+    }
     s.api.close();
   }, 120_000);
   test("an edit keeps a scene's releases, and a pin that does not verify makes it read-only", async () => {

@@ -6,6 +6,7 @@ import { CABLING_LIMITS, CABLING_PATTERNS } from "./room-cabling.ts";
 import { outlineProblem } from "./room-shape.ts";
 import { FLOOR, PART_ID, PART_ID_MAX, plain, reserved, ROOM, sceneTree, wallId, type SceneDoc } from "./scene.ts";
 import { ROOM_PEOPLE_MAX as PEOPLE_MAX } from "./room.ts";
+import { aimForm } from "./person-aims.ts";
 
 const finite = (...xs: unknown[]) => xs.every(x => typeof x === "number" && Number.isFinite(x));
 const text = (x: unknown) => typeof x === "string";
@@ -20,15 +21,15 @@ const KEYS: Record<string, string[]> = {
 };
 const WHERE: Record<string, string[]> = { "": ["asset", "workstation", "tray", "person", "room"], workstation: ["asset"], asset: ["person"], room: ["wall"], wall: ["door", "window"] };
 // people's aims (REVIEW-D m2: read on every write and on import, never thrown on): a standing person's or one's in a chair
-// (`aims`), and a person's at a station (its state's, member ids of the station)
+// (`aims`: targets in the room), and a person's at a station (its state's: member ids of the station). Each limb's forms are
+// the one table the commands' schema is made from (shared/person-aims.ts AIM_FORMS, REVIEW-D-2 I-A), so what a command
+// writes reads back.
 const TARGET = (t: unknown) => plain(t) && (Object.keys(t).length === 2 && text(t.instance) && text(t.member) || Object.keys(t).length === 1 && text(t.person));
-const HAND = (h: unknown) => plain(h) && (h.mode === "armrest" || h.mode === "lap" ? h.target === undefined : h.mode === "rest" ? h.target === undefined || TARGET(h.target) : (h.mode === "point" || h.mode === "touch") && TARGET(h.target));
-const OWN_LIMB = (l: unknown, rest: string, to: string[]) => plain(l) && (l.mode === rest ? l.target === undefined : to.includes(l.mode) && text(l.target));
 function aimsProblem(aims: unknown, state: boolean): string | undefined {
   if (!plain(aims)) return "a table";
+  const target = state ? text : TARGET;
   for (const [k, v] of Object.entries(aims)) {
-    const ok = state ? k === "look" ? text(v) : k === "left_hand" || k === "right_hand" ? OWN_LIMB(v, "rest", ["point", "touch"]) : k === "left_foot" || k === "right_foot" ? OWN_LIMB(v, "floor", ["on"]) : false
-      : k === "look" ? TARGET(v) : k === "left_hand" || k === "right_hand" ? HAND(v) : false;
+    const ok = k === "look" ? target(v) : k === "left_hand" || k === "right_hand" ? aimForm("hand", v, target) : state && (k === "left_foot" || k === "right_foot") ? aimForm("foot", v, target) : false;
     if (!ok) return "malformed at " + k;
   }
   return undefined;

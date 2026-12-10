@@ -217,16 +217,29 @@ describe("a round of housekeeping", () => {
     expect(await s.api().tidy()).toMatchObject({ deleted: 0, kept: 2, unread: true, done: false });
     expect([s.archived(s.rig.digest), s.archived(s.desk.digest)]).toEqual([true, true]);
     expect((await s.get("health")).store.house).toMatchObject({ unread: true, done: false, kept: 2 });
+    // repaired while the server runs: the next round reads it, without a restart (REVIEW-D-2 m-g), and follows the scene
+    writeFileSync(join(releasesFolder(s.lib.catalog.archive!.folder), s.rig.release.digest + ".json"), canonical(s.rig.release));
+    expect(await s.api().tidy()).toMatchObject({ moved: 1, deleted: 2, unread: false, done: true });
+    expect((await s.get("health")).store.house).toMatchObject({ unread: false, done: true });
     s.close();
   }, 60_000);
-  test("a build whose folder cannot be loaded is kept while a stored scene names its release: the name is read from its release record (REVIEW-D B2)", async () => {
+  test("a build whose folder cannot be loaded is kept while anything stored names its release: the name is read from its release record (REVIEW-D B2)", async () => {
     const s = await installation(true, false, "build");
     expect(s.lib.catalog.releases.some(r => r.id === s.rig.pin)).toBe(false);
     s.age(s.scene);
-    // the scene opens read-only (its build is not here), so it stays on it
-    expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toContain("is not installed here");
+    writeFileSync(join(s.dir, "projects", "names.txt"), s.rig.release.digest);
     expect(await s.api().tidy()).toMatchObject({ deleted: 1, kept: 1, unread: false });
     expect([s.archived(s.rig.digest), s.archived(s.desk.digest)]).toEqual([true, false]);
+    s.close();
+  }, 60_000);
+  test("a scene whose locked build is lost opens read-only, and the round follows it to the current release (REVIEW-D-2 I-B.2)", async () => {
+    const s = await installation(true, false, "build");
+    s.age(s.scene);
+    expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toContain("is not installed here");
+    expect(await s.api().tidy()).toMatchObject({ moved: 1, stay: 0, deleted: 2, unread: false, done: true });
+    expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toBeUndefined();
+    const state = await s.get("scenes/" + s.scene + "/state");
+    expect(state.instances.find((i: { id: string }) => i.id === "station-a").release).toBe(current(s.lib, "rig-b").id);
     s.close();
   }, 60_000);
   test("a local installation changes nothing by itself; the public one begins after its time", async () => {

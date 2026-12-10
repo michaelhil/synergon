@@ -311,8 +311,12 @@ export class ProjectStore {
   }
   /** The plain notice that opens a scene read-only, when a release it names does not open and verify here (pinNotice). */
   notice(stored:StoredScene) { return pinNotice(named(stored.pins,stored.record.doc),this.catalog.editions,this.has); }
-  /** Whether a build is installed here. */
+  /** Whether a build is installed here. It decides opening and editing only: a round still follows a scene whose locked
+   *  build is lost to the edition's current release, by the normal follow (REVIEW-D-2 I-B.2), so that such a scene opens
+   *  again by moving on (renewal). */
   private has=(build:string)=>this.catalog.releases.some(r=>r.id===build);
+  /** The notice a round goes by: releases that do not open and verify here, a lost build not among them (I-B.2). */
+  private renewal(pins:Pin[]|undefined,doc:SceneDoc) { return pinNotice(named(pins,doc),this.catalog.editions); }
   /** Why the scene opens read-only, if it does: for the page that shows it (room-api /meta). */
   readOnly(ws:string) { const p=this.owner(ws), stored=p && this.readable(p,ws); return stored ? this.notice(stored) : undefined; }
   private versionPins(p:Location,v:string) {
@@ -414,8 +418,9 @@ export class ProjectStore {
   private renewScene(ws:string,look=false):Renewal {
     const p=this.owner(ws), stored=p && this.readable(p,ws);
     if(!p || !stored) return {state:"unreadable",limited:0};
-    // a scene whose releases do not verify here is read-only: nothing of it is changed, by an edit or by a round
-    const refused=this.notice(stored);
+    // a scene whose releases do not verify here is read-only: nothing of it is changed, by an edit or by a round (a lost
+    // build is followed: renewal)
+    const refused=this.renewal(stored.pins,stored.record.doc);
     if(refused) { this.note("releases",ws,new Error(refused)); return {state:"stays",limited:0,why:refused}; }
     const keep=(record:RoomRecord,pins:Pin[]|undefined)=>this.writeScene(join(p.dir,"scenes",ws+".json"),{portableId:stored.portableId,sourceRevision:record.scene.version},record,pins);
     try {
@@ -442,7 +447,7 @@ export class ProjectStore {
     let raw, record:RoomRecord;
     try { raw=JSON.parse(load(path)); record=this.versionRecord(raw); } catch { return {state:"unreadable",limited:0}; }
     const held=this.versionPins(p,v), version={id:String(raw.id),name:String(raw.name)};
-    const refused=pinNotice(named(held,record.doc),this.catalog.editions,this.has);
+    const refused=this.renewal(held,record.doc);
     if(refused) { this.note("releases",v,new Error(refused)); return {state:"stays",limited:0,why:refused}; }
     const scene=record.scene;
     try {

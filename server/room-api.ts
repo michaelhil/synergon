@@ -206,6 +206,16 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     return stored;
   };
   const read = (id: string) => installed(id).record;
+  /** A read-only scene some of whose builds are not installed here answers state and history.list only: every other
+   *  command reads the builds, and is refused with the reason the scene is read-only, never with an internal error
+   *  (REVIEW-D-2 I-B.1). */
+  const blind = (stored: ReturnType<typeof installed>, command: string) => {
+    if (command === "state" || command === "history.list") return;
+    const why = projects.notice(stored), s = stored.record.scene;
+    const builds = [...s.instances.map(i => i.release), ...s.people.flatMap(p => [p.sit?.release, p.stand?.release].filter((b): b is string => !!b))];
+    if (why && builds.some(b => !catalog.releases.some(r => r.id === b)))
+      throw new RoomError("read_only", why, "Only state and history.list answer until those builds are installed here. Make a copy of the scene on an installation that has them.");
+  };
   // Live lighting values (a simulation's): at most 10 a second per scene.
   const liveHits = new Map<string, number[]>();
   const liveAllowed = (id: string) => {
@@ -230,6 +240,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
       // a read-only scene refuses an edit before it runs: what it cannot draw it cannot edit either (REVIEW-D m4)
       const refused = roomCommands.find(c => c.id === wire.id)?.edit ? projects.notice(stored) : undefined;
       if (refused) throw new RoomError("read_only", refused, "Make a copy of the scene on an installation that has those releases.");
+      blind(stored, wire.id);
       if (wire.id === "lighting.set" && obj(wire.args) && wire.args.live === true && !liveAllowed(id))
         throw new RoomError("rate_limited", "At most 10 live lighting values a second per scene.", "Send fewer updates, or combine them.");
       if (publicMode && wire.id === "person.report") mayReport(current.scene, wire.args, visitor);
@@ -247,8 +258,9 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     if (wire.id === "assessment.check") {
       // Reads the scene and answers: nothing is stored, no edit is recorded, and the project's saved assessments are not read.
       const { createViewingCheck } = await import("./assess.ts");
-      const record = read(id);
+      const stored = installed(id), record = stored.record;
       try {
+        blind(stored, wire.id);
         viewingCheck ??= createViewingCheck({ checksDir: checksPath, publicMode });
         return { ok: true, version: record.scene.version, recorded: null, result: viewingCheck(record.scene, catalog, wire, visitor) };
       } catch (e) {
@@ -260,7 +272,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
       const { assessmentCommand } = await import("./assessment.ts");
       // Reading, evaluating and saving form one synchronous step after optional module loading.
       {
-        const record = read(id);
+        const stored = installed(id), record = stored.record;
         // a scene that opens read-only (a release it names does not verify) has its assessments read, run and replayed, never
         // saved or configured: what would be stored is refused like an edit
         const storage = { read: () => projects.readAssessment(id), write: (attachment: unknown) => {
@@ -269,6 +281,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
           projects.writeAssessment(id, attachment);
         } };
         try {
+          blind(stored, wire.id);
           const scene = { ...record.scene, id: projects.portableId(id) };
           const result = assessmentCommand(scene,catalog,wire,storage,{ standardsPath,publicMode });
           return {ok:true,version:scene.version,recorded:null,result};

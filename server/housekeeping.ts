@@ -26,7 +26,8 @@ export interface House {
   /** Why the round ended early, if it did. */
   stopped?: "disk" | "error";
   /** A release record could not be read, so no build was deleted: a record that cannot be read cannot say which build it
-   *  names (DESIGN-v6 section 7, REVIEW-D B2). The round is not done until it can be read or is removed. */
+   *  names (DESIGN-v6 section 7, REVIEW-D B2). The round is not done until it can be read or is removed; the records are read
+   *  again at every round, so a repaired one counts at the next round, without a restart (REVIEW-D-2 m-g). */
   unread: boolean;
   done: boolean;
 }
@@ -47,6 +48,9 @@ export async function keepHouse(o: { dataDir: string; catalog: RoomCatalog; stor
     // release B's one copy of the project folders from before the first move (its scenes have moved since and were looked at); goes
     // with release E's first round, and this line with the release after it
     for (const name of readdirSync(dataDir)) if (/^\.?before-/.test(name)) { rmSync(join(dataDir, name), { recursive: true, force: true }); log({ deleted: name }); }
+    // the release records not yet read are read again first (REVIEW-D-2 m-g): one repaired while the server runs counts in
+    // this round, for the scenes it opens as for the names it gives
+    archive.releases();
     for (const item of store.renewals()) {
       await pause();
       if (stopped()) return house;

@@ -2695,3 +2695,19 @@ go; then `bun run deploy --stored --copy-removed`.
 - A malformed aim or a scene file without its record is reported, never thrown on. The follow ends the undo history at an
   earlier adjustment beyond a new limit instead of setting it to the limit. The retired Fieldwork page conversion is
   deleted, and several second copies with it.
+
+## 2026-12-10 · Component library step 5, piece D: the second review's fix round (on the branch, not released)
+
+- **One table of people's aims** (`shared/person-aims.ts`) gives both the commands' argument schema and the check a stored
+  scene is read with, so every aim a command can write reads back. At a station a hand rests, points at or touches a
+  member; armrest and lap are for a person in a chair and are refused at a station with a plain message.
+- **A scene whose build is not installed here** answers `state` and `history.list` only; every other command is refused
+  with the reason (`read_only`), never an internal error. **Housekeeping still moves such a scene on** to the edition's
+  current release by the normal follow, or keeps it with the reason.
+- **A new cable tray or a new door or window** never takes an id the undo history names for another kind of part; **an id
+  no undo can bring back is free again**, and the refusal names the undo that would bring it back.
+- An undo refused because a later edit would be stranded names the newest such edit; an undone swap that would leave a
+  later edit's person without a seat is refused the same way. A workstation id of the rule's full length works.
+- **A release record repaired while the server runs** counts at the next housekeeping round, without a restart.
+- Agent guide, operating Skill and [remote commands](80-reference/remote-commands.md): the id rule, `duplicate_part` and
+  `id_taken`.

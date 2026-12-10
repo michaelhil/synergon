@@ -1,5 +1,6 @@
 import { operatorFields } from "./room-person.ts";
 import { REPORT_PARTS } from "./person-report.ts";
+import { AIM_FORMS, aimModes } from "./person-aims.ts";
 import { assessmentCommands, viewingCommands } from "./assessment-commands.ts";
 // HTTP, the agent guide, and MCP derive their argument contracts from this list.
 import type { Schema } from "./schema.ts";
@@ -29,9 +30,11 @@ const contentBlock = object({
   ] } },
   shows: { type: "object", additionalProperties: { type: "object", additionalProperties: object({ source: word(64), view: word(64) }, ["source"]) } },
 }, ["sources", "shows"]);
-const foot = nullable({ anyOf: [object({ mode: modes(["floor"]) }, ["mode"]), object({ mode: modes(["on"]), target: text }, ["mode", "target"])] });
 const target: Schema = { anyOf: [text, ref, object({ person: text }, ["person"])] };
-const hand = nullable({ anyOf: [object({ mode: modes(["rest", "armrest", "lap"]) }, ["mode"]), object({ mode: modes(["point", "touch", "rest"]), target }, ["mode", "target"])] });
+// a hand's and a foot's aims: the forms of the one table the scene's read check takes too (AIM_FORMS, REVIEW-D-2 I-A)
+const limb = (kind: keyof typeof AIM_FORMS, to: Schema) => { const { bare, aimed } = aimModes(kind);
+  return nullable({ anyOf: [object({ mode: modes(bare) }, ["mode"]), object({ mode: modes(aimed), target: to }, ["mode", "target"])] }); };
+const foot = limb("foot", text), hand = limb("hand", target);
 const aims = object({ look: nullable(target), left_hand: hand, right_hand: hand, left_foot: foot, right_foot: foot });
 const stand = object({ x: number, y: number, heading: number });
 const portEnd = object({ instance: text, port: text }, ["instance", "port"]);
@@ -43,7 +46,7 @@ export const roomCommands = [
   ...viewingCommands,
   tool("discover", "Find placements and exact releases by name. Narrow with instance and query for the placed footprint in east/north metres, asset frame, controls and joint values, limits and positive axes in room coordinates. Use an exact release pin to add or swap.", object({ query: text, instance: text })),
   tool("state", "Read the authoritative scene, its revision and the retained edits available for undo.", object({})),
-  tool("parts.add", "Place one installed release (its id, or its edition such as desk@1) at its floor anchor, as a part at the room's top level. Optional part supplies a stable ID. x and y are metres; yaw is degrees. Without x or y it goes to a free place in the room (a wall display to a wall), and the reply says where; a place wholly outside the room is refused. A release whose edition the scene already uses is placed on the build the scene stands on. Joint seeds are SI.", object({ release: text, part: partId, label: text, x: number, y: number, yaw: number, allowAssumed: {type:"boolean"}, pose: { type: "object", additionalProperties: value } }, ["release"]), true),
+  tool("parts.add", "Place one installed release (its id, or its edition such as desk@1) at its floor anchor, as a part at the room's top level. Optional part supplies a stable ID. x and y are metres; yaw is degrees. Without x or y it goes to a free place in the room (a wall display to a wall), and the reply says where; a place wholly outside the room is refused. A release whose edition the scene already uses is placed on the build the scene stands on; an earlier build's pin names its edition, so the part takes the scene's locked build, else the edition's current one (the reply's build says which). An id the undo history still names is refused (duplicate_part). Joint seeds are SI.", object({ release: text, part: partId, label: text, x: number, y: number, yaw: number, allowAssumed: {type:"boolean"}, pose: { type: "object", additionalProperties: value } }, ["release"]), true),
   tool("parts.move", "Set the selected part's x (east), y (north) or yaw (degrees counter-clockwise), in the room's coordinates, also for an asset of a workstation. A workstation moves with all it holds. Omitted values stay as they are; a place wholly outside the room is refused.", object({ part: text, x: number, y: number, yaw: number }, ["part"]), true),
   tool("parts.swap", "Replace an asset's release, retaining its ID, placement and compatible explicit joint settings. A release whose edition the scene already uses is placed on the build the scene stands on.", object({ part: text, release: text }, ["part", "release"]), true),
   tool("parts.remove", "Remove a part with everything it holds: a seat with the person in it, a workstation with its assets. A workstation's last asset takes the workstation with it. The reply names every person removed. Remove a person alone with person.remove. One undo brings it all back.", object({ part: text }, ["part"]), true),

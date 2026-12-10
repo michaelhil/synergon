@@ -10,7 +10,7 @@ import { ROOM_SCHEMA, type RoomDimensions, type RoomEditions, type RoomPerson, t
 import { FLOOR, isAsset, lockOrder, ROOM, SCENE_FORMAT, wallId, type AssetPart, type OpeningPart, type PersonPart, type RoomPart, type SceneDoc, type ScenePart, type TrayPart, type WallPart } from "../shared/scene.ts";
 import { roomWalls } from "../shared/room-shape.ts";
 import { view, type Builds } from "../shared/scene-view.ts";
-import { insertAt, removePart, spotOf, tableOf } from "./scene-edit.ts";
+import { insertAt, removePart, spotOf, tableOf, trayClash } from "./scene-edit.ts";
 
 /** The flat scene of a scene of parts, as readers took it before step 5: assets and people from the view, the room's box
  *  and outline, its first door and window, the cabling layer from the trays, the raised floor and the connections. */
@@ -125,11 +125,10 @@ export function putPerson(doc: SceneDoc, p: RoomPerson, editions: RoomEditions):
 export function writeCabling(doc: SceneDoc, block: CablingLayer | null) {
   const r = doc.parts[ROOM] as RoomPart;
   if (block?.floor) r.raised_floor = { void: block.floor.void }; else delete r.raised_floor;
-  const paths = block?.paths ?? {};
+  const paths = block?.paths ?? {}, clash = trayClash(doc, Object.keys(paths));
+  if (clash) throw new Error(clash.tray + " is the id of another part of the scene (" + clash.id + "): a tray needs its own.");
   for (const [id, p] of Object.entries(doc.parts)) if ((p as TrayPart).kind === "tray" && !Object.hasOwn(paths, id)) delete doc.parts[id];
   for (const [id, t] of Object.entries(paths)) {
-    const was = doc.parts[id];
-    if (was && (was as TrayPart).kind !== "tray") throw new Error(id + " is the id of another part of the scene: a tray needs its own.");
     doc.parts[id] = { kind: "tray", way: t.kind, ...(t.label !== undefined && { label: t.label }), points: t.points.map(q => [...q] as [number, number, number]), section: [...t.section], carries: [...t.carries] } satisfies TrayPart;
   }
   const links = Object.entries(block?.links ?? {});
