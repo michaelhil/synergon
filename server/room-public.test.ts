@@ -241,7 +241,8 @@ describe("damaged and newer files", () => {
   const box = () => { const p = pins.find(p => p.id.startsWith("floor-box@"))!, at = join(releaseLibrary(release), p.digest);
     return { "model.glb": readFileSync(join(at, "model.glb")), "manifest.json": Buffer.concat([readFileSync(join(at, "manifest.json")), Buffer.from("\n")]) }; };
   const flip = (file: string) => { const b = readFileSync(file); b[b.length >> 1]! ^= 1; writeFileSync(file, b); };
-  const none = { library: { editions: 0, receipts: 0 }, store: { projects: 0, scenes: 0, workspaces: 0, embedded: 0 }, repaired: 0 };
+  // the public site says of the store only whether something could not be read (yes or no); of the library, how many editions
+  const none = { library: { editions: 0, receipts: 0 }, store: { projects: false, scenes: false, workspaces: false, embedded: false }, repaired: 0 };
   const cases: [string, () => void, { library?: object; store?: object; repaired?: number; scene?: number; scenes?: number }][] = [
     ["nothing wrong", () => { retained("floor-box@1", box()); }, {}],
     ["one flipped byte in an edition nobody uses", () => flip(join(retained("floor-box@1", box()), "model.glb")), { library: { editions: 1 } }],
@@ -249,10 +250,10 @@ describe("damaged and newer files", () => {
     ["an edition of a newer kind", () => { retained("people@1", { "manifest.json": Buffer.from('{"schema":"synergon-people/1","asset":"people"}') }); }, { library: { editions: 1 } }],
     ["an empty receipt of an edition no longer shipped", () => { retained("floor-box@1", box()); for (const f of readdirSync(join(archive, "pins"))) if (!pins.some(p => pinFile(p.id) === f)) truncateSync(join(archive, "pins", f), 0); }, { library: { receipts: 1 } }],
     ["a flipped byte and an empty receipt of editions this release ships: put right from the release", () => { const [a, b] = pins; flip(join(archive, a!.digest, "model.glb")); truncateSync(join(archive, "pins", pinFile(b!.id)), 0); }, { repaired: 2 }],
-    ["an empty scene file", () => truncateSync(sceneFile(), 0), { store: { scenes: 1 }, scene: 422, scenes: 1 }],
-    ["a scene of a newer format", () => { const f = sceneFile(), d = JSON.parse(readFileSync(f, "utf8")); d.record.scene.schema = "synergon-room/3"; writeFileSync(f, JSON.stringify(d)); }, { store: { scenes: 1 }, scene: 422, scenes: 1 }],
-    ["one project's empty project.json", () => truncateSync(under(projects).find(f => f.endsWith("project.json") && f.includes("My project"))!, 0), { store: { projects: 1 }, scene: 404, scenes: -1 }],
-    ["an empty workspaces.json", () => truncateSync(join(projects, "workspaces.json"), 0), { store: { workspaces: 1 } }],
+    ["an empty scene file", () => truncateSync(sceneFile(), 0), { store: { scenes: true }, scene: 422, scenes: 1 }],
+    ["a scene of a newer format", () => { const f = sceneFile(), d = JSON.parse(readFileSync(f, "utf8")); d.record.scene.schema = "synergon-room/3"; writeFileSync(f, JSON.stringify(d)); }, { store: { scenes: true }, scene: 422, scenes: 1 }],
+    ["one project's empty project.json", () => truncateSync(under(projects).find(f => f.endsWith("project.json") && f.includes("My project"))!, 0), { store: { projects: true }, scene: 404, scenes: -1 }],
+    ["an empty workspaces.json", () => truncateSync(join(projects, "workspaces.json"), 0), { store: { workspaces: true } }],
   ];
   for (const [what, harm, expected] of cases) test(what, async () => {
     rmSync(dir, { recursive: true, force: true }); cpSync(clean, dir, { recursive: true }); harm();
@@ -268,6 +269,8 @@ describe("damaged and newer files", () => {
       expect(store.conversion).toEqual({ marker: false, copyChecked: false, copy: false });   // before the first round: not even how many name no releases
       expect(Object.keys(store.selfCheck).sort()).toEqual(["done", "missingEdition", "readOnly", "round", "unreadable"]);
       expect(store.selfCheck.done).toBe(true);
+      expect([typeof store.selfCheck.unreadable, typeof store.selfCheck.missingEdition, typeof store.selfCheck.readOnly]).toEqual(["boolean", "boolean", "boolean"]);
+      expect(store.selfCheck.unreadable).toBe(expected.store !== undefined && "scenes" in expected.store);
       expect((await s.get("scenes/" + mine.scene + "/state")).status).toBe(expected.scene ?? 200);
       if (what === "an empty scene file") expect(statSync(sceneFile()).size).toBe(0);   // left as it is, for whoever repairs it
       // the neighbour, the menu and everyone else go on
@@ -283,7 +286,7 @@ describe("damaged and newer files", () => {
         // the list is written again with what is known, and the damaged one kept beside it
         expect((await s.get("workspaces/" + mine.workspace)).status).toBe(200);
         expect(readdirSync(projects).some(f => f.startsWith("workspaces.json.damaged-"))).toBe(true);
-        expect((await s.get("health")).body.store.skipped.workspaces).toBe(0);
+        expect((await s.get("health")).body.store.skipped.workspaces).toBe(false);
       }
       if (expected.repaired) for (const p of pins) expect(createHash("sha256").update(readFileSync(join(archive, p.digest, "model.glb"))).digest("hex")).toBe(createHash("sha256").update(readFileSync(join(releaseLibrary(release), p.digest, "model.glb"))).digest("hex"));
     } finally { await s.stop(); }

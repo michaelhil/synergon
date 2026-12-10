@@ -85,7 +85,7 @@ export async function convert(o: { data: string; release?: string; local?: boole
       read: { projects: 0, scenes: 0, versions: 0, empty: 0, demo: 0 } as Counts,
       /** files under projects/ the store does not read, by path */
       unread: files.filter(f => !read.has(f)).map(f => relative(root, f)),
-      skipped: store.health().skipped,
+      skipped: store.skippedCounts(),
       releases,
       scenes: tally(), versions: tally(), demo: tally(), other: tally(),
       editions: {} as Record<string, Tally>,
@@ -122,7 +122,7 @@ export async function convert(o: { data: string; release?: string; local?: boole
     await store.selfCheck(0, () => false);
     const check = store.selfCheckCounts()!;
     out.selfCheck = check;
-    out.skipped = store.health().skipped;
+    out.skipped = store.skippedCounts();
     out.ok = !out.unread.length && (Object.keys(disk) as (keyof Counts)[]).every(k => disk[k] === out.read[k]) && Object.values(out.skipped).every(n => n === 0) &&
       !releases?.skipped && !out.refused.length && out.refusedAgain === 0 && out.again === 0 && [out.scenes, out.versions].every(t => t.refused === 0 && t.unreadable === 0) &&
       check.unreadable === 0 && check.readOnly === 0 && check.missingEdition === 0 &&

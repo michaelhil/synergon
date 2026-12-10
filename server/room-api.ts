@@ -385,9 +385,10 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   });
   const later = () => { if (!closed && houseAfterMs !== undefined) setTimeout(() => { if (!closed) void tidy(); }, houseAfterMs).unref?.(); };
   later();
-  // The public health says no count that grows with how much the site holds (how much it is used is nobody's business): what
-  // could not be read, as before, and otherwise yes or no. It hides counts, not timing: how long a check or a round takes grows
-  // with the store, as the check at the start did before releases.
+  // The public health says no count that grows with how much the site holds (how much it is used is nobody's business): of the
+  // store, yes or no, also of what could not be read (server/project-store.ts health); its only numbers are the round and those of
+  // the builds and releases (house.kept, library). It hides counts, not timing: how long a check or a round takes grows with the
+  // store, as the check at the start did before releases.
   // The conversion to releases (component library step 4), plainly: the marker is there, the copy was checked before it, the
   // copy is there (its folder and manifest, until the owner removes it), whether every stored scene and version names its
   // releases (`allConverted`; only from a look that began after the marker, projects.unpinned) and whether the last round

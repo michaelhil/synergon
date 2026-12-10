@@ -127,15 +127,16 @@ export class ProjectStore {
     if(this.logged.has(key+why) || this.logged.size>=1000) return;
     this.logged.add(key+why); console.error(JSON.stringify({skipped:kind,what,why}));
   }
-  /** Counts only: no name and no ID leaves the server this way. On the public site not the totals either (how much the site is
-   *  used is nobody's business): what a release check needs is how many could not be read. */
+  /** Counts only: no name and no ID leaves the server this way. On the public site not even counts (how much the site is used
+   *  is nobody's business): any count of scenes, even of those that could not be read, opened on a missing edition or read-only,
+   *  can be as large as the store (a lost build, a release store that fails), so there each says only yes or no. What a
+   *  release check needs is that each is no (tools/deploy.ts storedData takes false as 0). A local server gives the numbers. */
   health() {
-    const skipped:Record<Kind,number>={projects:0,scenes:0,workspaces:0,embedded:0}, c=this.checked;
-    for(const kind of this.problems.values()) skipped[kind]++;
-    // readOnly, new with releases, says on the public site only whether there are any: a release store that fails would make it
-    // every scene there is (unreadable and missingEdition were public before)
-    const selfCheck=c&&{...(this.publicMode?{}:{scenes:c.scenes,versions:c.versions}),unreadable:c.scenes+c.versions-c.readable,missingEdition:c.missingEdition,readOnly:this.publicMode?c.readOnly>0:c.readOnly,round:c.round,done:c.done};
-    return {...(this.publicMode?{}:{projects:this.index.size,scenes:this.sceneCount()}),skipped,...(selfCheck?{selfCheck}:{})};
+    const skipped=this.skippedCounts(), c=this.checked;
+    const say=(n:number)=>this.publicMode?n>0:n;
+    const selfCheck=c&&{...(this.publicMode?{}:{scenes:c.scenes,versions:c.versions}),unreadable:say(c.scenes+c.versions-c.readable),missingEdition:say(c.missingEdition),readOnly:say(c.readOnly),round:c.round,done:c.done};
+    const told=Object.fromEntries(Object.entries(skipped).map(([k,n])=>[k,say(n)])) as Record<Kind,number|boolean>;
+    return {...(this.publicMode?{}:{projects:this.index.size,scenes:this.sceneCount()}),skipped:told,...(selfCheck?{selfCheck}:{})};
   }
   private checked?:{scenes:number;versions:number;readable:number;missingEdition:number;readOnly:number;unpinned:number;converted:boolean;round:number;done:boolean};
   /** Of the last look at every stored scene and named version, once it is over and only if it began after the data folder was
@@ -143,6 +144,8 @@ export class ProjectStore {
    *  `conversion`). A look that began before the marker says nothing: its number would be how many scenes the store holds. */
   unpinned() { return this.checked?.done && this.checked.converted ? this.checked.unpinned : undefined; }
   /** The last look's numbers, also where the public health says yes or no: for the owner's tool (tools/room-releases.ts). */
+  /** How many files of each kind could not be read, also where the public health says yes or no: for the same tool. */
+  skippedCounts() { const skipped:Record<Kind,number>={projects:0,scenes:0,workspaces:0,embedded:0}; for(const kind of this.problems.values()) skipped[kind]++; return skipped; }
   selfCheckCounts() { const c=this.checked; return c && {scenes:c.scenes,versions:c.versions,unreadable:c.scenes+c.versions-c.readable,missingEdition:c.missingEdition,readOnly:c.readOnly,round:c.round,done:c.done}; }
   /** Opens every stored scene and named version once, one at a time with a pause between, so that /api/health can say how many
    *  this release reads before anyone asks for them. Changes nothing. `round`: the housekeeping round it follows (0: the start;

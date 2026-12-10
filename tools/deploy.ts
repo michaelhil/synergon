@@ -271,7 +271,8 @@ export const SELF_CHECK_MS = 600_000;
 export const STORED_MS = 30 * 60_000;
 /** What a server's health says of its stored data (server/project-store.ts health and selfCheck, server/room-public-library.ts):
  *  every count of what it could not read (`store.skipped`), what its own look at every stored scene and named version found
- *  (`store.selfCheck`: unreadable, on a missing edition, read-only) and the stored releases it skipped. Each count must be 0.
+ *  (`store.selfCheck`: unreadable, on a missing edition, read-only) and the stored releases it skipped. Each count must be 0
+ *  (or false, where the public site says yes or no).
  *  `all` (the release being deployed, or the live one after its first round): every count must be there too, one missing is
  *  wrong. Otherwise (the release switched back to after a failed deploy) a count it does not report is named and does not
  *  fail: a release made before the count was there cannot report it. `done`: the look at every scene is over. */
@@ -282,7 +283,8 @@ export function storedData(h: any, all = false): { done: boolean; wrong: string[
     ["store.selfCheck.unreadable", c?.unreadable], ["store.selfCheck.missingEdition", c?.missingEdition], ["store.selfCheck.readOnly", c?.readOnly],
     ["library.releases.skipped", h?.library?.releases?.skipped],
   ];
-  // a count the public site gives as a yes or no (selfCheck.readOnly): false is as good as 0
+  // the public site gives the store's counts as yes or no (store.skipped.*, selfCheck.*): false is as good as 0; a release before
+  // that (e8c2690, switched back to) gives numbers
   for (const [what, n] of counts) if (n === undefined) (all ? wrong : unreported).push(all ? `${what} not reported` : what); else if (n !== 0 && n !== false) wrong.push(`${what} ${JSON.stringify(n)}`);
   return { done: c === undefined || c.done === true, wrong, unreported };
 }

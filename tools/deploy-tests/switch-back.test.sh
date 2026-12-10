@@ -54,10 +54,10 @@ const api = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
   // the release switched back to (1111111) answers as the server of e8c2690 (2026-12-09), the release before the stored data
   // names its releases: without selfCheck.readOnly and library.releases, which the checks then name as not reported. A release
   // deployed must report every count, and answers as this one does (its first start, before any round).
-  const skipped = { projects: 0, scenes: 0, workspaces: 0, embedded: 0 };
+  const skipped = { projects: 0, scenes: 0, workspaces: 0, embedded: 0 }, told = { projects: false, scenes: false, workspaces: false, embedded: false };
   if (path === "/api/health") return Response.json({ ok: true, revision: live().revision, mode: "public", public: true, format: live().server?.format,
     ...(live().revision === "1111111" ? { library: { editions: 12, kept: 0, skipped: { editions: 0, receipts: 0 }, repaired: 0 }, store: { skipped, selfCheck: { unreadable: 0, missingEdition: 0, done: true } } }
-      : { library: { releases: { releases: 12, skipped: 0 } }, store: { skipped, selfCheck: { unreadable: 0, missingEdition: 0, readOnly: 0, round: 0, done: true }, conversion: { marker: false, copyChecked: false, unpinned: 18 } } }) });
+      : { library: { releases: { releases: 12, skipped: 0 } }, store: { skipped: told, selfCheck: { unreadable: false, missingEdition: false, readOnly: false, round: 0, done: true }, conversion: { marker: false, copyChecked: false, copy: false } } }) });
   if (path === "/api/workspaces") return Response.json({ workspaces: [WS] });
   if (path === "/api/workspaces/" + WS.id) return Response.json({ ...WS, projects: [{ id: PROJECT, name: "Control room", scenes: [{ id: SCENE, name: "Control room" }] }] });
   if (path === "/api/scenes/" + SCENE + "/meta") return Response.json({ id: SCENE, name: "Control room", version: 0, liveConnections: 0, workspace: WS, project: { id: PROJECT, name: "Control room" } });

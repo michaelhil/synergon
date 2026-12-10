@@ -269,10 +269,35 @@ describe("a store", () => {
   /** Everything the public health says of the conversion and the round, as it is asked every 2 ms until `until`. */
   async function watch(api: ReturnType<typeof createRoomApi>, until: (h: any) => boolean) {
     const seen: unknown[] = [];
-    for (let h: any = api.health(); ; await Bun.sleep(2), h = api.health()) { seen.push(h.conversion, h.house, h.selfCheck?.readOnly); if (until(h)) return seen; }
+    for (let h: any = api.health(); ; await Bun.sleep(2), h = api.health()) { seen.push(h.conversion, h.house, h.selfCheck, h.skipped); if (until(h)) return seen; }
   }
   /** A public health says no number that grows with the store: yes or no, but the round, the builds kept and the stop. */
   const noCount = (seen: unknown[]) => seen.every(x => x === undefined || typeof x === "boolean" || Object.entries(x as object).every(([k, v]) => typeof v === "boolean" || ["round", "kept", "stopped"].includes(k)));
+  test("the public health says yes or no through a round on a lost build, and of a scene it cannot read", async () => {
+    const s = await installation();
+    const d = s.stored(s.scene), lost = "rig-b@1#" + "0".repeat(64);
+    for (const i of d.record.scene.instances) if (i.release.startsWith("rig-b@1#")) i.release = lost;
+    writeFileSync(s.file(s.scene), JSON.stringify(d));
+    const other = (await s.post("projects/command", { id: "project.scene", args: { project: s.made.project, template: "demo" } })).scene as string;
+    s.api.close();
+    const pub = createRoomApi({ dataDir: s.dir, catalog: s.lib.catalog, publicMode: true, houseAfterMs: 100_000 });
+    void pub.selfCheck();
+    const round = pub.tidy(), seen = await watch(pub, h => h.house?.round === 1 && h.selfCheck?.round === 1 && h.selfCheck.done === true);
+    expect(await round).toMatchObject({ stay: 1, done: true });
+    expect(noCount(seen)).toBe(true);
+    expect(pub.health().selfCheck).toMatchObject({ missingEdition: true, unreadable: false, readOnly: false });
+    expect([pub.health().conversion, pub.health().house?.stay]).toEqual([{ marker: true, copyChecked: true, copy: true, allConverted: false, refused: true }, true]);
+    pub.close();
+    // a scene file that is not JSON: the store skips it and its look cannot read it; the public health says only that there is one
+    writeFileSync(s.file(other), "{");
+    const again = createRoomApi({ dataDir: s.dir, catalog: s.lib.catalog, publicMode: true, houseAfterMs: 100_000 });
+    void again.selfCheck();
+    const seen2 = await watch(again, h => h.selfCheck?.done === true);
+    expect(noCount(seen2)).toBe(true);
+    expect(again.health().selfCheck).toMatchObject({ unreadable: true, missingEdition: true });
+    expect(typeof again.health().skipped.scenes).toBe("boolean");
+    again.close();
+  }, 120_000);
   test("the public health says no count of the store, also after a restart in the middle of the first round", async () => {
     const s = await installation();
     for (let n = 0; n < 5; n++) await s.post("projects/command", { id: "project.scene", args: { project: s.made.project, template: "demo" } });
