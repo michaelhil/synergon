@@ -49,7 +49,15 @@ type PoseGroup = {instance:string; pose:RoomInstance["pose"]}[];
 type Prior = RoomPerson | RoomInstance | RoomDimensions | RoomLighting | SceneContent | CablingLayer | PoseGroup | RoomPart | CablingPrior | TreePrior[] | Record<string, unknown> | null;
 /** One edit in the undo history: its key (and keys, when it touches several), the prior state of what it changed, and what
  *  it did to the lock (DESIGN-v7 I1): the entries it added and dropped, so that undo carries a dropped one back. */
-interface Change { version: number; command: string; key: string; keys?:string[]; before: Prior; index?: number; undoes?: number; lock?: LockChange }
+interface Change { version: number; command: string; key: string; keys?:string[]; before: Prior; index?: number; undoes?: number; lock?: LockChange; cleared?: Cleared }
+/** Why a housekeeping round cleared the undo history (owner, 2026-12-10): it moved the scene to new releases, so no edit before
+ *  it can be undone. On the round's own entry (`builds.current`), the history's first: when, and each edition moved, from and
+ *  to its release (digests shortened: the text names no release, so that it keeps no build). */
+interface Cleared { at: string; moved: { edition: string; was?: string; from: string; to: string }[]; note: string }
+/** What history.list and a refused undo say of a history cleared by a round. */
+export const HISTORY_CLEARED = "Undo history cleared: the assets moved to new releases.";
+/** The round that cleared the history, if it did. */
+const clearedBy = (record: RoomRecord) => record.history.find(e => e.key === "builds" && e.cleared !== undefined);
 /** A scene's record: its scene of parts (`doc`, what is stored) and its undo history. Readers take its view (sceneView). */
 export interface RoomRecord { doc: SceneDoc; history: Change[]; historyStart?: number }
 const views = new WeakMap<SceneDoc, { editions: RoomEditions; view: SceneView }>();
@@ -1439,22 +1447,20 @@ function useOf(doc: SceneDoc, catalog: RoomCatalog, given: string): { build: Roo
   if (!release) throw new RoomError("no_release", "The build " + r.id + " has no release: a scene of parts cannot lock it.", "Place an asset of an edition this installation has a release of.");
   return { build: r, pin: { id: release.id, digest: release.digest } };
 }
-/** What the history names, by id folded to lower case: whether an undo could still bring it back as a part or a person
- *  (part/<id>, person/<id>), as a tray (a cabling entry's) or as a door or window (a room entry's). Only entries an undo can
- *  still take count: none undone, no undo's own entry, none in a shape from before step 5, which is never offered
- *  (REVIEW-D-2 m-a). A new part never takes such an id, nor a new tray or opening one named as another kind (I-C), so that no
- *  undo can put something back under an id a different part has since taken (REVIEW-D I1). A tray or an opening may come
- *  back under its own id: a cabling or room entry puts back the whole cabling or room. */
+/** What the retained history names, by id folded to lower case: as a part or a person (a key part/<id>, person/<id>, or an
+ *  older instance/<id>), as a tray (a cabling entry's) or as a door or window (a room entry's). Every entry counts, undone ones
+ *  and undo entries too (the simple rule, owner 2026-12-10). A new part never takes such an id, nor a new tray or opening one
+ *  named as another kind (I-C), so that no undo can put something back under an id a different part has since taken (REVIEW-D
+ *  I1). A tray or an opening may come back under its own id: a cabling or room entry puts back the whole cabling or room. */
 type Named = Map<string, Set<"part" | "tray" | "opening">>;
 /** One walk of the history for both questions (REVIEW-D-3 m-2): each id it names (folded), as what, by which entry, and
  *  whether undoing that entry puts the id back (a prior that held it). */
 type Naming = { id: string; as: "part" | "tray" | "opening"; entry: Change; back: boolean };
 function namings(record: RoomRecord): Naming[] {
-  const undone = new Set(record.history.flatMap(e => e.undoes === undefined ? [] : [e.undoes])), out: Naming[] = [];
+  const out: Naming[] = [];
   for (const e of record.history) {
-    if (e.undoes !== undefined || undone.has(e.version) || !knownEntry(e)) continue;
     const held = new Set((treePriors(e.before) ?? []).filter(p => p.part !== null).map(p => p.key));
-    for (const k of e.keys ?? [e.key]) if (/^(part|person)\//.test(k)) out.push({ id: idOfKey(k).toLowerCase(), as: "part", entry: e, back: held.has(k) });
+    for (const k of e.keys ?? [e.key]) if (/^(part|person|instance)\//.test(k)) out.push({ id: idOfKey(k).toLowerCase(), as: "part", entry: e, back: held.has(k) });
     if (e.key === layerKey(CABLING) && isCablingPrior(e.before)) for (const t of e.before.trays) out.push({ id: t.id.toLowerCase(), as: "tray", entry: e, back: true });
     if (e.key === "room") for (const o of openingsOf(e.before as RoomPart)) out.push({ id: o.toLowerCase(), as: "opening", entry: e, back: true });
   }
@@ -1647,7 +1653,10 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
   switch (wire.id) {
     // the scene of parts, and where its assets and people are in the room (DESIGN-v6 section 6): a flat list for agents
     case "state": return reply({ scene: record.doc, placed: placedOf(scene), undoable: undoable(record).map(e => e.version) });
-    case "history.list": return reply({entries:record.history.slice().reverse().map(({version,command,key,undoes})=>({version,command,key,undoes}))});
+    case "history.list": {
+      const by = clearedBy(record);
+      return reply({entries:record.history.slice().reverse().map(({version,command,key,undoes})=>({version,command,key,undoes})), ...(by && { cleared: { version: by.version, ...by.cleared } })});
+    }
     case "discover": return reply({ ...discover(scene, catalog, a), liveConnections });
     case "content.list": return reply(contentList(scene, catalog, ctx, a.part));
     case "layer.list": return reply(layerList(scene, catalog, wire.args as LayerArgs));
@@ -1698,7 +1707,11 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
   let result: unknown, keys:string[] | undefined;
   if (wire.id === "undo") {
     const options = undoable(record), target = a.version === undefined ? options[0] : options.find(e => e.version === a.version);
-    if (!target) throw new RoomError("undo_unavailable", "The edit is outside retained history, already undone or superseded on the same object.", "Read state for the list of undoable versions.");
+    if (!target) {
+      const by = clearedBy(record);
+      if (by && !options.length) throw new RoomError("undo_unavailable", "Nothing to undo. " + HISTORY_CLEARED, "Edits made from now on can be undone again; history.list says when the round was.");
+      throw new RoomError("undo_unavailable", "The edit is outside retained history, already undone or superseded on the same object.", "Read state for the list of undoable versions.");
+    }
     key = target.key; undoes = target.version; keys = target.keys;
     guard(record, wire.expectedVersion, keys ?? [key]);
     const priors = treePriors(target.before);

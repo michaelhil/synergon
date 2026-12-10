@@ -267,13 +267,19 @@ describe("the REVIEW-D-2 fixes", () => {
     expect(accepted).not.toContain("standing-1 left_hand rest on");
     expect(refusal(() => run(r, "person.set", { person: "standing-1", aims: { left_hand: { mode: "rest", target: screen } } })).message).toContain("takes no target");
   });
-  test("an id no undo can bring back is free again; one an undo can is refused, naming that undo (m-a)", () => {
+  test("an id the retained history names anywhere is never given to a new part: refused with the reason, skipped when generated", () => {
     const stand = { x: 5, y: 4, heading: 0 };
-    let r = run(empty(), "person.add", { person: "visitor", stand }).record;
-    r = run(run(r, "undo").record, "person.add", { person: "visitor", stand }).record;
-    r = run(r, "person.remove", { person: "visitor" }).record;
+    // added and undone: the undone entry still names it, so it stays taken (no undo can bring it back, the rule is simple)
+    let r = run(run(empty(), "person.add", { person: "visitor", stand }).record, "undo").record;
     const e = refusal(() => run(r, "person.add", { person: "visitor", stand }));
-    expect([e.code, e.hint]).toEqual(["duplicate_part", "Choose another id or undo version " + r.doc.version + " (person.remove) to bring it back."]);
+    expect([e.code, e.message, e.hint]).toEqual(["duplicate_part", "The undo history still names visitor: a new part never takes its id, so that no undo puts something else back under it.", "Choose another id."]);
+    // removed: refused, naming the undo that brings it back
+    r = run(run(r, "person.add", { person: "guest", stand }).record, "person.remove", { person: "guest" }).record;
+    expect(refusal(() => run(r, "person.add", { person: "guest", stand })).hint).toBe("Choose another id or undo version " + r.doc.version + " (person.remove) to bring it back.");
+    // a generated id skips both
+    r = run(r, "parts.add", { release: chair(), part: "chair", x: 2, y: 2 }).record;
+    r = run(r, "parts.remove", { part: "chair" }).record;
+    expect((run(r, "parts.add", { release: chair(), x: 3, y: 3 }).result as { part: { id: string } }).part.id).not.toBe("chair");
   });
   test("a new tray or opening never takes an id the history names as another part, and comes back under its own (I-C)", () => {
     let r = run(empty(), "parts.add", { release: chair(), part: "t1", x: 2, y: 2 }).record;
@@ -315,7 +321,7 @@ describe("the REVIEW-D-2 fixes", () => {
 });
 
 describe("the REVIEW-D-COMPLETE-2 fixes", () => {
-  // what the scene still names of a part whose history has ended (a round's I-3 or m10, the 200-entry limit): here the
+  // what the scene still names of a part whose history is gone (a round that moved the scene's builds, the 200-entry limit): here the
   // history is dropped by hand
   const forgotten = (r: RoomRecord) => recordOf(r.doc, []);
   const stand = { x: 5, y: 4, heading: 0 }, look = (r: RoomRecord, p: string) => (r.doc.parts[p] as { aims?: { look?: unknown } }).aims?.look;

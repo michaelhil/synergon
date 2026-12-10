@@ -26,8 +26,8 @@ export interface House {
   /** Why the round ended early, if it did. */
   stopped?: "disk" | "error";
   /** A release record could not be read, so no build was deleted: a record that cannot be read cannot say which build it
-   *  names (DESIGN-v6 section 7, REVIEW-D B2). No scene was followed either: a scene whose history carries that release would
-   *  have its history ended there, for a fault that may be repaired (REVIEW-D-COMPLETE-2 m-d). The round is not done until
+   *  names (DESIGN-v6 section 7, REVIEW-D B2). No scene was followed either: a round that moves a scene clears its undo history, which a
+   *  fault that may be repaired must never cost (REVIEW-D-COMPLETE-2 m-d). The round is not done until
    *  it can be read or is removed; the records are read again at every round, so a repaired one counts at the next round,
    *  without a restart (REVIEW-D-2 m-g). */
   unread: boolean;

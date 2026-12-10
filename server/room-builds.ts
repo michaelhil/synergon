@@ -6,9 +6,10 @@
 // adjustments, the members people look at, point at or touch, the screens that show content, the ports cables end at) passes
 // through the new release's earlier names (`was`), each rename counted; an adjustment beyond a new limit is set to it and
 // counted. Nothing a person placed may get lost on the way, so a scene follows as a whole or not at all: not when a name it
-// holds is gone, not when its person packages lack a posture, a tone or a control it uses. The undo history goes the same
-// way: every prior state passes through the same renames. The follow works on the tree (DESIGN-v6 section 7, D2), reading
-// places and builds from the view. Pure: the store writes (project-store.ts renew).
+// holds is gone, not when its person packages lack a posture, a tone or a control it uses. A round that moves a scene to new
+// releases clears its undo history (owner, 2026-12-10): nothing in a history spans a release change, so no prior state is
+// ever moved. The follow works on the tree (DESIGN-v6 section 7, D2), reading places and builds from the view. Pure: the
+// store writes (project-store.ts renew).
 //
 // One clamp: Synergon's own (fitPose), the rule every edit is held to (limitViolation: a ball joint's angles about its neutral).
 // The package's follow is asked for the names, and refuses a value whose new limit is in another unit; the values it would set
@@ -18,13 +19,13 @@ import { follow, type Pin, type Release } from "../shared/components/src/index.t
 import { AIM_LIMBS, AIM_TARGETS } from "../shared/person-aims.ts";
 import { limitViolation, type JointValue } from "../shared/pose.ts";
 import { portOf } from "../shared/room-cabling.ts";
-import { contentShapeOk, type SceneContent } from "../shared/room-content.ts";
+import { contentShapeOk } from "../shared/room-content.ts";
 import { editionOf, SEATED, STANDING, type RoomCatalog, type RoomInstance, type RoomPerson, type RoomRelease } from "../shared/room.ts";
-import { isAsset, isPerson, lockOrder, plain, type SceneConnection, type SceneDoc, type ScenePart } from "../shared/scene.ts";
+import { isAsset, isPerson, lockOrder, plain, type SceneDoc, type ScenePart } from "../shared/scene.ts";
 import { view } from "../shared/scene-view.ts";
-import { draftView, recordOf, ROOM_HISTORY, RoomError, validateInstance, validatePeople, type RoomRecord } from "./room-model.ts";
+import { draftView, HISTORY_CLEARED, recordOf, ROOM_HISTORY, RoomError, validateInstance, validatePeople, type RoomRecord } from "./room-model.ts";
 import { lockBuild } from "./scene-lock.ts";
-import { idOfKey, isCablingPrior, lockChangeOf, spotOf, treePriors, type TreePrior } from "./scene-edit.ts";
+import { spotOf } from "./scene-edit.ts";
 
 type Find = (pin: string) => RoomRelease | undefined;
 type Named = "frame" | "port";
@@ -32,17 +33,14 @@ type Named = "frame" | "port";
 type Rename = (part: string, kind: Named, name: string) => string;
 /** What changed name on one placed asset: by kind, old name to new (the names a scene holds besides its adjustments). */
 interface Renames { frame: Map<string, string>; port: Map<string, string> }
-/** What the package's follow says of the names a scene and its history hold, asked once for each asset (heldFollow,
- *  REVIEW-D-COMPLETE-2 m-c): followDoc and moveHistory take it, and ask the follow only for adjustments. */
+/** What the package's follow says of the names a scene holds, asked once for each asset (heldFollow, REVIEW-D-COMPLETE-2
+ *  m-c): followDoc takes it, and asks the follow only for adjustments. */
 interface Held {
-  /** By part: the renames of every name the scene and its history hold of it. */
+  /** By asset: the renames of every name the scene holds of it. */
   renames: Map<string, Renames>;
-  /** By asset in the scene: of the names the scene holds of it, how many its current release renames, and the ones it lacks
-   *  (the scene stays). */
+  /** By asset: of the names the scene holds of it, how many its current release renames, and the ones it lacks (the scene
+   *  stays). */
   own: Map<string, { renamed: number; gone: string[] }>;
-  /** The newest history entry at which the history ends (-1: none): a swap across editions whose renames touch a name the
-   *  scene or the history holds of that part (REVIEW-D-COMPLETE-2 I-A). */
-  end: number;
 }
 const stays = (why: string) => new RoomError("stays", why, "The scene keeps its builds.");
 const BALL = ["roll", "pitch", "yaw"] as const;
@@ -107,35 +105,14 @@ function walkNames<T extends Pick<SceneDoc, "parts" | "content" | "connections">
   }
   return c;
 }
-/** A prior part with every name it holds of assets given to `rename`, in its parent (so that a station's person has the member
- *  ids of its seat): a copy. */
-function walkPrior(p: TreePrior, part: Record<string, unknown>, rename: Rename): Record<string, unknown> {
-  const id = idOfKey(p.key), wrapped = (p.parent !== undefined ? { [p.parent]: { parts: { [id]: part } } } : { [id]: part }) as unknown as Record<string, ScenePart>;
-  const out = walkNames({ parts: wrapped }, rename).parts as unknown as Record<string, { parts: Record<string, unknown> }>;
-  return (p.parent !== undefined ? out[p.parent]!.parts[id] : out[id]) as Record<string, unknown>;
-}
-/** A history entry's prior with every name it holds of assets given to `rename`: its parts' (their people's aims), the
- *  content's screens, the cabling's ends. The same object when nothing in it changes. */
-function walkEntry(before: unknown, key: string, rename: Rename): unknown {
-  const priors = treePriors(before);
-  if (priors) {
-    const moved = priors.map(p => { if (!p.part) return p; const q = walkPrior(p, p.part, rename); return isDeepStrictEqual(q, p.part) ? p : { ...p, part: q }; });
-    return moved.every((p, k) => p === priors[k]) ? before : moved;
-  }
-  if (key === "content" && before) return walkNames({ parts: {}, content: before as SceneContent }, rename).content;
-  if (key === "layer/cabling" && isCablingPrior(before) && before.connections)
-    return { ...before, connections: walkNames({ parts: {}, connections: before.connections as Record<string, SceneConnection> }, rename).connections! };
-  return before;
-}
-/** The names held of each placed asset besides its pose, by part, in what each walk passes through. */
-function heldNames(...walks: ((rename: Rename) => unknown)[]): Map<string, { kind: Named; name: string }[]> {
+/** The names a scene holds of each placed asset besides its pose, by part. */
+function heldNames(doc: SceneDoc): Map<string, { kind: Named; name: string }[]> {
   const out = new Map<string, { kind: Named; name: string }[]>();
-  const note: Rename = (part, kind, name) => {
+  walkNames(doc, (part, kind, name) => {
     const list = out.get(part) ?? out.set(part, []).get(part)!;
     if (!list.some(x => x.kind === kind && x.name === name)) list.push({ kind, name });
     return name;
-  };
-  for (const w of walks) w(note);
+  });
   return out;
 }
 /** Names through the renames of each part. */
@@ -213,11 +190,11 @@ function unresolved(doc: SceneDoc, buildOf: (part: string) => RoomRelease | unde
 
 /** A scene of parts followed to the current releases (the same object when it is on them), and what was counted. Every
  *  lock entry goes to the release its edition ships now; each asset's adjustments and every name the scene holds of it pass
- *  through the renames, each person is held to the current person packages. The tree and its places are kept. `held`: what
- *  the follow says of the names the scene and its history hold (heldFollow; of the scene alone when not given), so that what
- *  the scene holds of a removed asset is renamed too. Returns each lock entry's edition id now (`ids`). Throws `stays` with
- *  the reason when it cannot follow without losing something. */
-export function followDoc(doc: SceneDoc, catalog: RoomCatalog, held: Held = heldFollow({ doc, history: [] }, catalog)): { doc: SceneDoc; counts: Counts; ids: Map<string, string> } {
+ *  through the renames, each person is held to the current person packages. The tree and its places are kept. What the scene
+ *  names of a part it no longer holds (a waiting cable's end, a look) is left as it is. Returns each lock entry's edition id
+ *  now (`ids`). Throws `stays` with the reason when it cannot follow without losing something. */
+export function followDoc(doc: SceneDoc, catalog: RoomCatalog): { doc: SceneDoc; counts: Counts; ids: Map<string, string> } {
+  const held = heldFollow(doc, catalog);
   const count = zero(), find: Find = pin => catalog.releases.find(r => r.id === pin), editions = catalog.editions, pins = doc.lock, buildOf = lockBuild(editions);
   const v = view(doc, buildOf);
   const steps = v.assets.map(a => followInstance(a, catalog, pins, held.own.get(a.id), count)), renames = held.renames;
@@ -260,143 +237,39 @@ export function followDoc(doc: SceneDoc, catalog: RoomCatalog, held: Held = held
   return { doc: d, counts: count, ids };
 }
 
-/** The lock entries a history carries from entry `from` on, newest first: where a prior of an edition the lock no longer holds stood. */
-const carried = (record: Pick<RoomRecord, "history">, from: number) => record.history.slice(from).flatMap(e => lockChangeOf(e.lock)?.dropped ?? []);
-/** The release a prior of entry `n` stood on, by its `is`: the lock's entry for its edition, else the nearest carried one. */
-const priorPin = (record: Pick<RoomRecord, "doc" | "history">, is: string, n: number) => record.doc.lock.find(x => x.id === is) ?? carried(record, n).find(x => x.id === is);
-
-/** What the package's follow does to the names a scene and its history hold of each asset (REVIEW-D-COMPLETE I-1), asked
- *  once for each asset and release (m-c): of one an undo may bring back, and the names only earlier states hold of one in the
- *  scene. Each from the release the asset stands on (in the scene: its lock entry; removed: the one its newest prior stood
- *  on) to the one its edition ships now; none when that is the same release (its names were written against it). A name the
- *  current release lacks is not renamed: it waits once the part is back (DESIGN-v7 m3); of the names the scene holds, those
- *  are gone, and the scene stays (followDoc). A prior whose release does not open here gives none: the history ends there
- *  (moveHistory).
- *
- *  Renames are kept by part id, and a swap gives one id two editions in the history: the swap's undo restores only the part,
- *  never the names that the scene and newer entries hold of it. So a swap across editions (not undone) whose part either
- *  edition's follow renames a held name of ends the history at that entry (REVIEW-D-COMPLETE-2 I-A, the coordinator's
- *  decision; v7 I1 (c): never undo into a state the round could not follow). */
-function heldFollow(record: Pick<RoomRecord, "doc" | "history">, catalog: RoomCatalog): Held {
-  const editions = catalog.editions, history = record.history, renames = new Map<string, Renames>(), own = new Map<string, { renamed: number; gone: string[] }>();
-  const scene = heldNames(r => walkNames(record.doc, r)), held = heldNames(r => walkNames(record.doc, r), ...history.map(e => (r: Rename) => walkEntry(e.before, e.key, r)));
-  const asked = new Map<string, Record<string, string>>();
-  const ask = (id: string, from: Release, to: Release) => {
-    const key = id + " " + from.digest + " " + to.digest;
-    if (!asked.has(key)) asked.set(key, from.digest === to.digest ? {} : follow(from, to, { names: held.get(id) ?? [] }).renamed);
-    return asked.get(key)!;
-  };
-  /** The renames of the names held of a part that stood on an edition at entry `n` (its lock entry, else the nearest carried). */
-  const by = (id: string, is: string, n: number) => {
-    const pin = priorPin(record, is, n), from = pin && opened(catalog, pin), to = pin && editions.current(pin.id);
-    return from && to ? ask(id, from, to) : undefined;
-  };
-  for (const a of view(record.doc, lockBuild(editions)).assets) {
-    const s = stepOf(a.release, catalog, record.doc.lock);
+/** What the package's follow does to the names a scene holds of each asset, asked once for each asset and release
+ *  (REVIEW-D-COMPLETE-2 m-c): from the release it stands on (its lock entry) to the one its edition ships now; none when that
+ *  is the same release (its names were written against it). A name the current release lacks is gone, and the scene stays
+ *  (followDoc). */
+function heldFollow(doc: SceneDoc, catalog: RoomCatalog): Held {
+  const renames = new Map<string, Renames>(), own = new Map<string, { renamed: number; gone: string[] }>(), held = heldNames(doc);
+  for (const a of view(doc, lockBuild(catalog.editions)).assets) {
+    const s = stepOf(a.release, catalog, doc.lock);
     if (!s?.from) continue;
-    const renamed = ask(a.id, s.from, s.to), names = scene.get(a.id) ?? [], to = s.to, now = (n: { kind: Named; name: string }) => renamed[n.kind + ":" + n.name];
+    const names = held.get(a.id) ?? [], to = s.to, renamed = s.from.digest === to.digest ? {} : follow(s.from, to, { names }).renamed;
+    const now = (n: { kind: Named; name: string }) => renamed[n.kind + ":" + n.name];
     renames.set(a.id, renamesOf(renamed));
     own.set(a.id, { renamed: names.filter(n => now(n) !== undefined).length,
       gone: names.filter(n => now(n) === undefined && !Object.hasOwn(to.names[n.kind] ?? {}, n.name)).map(n => to.id + " has no " + n.kind + " \"" + n.name + "\"") });
   }
-  // I-A: the newest swap across editions, not undone, whose part either edition renames a held name of
-  const undone = new Set(history.flatMap(e => e.undoes === undefined ? [] : [e.undoes]));
-  const touches = (r: Record<string, string> | undefined) => !!r && Object.keys(r).some(k => k.startsWith("frame:") || k.startsWith("port:"));
-  let end = -1;
-  for (let n = history.length - 1; n >= 0 && end < 0; n--) {
-    const e = history[n]!;
-    if (e.command !== "parts.swap" || undone.has(e.version)) continue;
-    for (const p of treePriors(e.before) ?? []) {
-      const id = idOfKey(p.key), was = p.part?.is, then = editionAfter(record, id, n);
-      if (typeof was === "string" && then !== undefined && then !== was && (touches(by(id, was, n)) || touches(by(id, then, n)))) end = n;
-    }
-  }
-  // a removed part, from the newest prior an undo can still bring back: none of the entries the history ends at (what the
-  // scene still names of a part only those held cannot come back, and is left as it is)
-  for (let n = history.length - 1; n > end; n--) for (const p of treePriors(history[n]!.before) ?? []) {
-    const id = idOfKey(p.key), is = p.part?.is, renamed = typeof is === "string" && !renames.has(id) ? by(id, is, n) : undefined;
-    if (renamed) renames.set(id, renamesOf(renamed));
-  }
-  return { renames, own, end };
-}
-/** The edition a part had right after entry `n`: the newest state that holds it after it (a later entry's prior, else the scene). */
-function editionAfter(record: Pick<RoomRecord, "doc" | "history">, id: string, n: number): string | undefined {
-  for (let m = n + 1; m < record.history.length; m++) {
-    const p = treePriors(record.history[m]!.before)?.find(q => idOfKey(q.key) === id);
-    if (p) return typeof p.part?.is === "string" ? p.part.is : undefined;
-  }
-  const part = spotOf(record.doc, id)?.part;
-  return part && isAsset(part) ? part.is : undefined;
+  return { renames, own };
 }
 
-/** The undo history on the current builds, so that no undo step can bring an older one back: every stored prior state is moved
- *  like the scene (DESIGN-v6 section 7, D2), on the tree:
- *  - an asset's prior (whether the asset is in the scene now or was removed) goes from the release it stood on (the lock's
- *    entry for its edition, else the one the history carried) to the edition's current one, its adjustments renamed;
- *  - a person's prior has its aims renamed and is held to the current person packages;
- *  - a lock entry an entry added or dropped goes to the edition's current release (REVIEW-D-COMPLETE I-2), and an asset's
- *    or a person's edition renamed is named by its new id (`ids`, m-2);
- *  - every name a prior holds of an asset is renamed, of a removed asset too (`held`: heldFollow);
- *  - the content's screens and the cabling's ends are renamed.
- *  A lock entry of a prior or one an entry dropped whose release does not open here ends the history at that entry: it is
- *  never moved onto the current build (REVIEW-D-COMPLETE I-3, DESIGN-v7 I1 (c)). A prior that cannot follow (a name gone, an adjustment the new build lacks or holds beyond a limit, a person value beyond
- *  the new packages) ends the history at that entry: it and the older ones go, never with a value changed that undo would
- *  then bring back as if it had been set (DESIGN-v7 I1, REVIEW-D m10). So does a swap across editions whose renames touch
- *  what is held of its part (`held.end`, REVIEW-D-COMPLETE-2 I-A). Entries in a shape from before step 5 are kept as they
- *  are: they are never offered. */
-function moveHistory(record: RoomRecord, doc: SceneDoc, catalog: RoomCatalog, held: Held, ids: Map<string, string>): RoomRecord["history"] {
-  const out: RoomRecord["history"] = [], editions = catalog.editions, buildOf = lockBuild(editions), name = renamedBy(held.renames);
-  const nowOf = (pin: Pin): Pin => { const c = editions.current(pin.id); return c ? { id: c.id, digest: c.digest } : pin; };
-  const opens = (pin: Pin) => { if (!opened(catalog, pin)) throw stays(pin.id + " " + pin.digest.slice(0, 8) + " does not open here"); };
-  const after = view(doc, buildOf);
-  const asset = (p: TreePrior, part: { is: string; pose: RoomInstance["pose"] }, n: number) => {
-    const id = idOfKey(p.key), pin = priorPin(record, part.is, n);
-    // no release recorded: undo refuses it as it is (missing_release); one recorded that does not open here, or whose build
-    // is unknown, cannot follow
-    if (!pin) return p;
-    opens(pin);
-    const build = buildOf(pin);
-    if (!build) throw stays(id + ": " + pin.id + " is not shipped any more");
-    // only its adjustments: what the scene holds of the part was checked by the scene's follow, and a name a restored part's
-    // build lacks waits, as after a remove (DESIGN-v7 m3)
-    const count = zero(), step = followInstance({ id, label: "", release: build, x: 0, y: 0, yaw: 0, pose: part.pose }, catalog, [pin], undefined, count);
-    if (count.limited) throw stays(id + ": an earlier adjustment is beyond a limit of the current build");
-    const is = ids.get(part.is) ?? nowOf(pin).id;
-    return is === part.is && isDeepStrictEqual(step.pose, part.pose) ? p : { ...p, part: { ...part, is, pose: step.pose } };
-  };
-  const person = (p: TreePrior, part: Record<string, unknown>) => {
-    // held to the current person packages: a value beyond them ends the history
-    const drawn = typeof part.drawn_by === "string" ? editions.current(part.drawn_by)?.build : undefined;
-    const host = p.parent !== undefined ? after.byId.get(p.parent) : undefined, hostBuild = host && catalog.releases.find(r => r.id === host.release);
-    const count = zero(), state = part.state as RoomPerson["state"];
-    if (state && (drawn || hostBuild)) movePerson({ id: idOfKey(p.key), label: "", ...(drawn ? (p.parent !== undefined ? { seat: p.parent, sit: { release: drawn } } : { stand: { x: 0, y: 0, heading: 0, release: drawn } }) : { seat: p.parent! }), state } as RoomPerson,
-      hostBuild, catalog, [], count);
-    if (count.limited) throw stays(idOfKey(p.key) + ": an earlier body value is beyond the current person packages");
-    const by = typeof part.drawn_by === "string" ? ids.get(part.drawn_by) ?? editions.current(part.drawn_by)?.id ?? part.drawn_by : undefined;
-    return by === part.drawn_by ? p : { ...p, part: { ...part, drawn_by: by } };
-  };
-  try {
-    for (let n = record.history.length - 1; n >= 0; n--) {
-      const e = record.history[n]!, priors = treePriors(e.before), lock = lockChangeOf(e.lock);
-      if (n === held.end) throw stays(e.command + " " + idOfKey(e.key) + ": the part had another edition before, whose names the round renames");
-      for (const pin of lock?.dropped ?? []) opens(pin);
-      const moved = priors?.map(p => p.part && typeof p.part.is === "string" && plain(p.part.pose) ? asset(p, p.part as { is: string; pose: RoomInstance["pose"] }, n) : p)
-        .map(p => p.part && p.key.startsWith("person/") ? person(p, p.part) : p);
-      const before = walkEntry(moved && !moved.every((p, k) => p === priors![k]) ? moved : e.before, e.key, name) as typeof e.before;
-      const moves = lock && { added: lock.added.map(nowOf), dropped: lock.dropped.map(nowOf) };
-      out.push({ ...e, before, ...(moves && { lock: isDeepStrictEqual(moves, lock) ? lock : moves }) });
-    }
-  } catch (e) { if (!(e instanceof RoomError)) throw e; }
-  return out.reverse();
-}
-
-/** A stored record followed to the current releases: the scene as one new revision (an entry that Undo does not offer), its
- *  history moved with it. The same record when nothing of it moved. Throws `stays` when the scene cannot follow. */
-export function currentBuilds(record: RoomRecord, catalog: RoomCatalog): { record: RoomRecord; limited: number; counts: Counts } {
-  const held = heldFollow(record, catalog), { doc, counts, ids } = followDoc(record.doc, catalog, held), moved = doc !== record.doc;
-  let history = moveHistory(record, doc, catalog, held, ids);
-  if (!moved && isDeepStrictEqual(history, record.history)) return { record, limited: 0, counts };
-  const version = record.doc.version + (moved ? 1 : 0), cut = history.length < record.history.length;
-  if (moved) history = [...history, { version, command: "builds.current", key: "builds", before: null }].slice(-ROOM_HISTORY);
-  return { record: recordOf({ ...doc, version }, history, catalog.editions, cut ? version - history.length : record.historyStart), limited: counts.limited, counts };
+/** A stored record followed to the current releases: the scene as one new revision, with the round's own history entry
+ *  (`builds.current`, never offered by Undo). The same record when nothing of it moved. When the round moves a lock entry to
+ *  another release, the undo history up to it is cleared (owner, 2026-12-10): the round's entry is then the history's only
+ *  one and says why (`cleared`: when, and each edition moved, from and to its release, the digests shortened so that the
+ *  text names no release: housekeeping keeps a build while any stored text names its release). Throws `stays` when the scene
+ *  cannot follow. `at`: the round's time. */
+export function currentBuilds(record: RoomRecord, catalog: RoomCatalog, at = new Date().toISOString()): { record: RoomRecord; limited: number; counts: Counts } {
+  const { doc, counts, ids } = followDoc(record.doc, catalog);
+  if (doc === record.doc) return { record, limited: 0, counts };
+  const version = record.doc.version + 1, short = (digest: string) => digest.slice(0, 12);
+  const moved = record.doc.lock.flatMap(p => {
+    const q = doc.lock.find(x => x.id === (ids.get(p.id) ?? p.id));
+    return q && (q.digest !== p.digest || q.id !== p.id) ? [{ edition: q.id, ...q.id !== p.id && { was: p.id }, from: short(p.digest), to: short(q.digest) }] : [];
+  });
+  const entry = { version, command: "builds.current", key: "builds", before: null };
+  if (!moved.length) return { record: recordOf({ ...doc, version }, [...record.history, entry].slice(-ROOM_HISTORY), catalog.editions, record.historyStart), limited: counts.limited, counts };
+  return { record: recordOf({ ...doc, version }, [{ ...entry, cleared: { at, moved, note: HISTORY_CLEARED } }], catalog.editions, version - 1), limited: counts.limited, counts };
 }

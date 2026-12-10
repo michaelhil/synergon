@@ -2759,3 +2759,13 @@ go; then `bun run deploy --stored --copy-removed`.
 - **A new part never takes over waiting references:** an id that a cable end, a look, an aim or a screen show still names
   is refused ("still named by …") or skipped when the id is generated ([remote commands](80-reference/remote-commands.md)).
 - **A round follows nothing while a release record cannot be read**, as it already deleted nothing then.
+
+## 2026-12-11 · Component library step 5: undo history cleared when a scene moves to new releases (on the branch, not released)
+
+- **Owner decision 2026-12-10 ("Yes, simplify"):** when housekeeping moves a scene to new releases of its assets, the
+  scene's undo history up to then is cleared. History lists say "Undo history cleared: the assets moved to new
+  releases.", and Undo answers that there is nothing to undo, with the same note; edits made afterwards undo as usual. A
+  round that moves nothing keeps the history ([workspaces, projects and scenes](50-implementation/workspaces-projects-scenes.md),
+  [remote commands](80-reference/remote-commands.md)).
+- The machinery that moved earlier states through the renames is gone (about 190 lines less), and the id rule is simple
+  again: an id the undo history names anywhere is never given to a new part.

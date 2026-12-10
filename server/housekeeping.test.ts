@@ -115,7 +115,7 @@ describe("a scene on the current builds", () => {
     Object.values(links).find(l => l.to.instance === "station-a")!.to.port = "D_port_second";
     expect(refusal(() => followScene(cabled, library.catalog)).message).toContain('station-a: rig-b@1 has no port "D_port_second"');
   });
-  test("no undo step brings an earlier build back, none is stuck, and at a state that cannot be moved the history ends", () => {
+  test("a round to new builds clears the undo history: the stored text names no earlier build, and undo answers nothing to undo", () => {
     const rig = earlier(library, "rig-b", m => { m.title += " (a)"; });
     let r: RoomRecord = recordFrom({ scene: pinTo(demoFlat(), "rig-b", rig.pin) }, library.catalog.editions);
     const was = { ...library.catalog, releases: library.catalog.releases.map(x => ({ ...x, retained: x.id !== rig.pin && x.asset === "rig-b" ? true : undefined })) };
@@ -124,17 +124,13 @@ describe("a scene on the current builds", () => {
     go("parts.move", { part: "station-a", x: 4 }); go("pose.set", { part: "station-a", member: joint.id, value: joint.upper });
     const { record } = currentBuilds(r, library.catalog), text = storedRecord(record).text;
     for (const pin of [rig.digest, rig.release.digest]) expect(text).not.toContain(pin);
-    let u = parseRoom(text, library.catalog.editions), undone = 0;
-    for (;; undone++) { const before = u.doc.version; try { u = roomCommand(u, library.catalog, { id: "undo" }).record; } catch (e) { expect((e as RoomError).code).toBe("undo_unavailable"); break; } expect(u.doc.version).toBe(before + 1); }
-    expect(undone).toBe(2);   // the joint and the move, each on the current build
-    expect(view(u).byId.get("station-a")!.x).toBe(view(demo()).byId.get("station-a")!.x);
-    // a prior that cannot follow (an adjustment the current build has no joint for) ends the history there
-    const gone: RoomRecord = { ...r, history: r.history.map((e, n) => n === 1 ? { ...e, before: (e.before as TreePrior[]).map(p => ({ ...p, part: { ...p.part, pose: { J_gone: 0.1 } } })) } : e) };
-    const cut = currentBuilds(gone, library.catalog).record;
-    expect([cut.history.map(e => e.command), cut.historyStart]).toEqual([["builds.current"], 2]);
-    expect(parseRoom(storedRecord(cut).text, library.catalog.editions).doc.version).toBe(3);
+    const u = parseRoom(text, library.catalog.editions);
+    expect([u.history.map(e => e.command), u.historyStart]).toEqual([["builds.current"], r.doc.version]);
+    expect(refusal(() => roomCommand(u, library.catalog, { id: "undo" })).message).toBe("Nothing to undo. Undo history cleared: the assets moved to new releases.");
+    // the scene itself is the one edited, on the current build
+    expect(view(u).byId.get("station-a")!.x).toBe(4);
   });
-  test("a prior adjustment beyond a limit of the current build ends the history there, never set to the limit (REVIEW-D m10)", () => {
+  test("an adjustment at a limit the current build has too is kept by a round, and the history is cleared (REVIEW-D m10)", () => {
     const high = earlier(library, "operator-desk", m => { m.joints.find(j => j.id === "J_desk_height")!.upper = 0.9; m.title += " (higher)"; });
     const upper = current(library, "operator-desk").joints.find(j => j.id === "J_desk_height")!.upper, go = (r: RoomRecord, id: string, args: object) => roomCommand(r, library.catalog, { id, args }).record;
     let r = go(newRoom("00000000-0000-4000-8000-0000000000e4", "T", library.catalog), "parts.add", { release: current(library, "operator-desk").id, part: "desk", x: 4, y: 3 });
@@ -244,7 +240,7 @@ describe("a round of housekeeping", () => {
     expect((await s.get("health")).store.house).toMatchObject({ unread: false, done: true });
     s.close();
   }, 60_000);
-  test("while a release record cannot be read a round follows no scene, so no history ends for a fault that is repaired (REVIEW-D-COMPLETE-2 m-d)", async () => {
+  test("while a release record cannot be read a round follows no scene, so no history is cleared for a fault that is repaired (REVIEW-D-COMPLETE-2 m-d)", async () => {
     // the wall's earlier release cannot be read; the scene stands on the earlier rig (readable) and its history carries the
     // earlier wall, removed while it stood on that build: a round would follow the scene and end the history at the removal
     const s = await installation(false, false, "release", [wall], wall);
@@ -258,12 +254,10 @@ describe("a round of housekeeping", () => {
     expect(await s.api().tidy()).toMatchObject({ moved: 0, stay: 0, deleted: 0, unread: true, done: false });
     expect(readFileSync(s.file(s.scene), "utf8")).toBe(text);
     expect((await s.get("health")).store.house).toMatchObject({ unread: true, done: false });
-    // repaired: the next round follows the scene, the removal is still in its history, and its undo brings the wall back
+    // repaired: the next round follows the scene, and, as any round that moves a scene, clears its history
     writeFileSync(join(releasesFolder(s.lib.catalog.archive!.folder), wall.release.digest + ".json"), canonical(wall.release));
     expect(await s.api().tidy()).toMatchObject({ moved: 1, unread: false, done: true });
-    expect(JSON.parse(readFileSync(s.file(s.scene), "utf8")).record.history.map((e: { command: string }) => e.command)).toEqual(["parts.remove", "builds.current"]);
-    expect((await s.post("scenes/" + s.scene + "/command", { id: "undo", args: {} })).error).toBeUndefined();
-    expect((await s.viewAt(s.scene)).byId.get(display)!.release).toBe(current(s.lib, "video-wall").id);
+    expect(JSON.parse(readFileSync(s.file(s.scene), "utf8")).record.history.map((e: { command: string }) => e.command)).toEqual(["builds.current"]);
     s.close();
   }, 60_000);
   test("a build whose folder cannot be loaded is kept while anything stored names its release: the name is read from its release record (REVIEW-D B2)", async () => {
@@ -284,7 +278,7 @@ describe("a round of housekeeping", () => {
     expect((await s.viewAt(s.scene)).byId.get("station-a")!.release).toBe(current(s.lib, "rig-b").id);
     s.close();
   }, 60_000);
-  test("a staying scene's last use of an edition removed, a round, then undo: on the current build, or on its own while the scene stays (DESIGN-v7 I1, D2)", async () => {
+  test("a staying scene's last use of an edition removed, a round, then undo: the round moved nothing, so undo brings it back on its own build (DESIGN-v7 I1)", async () => {
     for (const other of [false, true]) {
       const s = await installation(false, false, undefined, [wall, deskX]);
       s.age(s.scene, wall); if (other) s.age(s.scene, deskX);
@@ -297,11 +291,12 @@ describe("a round of housekeeping", () => {
       expect(await s.api().tidy()).toMatchObject({ stay: 1 });
       await command("parts.remove", { part: display });
       const round = await s.api().tidy();
-      await command("undo");
-      const after = await s.viewAt(s.scene);
       expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toBeUndefined();
-      // the scene followed: the wall comes back on the current build; it still stays: on its own build, which the history kept
-      expect([other, round.stay, after.byId.get(display)!.release]).toEqual([other, other ? 1 : 0, other ? wall.pin : current(s.lib, "video-wall").id]);
+      expect([other, round.stay]).toEqual([other, other ? 1 : 0]);
+      // the round moved no lock entry (the remove dropped the wall's), so the history is kept, and undo brings the wall back on
+      // its own build, which housekeeping keeps while the history names it
+      await command("undo");
+      expect((await s.viewAt(s.scene)).byId.get(display)!.release).toBe(wall.pin);
       s.close();
     }
   }, 120_000);
