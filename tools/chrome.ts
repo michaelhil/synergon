@@ -53,12 +53,14 @@ export function sweepProfiles(dir = tmpdir()): string[] {
   return gone;
 }
 
-/** Starts `binary` with `flags` (the page to open last) and a new profile folder, and waits for its debugging port.
- *  `background` (macOS, a headed Chrome): opened behind other work with `open -g`. */
 /** What a Chrome of the checks may reach: this machine only. Every request to another host goes to a proxy that does not exist
  *  and fails (Chrome sends loopback, localhost and [::1], past any proxy), so that no check, and no live screen of a scene it
- *  opens, ever calls a site outside. `outside`: a measurement of a page elsewhere (tools/startup-measure.ts --url). */
+ *  opens, ever calls a site outside. */
 export const LOCAL_ONLY = "--proxy-server=http://127.0.0.1:9";
+/** Starts `binary` with `flags` (the page to open last) and a new profile folder, and waits for its debugging port. It reaches
+ *  this machine only (LOCAL_ONLY) unless `outside`: a measurement of a page elsewhere (tools/startup-measure.ts --url), a look
+ *  at the public site (tools/render.ts Browser.launch). `background` (macOS, a headed Chrome): opened behind other work with
+ *  `open -g`. */
 export async function launchChrome(o: { binary: string; flags: string[]; prefix?: string; background?: boolean; outside?: boolean }): Promise<Chrome> {
   sweepProfiles(); watchExit();
   const profile = mkdtempSync(join(tmpdir(), o.prefix ?? "synergon-render-"));
