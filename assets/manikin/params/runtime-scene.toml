@@ -4,6 +4,22 @@
 # A room: x east, y north from the south-west corner of its box, metres; yaw and heading in degrees, 0 = facing east,
 # 90 = facing north.
 
+# ---- every room: the rules a room's walls and openings follow where the scene stores no value of its own ---------------
+# (shared/room-shape.ts roomShape and resizeRoom). A wall's thickness, an opening's height and sill are stored only when a
+# command names them; absent, the rule below applies to the room as it is at that moment (step 5, DESIGN-v6 section 4).
+
+[room]
+wall_thickness = { value = 0.10, unit = "m", range = 0.05, class = "invented", tier = "cosmetic", evidence = "The thickest a wall is drawn when no thickness is set: the cap of the drawing convention min(0.10, 0.018 x the shorter side of the room's box), viewer/src/room-orbit-renderer.ts:992 before step 5." }
+wall_thickness_share = { value = 0.018, unit = "ratio", range = 0.005, class = "invented", tier = "cosmetic", evidence = "A wall without a set thickness is this share of the shorter side of the room's box, up to wall_thickness: so a small room's walls are not drawn as thick as a hall's (room-orbit-renderer.ts:992 before step 5)." }
+window_sill_share = { value = 0.34, unit = "ratio", range = 0.05, class = "invented", tier = "cosmetic", evidence = "A window without a set sill has its sill at this share of the room height (room-orbit-renderer.ts:992, sill = h x .34, before step 5): plans give openings their width only." }
+window_head_share = { value = 0.77, unit = "ratio", range = 0.05, class = "invented", tier = "cosmetic", evidence = "A window without a set height has its head at this share of the room height (room-orbit-renderer.ts:992, head = h x .77, before step 5)." }
+door_head_share = { value = 0.82, unit = "ratio", range = 0.05, class = "invented", tier = "cosmetic", evidence = "A door without a set height has its head at this share of the room height, up to door_head_max (room-orbit-renderer.ts:992, doorHead = min(h x .82, 2.4), before step 5)." }
+door_head_max = { value = 2.4, unit = "m", range = 0.2, class = "invented", tier = "cosmetic", evidence = "The highest a door's head is drawn when no height is set (room-orbit-renderer.ts:992 before step 5); a common door leaf is 2.0 to 2.1 m with its frame above." }
+double_door = { value = 1.8, unit = "m", range = 0.2, class = "invented", tier = "cosmetic", evidence = "From this clear width a door is drawn with two leaves (viewer/src/room-plan-renderer.ts:4, DOUBLE_DOOR, before step 5): a drawing convention, as the door's swing is." }
+fit_tolerance = { value = 1e-9, unit = "m", range = 0, class = "invented", tier = "layout", evidence = "The floating-point slack of an opening's fit on its wall (shared/room-shape.ts openingProblem, 1e-9, before step 5): an opening fits when it starts at or after -1 nm and ends at or before the wall's length + 1 nm, and one within it of an end is stored flush. Not a dimension." }
+outline_points = { value = [3, 32], unit = "count", range = 0, class = "invented", tier = "layout", evidence = "The fewest and the most corners of a room's outline (shared/room-shape.ts OUTLINE_LIMITS.points before step 5): a triangle at least; 32 walls are more than any control room drawn so far needs." }
+outline_side = { value = 0.2, unit = "m", range = 0.05, class = "invented", tier = "layout", evidence = "The shortest wall of a room's outline (shared/room-shape.ts OUTLINE_LIMITS.side before step 5): shorter is a drawing slip, not a wall." }
+
 # ---- the small room (8 x 6 m; owner: the several-people feature, 2026-11-29) ---------------------------------------------
 # The operator desk (desk-a) stands with its back to the east wall: its front edge at x 6.78, its two big screens' centres at
 # x 7.72, y 0.84 and 1.96, 1.44 m up. Two people stand in front of it, side by side, each turned partly toward the other and

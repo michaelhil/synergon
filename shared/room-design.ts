@@ -18,7 +18,7 @@
 // wall changed), the decision counts as unchecked again and says what it was. Values are formatted here, once, with fixed
 // decimals, so that the rounding is the tolerance and the server and the viewer agree.
 import { editionOf, roomPoint, type RoomInstance, type RoomJoint, type RoomRelease, type RoomScene } from "./room.ts";
-import { openingSpan, roomOutline, roomWalls, type RoomWall, type XY } from "./room-shape.ts";
+import { openingSpan, roomOutline, roomWalls, type RoomWall, type ShapeOpening, type XY } from "./room-shape.ts";
 import type { JointValue } from "./pose.ts";
 import { adjWords } from "./words.ts";
 import { DESIGN, ROOM_OBJECT } from "./room-design-names.ts";
@@ -106,6 +106,15 @@ function placement(i: RoomInstance, r: RoomRelease, walls: readonly RoomWall[]):
   const value = [...gaps.map(g => g.metres < 0.005 ? "against the " + g.wall + " wall" : m(g.metres) + " to the " + g.wall + " wall"), "turned " + turn(i.yaw)].join(" · ");
   // the gaps alone say nothing about a slide along a wall with no second wall in sight: the place itself is the basis then
   return { id: "placement", label: "Placement", value, gaps, ...(gaps.length < 2 ? { basis: value + " @ " + i.x.toFixed(2) + ", " + i.y.toFixed(2) } : {}) };
+}
+
+/** A door's or a window's decision on the room, one per opening by its id. Its value says where it is in words; its basis
+ *  is its two ends in the room to the centimetre, so a confirmed opening counts as changed only when it moved or changed
+ *  width, never because its offset was measured again after a resize. The offset runs from the wall's first corner, which
+ *  is its right end seen from inside the room (the walls run counter-clockwise). */
+export function openingDecision(o: ShapeOpening): Decision {
+  const end = (p: XY) => p[0].toFixed(2) + ", " + p[1].toFixed(2);
+  return { id: o.id, label: o.label ?? o.id, value: m(o.width) + " wide, wall " + o.wall.index + ", " + m(o.from) + " from its right end (seen from inside)", basis: end(o.a) + " – " + end(o.b) };
 }
 
 /** Every object of the scene (each placed asset whose build is known, and the room) with its decisions. */
