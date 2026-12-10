@@ -26,6 +26,7 @@ import { editionOf, sceneReleases, type RoomCatalog, type RoomScene } from "../s
 import { lockDataFolder } from "../server/data-lock.ts";
 import { copyBeforeReleases } from "../server/housekeeping.ts";
 import { DEMO_WORKSPACE, ProjectStore, type Renewal } from "../server/project-store.ts";
+import { sceneShapeOk } from "../server/room-model.ts";
 
 /** `moved`: of the converted, those that also went to other builds (the rest only came to name their releases). */
 interface Tally { read: number; converted: number; moved: number; unchanged: number; refused: number; unreadable: number }
@@ -34,12 +35,13 @@ const outcome = (state: string): keyof Tally => state === "same" ? "unchanged" :
 /** What step 0 counted. */
 interface Counts { projects: number; scenes: number; versions: number; empty: number; demo: number }
 
-/** The scene a stored file holds: a scene file's record, or a named version's scene. Undefined when it cannot be read. */
-function sceneIn(file: string): RoomScene | undefined {
+/** The scene a stored file holds: a scene file's record, or a named version's scene. Undefined when it cannot be read, or its
+ *  assets and people are not as the store reads them (server/room-model.ts sceneShapeOk). */
+function sceneIn(file: string): Pick<RoomScene, "instances" | "people"> | undefined {
   try {
     const raw = JSON.parse(readFileSync(file, "utf8"));
-    const scene = raw?.record?.scene ?? raw?.scene;
-    return scene && Array.isArray(scene.instances) && Array.isArray(scene.people) ? scene : undefined;
+    const scene: unknown = raw?.record?.scene ?? raw?.scene;
+    return sceneShapeOk(scene) ? scene : undefined;
   } catch { return undefined; }
 }
 const all = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? all(join(dir, e.name)) : [join(dir, e.name)]);
@@ -103,23 +105,26 @@ export async function convert(o: { data: string; release?: string; local?: boole
       selfCheck: undefined as unknown,
       ok: false,
     };
+    /** Each file named once per reason: the path under projects/ (a project's own files by its folder) and why. */
+    const list = (file: string, why: string) => { if (!out.refused.some(x => x.file === file && x.why === why)) out.refused.push({ file, why }); };
+    const failed = (e: unknown) => "the conversion failed on it: " + (e instanceof Error ? e.message : String(e));
     /** One renewal, which never ends the run: a file it fails on is listed with why (a fault of the store, not of the file, too). */
-    const renew = (item: { renew: () => Renewal; file?: string }, file: string): Renewal => {
-      try { return item.renew(); }
-      catch (e) { const why = "the conversion failed on it: " + (e instanceof Error ? e.message : String(e)); if (!out.refused.some(x => x.file === file && x.why === why)) out.refused.push({ file, why }); return { state: "unreadable", limited: 0 }; }
-    };
+    const renew = (item: { renew: () => Renewal }, file: string): Renewal => { try { return item.renew(); } catch (e) { list(file, failed(e)); return { state: "unreadable", limited: 0 }; } };
     for (const item of store.renewals()) {
-      if (!item.file) { out.read.projects++; renew(item, "(a project)"); continue; }
-      const version = !item.scene, before = sceneIn(item.file), file = relative(root, item.file);
-      const r = renew(item, file), k = outcome(r.state);
-      if (r.state === "stays") out.refused.push({ file, why: r.why ?? "it stays on its builds" });
-      if (r.state === "unreadable" && !out.refused.some(x => x.file === file)) out.refused.push({ file, why: "it could not be read: not JSON, or no scene with a list of instances and of people" });
+      if (!item.file) { out.read.projects++; renew(item, item.folder ? relative(root, item.folder) || "." : "(a project)"); continue; }
+      const version = !item.scene, file = relative(root, item.file);
+      // everything read of the file, and its renewal, inside the catch: whatever is in it, it is listed and the report is written
+      let before: Pick<RoomScene, "instances" | "people"> | undefined, r: Renewal, builds: string[], editions: string[];
+      try { before = sceneIn(item.file); r = item.renew(); builds = before ? sceneReleases(before) : []; editions = [...new Set(builds.map(editionOf))]; }
+      catch (e) { list(file, failed(e)); before = undefined; r = { state: "unreadable", limited: 0 }; builds = []; editions = []; }
+      const k = outcome(r.state);
+      if (r.state === "stays") list(file, r.why ?? "it stays on its builds");
+      if (r.state === "unreadable" && !out.refused.some(x => x.file === file)) list(file, "it could not be read: not JSON, or a scene whose assets and people are not as a stored scene's must be");
       if (version) out.read.versions++; else { out.read.scenes++; if (item.demo) out.read.demo++; if (before?.instances.length === 0) out.read.empty++; }
       out.renamed += r.renamed ?? 0; out.limited += r.limited;
       for (const t of [version ? out.versions : out.scenes, item.demo ? out.demo : out.other]) { t.read++; t[k]++; if (r.state === "moved") t.moved++; }
-      const builds = before ? sceneReleases(before) : [];
       for (const b of builds) { out.pins.builds++; if (installed.has(b)) out.pins.installed++; if (catalog.editions.of(b)) out.pins.released++; }
-      for (const e of new Set(builds.map(editionOf))) { const t = out.editions[e] ??= tally(); t.read++; t[k]++; if (r.state === "moved") t.moved++; }
+      for (const e of editions) { const t = out.editions[e] ??= tally(); t.read++; t[k]++; if (r.state === "moved") t.moved++; }
     }
     for (const item of store.renewals()) if (item.file) {
       const file = relative(root, item.file), r = renew(item, file);

@@ -448,16 +448,31 @@ describe("a store", () => {
     expect(refused.refused).toEqual([{ file: relative(join(s.dir, "projects"), s.file(s.scene)), why: expect.stringContaining("This scene opens read-only") }]);
     expect(Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "tools", "room-releases.ts"), "--data", s.dir, "--local"]).exitCode).toBe(1);
     writeFileSync(s.file(s.scene), good);
-    // a named version with a scene of no instances and no people: not read, listed with why, and the report is written all the same
+    // a named version or a scene file whose assets or people are not as a stored scene's must be: not read, listed with why, the
+    // report written all the same, the store's look counts it as not read (and so not converted), and the file is left as it is
     const versions = join(dirname(dirname(s.file(s.scene))), "versions"), named = join(versions, readdirSync(versions)[0]!), kept = readFileSync(named, "utf8");
-    writeFileSync(named, '{"scene":{"nope":1}}');
-    const malformed = await convert({ data: s.dir, local: true });
-    expect([malformed.versions.unreadable, malformed.again, malformed.ok]).toEqual([1, 0, false]);
-    expect(malformed.refused).toEqual([{ file: relative(join(s.dir, "projects"), named), why: expect.stringContaining("could not be read") }]);
-    const printed = Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "tools", "room-releases.ts"), "--data", s.dir, "--local"]);
-    expect([printed.exitCode, JSON.parse(printed.stdout.toString()).refused.length]).toEqual([1, 1]);
-    expect(readFileSync(named, "utf8")).toBe('{"scene":{"nope":1}}');   // left as it is, for whoever repairs it
-    writeFileSync(named, kept);
+    const withNull = (() => { const d = JSON.parse(good); d.record.scene.instances.push(null); return JSON.stringify(d); })();
+    for (const [file, text] of [[named, '{"scene":{"nope":1}}'], [named, '{"scene":{"instances":[null],"people":[]}}'], [named, '{"scene":{"instances":[],"people":[null]}}'],
+      [named, '{"scene":{"instances":[{"release":5}],"people":[]}}'], [s.file(s.scene), withNull]] as const) {
+      writeFileSync(file, text);
+      const malformed = await convert({ data: s.dir, local: true }), kind = file === named ? malformed.versions : malformed.scenes;
+      expect([text, kind.unreadable, malformed.again, (malformed.selfCheck as { unreadable: number }).unreadable, malformed.ok]).toEqual([text, 1, 0, 1, false]);
+      expect(malformed.refused).toEqual([{ file: relative(join(s.dir, "projects"), file), why: expect.stringContaining("could not be read") }]);
+      expect(readFileSync(file, "utf8")).toBe(text);   // left as it is, for whoever repairs it
+      if (text.includes("[null]}")) {   // and on the command line: the report, and exit 1
+        const printed = Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "tools", "room-releases.ts"), "--data", s.dir, "--local"]);
+        expect([printed.exitCode, JSON.parse(printed.stdout.toString()).refused.length]).toEqual([1, 1]);
+      }
+      writeFileSync(named, kept); writeFileSync(s.file(s.scene), good);
+    }
+    // the store's own look (the health): such a version is not read, so not counted as naming its releases either
+    {
+      writeFileSync(named, '{"scene":{"instances":[{"release":5}],"people":[]}}');
+      const look = new ProjectStore(s.dir, s.lib.catalog, () => {}, false);
+      await look.selfCheck(0, () => false);
+      expect([look.selfCheckCounts()?.unreadable, look.unpinned()]).toEqual([1, 1]);
+      writeFileSync(named, kept);
+    }
     // files the store would never read: each listed by its path, and the tool fails
     const project = dirname(dirname(s.file(s.scene))), scene = readFileSync(s.file(s.scene), "utf8"), rel = (p: string) => relative(join(s.dir, "projects"), p);
     const odd = [

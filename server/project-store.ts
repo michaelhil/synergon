@@ -8,7 +8,7 @@ import type { Pin } from "../shared/components/src/index.ts";
 import { DESIGN } from "../shared/room-design-names.ts";
 import { currentBuilds, followScene } from "./room-builds.ts";
 import { CONVERTED, pinNotice, pinsFor, readPins } from "./room-releases.ts";
-import { newRoom, parseRoom, RoomError, storedRecord, type RoomRecord, type RoomTemplate } from "./room-model.ts";
+import { newRoom, parseRoom, RoomError, sceneShapeOk, storedRecord, type RoomRecord, type RoomTemplate } from "./room-model.ts";
 import { isId } from "./names.ts";
 import { LIMITS } from "./limits.ts";
 import { id, inspectPackage, invalid, makePackage, markdown, name, object, ProjectError, projectPins, resolvePackage } from "./project-package.ts";
@@ -141,11 +141,13 @@ export class ProjectStore {
   private checked?:{scenes:number;versions:number;readable:number;missingEdition:number;readOnly:number;unpinned:number;converted:boolean;round:number;done:boolean};
   /** Of the last look at every stored scene and named version, once it is over and only if it began after the data folder was
    *  converted (the marker): how many name no releases, each one a scene or version that did not convert (room-api.ts health
-   *  `conversion`). A look that began before the marker says nothing: its number would be how many scenes the store holds. */
-  unpinned() { return this.checked?.done && this.checked.converted ? this.checked.unpinned : undefined; }
-  /** The last look's numbers, also where the public health says yes or no: for the owner's tool (tools/room-releases.ts). */
-  /** How many files of each kind could not be read, also where the public health says yes or no: for the same tool. */
+   *  `conversion`); one it could not read is not known to name them, so it counts too. A look that began before the marker says
+   *  nothing: its number would be how many scenes the store holds. */
+  unpinned() { const c=this.checked; return c?.done && c.converted ? c.unpinned+c.scenes+c.versions-c.readable : undefined; }
+  /** How many files of each kind could not be read, also where the public health says yes or no: for the owner's tool
+   *  (tools/room-releases.ts). */
   skippedCounts() { const skipped:Record<Kind,number>={projects:0,scenes:0,workspaces:0,embedded:0}; for(const kind of this.problems.values()) skipped[kind]++; return skipped; }
+  /** The last look's numbers, also where the public health says yes or no: for the same tool. */
   selfCheckCounts() { const c=this.checked; return c && {scenes:c.scenes,versions:c.versions,unreadable:c.scenes+c.versions-c.readable,missingEdition:c.missingEdition,readOnly:c.readOnly,round:c.round,done:c.done}; }
   /** Opens every stored scene and named version once, one at a time with a pause between, so that /api/health can say how many
    *  this release reads before anyone asks for them. Changes nothing. `round`: the housekeeping round it follows (0: the start;
@@ -154,10 +156,12 @@ export class ProjectStore {
     const found:NonNullable<typeof this.checked>={scenes:0,versions:0,readable:0,missingEdition:0,readOnly:0,unpinned:0,converted:this.converted(),round,done:false}, installed=new Set(this.catalog.releases.map(r=>r.id));
     this.checked=found; this.registry();
     const pause=()=>new Promise<void>(go=>setTimeout(go,pauseMs).unref?.()), over=()=>stopped() || this.checked!==found;
+    // readable only once what it names and whether it opens read-only are known: a scene or version on which either fails is not
     const look=(scene:Pick<RoomScene,"instances"|"people">,pins:Pin[]|undefined)=>{
+      const missing=sceneReleases(scene).some(pin=>!installed.has(pin)), readOnly=!!pinNotice(pins,this.catalog.editions);
       found.readable++;
-      if(sceneReleases(scene).some(pin=>!installed.has(pin))) found.missingEdition++;
-      if(pinNotice(pins,this.catalog.editions)) found.readOnly++;
+      if(missing) found.missingEdition++;
+      if(readOnly) found.readOnly++;
       if(pins===undefined) found.unpinned++;
     };
     for(const [ws,p] of [...this.owners]) {
@@ -173,7 +177,7 @@ export class ProjectStore {
       found.versions++;
       try {
         const raw=JSON.parse(load(join(p.dir,"versions",v+".json")));
-        if(object(raw) && object(raw.scene) && Array.isArray(raw.scene.instances) && Array.isArray(raw.scene.people)) look(raw.scene as unknown as RoomScene,readPins(raw.pins));
+        if(object(raw) && sceneShapeOk(raw.scene)) look(raw.scene,readPins(raw.pins));
       } catch { /* counted as unreadable */ }
     }
     found.done=true;
@@ -384,13 +388,14 @@ export class ProjectStore {
   /** Called with everything the store writes, until the returned function is called. */
   watch(look:(text:string)=>void) { watchers.add(look); return ()=>{watchers.delete(look);}; }
   /** Every stored scene and named version, each with the step that brings it to the current builds. */
-  /** `file`: the file a scene or a named version is stored in, `demo`: whether it is a demo scene (for the conversion's counts,
+  /** `file`: the file a scene or a named version is stored in, `folder`: the project's folder (its list of embedded editions),
+   *  `demo`: whether it is a demo scene (for the conversion's counts,
    *  tools/room-releases.ts). */
-  renewals():{scene?:string;file?:string;demo?:boolean;renew:(look?:boolean)=>Renewal}[] {
+  renewals():{scene?:string;file?:string;folder?:string;demo?:boolean;renew:(look?:boolean)=>Renewal}[] {
     return [...this.index.values()].flatMap(p=>[
       ...p.workspaces.map(ws=>({scene:ws,file:join(p.dir,"scenes",ws+".json"),demo:p.workspace===DEMO_WORKSPACE,renew:(look?:boolean)=>this.renewScene(ws,look)})),
       ...fileIds(join(p.dir,"versions")).map(v=>({file:join(p.dir,"versions",v+".json"),demo:p.workspace===DEMO_WORKSPACE,renew:()=>this.renewVersion(p,v)})),
-      {renew:()=>this.renewEmbedded(p)}]);
+      {folder:p.dir,renew:()=>this.renewEmbedded(p)}]);
   }
   /** The conversion never guesses (component library step 4): a scene or named version that names no releases yet and stands
    *  on a build this installation does not have is refused, and stays as it is, counted (house.stay), until the owner decides.
@@ -435,8 +440,8 @@ export class ProjectStore {
     const path=join(p.dir,"versions",v+".json");
     if(!existsSync(path)) return {state:"same",limited:0};
     let raw; try { raw=JSON.parse(load(path)); } catch { return {state:"unreadable",limited:0}; }
-    // as the self-check reads it: a version whose scene has no list of instances and of people is not one this store can read
-    if(!object(raw) || !object(raw.scene) || !Array.isArray(raw.scene.instances) || !Array.isArray(raw.scene.people)) return {state:"unreadable",limited:0};
+    // as the self-check reads it: a version whose scene's assets and people are not as a stored scene's must be is not read
+    if(!object(raw) || !sceneShapeOk(raw.scene)) return {state:"unreadable",limited:0};
     const held=this.versionPins(p,v);
     const refused=pinNotice(held,this.catalog.editions);
     if(refused) { this.note("releases",v,new Error(refused)); return {state:"stays",limited:0,why:refused}; }

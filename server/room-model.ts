@@ -259,6 +259,34 @@ const layerKey = (layer: string) => "layer/" + layer;
 /** Design mode keeps one history key per object, so that its undo entries stay small and edits of different objects never meet. */
 const DESIGN_PREFIX = layerKey(DESIGN) + "/", designKey = (object: string) => DESIGN_PREFIX + object;
 
+/** The placed assets and people of a scene as every reader of them needs them: each asset an object with an ID of its own, a
+ *  build (`release`, a string), a label, a place and a valid pose; each person an object with an ID of its own, a label, a
+ *  body and a posture, either at a seat (a placed asset no one else sits at) or standing, and the build it stands or sits on a
+ *  string. The one test of a scene's parts: a stored scene (parseRoom), a named version (server/project-store.ts renewVersion
+ *  and its self-check) and the conversion tool (tools/room-releases.ts). A scene that fails it is not read, never half read. */
+export function sceneShapeOk(d: unknown): d is Pick<RoomScene, "instances" | "people"> {
+  const s = d as { instances?: unknown; people?: unknown } | null;
+  if (!s || typeof s !== "object" || !Array.isArray(s.instances) || !Array.isArray(s.people) || s.people.length > ROOM_PEOPLE_MAX) return false;
+  const ids = new Set<string>();
+  for (const i of s.instances) {
+    if (!i || typeof i !== "object" || typeof i.id !== "string" || ids.has(i.id) || typeof i.release !== "string" || typeof i.label !== "string" ||
+      ![i.x, i.y, i.yaw].every(Number.isFinite) || !validPose(i.pose))
+      return false;
+    ids.add(i.id);
+  }
+  const people = new Set<string>(), seats = new Set<string>();
+  for (const p of s.people) {
+    if (!p || typeof p !== "object" || typeof p.id !== "string" || !PERSON_ID.test(p.id) || people.has(p.id) || typeof p.label !== "string" ||
+      !p.state || typeof p.state !== "object" || !p.state.body || typeof p.state.body !== "object" || typeof p.state.posture !== "string") return false;
+    people.add(p.id);
+    if ((p.seat === undefined) === (p.stand === undefined)) return false;
+    if (p.seat !== undefined && (!ids.has(p.seat) || seats.has(p.seat))) return false;
+    if (p.seat !== undefined) seats.add(p.seat);
+    if (p.stand !== undefined && (!p.stand || typeof p.stand !== "object" || ![p.stand.x, p.stand.y, p.stand.heading].every(Number.isFinite) || typeof p.stand.release !== "string")) return false;
+    if (p.sit !== undefined && (p.seat === undefined || !p.sit || typeof p.sit !== "object" || typeof p.sit.release !== "string")) return false;
+  }
+  return true;
+}
 export function parseRoom(text: string): RoomRecord {
   const r: RoomRecord = JSON.parse(text);
   if (r?.scene?.schema !== ROOM_SCHEMA) throw new RoomError("unsupported_format", "Unsupported stored scene format. Expected " + ROOM_SCHEMA + ".", "Open a room created with this installation's room editor.");
@@ -271,24 +299,7 @@ export function parseRoom(text: string): RoomRecord {
     r.history.some((entry, n) => !validHistoryEntry(entry, d.version - r.history.length + n + 1)))
     throw malformed();
   try { validateRoom(d.room); } catch { throw malformed(); }
-  const ids = new Set<string>();
-  for (const i of d.instances) {
-    if (!i || typeof i.id !== "string" || ids.has(i.id) || typeof i.release !== "string" || typeof i.label !== "string" ||
-      ![i.x, i.y, i.yaw].every(Number.isFinite) || !validPose(i.pose))
-      throw malformed();
-    ids.add(i.id);
-  }
-  if (!Array.isArray(d.people) || d.people.length > ROOM_PEOPLE_MAX) throw malformed();
-  const people = new Set<string>(), seats = new Set<string>();
-  for (const p of d.people) {
-    if (!p || typeof p.id !== "string" || !PERSON_ID.test(p.id) || people.has(p.id) || typeof p.label !== "string" || !p.state?.body || typeof p.state.posture !== "string") throw malformed();
-    people.add(p.id);
-    if ((p.seat === undefined) === (p.stand === undefined)) throw malformed();
-    if (p.seat !== undefined && (!ids.has(p.seat) || seats.has(p.seat))) throw malformed();
-    if (p.seat !== undefined) seats.add(p.seat);
-    if (p.stand !== undefined && (![p.stand.x, p.stand.y, p.stand.heading].every(Number.isFinite) || typeof p.stand.release !== "string")) throw malformed();
-    if (p.sit !== undefined && (p.seat === undefined || !p.sit || typeof p.sit.release !== "string")) throw malformed();
-  }
+  if (!sceneShapeOk(d)) throw malformed();
   if (d.lighting !== undefined) try { validateLighting(d.lighting, d.room.height); } catch { throw malformed(); }
   // A malformed `content` block (contentShapeOk false) is kept as it is: the scene opens and its screens wait.
   migrateFieldworkPages(d);
