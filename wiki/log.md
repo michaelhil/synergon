@@ -2594,3 +2594,18 @@ branch, not released):
   second follow of a stored record changing nothing.
 - **Every browser of `bun run check` reaches only this machine** (a proxy that does not exist for every other host, and
   request interception in the Playwright check).
+
+## 2026-12-10 · Component library step 4: the sixth fix round
+
+A fifth reviewer found the last counts and a few loose ends (still on the branch, not released):
+
+- **The public health's only numbers are the round and those of the builds and releases** (`house.kept`, `library.*`):
+  `store.skipped.*`, `selfCheck.unreadable` and `missingEdition` are now yes or no there too, since a lost build makes
+  them as large as the store. A local server and the conversion tool keep the numbers; the switch back to `e8c2690`
+  still reads its numbers.
+- **The conversion tool always writes its report**: a named version without instances and people is unreadable to the
+  renewal as to the self-check, and any file the tool cannot read or fails on is listed with why.
+- **The Playwright browsers check stops WebSockets to other hosts too** (a proxy that does not exist, with Playwright's
+  forced loopback proxying for Chrome turned off) and proves it with a name outside mapped to this machine. Chrome is
+  muted, Firefox's volume is 0; Playwright's WebKit has no mute switch.
+- **`Browser.launch({ outside })`** in `tools/render.ts`: local only unless asked, and muted, as is the startup measure.
