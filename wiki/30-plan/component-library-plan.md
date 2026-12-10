@@ -125,12 +125,15 @@ edition, so a kept build takes its asset's current facts; it belongs in the buil
 ## Step 4 in Synergon: frozen versions and the store
 
 Every build of an edition is a release of the shared package: its id the edition, its digest of what the asset says and
-the build is, a lock of every type it reaches, and the build's own pin as its second key, so every old pin resolves. A
-stored scene names its releases beside its record and is verified when opened; one that fails opens read-only with a plain
-notice, and nothing changes at read. Housekeeping follows each scene to the current releases through the package's
-`follow`: names a scene holds pass through earlier names (`was`), renames and clamps are counted, a gone or retired name
-keeps the scene as it is. The one-time rewrite runs in the first round after the release, after a full copy of the projects
-folder (`copy-before-releases/`); `tools/room-releases.ts` runs it on a copy of a store with a dry run and counts
+the build is and of the release format, a lock of every type it reaches, and the build's own pin as its second key, so every
+old pin resolves. Synergon keeps them in one store of its own; a release goes with its build. A stored scene, and a named
+version in its own file, names its releases and is verified when opened; one that fails opens read-only with a plain notice
+(the page for viewing only), and nothing changes at read. Housekeeping follows each scene and its undo history to the current
+releases through the package's `follow`: names pass through earlier names (`was`), renames and clamps are counted, a gone
+name or a limit in another unit keeps the scene as it is. The one-time rewrite runs in the first round after the release,
+after a full copy of the projects folder (`copy-before-releases/`), made once and kept until the owner removes it after the
+next release; nothing names a release before it. `tools/room-releases.ts` runs the rewrite on a copy of a store and sets its
+counts beside the disk's, and the deploy requires none read-only, unreadable or skipped after the switch
 ([how it works](../50-implementation/workspaces-projects-scenes.md#releases),
 [what was built](../log.md#2026-12-10--component-library-step-4-frozen-versions-and-the-store)).
 

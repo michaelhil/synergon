@@ -2497,3 +2497,33 @@ once, and waits for the owner's word with the counts).
   pin resolves (153 of 153); the demo opens seated in a headless, muted browser, an existing demo scene and a new one; a pin
   changed by hand opens its scene read-only with the notice. The probe and `proof.json` are under
   `work/component-library/step4/` (not committed).
+
+## 2026-12-10 · Component library step 4: the gate's faults and a simpler store
+
+After an independent gate review and a simplicity review, on the same branch, still not released.
+- **Package** copied again from Leitbild `9cf978425`: one stated release format (`components-release/1`) in place of the
+  package's digest, so that an edit of the package's code re-pins no scene; the build key is one field (`build`); no
+  release store, no `compare`, no `retired`; `follow` refuses a limit whose unit is not the held value's.
+- **One release store,** Synergon's: required in every release folder (`server/room-releases.json`, `[]` when none), written
+  whole when a shipped release's file differs, temporary files of a stopped write removed. A release goes with its build.
+- **One scene writer** in the store derives the pins of every scene and named version it writes; a named version holds its
+  pins in its own file. Nothing names a release before the data folder's marker (`releases-converted.json`), which the first
+  round writes after the copy of the projects; with the marker no copy is ever made again. While the copy is there its builds
+  are kept, so that a scene put back from it opens.
+- **Following**: the undo history passes through the same renames; one clamp, Synergon's own (`fitPose`).
+- **The tool** is for a copy only: it takes the data folder's lock, counts projects, scenes, named versions, empty and demo
+  scenes on the disk beside what the store read, prints what was skipped and what a second run would change, and exits 1 on
+  any difference.
+- **Deploy**: after the switch it waits for the server's look at every stored scene and requires none unreadable, on a
+  missing edition or read-only, and no stored release skipped.
+- **Page**: a read-only scene opens for viewing only (no edit sent, panel and Undo off, a drag pans the plan).
+- **Going back** is written down as it is: a redeploy of the release before reads converted scenes; the copy restores the
+  files as they were.
+- **Proof** on the same local store (at `ac34ed6`): the tool's disk counts equal what it read (14 projects, 18 scenes,
+  5 named versions, 4 empty, 7 demo), nothing skipped; it converts 18 scenes and 5 versions (11 moved), refuses none; a
+  second and a third run change no byte; it makes no copy. A damaged `project.json` on another copy: 15 projects on the disk,
+  14 read, exit 1. A running server's lock refuses it. The server opens all 18 before and after, none read-only, no release
+  skipped. In a headless, muted browser the demo opens seated and a drag in the plan sends its edits; a scene with a changed
+  pin opens with the notice, for viewing only: Undo off, the panel inert, the same drag sends nothing, the file unchanged.
+  Step 0's counts of the public data (113 projects, 112 scenes, 108 demo, 3 empty, 0 versions) are for the tool's run on a
+  copy of that data before the release, on the owner's word.

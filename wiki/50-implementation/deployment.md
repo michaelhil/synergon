@@ -166,7 +166,9 @@ stored in the repository.
    and two wiki pages answer 200. New in step 1, for every release: `server/server.js` must **not** answer
    200 (the server's code is in the release folder but never served). For a release with a server:
    `api/health` must report the deployed revision within 20 s, asked every second (a 404, or a 502 or
-   another revision after 20 s, is a failure). Each check is tried three times a second apart. If one
+   another revision after 20 s, is a failure); then, within 60 s, the server's own look at every stored scene must be done
+   (`store.selfCheck.done`) with none unreadable, none on a missing edition, none read-only and no stored release skipped
+   (`library.releases.skipped`). Each check is tried three times a second apart. If one
    fails, the link goes back to the previous release, that release is checked, and the command ends with
    an error; the failed release stays on the server to be looked at. The link does **not** go back when the failed release may
    have written data that the previous one cannot read ([going back](#going-back)): it stays live, and the command says so
@@ -203,9 +205,14 @@ begins ten minutes after its start.
 minutes with the check). `bun run deploy --rollback` and the older release folders are gone since 2026-12-02. The stored scenes
 have followed to the newer builds of the assets by then, and follow back to the older commit's builds the same way. The copy of
 the project folders from before the first such move (`before-<time>/`) goes ten minutes after the start of release E.
-The release of step 4 (releases) copies the projects folder to `copy-before-releases/` before its first round rewrites any
-scene to name its releases, and converts nothing without that copy. The release before it reads a scene that names releases
-as one that does not, so going back needs nothing; such a scene is named again at the next round of a release that has them.
+**Going back from the release of step 4 (releases)** is one of two things. *Redeploying the release before it* changes no
+stored file: it reads a converted scene like any other (it ignores `pins`), edits it and writes it back without them; step 4's
+release names them again at its next round. Only a package it exports of a converted project carries the versions' `pins`,
+which its own import refuses (step 4's release imports it). *The copy* `copy-before-releases/` holds every scene and version
+as it was before the first conversion: with the service stopped, its `projects/` replaces the live one, exactly as it was
+(what was edited since is lost). Its builds are kept while it is there, so a restored scene opens; the marker
+`releases-converted.json` stays, and the next round converts again without a new copy. The copy goes on the owner's word
+after the next release.
 
 **When it does not go back by itself.** The failed release's `version.json` `writes` names something that the previous one's
 `reads` does not: a scene saved in between could not be opened there. The deploy says so before the switch, and the failed
