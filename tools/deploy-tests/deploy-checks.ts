@@ -23,7 +23,7 @@ const expect = (what: string, cond: boolean, detail = "") => { cond ? pass++ : f
  *  no hierarchy (404), as the server of a release before it. `stored`: its health's counts of the stored data (default: all 0,
  *  every count reported, the first round of housekeeping done and checked after). */
 const WS = "00000000-0000-4000-8000-000000000001", PROJECT = "6f1c2a3e-5b7d-4c9a-8e0f-1a2b3c4d5e6f", SCENE = "7a2d3b4f-6c8e-4dab-9f10-2b3c4d5e6f70";
-const STORED = { library: { releases: { releases: 12, skipped: 0 } }, store: { skipped: { projects: 0, scenes: 0, workspaces: 0, embedded: 0 }, selfCheck: { unreadable: 0, missingEdition: 0, readOnly: 0, round: 1, done: true }, house: { stay: 0, limited: 0, kept: 0, done: true, round: 1 } } };
+const STORED = { library: { releases: { releases: 12, skipped: 0 } }, store: { skipped: { projects: 0, scenes: 0, workspaces: 0, embedded: 0 }, selfCheck: { unreadable: 0, missingEdition: 0, readOnly: 0, round: 1, done: true }, house: { stay: 0, limited: 0, kept: 0, done: true, round: 1 }, conversion: { marker: true, copyChecked: true, unpinned: 0, refused: 0 } } };
 function fakeApi(status: () => number, revision: () => string, workspaces = true, stored: object = STORED) {
   return Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
     const p = new URL(req.url).pathname;
@@ -37,10 +37,10 @@ function fakeApi(status: () => number, revision: () => string, workspaces = true
     return new Response("not found", { status: 404 });
   } });
 }
-async function run(name: string, site: { origin: string }, v: any) {
+async function run(name: string, site: { origin: string }, v: any, back = false) {
   const cfg = { host: "unused", remoteRoot: "/srv/synergon", publicUrl: `${site.origin}/` };
   // the wait for a server that never answers is 20 s on the live site and 5 s here: cases 4 and 5 wait it out (debt report T-13)
-  const t = performance.now(), checks = await verifySite(cfg, { version: v, glb, wikiPages }, WAIT_MS);
+  const t = performance.now(), checks = await verifySite(cfg, { version: v, glb, wikiPages, back }, WAIT_MS);
   const secs = (performance.now() - t) / 1000;
   console.log(`${name} (${secs.toFixed(1)} s)`);
   return { checks, secs, failed: checks.filter((c) => !c.ok && c.required), get: (s: string) => checks.find((c) => c.what.startsWith(s)) };
@@ -146,16 +146,18 @@ writeFileSync(join(oldDist, "version.json"), JSON.stringify(noServer, null, 1) +
   s.server.stop(true); api.stop(true); inner.stop(true);
 }
 // 9. the stored data: a scene that opens read-only (a release it names does not verify) or a project the server could not read
-// fails the deploy; a server of a release before the counts (going back to it) is judged by what it reports
-for (const [name, stored, ok, detail] of [
+// fails the deploy; the release deployed must report every count; a server of a release before the counts, switched back to,
+// is judged by what it reports
+const E8C2690 = { library: { editions: 12, kept: 0, skipped: { editions: 0, receipts: 0 }, repaired: 0 }, store: { skipped: STORED.store.skipped, selfCheck: { unreadable: 0, missingEdition: 0, done: true } } };
+for (const [name, stored, ok, detail, back] of [
   ["a stored scene that opens read-only", { ...STORED, store: { ...STORED.store, selfCheck: { ...STORED.store.selfCheck, readOnly: 1 } } }, false, "store.selfCheck.readOnly 1"],
   ["a project.json the server could not read", { ...STORED, store: { ...STORED.store, skipped: { ...STORED.store.skipped, projects: 1 } } }, false, "store.skipped.projects 1"],
-  ["the health of e8c2690", { library: { editions: 12, kept: 0, skipped: { editions: 0, receipts: 0 }, repaired: 0 }, store: { skipped: STORED.store.skipped, selfCheck: { unreadable: 0, missingEdition: 0, done: true } } }, true,
-    "ok; not reported by this release: store.selfCheck.readOnly, library.releases.skipped"],
+  ["the health of e8c2690, switched back to", E8C2690, true, "ok; not reported by this release: store.selfCheck.readOnly, library.releases.skipped", true],
+  ["the health of e8c2690 as the release deployed", E8C2690, false, "store.selfCheck.readOnly not reported, library.releases.skipped not reported"],
 ] as const) {
   const api = fakeApi(() => 200, () => version.revision, true, stored);
   const s = serveFolder(dist, "/", { api: `http://127.0.0.1:${api.port}` });
-  const r = await run("9. " + name, s, version);
+  const r = await run("9. " + name, s, version, back === true);
   const c = r.get("server: every stored scene opens");
   expect(`the stored data check ${ok ? "passes" : "fails, is required"} and says ${detail}`, c?.ok === ok && c.required && c.detail === detail, c?.detail);
   s.server.stop(true); api.stop(true);
@@ -168,6 +170,21 @@ for (const [name, stored, ok, detail] of [
   expect("passes after the round and its check", ok.ok && ok.detail === "ok", ok.detail);
   expect("fails while the check after the round has not run", !wait.ok && /was not done after 3 s/.test(wait.detail), wait.detail);
   good.stop(true); early.stop(true);
+  // a round that converted nothing, or refused a scene, or a release that does not report the conversion: each fails, by name
+  const store = STORED.store;
+  for (const [name, st, detail] of [
+    ["the copy could not be made (nothing converted)", { ...store, house: { stay: 0, limited: 0, kept: 0, done: false, stopped: "copy", round: 1 }, conversion: { marker: false, copyChecked: false, unpinned: 18 } },
+      "store.house.done false, store.house.stopped \"copy\", store.conversion.marker false, store.conversion.copyChecked false, store.conversion.unpinned 18, store.conversion.refused \"not reported\""],
+    ["a scene refused", { ...store, house: { ...store.house, stay: 1 }, conversion: { ...store.conversion, refused: 1 } }, "store.house.stay 1, store.conversion.refused 1"],
+    ["a scene that names no releases after the round", { ...store, conversion: { ...store.conversion, unpinned: 1 } }, "store.conversion.unpinned 1"],
+    ["a release without the conversion's report", { ...store, selfCheck: { unreadable: 0, missingEdition: 0, round: 1, done: true }, conversion: undefined },
+      "store.selfCheck.readOnly not reported, store.conversion.marker \"not reported\", store.conversion.copyChecked \"not reported\", store.conversion.unpinned \"not reported\", store.conversion.refused \"not reported\""],
+  ] as const) {
+    const api = fakeApi(() => 200, () => version.revision, true, { ...STORED, store: st });
+    const c = await verifyStored(`http://127.0.0.1:${api.port}/`, 3000);
+    expect(`fails: ${name}`, !c.ok && c.detail === detail, c.detail);
+    api.stop(true);
+  }
 }
 // 10. the way back of a failed deploy: never to a release that cannot read what the failed one may have written
 {
