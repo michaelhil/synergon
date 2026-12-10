@@ -2609,3 +2609,17 @@ A fifth reviewer found the last counts and a few loose ends (still on the branch
   forced loopback proxying for Chrome turned off) and proves it with a name outside mapped to this machine. Chrome is
   muted, Firefox's volume is 0; Playwright's WebKit has no mute switch.
 - **`Browser.launch({ outside })`** in `tools/render.ts`: local only unless asked, and muted, as is the startup measure.
+
+## 2026-12-10 · Component library step 4: the seventh fix round
+
+A sixth reviewer confirmed the public health's only numbers are the round, the builds kept and the library's, and found three
+narrow faults (still on the branch, not released):
+
+- **One test of a scene's assets and people for every reader** (`sceneShapeOk`, the test a stored scene was already held
+  to): a named version with a null asset or person, or a build that is not a string, ended the conversion tool without its
+  report and counted as readable and converted in the store's look. Now it is unreadable everywhere, the tool reads and
+  renews each file inside its catch and lists it with why, and a project's own failures are listed by its folder.
+- **WebKit's WebSockets are sealed**: Playwright's WebKit sent them past its proxy (one reached this Mac's network address).
+  Every context of the browsers check now routes WebSockets to this machine only, and its self-test tries the network
+  address, so it can fail. Every page is kept silent by a script before its own (WebKit has no mute switch).
+- **`--stored` requires each kind of skipped file** on the release deployed; an empty `store.skipped` passed.
