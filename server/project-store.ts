@@ -135,15 +135,16 @@ export class ProjectStore {
     const selfCheck=c&&{...(this.publicMode?{}:{scenes:c.scenes,versions:c.versions}),unreadable:c.scenes+c.versions-c.readable,missingEdition:c.missingEdition,readOnly:c.readOnly,round:c.round,done:c.done};
     return {...(this.publicMode?{}:{projects:this.index.size,scenes:this.sceneCount()}),skipped,...(selfCheck?{selfCheck}:{})};
   }
-  private checked?:{scenes:number;versions:number;readable:number;missingEdition:number;readOnly:number;unpinned:number;round:number;done:boolean};
-  /** Of the last look at every stored scene and named version, once it is over: how many name no releases (none before the
-   *  first conversion, room-api.ts health `conversion`; after it, one is a scene or version that did not convert). */
-  unpinned() { return this.checked?.done ? this.checked.unpinned : undefined; }
+  private checked?:{scenes:number;versions:number;readable:number;missingEdition:number;readOnly:number;unpinned:number;converted:boolean;round:number;done:boolean};
+  /** Of the last look at every stored scene and named version, once it is over and only if it began after the data folder was
+   *  converted (the marker): how many name no releases, each one a scene or version that did not convert (room-api.ts health
+   *  `conversion`). A look that began before the marker says nothing: its number would be how many scenes the store holds. */
+  unpinned() { return this.checked?.done && this.checked.converted ? this.checked.unpinned : undefined; }
   /** Opens every stored scene and named version once, one at a time with a pause between, so that /api/health can say how many
    *  this release reads before anyone asks for them. Changes nothing. `round`: the housekeeping round it follows (0: the start;
    *  room-api.ts runs it again after a round that wrote something). A check started later ends this one. */
   async selfCheck(pauseMs:number,stopped:()=>boolean,round=0) {
-    const found:NonNullable<typeof this.checked>={scenes:0,versions:0,readable:0,missingEdition:0,readOnly:0,unpinned:0,round,done:false}, installed=new Set(this.catalog.releases.map(r=>r.id));
+    const found:NonNullable<typeof this.checked>={scenes:0,versions:0,readable:0,missingEdition:0,readOnly:0,unpinned:0,converted:this.converted(),round,done:false}, installed=new Set(this.catalog.releases.map(r=>r.id));
     this.checked=found; this.registry();
     const pause=()=>new Promise<void>(go=>setTimeout(go,pauseMs).unref?.()), over=()=>stopped() || this.checked!==found;
     const look=(scene:Pick<RoomScene,"instances"|"people">,pins:Pin[]|undefined)=>{
@@ -384,6 +385,16 @@ export class ProjectStore {
       ...fileIds(join(p.dir,"versions")).map(v=>({file:join(p.dir,"versions",v+".json"),demo:p.workspace===DEMO_WORKSPACE,renew:()=>this.renewVersion(p,v)})),
       {renew:()=>this.renewEmbedded(p)}]);
   }
+  /** The conversion never guesses (component library step 4): a scene or named version that names no releases yet and stands
+   *  on a build this installation does not have is refused, and stays as it is, counted (house.stay), until the owner decides.
+   *  Moving it would name releases it was never on. Every round before step 4 followed a scene off a lost build (2026-12-02, a
+   *  lost build does not lock its scenes; server/room-builds.ts followScene), so one still on such a build here lost it after
+   *  the last round of the release before: that is a question, not a move. A scene that names releases is unchanged by this. */
+  private gone(scene:Pick<RoomScene,"instances"|"people">,pins:Pin[]|undefined) {
+    if(pins!==undefined) return undefined;
+    const installed=new Set(this.catalog.releases.map(r=>r.id)), lost=sceneReleases(scene).filter(b=>!installed.has(b));
+    return lost.length?`It stands on a build this installation does not have (${lost.slice(0,3).join(", ")}${lost.length>3?", …":""}): converting it would guess what it stood on. Nothing in it has been changed. Put the build back, or ask the owner.`:undefined;
+  }
   /** `look`: someone has the scene open. Nothing is written then; "open" says that something would have been. */
   private renewScene(ws:string,look=false):Renewal {
     const p=this.owner(ws), stored=p && this.readable(p,ws);
@@ -391,6 +402,8 @@ export class ProjectStore {
     // a scene whose releases do not verify here is read-only: nothing of it is changed, by an edit or by a round
     const refused=this.notice(stored);
     if(refused) { this.note("releases",ws,new Error(refused)); return {state:"stays",limited:0,why:refused}; }
+    const gone=this.gone(stored.record.scene,stored.pins);
+    if(gone) { this.note("releases",ws,new Error(gone)); return {state:"stays",limited:0,why:gone}; }
     const keep=(record:RoomRecord,pins:Pin[]|undefined)=>this.writeScene(join(p.dir,"scenes",ws+".json"),{portableId:stored.portableId,sourceRevision:record.scene.version},record,pins,storedRecord(record).text);
     try {
       const {record,pins,limited,counts}=currentBuilds(stored.record,this.catalog,stored.pins);
@@ -417,6 +430,8 @@ export class ProjectStore {
     const held=this.versionPins(p,v);
     const refused=pinNotice(held,this.catalog.editions);
     if(refused) { this.note("releases",v,new Error(refused)); return {state:"stays",limited:0,why:refused}; }
+    const gone=this.gone(raw.scene as unknown as RoomScene,held);
+    if(gone) { this.note("releases",v,new Error(gone)); return {state:"stays",limited:0,why:gone}; }
     const scene=raw.scene as unknown as RoomScene, version={id:raw.id,name:raw.name,scene} as NamedVersion;
     try {
       const {scene:moved,pins,counts}=followScene(scene,this.catalog,held), next=this.converted()?pins:held;
