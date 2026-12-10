@@ -7,7 +7,7 @@
 import raw from "../assets/manikin/params/runtime-scene.toml";
 import type { RoomDimensions, RoomOpening } from "./room.ts";
 import { stripRuntime } from "./runtime-params.ts";
-import { wallId, type OpeningPart, type RoomPart, type WallPart } from "./scene.ts";
+import { PART_ID, reserved, wallId, type OpeningPart, type RoomPart, type WallPart } from "./scene.ts";
 
 export type XY = [number, number];
 type Room = Pick<RoomDimensions, "width" | "depth"> & Partial<Pick<RoomDimensions, "outline" | "door" | "window">>;
@@ -61,14 +61,18 @@ export function openingSpan(room: Room, key: "door" | "window", opening?: RoomOp
   const at = (s: number): XY => [wall.a[0] + wall.along[0] * s, wall.a[1] + wall.along[1] * s];
   return { wall, from, to, a: at(from), b: at(to) };
 }
+/** The stretches of a wall of this length between the cuts made in it, as from…to along it (stretches shorter than the
+ *  tolerance are none). */
+function runsBetween(cuts: readonly { from: number; to: number }[], length: number, tol: number): [number, number][] {
+  const runs: [number, number][] = []; let at = 0;
+  for (const c of [...cuts].sort((p, q) => p.from - q.from)) { if (c.from > at + tol) runs.push([at, c.from]); at = Math.max(at, c.to); }
+  if (length > at + tol) runs.push([at, length]);
+  return runs;
+}
 /** A wall's stretches between its openings, as from…to along it. */
 export function wallRuns(room: Room, wall: RoomWall): [number, number][] {
-  const cuts = (["door", "window"] as const).map(k => openingSpan(room, k)).filter((s): s is OpeningSpan => !!s && s.wall.index === wall.index)
-    .sort((p, q) => p.from - q.from);
-  const runs: [number, number][] = []; let at = 0;
-  for (const c of cuts) { if (c.from > at + 1e-9) runs.push([at, c.from]); at = Math.max(at, c.to); }
-  if (wall.length > at + 1e-9) runs.push([at, wall.length]);
-  return runs;
+  const cuts = (["door", "window"] as const).map(k => openingSpan(room, k)).filter((s): s is OpeningSpan => !!s && s.wall.index === wall.index);
+  return runsBetween(cuts, wall.length, ROOM_RULES.fit_tolerance);
 }
 export function roomArea(room: Room): number {
   const o = roomOutline(room);
@@ -191,18 +195,16 @@ export function roomShape(room: RoomPart, rules: RoomRules = ROOM_RULES): RoomSh
   return { walls, openings, outer: outlineOutside(room, walls.map(w => w.thickness)) };
 }
 /** The stretches of a wall between its openings, as from…to along it. */
-export function shapeRuns(shape: RoomShape, wall: ShapeWall): [number, number][] {
-  const cuts = shape.openings.filter(o => o.wall.index === wall.index).sort((p, q) => p.from - q.from), runs: [number, number][] = [];
-  let at = 0;
-  for (const c of cuts) { if (c.from > at + 1e-9) runs.push([at, c.from]); at = Math.max(at, c.to); }
-  if (wall.length > at + 1e-9) runs.push([at, wall.length]);
-  return runs;
+export function shapeRuns(shape: RoomShape, wall: ShapeWall, rules: RoomRules = ROOM_RULES): [number, number][] {
+  return runsBetween(shape.openings.filter(o => o.wall.index === wall.index), wall.length, rules.fit_tolerance);
 }
 
-/** Why a room's walls and openings are not as they must be: each opening on its wall within the tolerance, under the
- *  ceiling, a window's head above its sill, no two overlapping on one wall, and at least one door. */
+/** Why a room's walls and openings are not as they must be: its outline (when it has one) a room's, each opening on its
+ *  wall within the tolerance, under the ceiling, a window's head above its sill, no two overlapping on one wall, and at
+ *  least one door. */
 export function shapeProblems(room: RoomPart, shape: RoomShape = roomShape(room), rules: RoomRules = ROOM_RULES): string[] {
   const out: string[] = [], tol = rules.fit_tolerance;
+  if (room.outline) { const why = outlineProblem(room.outline, room.width, room.depth); if (why) out.push(why); }
   for (const w of shape.walls) if (!(w.thickness > 0)) out.push(w.id + ": a wall's thickness is above 0");
   for (const o of shape.openings) {
     if (!(o.width > 0) || !(o.from >= -tol) || !(o.to <= o.wall.length + tol)) out.push(o.id + " does not fit " + o.wall.id + " (" + clean(o.wall.length) + " m long)");
@@ -223,7 +225,8 @@ export function shapeProblems(room: RoomPart, shape: RoomShape = roomShape(room)
 export interface RoomPatch {
   width?: number; depth?: number; height?: number; outline?: [number, number][] | null;
   walls?: Record<string, { thickness: number | null }>;
-  openings?: Record<string, { wall?: string; offset?: number; width?: number; height?: number | null; sill?: number | null }>;
+  /** By id: null removes it; a new id with kind, wall, offset and width adds it. */
+  openings?: Record<string, { kind?: "door" | "window"; label?: string; wall?: string; offset?: number; width?: number; height?: number | null; sill?: number | null } | null>;
 }
 export type Resized = { room: RoomPart; dropped: string[] } | { problem: string };
 
@@ -249,10 +252,21 @@ export function resizeRoom(room: RoomPart, patch: RoomPatch, rules: RoomRules = 
   else if (outline && (w !== room.width || d !== room.depth)) outline = scaleOutline(outline, [room.width, room.depth], [w, d]);
   if (outline) { const why = outlineProblem(outline, w, d); if (why) return { problem: why }; }
   const { parts: _, outline: _o, ...own } = room;
+  // sizes on the nanometre grid, as offsets are: with every input on it, a measured offset is exact, so nothing drifts
+  w = clean(w); d = clean(d);
   const next: RoomPart = { ...own, width: w, depth: d, height, ...(outline && { outline: outline.map(([x, y]) => [x, y] as [number, number]) }), parts: {} };
   const before = roomWalls(room), after = roomWalls(next), same = before.length === after.length, dropped: string[] = [];
   const named = patch.openings ?? {}, places = placeOf(room);
-  for (const id of Object.keys(named)) if (!places.has(id)) return { problem: "The room has no opening " + id + "." };
+  for (const [id, change] of Object.entries(named)) {
+    const had = places.get(id);
+    if (change === null) { if (!had) return { problem: "The room has no opening " + id + "." }; places.delete(id); continue; }
+    if (had) { if (change.kind !== undefined && change.kind !== had.part.kind) return { problem: id + " is a " + had.part.kind + ": an opening keeps its kind." }; continue; }
+    // a new opening: its kind, its wall, its place and its width
+    if (!PART_ID.test(id) || reserved(id)) return { problem: id + ": an opening's id is a letter, then letters, digits, hyphens or underscores (not room or wall-<n>)." };
+    if ((change.kind !== "door" && change.kind !== "window") || change.wall === undefined || change.offset === undefined || change.width === undefined)
+      return { problem: "A new opening " + id + " needs kind (door or window), wall, offset and width." };
+    places.set(id, { wall: change.wall, part: { kind: change.kind, ...(change.label !== undefined && { label: change.label }), at: { pos: [change.offset, 0, 0] }, width: change.width } });
+  }
   if (!same) {
     const unnamed = [...places.keys()].filter(id => named[id]?.wall === undefined);
     if (unnamed.length) return { problem: "The new outline has " + after.length + " walls, not " + before.length + ": name the new wall of every opening (" + unnamed.join(", ") + ") in the same change." };
@@ -274,7 +288,7 @@ export function resizeRoom(room: RoomPart, patch: RoomPatch, rules: RoomRules = 
   // openings: each to its wall, moved with it, then the change named for it
   const tol = rules.fit_tolerance;
   for (const [id, { wall: from, part: o }] of places) {
-    const change = named[id] ?? {}, to = change.wall ?? from, target = after.find(x => wallId(x.index) === to);
+    const change = named[id] ?? {}, to = change.wall ?? from, label = change.label, target = after.find(x => wallId(x.index) === to);
     if (!target) return { problem: id + ": the room has no wall " + to + " (its walls are wall-0 to " + wallId(after.length - 1) + ")." };
     const width = change.width ?? o.width;
     let offset = change.offset ?? o.at.pos[0];
@@ -286,8 +300,8 @@ export function resizeRoom(room: RoomPart, patch: RoomPatch, rules: RoomRules = 
       }
     }
     if (Math.abs(offset) <= tol) offset = 0;
-    else if (Math.abs(offset + width - target.length) <= tol) offset = target.length - width;
-    const moved: OpeningPart = { ...o, at: { pos: [offset, 0, 0] }, width };
+    else if (Math.abs(offset + width - target.length) <= tol) offset = clean(target.length - width);
+    const moved: OpeningPart = { ...o, ...(label !== undefined && { label }), at: { pos: [offset, 0, 0] }, width };
     for (const k of ["height", "sill"] as const) {
       const v = change[k];
       if (v === undefined) continue;

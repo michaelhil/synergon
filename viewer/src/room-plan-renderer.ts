@@ -1,7 +1,8 @@
 // A dimensioned, north-up floor drawing in CSS pixels. Its geometry is in room metres.
-import { openingSpan, roomArea, roomOutline, roomWalls, wallRuns, type OpeningSpan } from "../../shared/room-shape.ts";
-/** From this clear width a doorway is drawn with two leaves (metres; a drawing convention, as the door's swing is). */
-export const DOUBLE_DOOR = 1.8;
+import { openingSpan, roomArea, roomOutline, ROOM_RULES, roomWalls, wallRuns, type OpeningSpan } from "../../shared/room-shape.ts";
+/** From this clear width a doorway is drawn with two leaves (metres; a drawing convention, as the door's swing is):
+ *  runtime-scene.toml [room] double_door. */
+export const DOUBLE_DOOR = ROOM_RULES.double_door;
 import { PERSON_SELECTION, roomPoint, seatedAt, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRelease, type RoomScene } from "../../shared/room.ts";
 import type { PlanCamera } from "./room-camera-state.ts";
 import type { PlacedAsset } from "./room-assets-renderer.ts";

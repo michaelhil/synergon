@@ -16,7 +16,6 @@ export const SCENE_FORMAT = "synergon-scene/1" as const;
 export const PART_ID = /^[A-Za-z][A-Za-z0-9_-]{0,79}$/;
 /** The room's own id, and its walls' (wall-0 … wall-<n-1>, counter-clockwise from the first corner). Reserved elsewhere. */
 export const ROOM = "room";
-export const WALL_ID = /^wall-(0|[1-9][0-9]{0,2})$/;
 export const wallId = (n: number) => "wall-" + n;
 export const reserved = (id: string) => id.toLowerCase() === ROOM || /^wall-[0-9]+$/i.test(id);
 /** An asset is placed by its floor datum; no other frame. */
@@ -66,7 +65,6 @@ export interface SceneDoc {
   design?: Record<string, unknown>;
 }
 
-export const kindOf = (p: ScenePart): PartKind => "is" in p && p.is !== undefined ? "asset" : (p as { kind: Exclude<PartKind, "asset"> }).kind;
 export const isAsset = (p: ScenePart | undefined): p is AssetPart => !!p && "is" in p && typeof p.is === "string";
 export const isPerson = (p: ScenePart | undefined): p is PersonPart => !!p && (p as PersonPart).kind === "person";
 export const room = (scene: Pick<SceneDoc, "parts">) => scene.parts[ROOM] as RoomPart;

@@ -7,10 +7,11 @@ import type { Pin } from "./components/src/release.ts";
 import type { Tree } from "./components/src/place.ts";
 import { editionOf, type RoomInstance, type RoomPerson, type RoomLighting, type RoomRelease } from "./room.ts";
 import type { SceneContent } from "./room-content.ts";
-import { isAsset, isPerson, ROOM, sceneTree, type AssetPart, type PersonPart, type RoomPart, type SceneConnection, type SceneDoc, type TrayPart } from "./scene.ts";
+import { isAsset, isPerson, room, sceneTree, type RoomPart, type ScenePart, type SceneConnection, type SceneDoc, type TrayPart } from "./scene.ts";
 
 /** A placed asset as readers take it: room x, y and the unwrapped yaw (degrees), the build pin (`release`) its lock entry
- *  resolves to, and where it sits in the tree. */
+ *  resolves to, and where it sits in the tree. When this installation cannot resolve the entry, `release` is the release
+ *  id itself ("desk@1"), which no build has: readers treat it as an unknown build. */
 export interface ViewAsset extends RoomInstance { parent?: string; path: string[] }
 export interface SceneView {
   id: string; name: string; version: number;
@@ -31,25 +32,27 @@ export const catalogBuilds = (releases: readonly RoomRelease[]): Builds => pin =
   releases.find(r => editionOf(r.id) === pin.id && r.releases?.includes(pin.digest))?.id;
 
 export function view(scene: SceneDoc, builds: Builds): SceneView {
-  const t = sceneTree(scene), lock = new Map(scene.lock.map(p => [p.id, p]));
+  const t = sceneTree(scene), lock = new Map((Array.isArray(scene.lock) ? scene.lock : []).filter(p => !!p && typeof p === "object").map(p => [p.id, p]));
   const build = (edition: string) => { const p = lock.get(edition); return (p && builds(p)) ?? edition; };
   const assets: ViewAsset[] = [], seated: RoomPerson[] = [], standing: RoomPerson[] = [], trays: Record<string, TrayPart> = {};
   for (const [id, x] of t.parts) {
-    const p = x.part as unknown as AssetPart | PersonPart | TrayPart;
-    if (isAsset(p as never)) {
-      const a = p as AssetPart, pose = x.pose ?? { pos: a.at.pos, turn: a.at.turn ?? 0 };
+    const p = x.part as unknown as ScenePart;
+    // a part the tree could not place (a malformed scene: formProblems says why) is left out, never placed at its local numbers
+    if ((isAsset(p) || (isPerson(p) && x.parent === undefined)) && !x.pose) continue;
+    if (isAsset(p)) {
+      const a = p, pose = x.pose!;
       assets.push({ id, label: a.label, release: build(a.is), x: pose.pos[0], y: pose.pos[1], yaw: pose.turn, pose: a.pose, path: x.path, ...(x.parent !== undefined && { parent: x.parent }) });
-    } else if (isPerson(p as never)) {
-      const q = p as PersonPart, drawn = q.drawn_by !== undefined ? build(q.drawn_by) : undefined;
+    } else if (isPerson(p)) {
+      const q = p, drawn = q.drawn_by !== undefined ? build(q.drawn_by) : undefined;
       if (x.parent !== undefined) seated.push({ id, label: q.label, seat: x.parent, ...(drawn !== undefined && { sit: { release: drawn, ...(q.aims && { aims: q.aims }) } }), state: q.state } as RoomPerson);
       else {
-        const pose = x.pose ?? { pos: q.at!.pos, turn: q.at!.turn ?? 0 };
+        const pose = x.pose!;
         standing.push({ id, label: q.label, stand: { x: pose.pos[0], y: pose.pos[1], heading: pose.turn, release: drawn ?? "", ...(q.aims && { aims: q.aims }) }, state: q.state } as RoomPerson);
       }
     } else if ((p as TrayPart).kind === "tray") trays[id] = p as TrayPart;
   }
   return {
-    id: scene.id, name: scene.name, version: scene.version, room: scene.parts[ROOM] as RoomPart,
+    id: scene.id, name: scene.name, version: scene.version, room: room(scene),
     assets, people: [...seated, ...standing], trays, connections: scene.connections ?? {},
     ...(scene.lighting && { lighting: scene.lighting }), ...(scene.content && { content: scene.content }), ...(scene.design && { design: scene.design }),
     byId: new Map(assets.map(a => [a.id, a])), tree: t,

@@ -1,5 +1,5 @@
 import { roomPoint, type RoomInstance, type RoomRelease, type RoomScene } from "./room.ts";
-import { openingSpan, type XY } from "./room-shape.ts";
+import { clean, openingSpan, type XY } from "./room-shape.ts";
 
 export interface DoorGap { metres: number; edges: [string, string]; points: [XY, XY] }
 export interface DoorClearance extends DoorGap { opening: DoorGap & { blockers: string[] } }
@@ -71,7 +71,6 @@ export function doorClearance(scene: RoomScene, instance: RoomInstance, releases
   const plain = wall.along[0] > 1 - 1e-12 && !wall.a[0] && !wall.a[1];
   const jambs = wall.along[0] > 1 - 1e-9 ? ["door/west-jamb", "door/east-jamb"] : ["door/first-jamb", "door/second-jamb"];
   const toDoor = ([x, y]: XY): XY => [(x - wall.a[0]) * wall.along[0] + (y - wall.a[1]) * wall.along[1], (x - wall.a[0]) * wall.inward[0] + (y - wall.a[1]) * wall.inward[1]];
-  const clean = (n: number) => Math.round(n * 1e9) / 1e9;
   const toRoom = ([u, v]: XY): XY => [clean(wall.a[0] + wall.along[0] * u + wall.inward[0] * v), clean(wall.a[1] + wall.along[1] * u + wall.inward[1] * v)];
   const back = <T extends DoorGap>(g: T): T => plain ? g : { ...g, points: [toRoom(g.points[0]), toRoom(g.points[1])] };
   const footprints = scene.instances.map(item => {

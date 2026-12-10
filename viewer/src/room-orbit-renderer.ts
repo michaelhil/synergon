@@ -14,7 +14,7 @@ const CEILING_CANDELA = LIGHTING.ceiling.candela;
 const DAY = LIGHTING.daylight, LIT = LIGHTING.lighting_view;
 /** The most real light sources a ceiling grid uses; a denser grid is approximated (see buildCeiling). */
 const MAX_CEILING_LIGHTS = 12;
-import { insideRoom, openingSpan, outlineOutside, roomChords, roomWalls, wallRuns, type RoomWall } from "../../shared/room-shape.ts";
+import { insideRoom, openingSpan, outlineOutside, roomChords, ROOM_RULES, roomWalls, ruleThickness, wallRuns, type RoomWall } from "../../shared/room-shape.ts";
 import { DOUBLE_DOOR } from "./room-plan-renderer.ts";
 import { roomPoint, type RoomDimensions, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
 import type { CameraPreset, OrbitCamera, RoomViewLink } from "./room-camera-state.ts";
@@ -988,8 +988,8 @@ export class RoomOrbit {
     clearObjects(this.room); this.wallGroups.length = 0; this.roomBuilt = true; this.roomKey = {};
     const {width:w, depth:d, height:h} = r;
     const longest = Math.max(w,d,h);
-    // Openings have plan dimensions only. Heights below are cutaway drawing conventions.
-    const t = Math.min(.10,Math.min(w,d)*.018), sill=h*.34, head=h*.77, doorHead=Math.min(h*.82, 2.4);
+    // Openings have plan dimensions only. Heights below are cutaway drawing conventions (runtime-scene.toml [room]).
+    const R = ROOM_RULES, t = ruleThickness(r), sill = h * R.window_sill_share, head = h * R.window_head_share, doorHead = Math.min(h * R.door_head_share, R.door_head_max);
     const base = 0xd5d6ce, plaster=0xb8c1bd, trim=0x899b96;
     // the floor slab under the room and its walls: the outline grown by the wall thickness
     const shape = new THREE.Shape(outlineOutside(r, t).map(([x,y]) => new THREE.Vector2(x,y)));

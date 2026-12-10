@@ -110,11 +110,12 @@ function placement(i: RoomInstance, r: RoomRelease, walls: readonly RoomWall[]):
 
 /** A door's or a window's decision on the room, one per opening by its id. Its value says where it is in words; its basis
  *  is its two ends in the room to the centimetre, so a confirmed opening counts as changed only when it moved or changed
- *  width, never because its offset was measured again after a resize. The offset runs from the wall's first corner, which
- *  is its right end seen from inside the room (the walls run counter-clockwise). */
+ *  width, never because its offset was measured again after a resize. Its place is told from the wall's left end seen
+ *  from inside the room, as the room panel shows it: the walls run counter-clockwise, so that is the wall's length less
+ *  the opening's far end (the stored offset runs from the wall's first corner, its right end seen from inside). */
 export function openingDecision(o: ShapeOpening): Decision {
   const end = (p: XY) => p[0].toFixed(2) + ", " + p[1].toFixed(2);
-  return { id: o.id, label: o.label ?? o.id, value: m(o.width) + " wide, wall " + o.wall.index + ", " + m(o.from) + " from its right end (seen from inside)", basis: end(o.a) + " – " + end(o.b) };
+  return { id: o.id, label: o.label ?? o.id, value: m(o.width) + " wide, wall " + o.wall.index + ", " + m(o.wall.length - o.to) + " from its left end (seen from inside)", basis: end(o.a) + " – " + end(o.b) };
 }
 
 /** Every object of the scene (each placed asset whose build is known, and the room) with its decisions. */

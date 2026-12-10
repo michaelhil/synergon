@@ -54,6 +54,25 @@ describe("the scene form", () => {
   });
 });
 
+describe("a malformed file is reported, never thrown on", () => {
+  const cases: [string, (s: any) => void, RegExp][] = [
+    ["an asset with at but no pos", s => { s.parts["station-a"].at = { frame: "D_floor" }; }, /station-a: an asset is placed by its floor datum/],
+    ["a workstation with at null", s => { s.parts["workstation-a"].at = null; }, /workstation-a: a workstation has a place/],
+    ["an opening whose pos is a number", s => { s.parts.room.parts["wall-0"].parts["door-1"].at = { pos: 5 }; }, /door-1: an opening's place is at = /],
+    ["a lock that is no list", s => { s.lock = { id: "desk@1" }; }, /^lock is a list of/],
+    ["a null lock entry", s => { s.lock.push(null); }, /^lock: each entry is \{ id, digest \}/],
+    ["a connection to a tray", s => { s.connections.W001.b = { part: "T1", port: "D_port_data" }; }, /connections\.W001: b: "T1" is an untyped part/],
+    ["a connection to no part", s => { s.connections.W001.a.part = "desk-z"; }, /connections\.W001: a: "desk-z" is not a part/],
+  ];
+  for (const [what, change, want] of cases) test(what, () => {
+    const s = scene(); change(s);
+    let found: string[] = [];
+    expect(() => { found = formProblems(s); }).not.toThrow();
+    if (!found.some(p => want.test(p))) throw new Error(what + ": " + JSON.stringify(found));
+    expect(() => view(s, () => undefined)).not.toThrow();
+  });
+});
+
 describe("the view", () => {
   const builds = (p: { id: string; digest: string }) => p.id + "#" + p.digest.replace(/./g, "0");
   test("assets in walk order, in room coordinates by their floor datum, on the builds of their lock entries", () => {

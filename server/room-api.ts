@@ -22,7 +22,7 @@ import { LiveEncoder, LiveEvent } from "./live-stream.ts";
 import { takes } from "./compress.ts";
 import { lockDataFolder } from "./data-lock.ts";
 import { COPY, copyChecked, keepHouse, type House } from "./housekeeping.ts";
-import { CONVERTED } from "./room-releases.ts";
+import { CONVERTED, servedReleases } from "./room-releases.ts";
 
 interface RoomApiOptions {
   dataDir: string; catalog: RoomCatalog; publicMode?: boolean; standardsPath?: string;
@@ -318,7 +318,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     try {
       if (req.headers.has("origin") && req.headers.get("origin") !== url.origin) return fail(403, "origin", "Cross-origin room request refused.");
       if (path === "/api/health") return json({ ok: true, format: ROOM_SCHEMA, mode: publicMode ? "public" : "local", public: publicMode, store: health() });
-      if (path === "/api/catalog") return req.method === "GET" ? json({ releases: catalog.releases.map(r => { const releases = catalog.editions.digests(r.id); return releases.length ? { ...r, releases } : r; }) }) : method();
+      if (path === "/api/catalog") return req.method === "GET" ? json({ releases: servedReleases(catalog) }) : method();
       if (path === "/api/commands") return req.method === "GET" ? json({ commands: roomCommands }) : method();
       if (req.method === "POST" && !path.endsWith("/mcp") && req.headers.get("x-synergon") !== "1") return fail(403, "header", "Supply the X-Synergon: 1 header.");
       if (path === "/api/projects") return req.method === "GET" ? json({projects:projects.listed()}) : method();

@@ -8,6 +8,9 @@ import { join } from "node:path";
 import type { Release } from "../shared/components/src/index.ts";
 import { loadRoomLibrary } from "./room-library.ts";
 import { lockBuild, lockOffers, releaseOffer } from "./scene-lock.ts";
+import { servedReleases } from "./room-releases.ts";
+import { catalogBuilds } from "../shared/scene-view.ts";
+import { editionOf } from "../shared/room.ts";
 
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
 const root = mkdtempSync(join(tmpdir(), "synergon-lock-"));
@@ -30,6 +33,18 @@ function rotationOf(all: Record<string, { parent?: string; rot?: number[] }>, na
 }
 
 describe("the lock's releases", () => {
+  test("the viewer resolves every release's lock entry to the build the server does, from the catalogue it is served", () => {
+    const { editions } = library.catalog, viewer = catalogBuilds(servedReleases(library.catalog)), server = lockBuild(editions);
+    // every release of every build, retained ones too, by its edition: both sides give that build, or the invariant
+    // (a release's id is its build's edition) is broken
+    let n = 0;
+    for (const b of library.catalog.releases) for (const digest of editions.digests(b.id)) {
+      const pin = { id: editionOf(b.id), digest };
+      expect([pin.id, viewer(pin), server(pin)]).toEqual([pin.id, b.id, b.id]);
+      n++;
+    }
+    expect(n).toBeGreaterThanOrEqual(library.shipped.length);
+  });
   test("every shipped release has D_floor, with the identity rotation and no joint that moves it", () => {
     expect(library.shipped.length).toBe(12);
     for (const r of library.shipped) {

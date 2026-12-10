@@ -83,6 +83,14 @@ describe("resizeRoom", () => {
     expect(s.openings[1]!.a[0]).toBeCloseTo(5, 12);
     expect(s.openings[1]!.a[1]).toBe(7);
   });
+  test("no drift, for any sizes: thousands of resizes to sizes off the nanometre grid, then back, store what they started with", () => {
+    let seed = 42;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const start = box(); start.parts["wall-3"]!.parts = { "door-2": door(0.7, 0.9) };
+    let r = start;
+    for (let k = 0; k < 3000; k++) r = ok(resizeRoom(r, { width: 8 + random() * 3 + 1e-12 * random(), depth: 6 + random() * 2 + 1e-12 * random() })).room;
+    expect(ok(resizeRoom(r, { width: 8, depth: 6 })).room).toEqual(start);
+  });
   test("no drift: a room resized back and forth many times stores the offsets it started with", () => {
     let r = box();
     for (let k = 0; k < 40; k++) r = ok(resizeRoom(r, { width: k % 2 ? 8 : 8 + 0.1 * (k + 1) / 3 })).room;
@@ -92,6 +100,10 @@ describe("resizeRoom", () => {
     const r = box();
     r.parts["wall-1"]!.parts = { "window-2": window_(4 + 4e-10, 2) };
     expect(ok(resizeRoom(r, { width: 8.5 })).room.parts["wall-1"]!.parts!["window-2"]!.at.pos[0]).toBe(4);
+    // flush at the far end: stored on the nanometre grid, its end within the tolerance of the wall's
+    const far = box(); far.parts["wall-1"]!.parts = { "window-2": window_(6 - 1.3 - 3e-10, 1.3) };
+    const at = ok(resizeRoom(far, { width: 8.5 })).room.parts["wall-1"]!.parts!["window-2"]!.at.pos[0];
+    expect([at, Math.abs(at + 1.3 - 6) <= ROOM_RULES.fit_tolerance]).toEqual([4.7, true]);
     expect(resizeRoom(box(), { width: 3 })).toEqual({ problem: "window-1 does not fit wall-2 (3 m long)." });
   });
   test("a scaled outline moves its openings with their walls; an outline of another wall count must name every opening's wall", () => {
@@ -118,11 +130,35 @@ describe("resizeRoom", () => {
   });
 });
 
+describe("adding and removing openings, in the same function the viewer's preview uses", () => {
+  test("a new id with kind, wall, offset and width adds it; null removes one; the last door refuses to go", () => {
+    const added = ok(resizeRoom(box(), { openings: { "door-2": { kind: "door", wall: "wall-1", offset: 0.5, width: 0.9, label: "Side door" } } })).room;
+    expect(added.parts["wall-1"]!.parts).toEqual({ "door-2": door(0.5, 0.9, { label: "Side door" }) });
+    expect(ok(resizeRoom(added, { openings: { "door-1": null, "window-1": null } })).room.parts["wall-0"]!.parts).toBeUndefined();
+    expect(resizeRoom(box(), { openings: { "door-1": null } })).toEqual({ problem: "a room has at least one door." });
+    expect(resizeRoom(box(), { openings: { "door-9": null } })).toEqual({ problem: "The room has no opening door-9." });
+    expect(resizeRoom(box(), { openings: { "door-2": { kind: "door", wall: "wall-1" } } })).toEqual({ problem: "A new opening door-2 needs kind (door or window), wall, offset and width." });
+    expect(resizeRoom(box(), { openings: { "wall-9": { kind: "door", wall: "wall-1", offset: 0, width: 1 } } })).toEqual({ problem: expect.stringContaining("not room or wall-<n>") });
+    expect(resizeRoom(box(), { openings: { "door-1": { kind: "window" } } })).toEqual({ problem: "door-1 is a door: an opening keeps its kind." });
+    expect(resizeRoom(box(), { openings: { "door-2": { kind: "door", wall: "wall-0", offset: 1.5, width: 1 } } })).toEqual({ problem: "door-1 and door-2 overlap on wall-0." });
+  });
+});
+
+describe("an outline is checked on read", () => {
+  test("one that crosses itself, or does not span its box, is a problem of the room", () => {
+    const crossed = { ...box(), outline: [[0, 0], [8, 6], [8, 0], [0, 6]] as [number, number][] };
+    expect(shapeProblems(crossed)).toContain("The outline crosses itself.");
+    const small = { ...box(), outline: [[0, 0], [4, 0], [4, 3], [0, 3]] as [number, number][] };
+    expect(shapeProblems(small)).toContain("The outline must span the room's box: x from 0 to width, y from 0 to depth.");
+  });
+});
+
 describe("an opening's design decision", () => {
-  test("its words from the stored offset, its basis its room ends: a resize that leaves it in place changes nothing", () => {
+  test("its words from the wall's left end seen from inside, as the panel shows it; its basis its room ends: a resize that leaves it in place changes nothing", () => {
     const before = roomShape(box()).openings[1]!, after = roomShape(ok(resizeRoom(box(), { width: 9.3 })).room).openings[1]!;
-    expect(openingDecision(before)).toEqual({ id: "window-1", label: "window-1", value: "2.00 m wide, wall 2, 3.00 m from its right end (seen from inside)", basis: "5.00, 6.00 – 3.00, 6.00" });
-    expect([openingDecision(after).value, openingDecision(after).basis]).toEqual(["2.00 m wide, wall 2, 4.30 m from its right end (seen from inside)", "5.00, 6.00 – 3.00, 6.00"]);
+    // the north wall runs east to west; seen from inside, its left end is the west corner, 3 m from the window
+    expect(openingDecision(before)).toEqual({ id: "window-1", label: "window-1", value: "2.00 m wide, wall 2, 3.00 m from its left end (seen from inside)", basis: "5.00, 6.00 – 3.00, 6.00" });
+    expect(openingDecision(after)).toEqual(openingDecision(before));
   });
 });
 

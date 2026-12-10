@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { canonical, open, type Pin, type Release } from "../shared/components/src/index.ts";
-import { sceneReleases, type RoomEditions, type RoomScene } from "../shared/room.ts";
+import { sceneReleases, type RoomCatalog, type RoomEditions, type RoomRelease, type RoomScene } from "../shared/room.ts";
 
 /** The folder of the releases beside an installation's builds. */
 export const releasesFolder = (archive: string) => join(archive, "releases");
@@ -72,6 +72,12 @@ export function openEditions(folder: string, shipped: Release[]) {
     },
     health: () => ({ releases: byDigest.size, skipped }),
   };
+}
+
+/** The catalogue as /api/catalog serves it: each build with the digests of the releases whose build it is (when it has
+ *  any), by which a viewer resolves a scene's lock entry (shared/scene-view.ts catalogBuilds) as the server does. */
+export function servedReleases(catalog: Pick<RoomCatalog, "releases" | "editions">): RoomRelease[] {
+  return catalog.releases.map(r => { const releases = catalog.editions.digests(r.id); return releases.length ? { ...r, releases } : r; });
 }
 
 /** The pins a scene stands on: for each build it names, the pin it held for that build's release, else the release that
