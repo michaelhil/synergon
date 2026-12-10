@@ -435,7 +435,8 @@ export class ProjectStore {
     const path=join(p.dir,"versions",v+".json");
     if(!existsSync(path)) return {state:"same",limited:0};
     let raw; try { raw=JSON.parse(load(path)); } catch { return {state:"unreadable",limited:0}; }
-    if(!object(raw) || !object(raw.scene)) return {state:"unreadable",limited:0};
+    // as the self-check reads it: a version whose scene has no list of instances and of people is not one this store can read
+    if(!object(raw) || !object(raw.scene) || !Array.isArray(raw.scene.instances) || !Array.isArray(raw.scene.people)) return {state:"unreadable",limited:0};
     const held=this.versionPins(p,v);
     const refused=pinNotice(held,this.catalog.editions);
     if(refused) { this.note("releases",v,new Error(refused)); return {state:"stays",limited:0,why:refused}; }

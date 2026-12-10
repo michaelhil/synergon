@@ -448,6 +448,16 @@ describe("a store", () => {
     expect(refused.refused).toEqual([{ file: relative(join(s.dir, "projects"), s.file(s.scene)), why: expect.stringContaining("This scene opens read-only") }]);
     expect(Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "tools", "room-releases.ts"), "--data", s.dir, "--local"]).exitCode).toBe(1);
     writeFileSync(s.file(s.scene), good);
+    // a named version with a scene of no instances and no people: not read, listed with why, and the report is written all the same
+    const versions = join(dirname(dirname(s.file(s.scene))), "versions"), named = join(versions, readdirSync(versions)[0]!), kept = readFileSync(named, "utf8");
+    writeFileSync(named, '{"scene":{"nope":1}}');
+    const malformed = await convert({ data: s.dir, local: true });
+    expect([malformed.versions.unreadable, malformed.again, malformed.ok]).toEqual([1, 0, false]);
+    expect(malformed.refused).toEqual([{ file: relative(join(s.dir, "projects"), named), why: expect.stringContaining("could not be read") }]);
+    const printed = Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "tools", "room-releases.ts"), "--data", s.dir, "--local"]);
+    expect([printed.exitCode, JSON.parse(printed.stdout.toString()).refused.length]).toEqual([1, 1]);
+    expect(readFileSync(named, "utf8")).toBe('{"scene":{"nope":1}}');   // left as it is, for whoever repairs it
+    writeFileSync(named, kept);
     // files the store would never read: each listed by its path, and the tool fails
     const project = dirname(dirname(s.file(s.scene))), scene = readFileSync(s.file(s.scene), "utf8"), rel = (p: string) => relative(join(s.dir, "projects"), p);
     const odd = [

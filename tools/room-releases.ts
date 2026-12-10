@@ -25,7 +25,7 @@ import { parseArgs } from "node:util";
 import { editionOf, sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
 import { lockDataFolder } from "../server/data-lock.ts";
 import { copyBeforeReleases } from "../server/housekeeping.ts";
-import { DEMO_WORKSPACE, ProjectStore } from "../server/project-store.ts";
+import { DEMO_WORKSPACE, ProjectStore, type Renewal } from "../server/project-store.ts";
 
 /** `moved`: of the converted, those that also went to other builds (the rest only came to name their releases). */
 interface Tally { read: number; converted: number; moved: number; unchanged: number; refused: number; unreadable: number }
@@ -95,18 +95,25 @@ export async function convert(o: { data: string; release?: string; local?: boole
       /** files a second run would write (none), scenes and versions it refuses again (they stay on their builds), and what the
        *  store's self-check finds after */
       again: 0, refusedAgain: 0,
-      /** every scene and version refused, by its path, with why (the first run's, and any the second run refuses that the first did not) */
+      /** every scene and version refused, by its path, with why (the first run's, and any the second run refuses that the first did not);
+       *  also each one that could not be read, or on which the conversion failed, so that the report is always written */
       refused: [] as { file: string; why: string }[],
       /** the store's self-check before the conversion, and after it */
       before,
       selfCheck: undefined as unknown,
       ok: false,
     };
+    /** One renewal, which never ends the run: a file it fails on is listed with why (a fault of the store, not of the file, too). */
+    const renew = (item: { renew: () => Renewal; file?: string }, file: string): Renewal => {
+      try { return item.renew(); }
+      catch (e) { const why = "the conversion failed on it: " + (e instanceof Error ? e.message : String(e)); if (!out.refused.some(x => x.file === file && x.why === why)) out.refused.push({ file, why }); return { state: "unreadable", limited: 0 }; }
+    };
     for (const item of store.renewals()) {
-      if (!item.file) { out.read.projects++; item.renew(); continue; }
-      const version = !item.scene, before = sceneIn(item.file);
-      const r = item.renew(), k = outcome(r.state);
-      if (r.state === "stays") out.refused.push({ file: relative(root, item.file), why: r.why ?? "it stays on its builds" });
+      if (!item.file) { out.read.projects++; renew(item, "(a project)"); continue; }
+      const version = !item.scene, before = sceneIn(item.file), file = relative(root, item.file);
+      const r = renew(item, file), k = outcome(r.state);
+      if (r.state === "stays") out.refused.push({ file, why: r.why ?? "it stays on its builds" });
+      if (r.state === "unreadable" && !out.refused.some(x => x.file === file)) out.refused.push({ file, why: "it could not be read: not JSON, or no scene with a list of instances and of people" });
       if (version) out.read.versions++; else { out.read.scenes++; if (item.demo) out.read.demo++; if (before?.instances.length === 0) out.read.empty++; }
       out.renamed += r.renamed ?? 0; out.limited += r.limited;
       for (const t of [version ? out.versions : out.scenes, item.demo ? out.demo : out.other]) { t.read++; t[k]++; if (r.state === "moved") t.moved++; }
@@ -115,9 +122,9 @@ export async function convert(o: { data: string; release?: string; local?: boole
       for (const e of new Set(builds.map(editionOf))) { const t = out.editions[e] ??= tally(); t.read++; t[k]++; if (r.state === "moved") t.moved++; }
     }
     for (const item of store.renewals()) if (item.file) {
-      const r = item.renew(), file = relative(root, item.file);
+      const file = relative(root, item.file), r = renew(item, file);
       if (r.state === "stays") { out.refusedAgain++; if (!out.refused.some(x => x.file === file)) out.refused.push({ file, why: r.why ?? "it stays on its builds" }); }
-      else if (r.state !== "same") out.again++;
+      else if (r.state !== "same" && r.state !== "unreadable") out.again++;   // one it cannot read is listed above
     }
     await store.selfCheck(0, () => false);
     const check = store.selfCheckCounts()!;
