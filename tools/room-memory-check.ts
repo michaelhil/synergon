@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Browser } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
+import { readScene } from "./scene-read.ts";
 
 const KEEP_S = 2;
 /** A scene of one's own in daylight is drawn: at most this share of the view is the background colour (60 % on 2026-12-03; drawn empty, nearly all). */
@@ -88,7 +89,7 @@ try {
   /** Where a point of the room's scene (three's frame) is on the screen. */
   const onScreen = (point: string) => page.evaluate(`(() => { const p = (${point}), c = document.querySelector('.rv-orbit canvas').getBoundingClientRect(); if (!p) return null; p.project(window.__camera); return [c.left + (p.x + 1) / 2 * c.width, c.top + (1 - p.y) / 2 * c.height]; })()`) as Promise<[number, number] | null>;
   const personAt = (id: string) => onScreen(`(() => { let at = null; window.__synergonView.scene().traverse(o => { if (o.name === 'person' && (o.userData.roomPerson ?? o.userData.roomOperator) === ${JSON.stringify(id)}) o.traverse(b => { if (b.isBone && b.name === 'spine_03') at = b.getWorldPosition(b.position.clone()); }); }); return at; })()`);
-  const people = (await (await fetch(`${site}/api/scenes/${scene}/state`)).json() as any).people as { id: string; seat?: string; stand?: object }[];
+  const people = (await readScene(`${site}/api/scenes/${scene}/state`)).view.people as { id: string; seat?: string; stand?: object }[];
   const standing = people.find(p => p.stand)!, at = await personAt(standing.id);
   assert(at, "the standing person's chest was not found in the scene");
   await click(at[0], at[1]);

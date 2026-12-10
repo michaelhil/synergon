@@ -40,6 +40,11 @@ export const catalogBuilds = (releases: readonly RoomRelease[]): Builds => pin =
   (releases.find(r => editionOf(r.id) === pin.id && r.releases?.includes(pin.digest))
     ?? releases.find(r => editionOf(r.id) === pin.id && !r.retained))?.id;
 
+/** A view with one asset in another place or pose (a drag's step, never stored): its list and `byId` both hold the new one. */
+export function withAsset(v: SceneView, a: RoomInstance): SceneView {
+  const assets = v.assets.map(x => x.id === a.id ? { ...x, ...a } : x);
+  return { ...v, assets, byId: new Map(assets.map(x => [x.id, x])) };
+}
 /** The room's first door (a room has at least one) and its first window, if any. */
 export const doorOf = (v: Pick<SceneView, "openings">) => v.openings.find(o => o.kind === "door");
 export const windowOf = (v: Pick<SceneView, "openings">) => v.openings.find(o => o.kind === "window");

@@ -55,6 +55,9 @@ export interface RoomRecord { doc: SceneDoc; history: Change[]; historyStart?: n
 const views = new WeakMap<SceneDoc, { editions: RoomEditions; view: SceneView }>();
 /** The view of a committed scene of parts on this installation, cached by the doc (a committed doc is never changed in
  *  place; a command builds its draft's view fresh, draftView). Readers must not change what it holds. */
+/** Where a scene's assets and people are in the room, as `state` answers it (`placed`): the view's assets (room x, y, the
+ *  unwrapped yaw, the build their lock entry stands for, their parent and path in the tree) and people, in walk order. */
+export const placedOf = (v: SceneView) => ({ assets: v.assets, people: v.people });
 export function sceneView(doc: SceneDoc, editions: RoomEditions): SceneView {
   const hit = views.get(doc);
   if (hit?.editions === editions) return hit.view;
@@ -1642,8 +1645,8 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
   const a = args as Args, editions = catalog.editions, scene = sceneView(record.doc, editions);
   const reply = (result: unknown, next = record) => ({ record: next, result, recorded: next === record ? null : next.doc.version, live: false });
   switch (wire.id) {
-    // TEMPORARY (the bridge, until piece E4 sends the tree and `placed`): the flat scene
-    case "state": return reply({ scene: flatOf(record.doc, editions), undoable: undoable(record).map(e => e.version) });
+    // the scene of parts, and where its assets and people are in the room (DESIGN-v6 section 6): a flat list for agents
+    case "state": return reply({ scene: record.doc, placed: placedOf(scene), undoable: undoable(record).map(e => e.version) });
     case "history.list": return reply({entries:record.history.slice().reverse().map(({version,command,key,undoes})=>({version,command,key,undoes}))});
     case "discover": return reply({ ...discover(scene, catalog, a), liveConnections });
     case "content.list": return reply(contentList(scene, catalog, ctx, a.instance));

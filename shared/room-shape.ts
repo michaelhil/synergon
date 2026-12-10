@@ -198,7 +198,7 @@ export function roomShape(room: RoomPart, rules: RoomRules = ROOM_RULES): RoomSh
   return { walls, openings, outer: outlineOutside(room, walls.map(w => w.thickness)) };
 }
 /** The stretches of a wall between its openings, as from…to along it. */
-export function shapeRuns(shape: RoomShape, wall: ShapeWall, rules: RoomRules = ROOM_RULES): [number, number][] {
+export function shapeRuns(shape: Pick<RoomShape, "openings">, wall: Pick<RoomWall, "index" | "length">, rules: RoomRules = ROOM_RULES): [number, number][] {
   return runsBetween(shape.openings.filter(o => o.wall.index === wall.index), wall.length, rules.fit_tolerance);
 }
 

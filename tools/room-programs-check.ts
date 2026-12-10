@@ -25,6 +25,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Browser, type Page } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
+import { readScene } from "./scene-read.ts";
 
 const LINKED = 39, DRAWN = 38, SLOW_MS = 120;
 /** Every drawing of the view: where each drawn person's joints are; kept when one moved by more than 0.05 mm. */
@@ -98,10 +99,10 @@ const CASES: Record<string, () => Promise<void>> = {
   edits: async () => {
     // (alone in the room: whoever stands needs the shadow on the floor, which nobody there had)
     const { scene: alone } = await post("/api/projects/command", { id: "demo.open", args: {} }), command = (id: string, args: object) => post(`/api/scenes/${alone}/command`, { id, args });
-    const all = (await (await fetch(`${site}/api/scenes/${alone}/state`)).json()) as any; for (const p of all.people) if (p.id !== "operator-a") await command("person.remove", { person: p.id });
+    const all = (await readScene(`${site}/api/scenes/${alone}/state`)).view; for (const p of all.people) if (p.id !== "operator-a") await command("person.remove", { person: p.id });
     const ONE = "document.querySelector('.rv-stage')?.dataset.people === 'operator-a' && document.querySelector('.rv-stage').dataset.look === 'full'", page = await open(alone);
     await page.waitFor(ONE, "one person and the full look", 60_000); await page.evaluate("window.__slow = 900");
-    await command("person.set", { person: "operator-a", stand: { x: 6, y: 6, heading: 90 } }); await Bun.sleep(350); const chair = all.instances.find((i: any) => i.id === "display-a"); await command("parts.move", { part: "display-a", x: chair.x + .1 });
+    await command("person.set", { person: "operator-a", stand: { x: 6, y: 6, heading: 90 } }); await Bun.sleep(350); const chair = all.byId.get("display-a")!; await command("parts.move", { part: "display-a", x: chair.x + .1 });
     await Bun.sleep(1200); await page.waitFor(ONE, "the full look after somebody stood up and something moved", 20_000);
     const n = (await counts(page)).renders; await Bun.sleep(800); assert.equal((await counts(page)).renders, n, "the view at rest draws nothing"); await page.close();
   },
@@ -132,7 +133,7 @@ const CASES: Record<string, () => Promise<void>> = {
   /** counts, and what a change of the light or another desk builds; the context lost in the full look; a returning visitor */
   counts: async () => {
     // (the wall display's model comes late: whoever looks and points at it waits for it)
-    const state = await (await fetch(`${site}/api/scenes/${scene}/state`)).json() as any, release = (id: string) => state.instances.find((i: any) => i.id === id).release as string, wall = release("wall-display").split("#")[1]!;
+    const state = (await readScene(`${site}/api/scenes/${scene}/state`)).view, release = (id: string) => state.byId.get(id)!.release, wall = release("wall-display").split("#")[1]!;
     const page = await open(scene, 0, "", `(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (String(u.url ?? u).includes("${wall}/model.glb")) { window.__late = true; await new Promise(d => setTimeout(d, 3000)); } return r; }; })()`);
     await page.waitFor(FULL, "the demo", 120_000); assert(await page.evaluate("window.__late"), "the wall display's model was not held back"); await still(page);
     const p = await programs(page), { linked, drawn } = p.before;
@@ -191,7 +192,7 @@ const CASES: Record<string, () => Promise<void>> = {
     const memory = "JSON.stringify((({ geometries, textures }) => ({ geometries, textures }))(window.__synergonView.families().memory))", held = await page.evaluate(memory);
     for (let k = 0; k < 10; k++) { await page.evaluate(button + ".click()"); await page.waitFor(worn + " > 100", "design mode on again", 10_000); await page.evaluate(button + ".click()"); await page.waitFor(worn + " === 0", "design mode off again", 10_000); }
     await still(page); assert.equal(await page.evaluate(memory), held, "geometries and textures after design mode was switched on and off ten times");
-    const desk = ((await (await fetch(`${site}/api/scenes/${own}/state`)).json()) as any).instances.find((i: any) => i.id === "desk-a").release;
+    const desk = (await readScene(`${site}/api/scenes/${own}/state`)).view.byId.get("desk-a")!.release;
     await page.evaluate(button + ".click()"); await page.waitFor(worn + " > 100", "design mode on", 10_000);
     await command("parts.add", { release: desk, part: "desk-e", x: 6.6, y: 8.5 }); await page.waitFor("document.querySelector('.rv-orbit').dataset.objects.split(' ').includes('desk-e')", "a desk added", 30_000); await still(page);
     assert.equal((await programs(page)).linked - on, 0, "programs linked by a desk added while design mode is on");

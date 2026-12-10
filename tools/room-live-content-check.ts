@@ -167,7 +167,7 @@ try {
   if (process.env.THROTTLE) await A.call("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
   const ready = "!!document.querySelector('.rv-orbit canvas') && document.querySelector('.rv-orbit').dataset.objects?.split(' ').length >= 5 && !!window.__synergonLive";
   if (!await until(A, ready, 30_000)) throw new Error("the scene did not open in 3D");
-  const seated = (await command("state", {})).result.scene.people.some((p: { seat?: string }) => p.seat !== undefined);
+  const seated = (await command("state", {})).result.placed.people.some((p: { seat?: string }) => p.seat !== undefined);
   await drawn(A, seated);
   await watchNotices(A);
   // 0. a scene opens with its built-in pictures: no source, no frame, no live screen
@@ -207,7 +207,7 @@ try {
   await press(A, `[...document.querySelectorAll('.rm-notice button')].find(b => b.textContent === 'Look')`);
   const looked = await until(A, `document.querySelector('.rv-stage').dataset.focusedAsset === 'desk-a' && (() => { const d = window.__synergonLive(); return ${JSON.stringify(desk)}.some(k => d[k]?.displayed); })()`, 6000);
   step(!!again && /face away/.test(again) && !!looked, "after a distribution out of sight the notice says the screens face away, and Look turns the view to them", (again ?? "").replace(/\s+/g, " "));
-  const other = (await command("state", {})).result.scene.instances.find((i: { id: string }) => i.id === "station-b");
+  const other = (await command("state", {})).result.placed.assets.find((i: { id: string }) => i.id === "station-b");
   await command("parts.move", { part: "station-b", x: other.x + 0.01 });
   const hidden = await until(A, `document.querySelector('.rm-notice').hidden`, 3000);
   await until(A, `(() => { const d = window.__synergonLive(); return ${JSON.stringify(desk)}.every(k => d[k]?.state === 'showing'); })()`, 10_000);
@@ -378,7 +378,7 @@ try {
   const tMove = Date.now() - t6;
   const deskBefore = await transforms(A);
   const state = await command("state", {});
-  const deskRow = state.result.scene.instances.find((i: { id: string }) => i.id === "desk-a");
+  const deskRow = state.result.placed.assets.find((i: { id: string }) => i.id === "desk-a");
   await command("parts.move", { part: "desk-a", x: deskRow.x - 0.3 });
   const movedA = await until(A, `JSON.stringify([...document.querySelectorAll('.rv-frames iframe')].map(f => f.style.transform)) !== ${JSON.stringify(deskBefore)}`, 2000);
   await sleep(300);

@@ -1,9 +1,11 @@
 // A dimensioned, north-up floor drawing in CSS pixels. Its geometry is in room metres.
-import { openingSpan, roomArea, roomOutline, ROOM_RULES, roomWalls, wallRuns, type OpeningSpan } from "../../shared/room-shape.ts";
+import { roomArea, roomOutline, ROOM_RULES, shapeRuns, type OpeningSpan } from "../../shared/room-shape.ts";
+import { doorOf, windowOf } from "../../shared/scene-view.ts";
 /** From this clear width a doorway is drawn with two leaves (metres; a drawing convention, as the door's swing is):
  *  runtime-scene.toml [room] double_door. */
 export const DOUBLE_DOOR = ROOM_RULES.double_door;
-import { PERSON_SELECTION, roomPoint, seatedAt, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRelease, type RoomScene } from "../../shared/room.ts";
+import { PERSON_SELECTION, roomPoint, seatedAt, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
+import type { SceneView } from "../../shared/scene-view.ts";
 import type { PlanCamera } from "./room-camera-state.ts";
 import type { PlacedAsset } from "./room-assets-renderer.ts";
 import type { JointValue } from "../../shared/pose.ts";
@@ -51,7 +53,7 @@ export type Lighting = "day" | "lamps";
 export interface DesignShown { statuses: ReadonlyMap<string, { status: DesignStatus; left: number; look: DesignLook | null; late: boolean }>; outlined: ReadonlySet<string>; gaps: readonly (WallGap & { was?: number })[] }
 export interface Drawing {
   focused?:string|null;
-  scene: RoomScene; releases: RoomRelease[]; models: Map<string, PlacedAsset>;
+  scene: SceneView; releases: RoomRelease[]; models: Map<string, PlacedAsset>;
   selected: string | null; member: string | null; measurement: RoomMeasurement | null; hiddenParts?: ReadonlySet<string>; colours?:"natural"|"parts"|"evidence";
   /** day: the room's daylight; lamps: the room dimmed and the assets' lamps lit, so their light shows. */
   lighting?: Lighting;
@@ -95,7 +97,7 @@ export class RoomPlan {
   update(drawing: Drawing) {
     const object = this.gesture?.object;
     if (object) {
-      const fresh = drawing.scene.instances.find(i => i.id === object.id);
+      const fresh = drawing.scene.assets.find(i => i.id === object.id);
       if (!fresh || ["release", "x", "y", "yaw"].some(k => fresh[k as keyof RoomInstance] !== object[k as keyof RoomInstance])) this.cancel();
     }
     this.drawing = drawing;
@@ -156,7 +158,7 @@ export class RoomPlan {
     const target = e.target as Element, hit = e.button === 0 ? target.closest<SVGElement>("[data-instance]") : null;
     const standing = e.button === 0 ? target.closest<SVGElement>("[data-person]")?.dataset.person : undefined;
     const person = standing ? this.drawing.scene.people.find(q => q.id === standing && q.stand) : undefined;
-    const object = person ? undefined : this.drawing.scene.instances.find(i => i.id === hit?.dataset.instance);
+    const object = person ? undefined : this.drawing.scene.assets.find(i => i.id === hit?.dataset.instance);
     const p = this.pointer(e), member = target.closest<SVGElement>("[data-member]")?.dataset.member;
     const rotate = !!target.closest("[data-rotate]");
     this.gesture = { pointer: e.pointerId, start: p, local: this.local(p), pan: [...this.pan], moved: false, rotate, object, member, person };
@@ -220,7 +222,7 @@ export class RoomPlan {
 
   private layout() {
     if (!this.drawing) return;
-    const { room, instances } = this.drawing.scene;
+    const { room, assets: instances } = this.drawing.scene;
     let x0 = 0, y0 = 0, x1 = room.width, y1 = room.depth;
     for (const i of instances) {
       // every asset, shown or not, so that switching a layer does not move the drawing
@@ -244,7 +246,7 @@ export class RoomPlan {
     this.layout();
     const { room } = scene, { width: w, depth: d } = room, s = this.scale, P = this.pixel;
     const [left, bottom] = P(0, 0), [right, top] = P(w, d);
-    const outline = roomOutline(room), walls = roomWalls(room);
+    const outline = roomOutline(room), walls = scene.walls;
     const content = document.createDocumentFragment();
     this.svg.setAttribute("viewBox", `0 0 ${this.width} ${this.height}`);
     this.svg.setAttribute("data-scale", String(s));
@@ -267,7 +269,7 @@ export class RoomPlan {
     content.append(element("path", { d: floor, fill: `url(#${this.uid}-grid)` }));
     // the room's look (only something deficient, changed or waiting) on its walls, never over the floor
     const room_ = design?.statuses.get(ROOM_OBJECT), wallClass = "rv-wall" + (room_?.look ? " rv-dm-wall-" + room_.look : "");
-    for (const wall of walls) for (const [from, to] of wallRuns(room, wall))
+    for (const wall of walls) for (const [from, to] of shapeRuns(scene, wall))
       content.append(line(P(wall.a[0] + wall.along[0] * from, wall.a[1] + wall.along[1] * from), P(wall.a[0] + wall.along[0] * to, wall.a[1] + wall.along[1] * to), wallClass));
     // the room's badge (a click on it picks nothing: the room), named
     if (room_) { const [rx, ry] = P(...roomMarkAt(room)); badges.append(this.badge([rx, ry], room_.status, room_.left, false, room_.late, "Room"), label([rx + 13, ry + 4], "Room", "rv-dm-room-label")); }
@@ -283,7 +285,7 @@ export class RoomPlan {
       const [x, y] = P((span.a[0] + span.b[0]) / 2, (span.a[1] + span.b[1]) / 2);
       return [x - span.wall.inward[0] * by, y + span.wall.inward[1] * by];
     };
-    const win = openingSpan(room, "window"), door = openingSpan(room, "door")!;
+    const win = windowOf(scene), door = doorOf(scene)!;
     if (win) {
       const ww = (win.to - win.from) * s, g = onWall(win);
       g.append(element("rect", { x: 0, y: -3, width: ww, height: 6, class: "rv-window" }),
@@ -304,13 +306,13 @@ export class RoomPlan {
     }
     content.append(this.dimension([left, top], [right, top], -29, format(w)),
       this.dimension([left, top], [left, bottom], -29, format(d), true));
-    if (!scene.instances.length) {
+    if (!scene.assets.length) {
       const mid = P(w/2, d/2);
       content.append(label([mid[0],mid[1]-9], "FLOOR AREA", "rv-area-title"),
         label([mid[0],mid[1]+12], Math.round(roomArea(room)*100)/100 + " m²", "rv-area"));
     }
     const labels = element("g"), handles = element("g");
-    const instances = scene.instances.map(i => i.id === this.preview?.id ? this.preview : i);
+    const instances = scene.assets.map(i => i.id === this.preview?.id ? this.preview : i);
     for (const i of instances) {
       const rel = releases.find(r => r.id === i.release);
       if (!rel || !shownRelease(rel, this.drawing.layers)) continue;

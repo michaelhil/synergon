@@ -9,7 +9,7 @@ import { ROOM_SCHEMA, type RoomCatalog } from "../shared/room.ts";
 import { LIMITS } from "./limits.ts";
 import { NameError, isId } from "./names.ts";
 import { RateWindow } from "./http-guards.ts";
-import { RoomError, canUndo, demoParts, flatOf, roomCommand, sceneView, type ContentCtx, type RoomRecord, type RoomWire, type SeenStore } from "./room-model.ts";
+import { RoomError, canUndo, demoParts, roomCommand, sceneView, type ContentCtx, type RoomRecord, type RoomWire, type SeenStore } from "./room-model.ts";
 import type { SceneView } from "../shared/scene-view.ts";
 import { LIVE, LIVE_PATTERNS, SEEN_STATES, type LiveApps, type SeenReport } from "../shared/room-content.ts";
 import { loadLiveApps } from "./live-apps.ts";
@@ -108,8 +108,9 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   // Live screen content: what each open viewer reports per screen, by its stream's private token (memory only).
   const seen = new Map<string, SeenStore>(), lastSeen = new Map<string, number>();
   const viewersOf = (id: string) => listeners.get(id)?.send.size ?? 0;
-  /** A change as every viewer gets it: the whole scene, and `undoable`, whether Undo has something to take back now. */
-  const snapshot = (record: RoomRecord) => new LiveEvent("id: " + record.doc.version + "\nevent: snapshot\ndata: " + JSON.stringify({ ...flatOf(record.doc, catalog.editions), undoable: canUndo(record) }) + "\n\n", true);
+  /** A change as every viewer gets it: the whole scene of parts (the page derives its view), and `undoable`, whether Undo has
+   *  something to take back now. */
+  const snapshot = (record: RoomRecord) => new LiveEvent("id: " + record.doc.version + "\nevent: snapshot\ndata: " + JSON.stringify({ ...record.doc, undoable: canUndo(record) }) + "\n\n", true);
   const ends = new Set<() => void>();
   function live(req: Request, record: RoomRecord) {
     const room = record.doc, out = new LiveEncoder(takes(req.headers.get("accept-encoding"))("gzip"));
@@ -376,8 +377,8 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
         if (action === "meta") { const readOnly = projects.readOnly(id); return json({id, name:record.doc.name, version:record.doc.version, liveConnections, ...projects.location(id), ...(readOnly ? { readOnly } : {})}); }
         if (action === "discover") return json(roomCommand(record, catalog, { id: "discover", args: Object.fromEntries(url.searchParams) },liveConnections).result);
         if (action === "content") return json(roomCommand(record, catalog, { id: "content.list", args: Object.fromEntries(url.searchParams) }, liveConnections, contentCtx(id, url.origin)).result);
-        // TEMPORARY (the bridge, until piece E4 sends the tree): the flat scene
-        return action === "live" ? live(req, record) : json(flatOf(record.doc, catalog.editions));
+        // the scene of parts, as stored; the page derives its view (shared/scene-view.ts)
+        return action === "live" ? live(req, record) : json(record.doc);
       }
       if (req.method !== "POST") return method();
       if (action === "seen") return report(id, await body(req, LIVE.maxReportBytes));

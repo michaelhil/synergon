@@ -15,6 +15,7 @@ import { strict as assert } from "node:assert";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { readScene } from "./scene-read.ts";
 import { Browser, type Page } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
 
@@ -22,7 +23,7 @@ const temp = mkdtempSync(join(tmpdir(), "synergon-edit-path-"));
 const service = await serveRoom({ port: 0, dataDir: temp }), site = service.url.origin;
 const post = async (path: string, body: unknown) => (await fetch(site + path, { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1" }, body: JSON.stringify(body) })).json() as any;
 const { scene } = await post("/api/projects/command", { id: "demo.open", args: {} }), api = "/api/scenes/" + scene;
-const read = async () => (await (await fetch(site + api + "/state")).json()) as any;
+const read = async () => (await readScene(site + api + "/state")).view as any;
 const edit = async (id: string, args: object) => { const r = await post(api + "/command", { id, args }); assert(r.ok, id + " " + JSON.stringify(r)); return r.version as number; };
 const browser = await Browser.launch();
 
@@ -55,7 +56,7 @@ try {
   await still(page);
 
   // ---- the kept panel
-  const s0 = await read(), at = (id: string) => s0.instances.find((i: any) => i.id === id), label = (id: string) => at(id).label as string;
+  const s0 = await read(), at = (id: string) => s0.assets.find((i: any) => i.id === id), label = (id: string) => at(id).label as string;
   const chair = s0.people.find((p: any) => p.sit).seat as string, standing = s0.people.find((p: any) => p.stand);
   const edits: [string, string, object][] = [
     ["an unrelated object moved", "parts.move", { part: "display-a", x: at("display-a").x + .05 }],
@@ -208,8 +209,8 @@ try {
   const add = async () => { await page.evaluate("[...document.querySelectorAll('.rm-primary')].find(b => b.textContent === 'Add object').click()"); await until(page, "the library", "!!document.querySelector('.rm-library-form')", 5000);
     await page.evaluate("[...document.querySelectorAll('.rm-library-row')].find(b => /Video wall/i.test(b.textContent)).click()"); await page.evaluate("document.querySelector('.rm-library-form').requestSubmit()"); };
   const had = await read(); await add(); await revision(page, had.version + 1);
-  const added = (await read()).instances.find((i: any) => !had.instances.some((j: any) => j.id === i.id));
-  assert(added && added.x > 0 && added.y > 0 && added.x < had.room.width && added.y < had.room.depth && had.instances.every((i: any) => Math.hypot(i.x - added.x, i.y - added.y) > .3), "the added wall's place: " + JSON.stringify(added));
+  const added = (await read()).assets.find((i: any) => !had.assets.some((j: any) => j.id === i.id));
+  assert(added && added.x > 0 && added.y > 0 && added.x < had.room.width && added.y < had.room.depth && had.assets.every((i: any) => Math.hypot(i.x - added.x, i.y - added.y) > .3), "the added wall's place: " + JSON.stringify(added));
   await row(page, "Room envelope"); await add();
   await until(page, "the server's sentence", "/no free place/i.test(document.querySelector('.rm-notice:not([hidden])')?.textContent ?? '')", 8000);
   assert.equal((await read()).version, had.version + 1, "a refused object was added");

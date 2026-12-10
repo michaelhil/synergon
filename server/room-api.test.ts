@@ -3,9 +3,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NO_EDITIONS, type RoomCatalog, type RoomRelease, type RoomScene } from "../shared/room.ts";
+import { NO_EDITIONS, type RoomCatalog, type RoomRelease } from "../shared/room.ts";
+import type { SceneDoc } from "../shared/scene.ts";
 import { createRoomApi } from "./room-api.ts";
-import { ROOM_HISTORY } from "./room-model.ts";
+import { ROOM_HISTORY, sceneView } from "./room-model.ts";
 
 const station: RoomRelease = {
   id: "desk@1#aaa", label: "Fixture station", asset: "desk", version: "1", digest: "aaa",
@@ -24,6 +25,8 @@ const catalog: RoomCatalog = { editions: NO_EDITIONS,
   defaultPerson: () => ({ style: "clay", sex: "male", tone: "medium", glasses: false, headset: false, preset: null, body: {}, posture: "operating" }),
 };
 catalog.editions = testEditions(catalog);   // one release per build: a scene can lock what it places
+/** The view of a scene as this installation reads it (its assets and people in room coordinates). */
+const viewOf = (doc: SceneDoc) => sceneView(doc, catalog.editions);
 const dirs: string[] = [], servers: ReturnType<typeof createRoomApi>[] = [];
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), "synergon-room-test-")); dirs.push(dir);
@@ -36,8 +39,9 @@ function setup() {
     expect(response.status).toBe(200);
     const { scene: id } = await response.json() as { scene: string };
     const path = "scenes/" + id;
+    const state = async () => (await get(path + "/state")).json() as Promise<SceneDoc>;
     return {
-      id, path, state: async () => (await get(path + "/state")).json() as Promise<RoomScene>,
+      id, path, state, view: async () => viewOf(await state()),
       command: async (id: string, args = {}, expectedVersion?: number) =>
         (await post(path + "/command", { id, args, expectedVersion })).json() as Promise<any>,
       mcp: async (method: string, params = {}) => (await post(path + "/mcp", { jsonrpc: "2.0", method, params, id: 1 })).json() as Promise<any>,
@@ -59,12 +63,12 @@ describe("room workspace", () => {
     expect(index.workspaces.map((w: any) => w.name)).toEqual(["My workspace", "New layout"]);
     const tree = await (await app.get("workspaces/" + index.workspaces[0].id)).json() as any;
     expect(tree.projects.map((p: any) => [p.name, p.scenes.map((s: any) => s.name)])).toEqual([["Examples", ["Control room"]]]);
-    const demo = await (await app.get("scenes/" + tree.projects[0].scenes[0].id + "/state")).json() as RoomScene;
+    const demo = viewOf(await (await app.get("scenes/" + tree.projects[0].scenes[0].id + "/state")).json() as SceneDoc);
     const meta = await (await app.get(ws.path + "/meta")).json() as any;
     expect([meta.workspace.name, meta.project.name, meta.name]).toEqual(["New layout", "My project", "Scene 1"]);
-    expect(demo.instances.map(i => i.release)).toEqual([station.id, station.id, display.id, wall.id]);
+    expect(demo.assets.map(i => i.release)).toEqual([station.id, station.id, display.id, wall.id]);
     expect(demo.people[0]?.seat).toBe("station-a");
-    expect((await ws.state()).instances).toEqual([]);
+    expect((await ws.view()).assets).toEqual([]);
     expect((await ws.command("parts.add", { release: station.asset })).error.code).toBe("missing_release");
     expect((await ws.command("parts.add", { part: "left", release: station.id, pose: { J_missing: .3 } })).error.code).toBe("unknown_member");
     for (const instance of ["left", "right"]) expect((await ws.command("parts.add", { part: instance, release: station.id })).ok).toBe(true);
@@ -92,9 +96,9 @@ describe("room workspace", () => {
     expect((await ws.state()).version).toBe(4);
     app.restart();
     expect((await ws.command("undo", { version: replies[0].recorded })).ok).toBe(true);
-    let state = await ws.state();
-    expect(state.instances.map(i => [i.x, i.y])).toEqual([[0,0],[0,2]]);
-    expect(state.instances[0].pose.J_slide).toBe(.15);
+    let state = await ws.view();
+    expect(state.assets.map(i => [i.x, i.y])).toEqual([[0,0],[0,2]]);
+    expect(state.assets[0].pose.J_slide).toBe(.15);
     expect((await ws.command("undo", { version: replies[0].recorded })).ok).toBe(false);
     await ws.command("pose.set", { instance: "left", member: "J_slide", value: null });
     const swapped = await ws.command("parts.swap", { part: "left", release: wide.id });
@@ -103,7 +107,7 @@ describe("room workspace", () => {
     const old = await ws.command("undo", { version: 1 });
     expect(old.error.code).toBe("undo_unavailable");
     await ws.command("undo", { version: swapped.recorded });
-    state = await ws.state(); expect(state.instances[0].release).toBe(station.id);
+    state = await ws.view(); expect(state.assets[0].release).toBe(station.id);
   });
 
   test("known independent coordinates, seated eye and aim reference integrity", async () => {
@@ -124,15 +128,15 @@ describe("room workspace", () => {
     // a seat goes with the person in it, named in the reply; one undo brings both back
     const removal = await ws.command("parts.remove", { part: "a" });
     expect(removal.result.people).toMatchObject([{ id: "p" }]);
-    expect((await ws.state()).people).toEqual([]);
+    expect((await ws.view()).people).toEqual([]);
     await ws.command("undo", { version: removal.recorded });
     const before = await ws.state();
-    expect(before.people.map(p => p.seat)).toEqual(["a"]);
+    expect(viewOf(before).people.map(p => p.seat)).toEqual(["a"]);
     expect((await ws.command("parts.swap", { part: "a", release: display.id })).error.message).toContain("occupied seat");
     expect((await ws.command("person.set", { person: "p", aims: { look: "unknown" } })).ok).toBe(false);
     expect(await ws.state()).toEqual(before);
     await ws.command("person.set", { person: "p", aims: { look: null } });
-    expect((await ws.state()).people[0]?.state.aims).toEqual({ left_hand: { mode: "touch", target: "D_monitor" } });
+    expect((await ws.view()).people[0]?.state.aims).toEqual({ left_hand: { mode: "touch", target: "D_monitor" } });
   });
 
   test("deterministic retained-history boundary and stale guard after trimming", async () => {
@@ -155,15 +159,15 @@ describe("room workspace", () => {
     expect(rejected.ok).toBe(false);
     const reset=await ws.command("scene.reset",{});
     app.restart();
-    expect((await ws.state()).instances.map(i=>i.pose)).toEqual([{},{}]);
+    expect((await ws.view()).assets.map(i=>i.pose)).toEqual([{},{}]);
     expect((await ws.command("history.list")).result.entries[0].command).toBe("scene.reset");
     expect((await ws.command("undo",{version:reset.recorded})).ok).toBe(true);
     app.restart();
-    expect((await ws.state()).instances.map(i=>i.pose)).toEqual([{J_slide:0.2},{J_slide:0.7}]);
+    expect((await ws.view()).assets.map(i=>i.pose)).toEqual([{J_slide:0.2},{J_slide:0.7}]);
     const single=await ws.command("scene.reset",{instance:"left"});
     await ws.command("pose.set",{instance:"right",member:"J_slide",value:0.5});
     expect((await ws.command("undo",{version:single.recorded})).ok).toBe(true);
-    expect((await ws.state()).instances.map(i=>i.pose)).toEqual([{J_slide:0.2},{J_slide:0.5}]);
+    expect((await ws.view()).assets.map(i=>i.pose)).toEqual([{J_slide:0.2},{J_slide:0.5}]);
   });
 
   test("SSE snapshots on subscribe/reconnect and an agent can undo a browser edit", async () => {
@@ -173,7 +177,7 @@ describe("room workspace", () => {
     const scene = async (r: typeof reader) => {
       const text = new TextDecoder().decode((await r.read()).value);
       expect(text).toContain("event: snapshot");
-      return JSON.parse(text.split("event: snapshot")[1].split("data: ")[1]) as RoomScene;   // a first chunk also carries the viewer token
+      return JSON.parse(text.split("event: snapshot")[1].split("data: ")[1]) as SceneDoc & { undoable: boolean };   // a first chunk also carries the viewer token
     };
     expect((await scene(reader)).version).toBe(1);
     expect((await (await app.get(ws.path+"/meta")).json() as any).liveConnections).toBe(1);
@@ -183,14 +187,14 @@ describe("room workspace", () => {
     const list = (await ws.mcp("tools/list")).result.tools;
     expect(list.find((s: any) => s.name === "parts_move").inputSchema.properties.expectedVersion).toBeDefined();
     const move = await ws.command("parts.move", { part: "display", x: 1.5 });
-    expect((await scene(reader)).instances[0].x).toBe(1.5);
+    expect(viewOf(await scene(reader)).assets[0].x).toBe(1.5);
     const result = await ws.mcp("tools/call", { name: "undo", arguments: { version: move.recorded, expectedVersion: move.version } });
     expect(result.result.structuredContent.ok).toBe(true);
-    expect((await scene(reader)).instances[0].x).toBe(0);
+    expect(viewOf(await scene(reader)).assets[0].x).toBe(0);
     await reader.cancel();
     expect((await ws.command("discover")).result.liveConnections).toBe(0);
     const again = (await app.get(ws.path + "/live")).body!.getReader();
-    expect(await scene(again)).toEqual({ ...await ws.state(), undoable: true } as RoomScene);   // the scene, and whether Undo has something to take back
+    expect(await scene(again)).toEqual({ ...await ws.state(), undoable: true });   // the scene, and whether Undo has something to take back
     await again.cancel();
   });
 
@@ -204,7 +208,7 @@ describe("room workspace", () => {
     const unseat = await ws.command("person.remove", { person: "p" });
     await ws.command("parts.remove", { part: "desk" });
     expect((await ws.command("undo", { version: unseat.recorded })).ok).toBe(false);
-    expect((await ws.state()).people).toEqual([]);
+    expect((await ws.view()).people).toEqual([]);
     await ws.command("undo", { version: 4 });
     const changes = await Promise.all([1, 2].map(x => ws.command("parts.move", { part: "desk", x }, 5)));
     expect(changes.map(r => r.ok).sort()).toEqual([false, true]);
@@ -218,12 +222,15 @@ describe("room workspace", () => {
     try {
       const res = await missing.fetch(new Request("http://localhost/api/" + ws.path + "/state"));
       expect(res.status).toBe(200);
-      expect(((await res.json()) as RoomScene).instances[0]!.release).toBe(display.id);
+      // the scene as stored, and where the installation that reopens it reads its asset (`placed`, the server's view)
+      expect(((await res.json()) as SceneDoc).parts.display).toMatchObject({ is: "display@1" });
+      const placed = (await (await missing.fetch(new Request("http://localhost/api/" + ws.path + "/command", { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1" }, body: JSON.stringify({ id: "state" }) }))).json() as any).result.placed;
+      expect(placed.assets[0].release).toBe(display.id);
       const why = ((await (await missing.fetch(new Request("http://localhost/api/" + ws.path + "/meta"))).json()) as { readOnly?: string }).readOnly;
       expect([why, why]).toEqual([expect.stringContaining("This scene opens read-only"), expect.stringContaining("is not installed here")]);
       const edit = (await (await missing.fetch(new Request("http://localhost/api/" + ws.path + "/command", { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1" }, body: JSON.stringify({ id: "parts.move", args: { part: "display", x: 1 } }) }))).json()) as any;
       expect([edit.ok, edit.error?.code]).toEqual([false, "read_only"]);
-      expect((await ws.state()).instances[0].release).toBe(display.id);
+      expect((await ws.view()).assets[0].release).toBe(display.id);
     } finally { missing.close(); }
   });
 
@@ -233,14 +240,14 @@ describe("room workspace", () => {
     const first = await call({});
     expect(first.reset).toBe(false);
     const path = "scenes/" + first.scene;
-    const fresh = await (await app.get(path + "/state")).json() as RoomScene;
-    expect(fresh.instances.length).toBe(4);
-    const removed = await (await app.post(path + "/command", { id: "parts.remove", args: { part: fresh.instances.at(-1)!.id } })).json() as any;
+    const fresh = viewOf(await (await app.get(path + "/state")).json() as SceneDoc);
+    expect(fresh.assets.length).toBe(4);
+    const removed = await (await app.post(path + "/command", { id: "parts.remove", args: { part: fresh.assets.at(-1)!.id } })).json() as any;
     expect(removed.ok).toBe(true);
     const again = await call({ scene: first.scene });
     expect([again.scene, again.reset]).toEqual([first.scene, true]);
-    const reset = await (await app.get(path + "/state")).json() as RoomScene;
-    expect([reset.instances.length, reset.version]).toEqual([4, 2]);
+    const reset = viewOf(await (await app.get(path + "/state")).json() as SceneDoc);
+    expect([reset.assets.length, reset.version]).toEqual([4, 2]);
     expect((await (await app.get(path + "/meta")).json() as any).workspace.name).toBe("Demo");
     const demoWorkspace = (await (await app.get(path + "/meta")).json() as any).workspace.id;
     await call({});

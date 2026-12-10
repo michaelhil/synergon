@@ -9,7 +9,7 @@
 // The address, state, greeting and report logic is in room-content.ts; this file owns the DOM and the 3D side.
 import * as THREE from "three";
 import { LIVE, type SeenState } from "../../shared/room-content.ts";
-import type { RoomScene } from "../../shared/room.ts";
+import type { SceneView } from "../../shared/scene-view.ts";
 import {
   acceptMessage, FAST_TIMEOUTS, readableDetail, liveGuard, liveStartsOn, liveStorage, MessageGate, PROTOCOL, reportBody, ReportSchedule, resolveShows,
   ScreenStatus, TIMEOUTS, type ContentListResult, type Reports, type ResolvedShow,
@@ -364,7 +364,7 @@ export function mountLiveContent(o: LiveContentOptions) {
   const timeouts = LOCAL && new URLSearchParams(location.search).get("liveTimeouts") === "fast" ? FAST_TIMEOUTS : TIMEOUTS;
   const framed = (() => { try { return window.top !== window; } catch { return true; } })();
   const entries = new Map<string, Entry>(), listeners = new Set<() => void>();
-  let scene: RoomScene | undefined, list: ContentListResult | null = null, orbit: RoomOrbit | undefined;
+  let scene: SceneView | undefined, list: ContentListResult | null = null, orbit: RoomOrbit | undefined;
   let enabled = liveStartsOn(), disposed = false, offWhy: "closed" | null = null;
   // The crash guard: the previous page in this tab ended while showing live frames (a phone's browser ends a page that
   // uses too much memory and loads it again); this browser's switch goes off, and the status lines say why.
@@ -396,9 +396,9 @@ export function mountLiveContent(o: LiveContentOptions) {
     } catch { /* offline: the screens keep what they show */ }
   }
   const listEvery = setInterval(() => void fetchList(), FRAMES.listEveryMs);
-  function setScene(next: RoomScene) {
+  function setScene(next: SceneView) {
     scene = next;
-    const content = JSON.stringify(next.content ?? null), instances = next.instances.map(i => i.id + ":" + i.release).join(",");
+    const content = JSON.stringify(next.content ?? null), instances = next.assets.map(i => i.id + ":" + i.release).join(",");
     const changed = content !== lastContent || instances !== lastInstances;
     lastContent = content; lastInstances = instances;
     if (changed) { clearTimeout(listTimer); listTimer = setTimeout(() => void fetchList(), list ? FRAMES.listDebounceMs : 0); }

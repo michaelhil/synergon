@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { Browser } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
 import { buildRoomRelease } from "./room-dist.ts";
+import { readScene } from "./scene-read.ts";
 import { LIMITS } from "../server/limits.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "synergon-reconnect-"));
@@ -96,7 +97,7 @@ async function publicServer(): Promise<string> {
     let from = 0;      // every edit from an address of its own: the limits per visitor are not what is tested
     const send = async (path: string, body: unknown) => { from++; return await (await fetch("http://127.0.0.1:" + port + path, { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1", "x-forwarded-for": `10.1.${from}.1` }, body: JSON.stringify(body) })).json() as any; };
     const { scene } = await send("/api/projects/command", { id: "demo.open", args: {} }), path = "/api/scenes/" + scene;
-    const state = await (await fetch("http://127.0.0.1:" + port + path + "/state")).json() as any, item = state.instances.find((i: any) => i.id === "display-a");
+    const state = (await readScene("http://127.0.0.1:" + port + path + "/state")).view, item = state.byId.get("display-a")!;
     let n = 0; const move = async () => { const r = await send(path + "/command", { id: "parts.move", args: { part: item.id, x: item.x - .001 * ++n } }); assert(r.ok, JSON.stringify(r)); return r.version as number; };
     // in the plan: this is about the stream, not the picture
     const page = await browser.page("http://127.0.0.1:" + site.port + "/workspaces/" + scene + "#" + new URLSearchParams({ view: JSON.stringify({ mode: "plan", selected: null, member: null }) })); await page.viewport(1200, 800);
@@ -135,10 +136,10 @@ async function publicServer(): Promise<string> {
 try {
   const workspace = ((await (await fetch(service.url.origin + "/api/workspaces")).json()) as any).workspaces[0].id;
   const scene = ((await (await fetch(service.url.origin + "/api/workspaces/" + workspace)).json()) as any).projects[0].scenes[0].id, api = "/api/scenes/" + scene;
-  const state = async () => (await (await fetch(service!.url.origin + api + "/state")).json()) as any;
+  const state = async () => (await readScene(service!.url.origin + api + "/state")).view;
   const edit = async (id: string, args: object) => { const r = await post(api + "/command", { id, args }); assert(r.ok, JSON.stringify(r)); return r.version as number; };
   // a release that nothing in the scene uses, not known to the page when it opens
-  const used = new Set((await state()).instances.map((i: any) => i.release));
+  const used = new Set((await state()).assets.map(i => i.release));
   hidden = ((await (await fetch(service.url.origin + "/api/catalog")).json()) as any).releases.find((r: any) => !r.retained && !r.layer && !used.has(r.id) && r.kind === "display").id;
   const page = await browser.page(site + "/workspaces/" + scene); await page.viewport(1280, 860);
   const revision = (v: number, ms = 20_000) => page.waitFor(`document.querySelector('.rm-version')?.textContent === 'Revision ${v}'`, "revision " + v, ms);
@@ -147,7 +148,7 @@ try {
   await says("Live", 60_000);
   const shown = (id: string) => page.waitFor(`document.querySelector('.rv-orbit')?.dataset.objects?.split(' ').includes('${id}') && document.querySelector('.rv-stage').dataset.look === 'full'`, id + " drawn", 60_000);
   await shown("display-a");
-  const item = (await state()).instances.find((i: any) => i.id === "display-a");
+  const item = (await state()).byId.get("display-a")!;
   await revision(await edit("parts.move", { part: "display-a", x: item.x + .1 }));
   await page.waitFor("!document.querySelector('[title=\"Undo latest change\"]').disabled", "Undo offered");
 

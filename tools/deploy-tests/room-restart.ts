@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { serveFolder, type startBuiltServer } from "../dist.ts";
 import { verifySite } from "../deploy.ts";
 import type { RoomRelease } from "../../shared/room.ts";
+import { viewOf } from "../scene-read.ts";
 
 export async function verifyRoomRestart(out: string, start: typeof startBuiltServer) {
   const tmp = mkdtempSync(join(tmpdir(), "room-release-restart-"));
@@ -31,8 +32,9 @@ export async function verifyRoomRestart(out: string, start: typeof startBuiltSer
     const id: string = tree.projects.flatMap((p: {scenes:{id:string}[]}) => p.scenes)[0].id;
     const scene = await read("/api/scenes/" + id + "/state");
     const hosts: RoomRelease[] = (await read("/api/catalog")).releases;
-    const seated = scene.people.find((p: {seat?:string}) => p.seat !== undefined) as { id: string; seat: string };
-    const pin = hosts.find(r => r.id === scene.instances.find((i: {id:string}) => i.id === seated.seat).release)!;
+    const placed = viewOf(scene, hosts);
+    const seated = placed.people.find(p => p.seat !== undefined) as { id: string; seat: string };
+    const pin = hosts.find(r => r.id === placed.byId.get(seated.seat)!.release)!;
     const eye = async () => {
       const result = await (await fetch(server!.origin + "/api/scenes/" + id + "/command", {
         method: "POST", headers: { "x-synergon":"1", "content-type":"application/json" },

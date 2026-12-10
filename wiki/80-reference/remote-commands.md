@@ -26,7 +26,7 @@ tags: [reference, agents, mcp, commands, discovery]
 | What is in a workspace? | `GET /api/workspaces/{id}` → `{id,name,projects:[{id,name,scenes:[{id,name}]}]}` |
 | Where is a scene? | `GET /api/scenes/{scene}/meta` → name, revision, live viewers, workspace and project |
 | What do its screens show? | `GET /api/scenes/{scene}/content` (= `content.list`), [below](#live-screen-content) |
-| What is in a scene? | `GET /api/scenes/{scene}/state`; `GET /api/scenes/{scene}/discover?query=monitor` and `&instance=station-a` for exact member and joint IDs |
+| What is in a scene? | the `state` command: `scene` (the scene of parts as stored) and `placed: {assets, people}` (each in room coordinates, in walk order); `GET /api/scenes/{scene}/state` gives the scene of parts alone; `GET /api/scenes/{scene}/discover?query=monitor` and `&instance=station-a` for exact member and joint IDs |
 | Which commands and assets exist? | `GET /api/commands` (scene commands with schemas), `GET /api/projects/commands`, `GET /api/catalog` (installed asset releases) |
 
 ## Create and rename

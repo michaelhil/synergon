@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Browser, type Page } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
+import { readScene } from "./scene-read.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "synergon-people-families-"));
 const service = await serveRoom({ port: 0, dataDir: temp, example: "small" }), site = service.url.origin;
@@ -28,7 +29,7 @@ try {
     await page.call("Page.addScriptToEvaluateOnNewDocument", { source: "performance.setResourceTimingBufferSize(3000)" });
     await page.viewport(1280, 880);
     await page.call("Page.navigate", { url: `${site}/workspaces/${scene}?person_idle=0${query}` });
-    await settled(page, (await (await fetch(`${site}/api/scenes/${scene}/state`)).json() as any).people.length);
+    await settled(page, (await readScene(`${site}/api/scenes/${scene}/state`)).view.people.length);
     return page;
   };
   /** Everybody placed, with the textures the view needs, and nothing drawn any more. */

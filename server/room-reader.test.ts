@@ -11,7 +11,7 @@ import { NO_EDITIONS, type RoomCatalog, type RoomRelease, type RoomScene } from 
 import { contentShapeOk, LIVE, type SceneContent } from "../shared/room-content.ts";
 import type { SceneDoc } from "../shared/scene.ts";
 import { createRoomApi } from "./room-api.ts";
-import { parseRoom, storedRecord, roomCommand, type RoomRecord } from "./room-model.ts";
+import { flatOf, parseRoom, storedRecord, roomCommand, type RoomRecord } from "./room-model.ts";
 import { sceneShape } from "./project-package.ts";
 
 function release(asset: string, member: string, station: boolean): RoomRelease {
@@ -57,7 +57,7 @@ function installation() {
     tryRun: (id: string, args: object = {}) => post("projects/command", { id, args }),
     room: async (ws: string, id: string, args: object = {}) => (await ok("scenes/" + ws + "/command", { id, args })).result,
     tryRoom: (ws: string, id: string, args: object = {}) => post("scenes/" + ws + "/command", { id, args }),
-    state: async (ws: string) => (await api.fetch(new Request("http://localhost/api/scenes/" + ws + "/state"))).json() as Promise<RoomScene>,
+    state: async (ws: string) => (await api.fetch(new Request("http://localhost/api/scenes/" + ws + "/state"))).json() as Promise<SceneDoc>,
     /** Writes `content` into the stored scene as Release B would: one `content` history entry, a new revision. */
     writeContent(ws: string, content: unknown) {
       // a stored file's record holds the scene of parts under scene
@@ -138,7 +138,8 @@ test("a scene with a malformed content block opens, edits and keeps the block; a
   expect((await at.room(ws, "undo")).undone).toBe(opened.version + 1);
   expect((await at.room(ws, "undo")).undone).toBe(opened.version);
   expect("content" in (await at.state(ws))).toBe(false);
-  expect(() => sceneShape({ ...opened, content: malformed })).toThrow("Invalid live screen content");
+  // the project file's strict reader takes the scene as a package carries it (flat)
+  expect(() => sceneShape({ ...flatOf(opened, catalog.editions), content: malformed })).toThrow("Invalid live screen content");
 });
 
 test("export, import, named version, assessment save and replay of a scene with lighting and content", async () => {

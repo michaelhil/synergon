@@ -12,9 +12,11 @@ import { readRoomViewLink } from './room-camera-state.ts';
 import { createConnection } from './live-connection.ts';
 import { DEMO_WORKSPACE, firstNote, forgetScene, hierarchy, lastScene, openDemo, rememberScene, rememberWorkspace, type Place } from './hierarchy.ts';
 import { cctColour } from '../../shared/light-colour.ts';
-import { effectiveLighting, hasRole, PERSON_SELECTION, ROOM_PEOPLE_MAX, seatedAt, type RoomInstance, type RoomJoint, type RoomLighting, type RoomPerson, type RoomPoint, type RoomRef, type RoomRelease, type RoomScene } from '../../shared/room.ts';
+import { effectiveLighting, hasRole, PERSON_SELECTION, ROOM_PEOPLE_MAX, seatedAt, type RoomInstance, type RoomJoint, type RoomLighting, type RoomPerson, type RoomPoint, type RoomRef, type RoomRelease } from '../../shared/room.ts';
+import { catalogBuilds, doorOf, view as viewOf, windowOf, type SceneView } from "../../shared/scene-view.ts";
+import { room as roomOfDoc, type SceneDoc } from "../../shared/scene.ts";
 import { footprint } from '../../shared/room-geometry.ts';
-import { openingSpan, scaleOutline } from '../../shared/room-shape.ts';
+import { resizeRoom, roomMinimum, type RoomPatch } from '../../shared/room-shape.ts';
 import { personControls, roomOperatorControls } from './room-operator-controls.ts';
 import { embeddable, frameAddress, type AppSource, type SceneContent } from '../../shared/room-content.ts';
 import { liveStorage, screenKey, siteLabel } from './room-content.ts';
@@ -28,8 +30,8 @@ interface Receipt<T> { ok: boolean; version: number; recorded: number | null; re
 interface Distance { metres: number; from: RoomRef & { point: RoomPoint }; to: RoomRef & { point: RoomPoint } }
 interface Span { metres: number; edges: [string, string] }
 interface Clearance extends Span { opening: Span }
-/** A scene of the live stream. `undoable`: whether something can be undone. */
-type Snapshot = RoomScene & { undoable?: boolean };
+/** A scene of the live stream: the scene of parts, as stored (the page derives its view). `undoable`: whether something can be undone. */
+type Snapshot = SceneDoc & { undoable?: boolean };
 /** A release's kind in words (the library, the object list). */
 const kindLabel = (r: RoomRelease) => r.kind === 'station' ? 'Operator station' : r.kind === 'desk' ? (hasRole(r, 'operator') ? 'Operator desk' : 'Desk') : r.kind === 'equipment' ? 'Cabling equipment' : r.kind === 'furniture' ? 'Furniture' : 'Display';
 const shortRelease = (release: RoomRelease) => release.label + ' · v' + release.version + (release.retained ? ' (earlier build)' : '');
@@ -80,7 +82,7 @@ export async function startRoomApp() {
         startButton('Open demo', link('Homepage', '/', 'rm-link')));
       return;
     }
-    const [scene, { releases }, where, isPublic] = await Promise.all([request<RoomScene>(apiRoot(id) + '/state'), request<{ releases: RoomRelease[] }>(API + '/catalog'),
+    const [scene, { releases }, where, isPublic] = await Promise.all([request<SceneDoc>(apiRoot(id) + '/state'), request<{ releases: RoomRelease[] }>(API + '/catalog'),
       request<Omit<Place, 'scene'> & { readOnly?: string }>(apiRoot(id) + '/meta'), publicSite()]);
     // A demo scene is never the "last scene" and never joins the browser's list of workspaces.
     const demo = where.workspace.id === DEMO_WORKSPACE;
@@ -98,8 +100,8 @@ export async function startRoomApp() {
 
 /** A spot for a new standing person: the free floor nearest the room's centre on a 0.25 m grid, at least 0.6 m from every
  *  asset's footprint and every other person. */
-function freeSpotIn(scene: RoomScene, releases: Map<string, RoomRelease>) {
-  const { width, depth } = scene.room, boxes = scene.instances.flatMap(i => { const r = releases.get(i.release); return r ? [footprint(i, r).vertices] : []; });
+function freeSpotIn(scene: SceneView, releases: Map<string, RoomRelease>) {
+  const { width, depth } = scene.room, boxes = scene.assets.flatMap(i => { const r = releases.get(i.release); return r ? [footprint(i, r).vertices] : []; });
   const clear = (x: number, y: number) => boxes.every(v => { const xs = v.map(p => p[0]), ys = v.map(p => p[1]);
     return Math.hypot(Math.max(0, Math.min(...xs) - x, x - Math.max(...xs)), Math.max(0, Math.min(...ys) - y, y - Math.max(...ys))) > .6; })
     && scene.people.every(p => !p.stand || Math.hypot(p.stand.x - x, p.stand.y - y) > .6);
@@ -112,8 +114,11 @@ function freeSpotIn(scene: RoomScene, releases: Map<string, RoomRelease>) {
 /** `readOnly`: why the scene opens read-only (a release it names does not verify on this installation). The page is then for
  *  viewing only: no edit is sent (the server refuses them too), the panel's controls and undo are off, nothing in the view can be
  *  dragged into a new place or pose (a drag pans the plan); the scene can still be looked at from every side, in plan and 3D, and selected. */
-function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPublic: boolean, demo: boolean, readOnly?: string) {
-  let scene = first, selected: string | null = null, member = '', tab: PanelTab = 'layout', library = false;
+function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic: boolean, demo: boolean, readOnly?: string) {
+  /** The scene's view (shared/scene-view.ts), derived from the scene of parts the server sends, each lock entry standing for
+   *  the build the served catalogue lists its release under, as the server reads it. Drafts (a slider's step) derive their own. */
+  const viewFrom = (d: SceneDoc) => viewOf(d, catalogBuilds(releases));
+  let doc = first, scene = viewFrom(first), selected: string | null = null, member = '', tab: PanelTab = 'layout', library = false;
   let mode: 'plan' | '3d' = 'plan', measurementToken = 0, chosenRelease = releases.find(r => !r.retained)?.id ?? '', newLabel = '';
   /** Which apps, views and screens live content offers (they come after the page). */
   let listShape = '';
@@ -125,18 +130,18 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   const api = apiRoot(scene.id), byRelease = new Map(releases.map(r => [r.id, r]));
   const expanded = new Set<string>(), chosenJoints = new Map<string, string>();
   const from: RoomRef = { instance: '', member: 'floor' }, to: RoomRef = { instance: '', member: 'floor' };
-  const current = () => scene.instances.find(i => i.id === selected);
+  const current = () => scene.assets.find(i => i.id === selected);
   /** Whether a placed asset is drawn in this browser now (cabling equipment only while the cabling view is on). */
   const shown = (i: RoomInstance) => shownRelease(byRelease.get(i.release), view.layers());
   /** The scene as listed in this browser: without the assets of a layer that is off. */
-  const listed = () => scene.instances.some(i => !shown(i)) ? { ...scene, instances: scene.instances.filter(shown) } : scene;
+  const listed = () => scene.assets.some(i => !shown(i)) ? { ...scene, assets: scene.assets.filter(shown) } : scene;
   const pane = h('aside', 'rm-panel'); pane.id = 'room-controls'; pane.setAttribute('aria-label', 'Scene panel');
   // the panel folds away and back by a tab on its edge (and by a click on its edge, wirePanel)
   const hide = iconAction('Collapse panel', () => {}, 'back'), open = iconAction('Open scene panel', () => {}, 'next');
   hide.classList.add('rm-edge-tab', 'rm-hide'); open.classList.add('rm-edge-tab', 'rm-reopen'); open.setAttribute('aria-controls', pane.id);
   const resize = h('div', 'rm-grip');
   // Workspace, project and scene, then the view's scope (whole scene or one asset): one line of menus at the panel's top.
-  const selector = hierarchy({ place: 'editor', here: where, renamed: s => { if (s.id === scene.id) { scene = { ...scene, name: s.name }; document.title = s.name + ' · Synergon'; } } });
+  const selector = hierarchy({ place: 'editor', here: where, renamed: s => { if (s.id === scene.id) { doc = { ...doc, name: s.name }; scene = { ...scene, name: s.name }; document.title = s.name + ' · Synergon'; } } });
   const home=brand();home.classList.add('rm-home-symbol');
   const scroll = h('div', 'rm-scroll'), stage = h('div', 'room-viewport'), live = h('span', 'rm-live', 'Connecting');
   // the drawing has no heading or footer bar (all its height is the view): its scope, help and status live in the panel
@@ -183,7 +188,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     onSelect: (id, part, additional) => { pickComponent(id, part, additional); },
     // view-only: no handle to drag a joint by
     onAdjust: readOnly ? undefined : (id,values,version) => {
-      const item=scene.instances.find(i=>i.id===id), release=item && byRelease.get(item.release);
+      const item=scene.assets.find(i=>i.id===id), release=item && byRelease.get(item.release);
       const assumed=release?.joints.some(j=>j.assumed && j.locked && Object.hasOwn(values,j.id));
       void write('pose.apply',{instance:id,values,...(assumed?{allowAssumed:true}:{})},version);
     },
@@ -249,11 +254,11 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
         shaded: () => view.designShaded(), shade: on => { view.setDesignShaded(on); store('synergon.designLook', on ? 'colours' : 'badges'); },
         picked: designPicked, focused: () => view.focusedAsset(),
         // the objects of a layer that is off (cabling equipment): not drawn, so without a badge
-        hidden: () => ({ ids: new Set(scene.instances.filter(i => !shown(i)).map(i => i.id)), show: () => workspaceTools.showCabling(true) }),
+        hidden: () => ({ ids: new Set(scene.assets.filter(i => !shown(i)).map(i => i.id)), show: () => workspaceTools.showCabling(true) }),
         choose: id => {
           if (id === ROOM_OBJECT) { choose(null); return; }
           // an object of a layer that is off (cabling equipment): its layer is shown, so that what is picked can be seen
-          const release = byRelease.get(scene.instances.find(i => i.id === id)?.release ?? '');
+          const release = byRelease.get(scene.assets.find(i => i.id === id)?.release ?? '');
           if (release?.layer === CABLING && !view.layers().has(CABLING)) workspaceTools.showCabling(true);
           choose(id);
         } });
@@ -266,7 +271,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   function designPicked(): string | null {
     const id = docked?.instance ?? (selected?.startsWith(PERSON_SELECTION) ? null : selected ?? view.focusedAsset());
     if (id === null && selected?.startsWith(PERSON_SELECTION)) return null;
-    return id && scene.instances.some(i => i.id === id) ? id : ROOM_OBJECT;
+    return id && scene.assets.some(i => i.id === id) ? id : ROOM_OBJECT;
   }
   /** Design mode's review, for the panels that show a part or a focused asset: its head and the objects up to the picked one
    *  (before the card), and the objects after it. */
@@ -282,7 +287,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   const fitPopouts=new ResizeObserver(()=>{for (const frame of popouts.keys()) placeFloatingCard(frame);});
   fitPopouts.observe(drawing);
   let primaryPopup:HTMLElement|undefined;
-  let poseGesture:{card:HTMLElement;accept:(next:RoomScene)=>void;cancel:()=>void}|undefined;
+  let poseGesture:{card:HTMLElement;accept:(next:SceneView)=>void;cancel:()=>void}|undefined;
   function poseGestureFor(item:RoomInstance,part:string,popup?:HTMLElement):BeginPoseGesture {
     return (card,joints,reset)=>{
       poseGesture?.cancel();
@@ -299,8 +304,8 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
           if (replacement) replaceComponentCard(card.parentElement!,replacement);
         }
       }
-      const active={card,cancel:()=>stop(true),accept:(next:RoomScene)=>{
-        const target=next.instances.find(i=>i.id===item.id && i.release===item.release);
+      const active={card,cancel:()=>stop(true),accept:(next:SceneView)=>{
+        const target=next.assets.find(i=>i.id===item.id && i.release===item.release);
         if (target && signature(target)===initial) return;
         // accept() will rebuild this card from the new authoritative snapshot.
         stop(!committing,false);
@@ -348,7 +353,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   }
   // Layout and body drags only preview locally. Save once on release against the starting revision.
   let cancelLayoutDrag:(()=>void)|undefined;
-  function sceneSlider(f:SliderSpec, key:string, save:(value:number)=>Promise<boolean>, change:(draft:RoomScene,n:number)=>void, preview?:(n:number)=>void) {
+  function sceneSlider(f:SliderSpec, key:string, save:(value:number)=>Promise<boolean>, change:(draft:SceneView,n:number)=>SceneView|void, preview?:(n:number)=>void) {
     /** back to the scene as saved */
     const restore=()=>{view.clearPosePreview();view.setScene(scene,releases);};
     const field=sliderRow(f,save,(read,reset)=>{
@@ -365,7 +370,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
           if(!frame && cancelLayoutDrag===cancel)frame=requestAnimationFrame(()=>{
             frame=0;if(!field.row.isConnected){cancel();return;}
             if(preview){preview(read());return;}
-            const draft=structuredClone(scene);change(draft,read());view.setScene(draft,releases,true);
+            const draft=viewFrom(structuredClone(doc));view.setScene(change(draft,read()) ?? draft,releases,true);
           });
         },
         commit(){
@@ -399,7 +404,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     return panel;
   }
   function cardFor(instance:string, part:string, popup?:HTMLElement):HTMLElement|null {
-    const item=scene.instances.find(i=>i.id===instance), release=item && byRelease.get(item.release);
+    const item=scene.assets.find(i=>i.id===instance), release=item && byRelease.get(item.release);
     if (!item || !release) return null;
     const base=scene.version;      // (a card is built anew at every change of the scene, except while someone types in it)
     const close=()=>{if (popup) clearPopup(popup);else {docked=null;choose(instance);}};
@@ -447,7 +452,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   }
   function pickComponent(id:string|null,part?:string,additional=false) {
     if (id?.startsWith(PERSON_SELECTION)) { if (shell.classList.contains('rm-panel-closed')) open.click(); choose(id); return; }
-    const item=scene.instances.find(i=>i.id===id);
+    const item=scene.assets.find(i=>i.id===id);
     if (!item || !part || !hasInspector(item,part)) {choose(id);return;}
     if (additional || shell.classList.contains('rm-panel-closed')) {
       selected=item.id;member=part;view.select(item.id,part);openPopup(item.id,part,additional);return;
@@ -511,11 +516,12 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   async function reached(version: number) {
     if (version > scene.version && channel.state().connected)
       await new Promise<void>(done => { const go = () => { if (scene.version >= version) end(); }, end = () => { clearTimeout(timer); waiting.delete(go); done(); }, timer = setTimeout(end, 400); waiting.add(go); });
-    if (version > scene.version) await receive({ ...await request<RoomScene>(api + '/state'), undoable: true });   // an edit of this page brought it there
+    if (version > scene.version) await receive({ ...await request<SceneDoc>(api + '/state'), undoable: true });   // an edit of this page brought it there
   }
   /** A scene from the server. After a release of the server it can hold an asset this page's catalogue does not know yet. */
   async function receive(next: Snapshot) {
-    if (next.version >= scene.version && next.instances.some(i => !byRelease.has(i.release))) {
+    // a lock entry whose release no build of the catalogue lists, or an asset whose build it does not know
+    if (next.version >= scene.version && (next.lock.some(p => !releases.some(r => r.releases?.includes(p.digest))) || viewFrom(next).assets.some(i => !byRelease.has(i.release)))) {
       const { releases: now } = await request<{ releases: RoomRelease[] }>(API + '/catalog');
       releases.splice(0, releases.length, ...now);
       for (const r of now) byRelease.set(r.id, r);
@@ -536,9 +542,9 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     if (next.version === scene.version) updateUndo(can);
     // A rename and live lighting values (a simulation's) keep the revision: take the name and the lighting only.
     if (next.version === scene.version) {
-      if (next.name !== scene.name) { scene = { ...scene, name: next.name }; selector.scene(next.name); document.title = next.name + ' · Synergon'; }
+      if (next.name !== scene.name) { doc = { ...doc, name: next.name }; scene = { ...scene, name: next.name }; selector.scene(next.name); document.title = next.name + ' · Synergon'; }
       if (JSON.stringify(next.lighting) !== JSON.stringify(scene.lighting)) {
-        scene = { ...scene, lighting: next.lighting }; view.setScene(scene, releases); lightingChanged();
+        doc = { ...doc, lighting: next.lighting }; scene = { ...scene, lighting: next.lighting }; view.setScene(scene, releases); lightingChanged();
         if (selected === null) afterTyping(scroll, renderPanel);
       }
       return;
@@ -546,8 +552,8 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     if (JSON.stringify(next.lighting) !== JSON.stringify(scene.lighting)) queueMicrotask(lightingChanged);
     if (undoNoticeAt !== null && next.version > undoNoticeAt) { notice.hidden = true; undoNoticeAt = null; }
     cancelLayoutDrag?.();
-    scene = next;
-    poseGesture?.accept(next);
+    doc = next; scene = viewFrom(next);
+    poseGesture?.accept(scene);
     if (selected && !current() && !selectedPerson()) { selected = null; member = ''; }
     if (member && !hasInspector(current(),member)) member='';
     for (const [frame, ref] of [...popouts]) {
@@ -559,7 +565,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
         if(latest)replaceComponentCard(frame,latest);
       });
     }
-    if (docked && !hasInspector(scene.instances.find(i=>i.id===docked!.instance),docked.part)) docked=null;
+    if (docked && !hasInspector(scene.assets.find(i=>i.id===docked!.instance),docked.part)) docked=null;
     view.setScene(scene, releases); view.select(selected, member || undefined); afterTyping(scroll,renderPanel); workspaceTools.refresh(); updateUndo(can);
     for (const go of [...waiting]) go();
   }
@@ -664,7 +670,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       if (release) { const d = designTop(), card = inspect(item,release,true); for (const n of card) n.classList.toggle('dm-card', d.top.length > 0); scroll.replaceChildren(...d.top, ...card, ...d.rest); }
     } else if (library) scroll.replaceChildren(libraryPanel());
     else {
-      const places = listed().instances.map(i => [i.id, i.label, i.release]), crowd = scene.people.map(p => [p.id, p.label, p.seat, !!p.stand]);
+      const places = listed().assets.map(i => [i.id, i.label, i.release]), crowd = scene.people.map(p => [p.id, p.label, p.seat, !!p.stand]);
       // design mode: the review in place of the list of objects, the picked object's card after its fold in the review
       const design = view.layers().has(DESIGN) ? designPanel ?? null : undefined;
       if (design === null) void loadDesign();
@@ -673,7 +679,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       const list = design !== undefined ? keep('objects', ['design'], () => [h('div', 'rm-section dm-add', addObject('rm-text-action'))]) : keep('objects', [places, selected], () => {
         const rows = h('div', 'rm-object-list');
         rows.append(objectRow('room', 'Room envelope', '', selected === null, () => choose(null)));
-        for (const item of listed().instances) {
+        for (const item of listed().assets) {
           const asset = byRelease.get(item.release);
           rows.append(objectRow(asset?.kind ?? 'display', item.label, asset?.label ?? '', selected === item.id, () => choose(item.id)));
         }
@@ -683,7 +689,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       const people = keep('people', [places, crowd, selected, member], () => {
         const rows = h('div', 'rm-object-list');
         for (const p of scene.people) {
-          const host = p.seat !== undefined ? scene.instances.find(i => i.id === p.seat) : undefined;
+          const host = p.seat !== undefined ? scene.assets.find(i => i.id === p.seat) : undefined;
           rows.append(objectRow('person', p.label, host ? 'Seated at ' + host.label : 'Standing', host ? selected === host.id && member === '@operator' : selected === PERSON_SELECTION + p.id,
             () => host ? choose(host.id, '@operator') : choose(PERSON_SELECTION + p.id)));
         }
@@ -692,7 +698,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       });
       const item = current(), release = item && byRelease.get(item.release), standing = selectedPerson();
       // what the targets and seats in a person's controls are chosen from
-      const { width, depth, height } = scene.room, around = [scene.instances.map(i => [i.id, i.label, i.release]), crowd, width, depth];
+      const { width, depth, height } = scene.room, around = [scene.assets.map(i => [i.id, i.label, i.release]), crowd, width, depth];
       const last = standing ? keep('chosen', ['person', standing, around], () => [personPanel(standing)])
         : item && release ? keep('chosen', ['object', item, member, seatedAt(scene, item.id), around, height, chosenJoints.get(item.id), view.lampCount(item.id), scene.lighting, scene.content, listShape],
           () => { clearanceAt = -1; return inspect(item, release); })
@@ -742,7 +748,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     }
     const asset = byRelease.get(chosenRelease)!;
     const base = asset.kind === 'station' ? 'Station' : asset.kind === 'desk' ? 'Desk' : asset.kind === 'equipment' || asset.kind === 'furniture' ? asset.label : 'Display';
-    let no = 1; while (scene.instances.some(i => i.label === base + ' ' + no)) no++;
+    let no = 1; while (scene.assets.some(i => i.label === base + ' ' + no)) no++;
     const automaticName = base + ' ' + no;
     const input = h('input'); input.type = 'text'; input.maxLength = 80; input.value = newLabel; input.placeholder = automaticName;
     input.dataset.focus = 'library-label'; input.addEventListener('input', () => { newLabel = input.value; });
@@ -754,7 +760,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       // Keep this identity across a retry if the first reply was interrupted.
       addId ||= 'item-' + crypto.randomUUID();
       const id = addId, before = scene.version;
-      if (scene.instances.some(i => i.id === id) || await write('parts.add', { part: id, label: newLabel.trim() || automaticName, release: asset.id }, before)) {
+      if (scene.assets.some(i => i.id === id) || await write('parts.add', { part: id, label: newLabel.trim() || automaticName, release: asset.id }, before)) {
         addId = ''; newLabel = ''; library = false;
         // cabling equipment is drawn only in the cabling view: show it, so that what was added can be seen
         if (asset.layer === CABLING && !view.layers().has(CABLING)) workspaceTools.showCabling(true);
@@ -767,33 +773,32 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   function roomProperties() {
     const { room } = scene;
     const dims = h('div','rm-slider-list');
+    /** A step of a room slider: the room resized as room.set resizes it (resizeRoom), drawn from a draft of the scene; a size
+     *  the server would refuse keeps the room as it is. */
+    const resized=(patch:RoomPatch)=>{const d=structuredClone(doc),r=resizeRoom(roomOfDoc(d),patch);if('room' in r)d.parts.room=r.room;return viewFrom(d);};
     for(const key of ['width','depth','height'] as const) {
-      // a rectangle's width cannot go below its openings; an outline's box scales, and the server says when an opening no longer fits
-      const value=room[key], low=key==='width'&&!room.outline?Math.max(...[room.door,room.window].map(o=>!o?0:o.wall===undefined||o.wall===0?o.offset+o.width:o.wall===2?o.width:0),.01):.01;
+      // the width and depth stop at the smallest size that keeps every opening on its wall (roomMinimum, as resizeRoom judges it)
+      const value=room[key], low=key==='height'?.01:Math.max(roomMinimum(room,key==='width'?0:1),.01);
       dims.append(sceneSlider({key,label:{width:'Width',depth:'Depth',height:'Height'}[key],value,unit:'m',step:.01,
-        low,high:Math.max(low+.01,2*value),min:key==='width'?low:undefined},'room',
-        n=>write('room.set',{[key]:n},shownAt),(draft,n)=>{
-          const r=draft.room;
-          if(r.outline&&key!=='height')r.outline=scaleOutline(r.outline,[r.width,r.depth],key==='width'?[n,r.depth]:[r.width,n]);
-          r[key]=n;
-        }));
+        low,high:Math.max(low+.01,2*value),min:key==='height'?undefined:low},'room',
+        n=>write('room.set',{[key]:n},shownAt),(_,n)=>resized({[key]:n})));
     }
     if(room.outline)dims.append(h('p','rm-help',room.outline.length+' walls · width and depth are the outline\u2019s box and scale it'));
     const shell=section('Room dimensions',dims);
-    for(const [key,name] of [['door','Doorway'],['window','Window']] as const) {
-      const opening=room[key], span=openingSpan(room,key);
-      if(!opening||!span)continue;   // a room without a window
-      const sliders=h('div','rm-slider-list'), wall=span.wall.name.replace(/^./,c=>c.toUpperCase())+' wall';
+    // the first door and the first window (a room holds one of each until the drawings read every opening)
+    for(const opening of [doorOf(scene),windowOf(scene)]) {
+      if(!opening)continue;   // a room without a window
+      const key=opening.kind, name=key==='door'?'Doorway':'Window', offset=opening.from;
+      const sliders=h('div','rm-slider-list'), wall=opening.wall.name.replace(/^./,c=>c.toUpperCase())+' wall';
       for(const axis of ['offset','width'] as const){
         const low=axis==='offset'?0:Math.min(.01,opening.width);
-        const high=span.wall.length-opening[axis==='offset'?'width':'offset'];
-        sliders.append(sceneSlider({key:axis,label:axis==='offset'?'Offset':'Width',value:opening[axis],unit:'m',step:.01,
+        const high=opening.wall.length-(axis==='offset'?opening.width:offset);
+        sliders.append(sceneSlider({key:axis,label:axis==='offset'?'Offset':'Width',value:axis==='offset'?offset:opening.width,unit:'m',step:.01,
           low,high,min:axis==='offset'?0:undefined,max:high},'room/'+key,
-          n=>write('room.set',{openings:{[opening.id!]:{[axis]:n}}},shownAt),(draft,n)=>{draft.room[key]![axis]=n;}));
+          n=>write('room.set',{openings:{[opening.id]:{[axis]:n}}},shownAt),(_,n)=>resized({openings:{[opening.id]:{[axis]:n}}})));
       }
-      // a rectangle's openings are measured from the west corner; an outline's along the wall from its first corner
-      const origin=room.outline||opening.wall!==undefined?'offset along the wall, counter-clockwise':'offset from west corner';
-      shell.append(details('room/'+key,name,[h('p','rm-help',wall+' · '+origin),sliders],metres(opening.width)));
+      // an opening is measured along its wall from the wall's first corner
+      shell.append(details('room/'+key,name,[h('p','rm-help',wall+' · offset along the wall, counter-clockwise'),sliders],metres(opening.width)));
     }
     return [shell, lightingProperties()];
   }
@@ -864,8 +869,8 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       placement.append(sceneSlider({key,label:turn?'Turn':key.toUpperCase(),value:item[key],unit:turn?'°':'m',step:turn?1:.01,
         low:turn?-180:0,high:turn?180:scene.room[key==='x'?'width':'depth']},prefix+'placement',
         n=>write('parts.move',{part:item.id,[key]:n},shownAt),
-        (draft,n)=>{draft.instances.find(i=>i.id===item.id)![key]=n;},
-        n=>{const now=scene.instances.find(i=>i.id===item.id);if(now)view.previewPlacement({...now,[key]:n});}));
+        (draft,n)=>{draft.assets.find(i=>i.id===item.id)![key]=n;},
+        n=>{const now=scene.assets.find(i=>i.id===item.id);if(now)view.previewPlacement({...now,[key]:n});}));
     }
     const inspector = section('Placement', placement);
     const controls = h('div', 'rm-detail-group');
@@ -1243,7 +1248,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
       form.append(sceneSlider({key:String(index),label,unit:units,value:values[index]*scale,low,high,min:low,max:high,
         step:Math.min(angular ? .1 : .001,(high-low)/200||1)},item.id+'/joint/'+joint.id,
         n=>write('pose.set',{instance:item.id,member:joint.id,...(joint.locked && joint.assumed?{allowAssumed:true}:{}),value:next(n)},shownAt),
-        (draft,n)=>{draft.instances.find(i=>i.id===item.id)!.pose[joint.id]=next(n);},
+        (draft,n)=>{draft.assets.find(i=>i.id===item.id)!.pose[joint.id]=next(n);},
         n=>view.previewPose(item.id,{[joint.id]:next(n)})));
     });
     const reset = action('Restore neutral position', () => void write('pose.set', { instance: item.id, member: joint.id, value: null }), undefined, 'rm-text-action');
@@ -1253,7 +1258,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   function describeEdge(edge: string) {
     const [id, side] = edge.split('/');
     if (id === 'door') return 'Door ' + (side ?? '').replaceAll('-', ' ');
-    const item = scene.instances.find(i => i.id === id);
+    const item = scene.assets.find(i => i.id === id);
     return (item?.label ?? id) + ' · ' + (side ?? '').replaceAll('.', ' ').replaceAll('-', ' ');
   }
   function readClearance(item: RoomInstance, target: HTMLElement) {
@@ -1271,13 +1276,13 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   }
   function measurePanel() {
     const panel = h('div', 'rm-section', h('h2', 'rm-heading', 'Point to point'));
-    if (!scene.instances.length) {
+    if (!scene.assets.length) {
       panel.append(h('p', 'rm-help', 'Add an object to measure its points and doorway clearance.'), action('Add object', () => { tab = 'layout'; addId = ''; library = true; renderPanel(); }, 'plus', 'rm-primary'));
       return panel;
     }
-    const first = current() ?? scene.instances[0], second = scene.instances.find(i => i.id !== first.id) ?? first;
+    const first = current() ?? scene.assets[0], second = scene.assets.find(i => i.id !== first.id) ?? first;
     const resolve = (ref: RoomRef, fallback: RoomInstance, allowEye: boolean) => {
-      const item = scene.instances.find(i => i.id === ref.instance) ?? fallback;
+      const item = scene.assets.find(i => i.id === ref.instance) ?? fallback;
       const release = byRelease.get(item.release);
       const points = (release?.members ?? []).filter(m => m.id !== 'floor').map(m => ({ value: m.id, label: m.label }));
       const choices = [{ value: 'floor', label: 'Floor anchor' }, ...points];
@@ -1287,7 +1292,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
     };
     const endpoint = (ref: RoomRef, label: string, fallback: RoomInstance, eye: boolean) => {
       const choices = resolve(ref, fallback, eye);
-      const instance = select(label + ' object', scene.instances.map(i => ({ value: i.id, label: i.label })), ref.instance);
+      const instance = select(label + ' object', scene.assets.map(i => ({ value: i.id, label: i.label })), ref.instance);
       const point = select(label + ' point', choices, ref.member);
       instance.onchange = () => { ref.instance = instance.value; ref.member = 'floor'; renderPanel(); };
       point.onchange = () => { ref.member = point.value; renderPanel(); };
@@ -1310,7 +1315,7 @@ function editor(first: RoomScene, releases: RoomRelease[], where: Place, isPubli
   if (demo) view.setDisplay({ ...view.display(), lighting: 'lamps' });
   // The cabling view switched (room-workspace-tools.ts): an asset it hides is no longer selected or focused.
   drawing.addEventListener('rv-layers', () => {
-    const focused = scene.instances.find(i => i.id === view.focusedAsset());
+    const focused = scene.assets.find(i => i.id === view.focusedAsset());
     if (focused && !shown(focused)) void focusAsset(null);
     const chosen = current();
     if (chosen && !shown(chosen)) { for (const [frame, ref] of [...popouts]) if (ref.instance === chosen.id) clearPopup(frame); choose(null); }

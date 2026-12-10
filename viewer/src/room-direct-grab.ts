@@ -7,7 +7,7 @@ import { projectedGrab, type GrabAxis, type GrabJoint } from "./direct-grab.ts";
 import type { Drawing } from "./room-plan-renderer.ts";
 
 export function roomDirectGrab(d:Drawing,hit:Intersection<Mesh>,camera:Camera,width:number,height:number) {
-  const instance=d.scene.instances.find(i=>i.id===d.selected);
+  const instance=d.scene.assets.find(i=>i.id===d.selected);
   const model=instance && d.models.get(instance.id);
   if (!model || !instance || !d.member || hit.object.userData.roomInstance!==model.id) return null;
   const member=model.release.members.find(m=>m.id===d.member);
@@ -58,7 +58,7 @@ export function roomDirectGrab(d:Drawing,hit:Intersection<Mesh>,camera:Camera,wi
       return changed;
     },
     restore(scene=d.scene) {
-      const item=scene.instances.find(i=>i.id===instance.id && i.release===instance.release);
+      const item=scene.assets.find(i=>i.id===instance.id && i.release===instance.release);
       if (item) for (const [id,state] of states) state.show(item.pose[id] ?? state.neutral);
     },
   };

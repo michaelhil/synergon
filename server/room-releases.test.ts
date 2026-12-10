@@ -301,7 +301,10 @@ describe("a store", () => {
     const made = await post("projects/command", { id: "workspace.create", args: { template: "demo" } });
     const file = (id: string) => under(join(dir, "projects")).find(f => f.endsWith("scenes/" + id + ".json"))!;
     const stored = (id: string) => JSON.parse(readFileSync(file(id), "utf8"));
-    return { dir, lib, api, post, get, made, scene: made.scene as string, file, stored };
+    /** A scene as the state route serves it (its scene of parts), and its view on this installation. */
+    const state = async (id: string) => await get("scenes/" + id + "/state") as SceneDoc;
+    const viewAt = async (id: string) => viewOf({ doc: await state(id) }, lib.catalog);
+    return { dir, lib, api, post, get, state, viewAt, made, scene: made.scene as string, file, stored };
   }
   /** Everything the public health says of the round and the stored data, as it is asked every 2 ms until `until`. */
   async function watch(api: ReturnType<typeof createRoomApi>, until: (h: any) => boolean) {
@@ -348,7 +351,7 @@ describe("a store", () => {
     const why = (await s.get("scenes/" + s.scene + "/meta")).readOnly as string;
     expect(why).toContain("This scene opens read-only");
     expect(why).toContain(entry.id);
-    const wall = (await s.get("scenes/" + s.scene + "/state")).instances.find((i: { id: string }) => i.id === "wall-display");
+    const wall = (await s.viewAt(s.scene)).byId.get("wall-display")!;
     const refused = await s.post("scenes/" + s.scene + "/command", { id: "parts.move", args: { part: wall.id, x: wall.x + 0.1 } });
     expect([refused.ok, refused.error.code]).toEqual([false, "read_only"]);
     expect(await s.api.tidy()).toMatchObject({ stay: 1 });
@@ -370,9 +373,9 @@ describe("a store", () => {
     entry.id = part.is = "ghost-wall@1"; entry.digest = "f".repeat(64);
     bad.record.scene.lock.sort((a: { id: string }, b: { id: string }) => a.id < b.id ? -1 : 1);
     writeFileSync(s.file(s.scene), JSON.stringify(bad));
-    const state = await s.get("scenes/" + s.scene + "/state");
+    const state = await s.state(s.scene);
     expect(state.id).toBe(s.scene);
-    expect(state.instances.find((i: { release: string }) => i.release === "ghost-wall@1")).toBeDefined();
+    expect(viewOf({ doc: state }, s.lib.catalog).assets.find(i => i.release === "ghost-wall@1")).toBeDefined();
     const why = (await s.get("scenes/" + s.scene + "/meta")).readOnly as string;
     expect([why, why]).toEqual([expect.stringContaining("This scene opens read-only"), expect.stringContaining("ghost-wall@1")]);
     // its state and history answer; every command that reads the builds is refused with the reason, never an internal error
@@ -394,7 +397,7 @@ describe("a store", () => {
   test("an edit keeps a scene's releases, and a pin that does not verify makes it read-only", async () => {
     const s = await installation();
     await s.api.tidy();
-    const stored = s.stored(s.scene), wall = (await s.get("scenes/" + s.scene + "/state")).instances.find((i: { release: string }) => i.release.startsWith("video-wall@1#"));
+    const stored = s.stored(s.scene), wall = (await s.viewAt(s.scene)).assets.find(i => i.release.startsWith("video-wall@1#"))!;
     expect((await s.post("scenes/" + s.scene + "/command", { id: "parts.move", args: { part: wall.id, x: wall.x + 0.1 } })).ok).toBe(true);
     expect(s.stored(s.scene).record.scene.lock).toEqual(stored.record.scene.lock);
     expect((await s.get("scenes/" + s.scene + "/meta")).readOnly).toBeUndefined();

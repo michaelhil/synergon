@@ -9,6 +9,7 @@ import { assetRoles, loadRoomLibrary } from "../server/room-library.ts";
 import { releaseLibrary } from "../server/room-public-library.ts";
 import { frameSrcMeta } from "../server/live-apps.ts";
 import { ROOM_SCHEMA } from "../shared/room.ts";
+import { room as roomPart } from "../shared/scene.ts";
 import { runtimeParams } from "./bundle.ts";
 import { demoFiles } from "./demo-files.ts";
 import { ROOT } from "./timeline.ts";
@@ -127,10 +128,10 @@ export async function verifyDisposableRoom(origin: string, room: Awaited<ReturnT
   }
   const apply = (command: string, args = {}) => call("scenes/" + id + "/command", { id: command, args });
   // a wider room (the demo's people and assets stay inside it; a narrower one could be refused for leaving them outside)
-  const wider = (await call("scenes/" + id + "/state")).room.width + 1;
+  const wider = roomPart(await call("scenes/" + id + "/state")).width + 1;
   const moved = await apply("room.set", { width: wider });
   const saved = await call("scenes/" + id + "/state");
-  if (!moved.ok || saved.version !== 1 || saved.room.width !== wider) throw new Error("public room edit was not persisted");
+  if (!moved.ok || saved.version !== 1 || roomPart(saved).width !== wider) throw new Error("public room edit was not persisted");
   const profile = await apply("assessment.profiles");
   if (!profile.ok || !profile.result.profiles?.length || profile.result.profiles.some((p: {id:string}) => p.id === "customer-layout"))
     throw new Error("public room assessment profile directory failed or exposed customer profile");

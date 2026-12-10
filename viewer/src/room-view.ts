@@ -10,7 +10,9 @@ import type { PeopleMotion } from "./room-people-motion.ts";
 import type { PeopleDetail } from "./room-people-detail.ts";
 import { personPackageUrl, prefetchPerson } from "./room-person-prefetch.ts";
 import type { CameraPreset, OrbitCamera, PlanCamera, RoomViewLink } from "./room-camera-state.ts";
-import { PERSON_SELECTION, seatedAt, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRelease, type RoomScene, type RoomTarget, type StandPoints } from "../../shared/room.ts";
+import { withAsset } from "../../shared/scene-view.ts";
+import { PERSON_SELECTION, seatedAt, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRelease, type RoomTarget, type StandPoints } from "../../shared/room.ts";
+import type { SceneView } from "../../shared/scene-view.ts";
 import type { JointValue } from "../../shared/pose.ts";
 import { sitAround } from "../../shared/room-sit.ts";
 import type { ChairAround } from "./person/chair-binding.ts";
@@ -82,7 +84,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     /** the cabling layer as drawn: in 3D (meshes by system, path count) and in the plan (lines by system, bands) */
     cabling:()=>({layers:[...layers],data:!!cabling,version:cabling?.version ?? null,orbit:orbit?.cablingState() ?? null,
       plan:{systems:[...plan.svg.querySelectorAll<SVGElement>(".rv-cable[data-system]")].map(e=>e.dataset.system),paths:plan.svg.querySelectorAll(".rv-path").length},
-      equipment:{plan:[...plan.svg.querySelectorAll<SVGElement>(".rv-object")].map(e=>e.dataset.instance).filter(id=>releases.find(r=>r.id===scene?.instances.find(i=>i.id===id)?.release)?.layer),
+      equipment:{plan:[...plan.svg.querySelectorAll<SVGElement>(".rv-object")].map(e=>e.dataset.instance).filter(id=>releases.find(r=>r.id===scene?.assets.find(i=>i.id===id)?.release)?.layer),
         orbit:[...models.values()].filter(m=>m.release.layer && m.holder.visible).map(m=>m.id)}}),
     redraw:()=>orbit?.invalidate(),
     /** the view's camera as a view link carries it, and how often the 3D view has drawn (game controller check) */
@@ -167,7 +169,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   }
   function paintPoses(previewOnly=false) {
     if (!scene || disposed) return;
-    for (const item of scene.instances) {
+    for (const item of scene.assets) {
       const model=models.get(item.id);
       // a step of a drag moves one placement's joints; the others stand
       if (!model || (previewOnly && posePreview && item.id!==posePreview.instance && !previewed.has(item.id))) continue;
@@ -189,7 +191,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   const REST_MS=110;
   let restTimer=0;
   function poseAtRest() {
-    const item=posePreview && scene?.instances.find(i=>i.id===posePreview!.instance), model=item && models.get(item.id);
+    const item=posePreview && scene?.assets.find(i=>i.id===posePreview!.instance), model=item && models.get(item.id);
     const seated=item && scene && seatedAt(scene,item.id), fig=seated && figures.get(seated.id);
     if (!item || !model || !seated || !fig || fig.loading || mode!=="3d" || disposed) return;
     const posed=applyPose(model,item);
@@ -199,7 +201,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   function schedulePose() {
     if (!poseFrame && !disposed) poseFrame=requestAnimationFrame(()=>{poseFrame=0;paintPoses(true);});
   }
-  let scene:RoomScene | undefined, releases:RoomRelease[]=[];
+  let scene:SceneView | undefined, releases:RoomRelease[]=[];
   const hiddenParts = new Set<string>();
   let grid=true, labels=false, eye=false, lighting:Lighting="day";
   let colours:"natural"|"parts"|"evidence"="natural";
@@ -223,10 +225,11 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     }
   }
   /** Two scenes that differ in their design decisions only (and the version): nothing is drawn anew but the statuses. */
-  const designOnly=(a:RoomScene,b:RoomScene)=>{
-    if (JSON.stringify(a.layers?.[DESIGN])===JSON.stringify(b.layers?.[DESIGN])) return false;
-    const field=(s:RoomScene,k:string)=>JSON.stringify(k==="layers" ? {...s.layers,[DESIGN]:undefined} : (s as unknown as Record<string,unknown>)[k]);
-    for (const k of new Set([...Object.keys(a),...Object.keys(b)])) if (k!=="version" && field(a,k)!==field(b,k)) return false;
+  const designOnly=(a:SceneView,b:SceneView)=>{
+    if (JSON.stringify(a.design)===JSON.stringify(b.design)) return false;
+    // byId and the tree are derived from the rest, which is compared
+    const field=(s:SceneView,k:string)=>JSON.stringify((s as unknown as Record<string,unknown>)[k]);
+    for (const k of new Set([...Object.keys(a),...Object.keys(b)])) if (!["version","design","byId","tree"].includes(k) && field(a,k)!==field(b,k)) return false;
     return true;
   };
   // The viewing check in the room (assess-room.ts): what the Assessment tab asks to be drawn, and the 3D layer that
@@ -296,7 +299,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   const leaveEye=()=>{live.viewChanged();eye=false;eyeOf=null;orbit?.leaveEye();for(const f of figures.values())if(up(f))f.avatar?.show(true);cameraChanged();};
   let focused:string|null=null, paintedScope:string|null=null, focusEpoch=0;
   let roomReturn:RoomViewLink|undefined;
-  const shownInstances=()=>focused ? scene?.instances.filter(i=>i.id===focused)??[] : scene?.instances??[];
+  const shownInstances=()=>focused ? scene?.assets.filter(i=>i.id===focused)??[] : scene?.assets??[];
   let selected:string|null=null, member:string|null=null, measurement:RoomMeasurement|null=null;
   let mode:RoomViewMode="plan", orbit:RoomOrbit|undefined, disposed=false;
   let orbitLoading:Promise<void>|undefined;
@@ -376,14 +379,14 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   /** The person's release (whose package draws it) and, seated, its station's model. */
   function placeOf(p:RoomPerson) {
     if (p.stand) return { release: releases.find(r=>r.id===p.stand!.release), host: undefined, model: undefined };
-    const host=scene?.instances.find(i=>i.id===p.seat), model=host && models.get(host.id);
+    const host=scene?.assets.find(i=>i.id===p.seat), model=host && models.get(host.id);
     // a person on a chair is drawn from the release its `sit` names; a station's operator from the station's own
     return { release: p.sit ? releases.find(r=>r.id===p.sit!.release) : host && releases.find(r=>r.id===host.release), host, model };
   }
   /** The scene around a person's chair as the chair binding takes it (shared/room-sit.ts), from the models as loaded. */
   function sitAroundOf(p:RoomPerson,chair:RoomInstance):ChairAround {
     if (!scene) return {};
-    return sitAround(scene.instances,{
+    return sitAround(scene.assets,{
       asset:i=>{ const m=models.get(i.id); return m && {manifest:m.asset.manifest,nodes:m.asset.nodes,anchor:m.release.anchor,roles:m.release.roles}; },
       eyes:id=>{ const f=figures.get(id); return id!==p.id && f?.key ? f.avatar?.eyes ?? undefined : undefined; },
     },chair,p.sit?.aims);
@@ -409,7 +412,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   /** Whom or what a person's aims name. */
   const aimed=(p:RoomPerson)=>{ const a=p.stand?.aims ?? p.sit?.aims ?? {}; return [a.look,a.left_hand,a.right_hand].flatMap(h=>!h ? [] : "mode" in h ? ("target" in h && h.target ? [h.target] : []) : [h]); };
   /** An object of the scene whose model is on its way. */
-  const coming=(id:string)=>{ const i=scene?.instances.find(i=>i.id===id); return !!i && !models.has(id) && !failures.has(i.release); };
+  const coming=(id:string)=>{ const i=scene?.assets.find(i=>i.id===id); return !!i && !models.has(id) && !failures.has(i.release); };
   /** A person aims at somebody who is still to be posed, and does not stand as they will stay. */
   const awaits=(p:RoomPerson)=>aimed(p).some(t=>{
     const q="person" in t ? scene?.people.find(q=>q.id===t.person) : undefined;
@@ -481,7 +484,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     }
   }
   /** The view shows the place where a person sits or stands. */
-  const inView=(p:RoomPerson)=>{ const at=p.stand ?? scene?.instances.find(i=>i.id===p.seat); return !!at && !!orbit?.sees([at.x,at.y,1.1]); };
+  const inView=(p:RoomPerson)=>{ const at=p.stand ?? scene?.assets.find(i=>i.id===p.seat); return !!at && !!orbit?.sees([at.x,at.y,1.1]); };
   async function syncPerson() {
     // Working the people out resolves every chair's surroundings (1.6 ms in the demo): once a change while nothing is posed
     // meanwhile and nobody left (whose eyes another person may look at), not four times.
@@ -562,9 +565,9 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     if (!scene || disposed) return;
     warmPerson();
     for (const [id,model] of models) {
-      if (!scene.instances.some(i=>i.id===id && i.release===model.release.id)) { model.dispose(); models.delete(id); }
+      if (!scene.assets.some(i=>i.id===id && i.release===model.release.id)) { model.dispose(); models.delete(id); }
     }
-    for (const i of scene.instances) {
+    for (const i of scene.assets) {
       let model=models.get(i.id);
       if (!model) {
         const rel=releases.find(r=>r.id===i.release);
@@ -624,7 +627,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   }
   async function focusAsset(id:string|null,exitMode?:RoomViewMode) {
     if (!scene || disposed || id===focused)return;
-    if (id && !scene.instances.some(i=>i.id===id))throw new Error("This object is no longer in the room.");
+    if (id && !scene.assets.some(i=>i.id===id))throw new Error("This object is no longer in the room.");
     const epoch=++focusEpoch;
     if (id && !focused) {
       roomReturn=cameraState();
@@ -644,7 +647,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       delete stage.dataset.focusedAsset;roomReturn=undefined;
       await switchView(exitMode??previous?.mode??"plan");
       if(epoch!==focusEpoch || disposed)return;
-      const item=scene.instances.find(i=>i.id===previous?.selected);
+      const item=scene.assets.find(i=>i.id===previous?.selected);
       selected=item?.id??null;
       const validMember=item && (previous?.member==="@operator" ? !!seatedAt(scene,item.id) :
         releases.find(r=>r.id===item.release)?.members.some(m=>m.id===previous?.member));
@@ -670,17 +673,17 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       const model=models.get(next.id);
       if (!scene || disposed || !model) return;
       applyPose(model,next);
-      paintNow("drag",{...scene,instances:scene.instances.map(i=>i.id===next.id ? next : i)});
+      paintNow("drag",withAsset(scene,next));
     },
     /** `dragged`: a step of a drag that is not saved yet (a body size, the room, the lighting). */
-    setScene(next:RoomScene,catalog:RoomRelease[],dragged=false) {
+    setScene(next:SceneView,catalog:RoomRelease[],dragged=false) {
       if (disposed) return;
       const looksOnly=!dragged && !!scene && releases===catalog && designOnly(scene,next);
       scene=next; releases=catalog;
       live.setScene(next);
       if (looksOnly) { paint("look"); return; }
-      if(focused && !scene.instances.some(i=>i.id===focused))void focusAsset(null);
-      if (selected && !scene.instances.some(i=>i.id===selected) && !scene.people.some(p=>PERSON_SELECTION+p.id===selected)) { selected=null; member=null; measurement=null; }
+      if(focused && !scene.assets.some(i=>i.id===focused))void focusAsset(null);
+      if (selected && !scene.assets.some(i=>i.id===selected) && !scene.people.some(p=>PERSON_SELECTION+p.id===selected)) { selected=null; member=null; measurement=null; }
       assetsChanged(dragged ? "drag" : "scene");
     },
     select(id:string|null,memberId?:string) {
@@ -734,7 +737,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
       stage.classList.toggle("rv-no-grid",!grid);stage.classList.toggle("rv-no-labels",!labels);orbit?.showGrid(grid);orbit?.showLabels(labels);
     },
     components(instance:string){
-      const i=scene?.instances.find(i=>i.id===instance),release=releases.find(r=>r.id===i?.release);
+      const i=scene?.assets.find(i=>i.id===instance),release=releases.find(r=>r.id===i?.release);
       return (release?.members??[]).filter(m=>m.kind==="part" || /^[CS]_/.test(m.id)).map(m=>({id:m.id,label:m.label,visible:!hiddenParts.has(instance+"/"+m.id)}));
     },
     setComponentVisible(instance:string,member:string,visible:boolean){

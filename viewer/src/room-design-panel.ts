@@ -25,13 +25,13 @@ import { h } from './dom.ts';
 import { action, icon, iconAction, store, stored } from './room-controls.ts';
 import { DESIGN, DESIGN_CYCLE, DESIGN_LIMITS, ROOM_OBJECT, decisionState, designCounts, designObjects, designOf, designStatus, overdue, settled,
   type Decision, type DecisionState, type DesignMark, type DesignObject, type DesignPrev, type DesignState, type DesignStatus } from '../../shared/room-design.ts';
-import type { RoomRelease, RoomScene } from '../../shared/room.ts';
-import { designSceneOf } from './room-design-look.ts';
+import type { RoomRelease } from "../../shared/room.ts";
+import type { SceneView } from "../../shared/scene-view.ts";
 
 type Args = Record<string, unknown>;
 export interface DesignPanelHost {
   /** The whole scene (every object, whatever layers are shown). */
-  scene(): RoomScene;
+  scene(): SceneView;
   releases(): readonly RoomRelease[];
   /** The object picked now: an instance id, ROOM_OBJECT (nothing, or the room) or null (a person). */
   picked(): string | null;
@@ -122,9 +122,9 @@ export function createDesignPanel(host: DesignPanelHost) {
   /** The objects and their stored states, worked out again only when the scene's objects, room or layers are others. */
   let last: { from: unknown[]; objects: DesignObject[]; stored: Record<string, Record<string, DesignState>>; items: Item[] } | undefined;
   function now() {
-    const scene = host.scene(), from = [scene.instances, scene.room, scene.layers, host.releases()];
+    const scene = host.scene(), from = [scene.assets, scene.room, scene.design, host.releases()];
     if (!last || from.some((x, i) => x !== last!.from[i])) {
-      const objects = designObjects(designSceneOf(scene), host.releases()), stored = designOf(scene.layers?.[DESIGN]);
+      const objects = designObjects(scene, host.releases()), stored = designOf(scene.design);
       last = { from, objects, stored, items: objects.flatMap(o => o.decisions.map(d => ({ o, d, s: decisionState(stored[o.id], d) }))) };
     }
     return last;
@@ -431,7 +431,7 @@ export function createDesignPanel(host: DesignPanelHost) {
     // decisions of objects the views do not draw now, and of removed objects
     const unseen = only ? 0 : items.filter(i => hidden.ids.has(i.o.id) && matches(i)).length;
     if (unseen) into.append(h('p', 'dm-aside', plural(unseen, 'more decision') + (unseen === 1 ? ' is' : ' are') + ' on objects of a layer that is off. ', action('Show them', hidden.show, undefined, 'rm-text-action')));
-    const scene = host.scene(), removed = Object.keys(stored).filter(id => id !== ROOM_OBJECT && !scene.instances.some(i => i.id === id));
+    const scene = host.scene(), removed = Object.keys(stored).filter(id => id !== ROOM_OBJECT && !scene.assets.some(i => i.id === id));
     if (removed.length && !only) {
       const discard = action('Discard', () => { for (const id of removed) void host.write('design.set', { object: id, to: 'open' }); }, undefined, 'rm-text-action');
       discard.dataset.focus = 'dm-discard';

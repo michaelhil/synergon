@@ -10,6 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Browser, type Page } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
+import { readScene } from "./scene-read.ts";
+import { windowOf } from "../shared/scene-view.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "synergon-control-room-"));
 const service = await serveRoom({ port: 0, dataDir: temp }), site = service.url.origin;
@@ -21,11 +23,11 @@ async function wait(page: Page, test: string, ms = 120_000) {
 const post = async (path: string, body: object) => (await fetch(site + path, { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1", origin: site }, body: JSON.stringify(body) })).json() as Promise<any>;
 try {
   const { scene } = await post("/api/projects/command", { id: "demo.open", args: {} });
-  const read = async () => { const raw = await (await fetch(site + "/api/scenes/" + scene + "/state")).json() as any; return { scene: raw.scene ?? raw }; };
-  const state = await read(), room = state.scene.room, people: { id: string; seat?: string; sit?: object; stand?: object }[] = state.scene.people;
-  assert.equal(room.outline.length, 8, "the demo's room has eight walls");
-  assert.equal(room.window, null);
-  assert.deepEqual(state.scene.instances.filter((i: any) => /^(wall-display|supervisor-desk|desk-[ab]|station-[ab]|chair-[abs])$/.test(i.id)).map((i: any) => i.id).sort(),
+  const read = () => readScene(site + "/api/scenes/" + scene + "/state");
+  const state = await read(), room = state.view.room, people: { id: string; seat?: string; sit?: object; stand?: object }[] = state.view.people;
+  assert.equal(room.outline!.length, 8, "the demo's room has eight walls");
+  assert.equal(windowOf(state.view), undefined, "the demo's room has no window");
+  assert.deepEqual(state.view.assets.filter((i: any) => /^(wall-display|supervisor-desk|desk-[ab]|station-[ab]|chair-[abs])$/.test(i.id)).map((i: any) => i.id).sort(),
     ["chair-a", "chair-b", "chair-s", "desk-a", "desk-b", "station-a", "station-b", "supervisor-desk", "wall-display"]);
   const page = await browser.page(site + "/workspaces/" + scene);
   await page.viewport(1440, 900);
@@ -98,7 +100,7 @@ try {
   assert.equal(wider.ok ?? true, true, JSON.stringify(wider).slice(0, 300));
   await wait(page, "document.querySelector('.rv-plan .rv-dim-label')?.textContent === '14.20 m'", 20_000);
   const after = await read();
-  assert.equal(Math.max(...after.scene.room.outline.map((p: number[]) => p[0])), 14.2);
+  assert.equal(Math.max(...after.view.room.outline!.map((p: number[]) => p[0])), 14.2);
   // a seated person's panel: its chair's card offers the gaze and the hands, and no grips or pedals
   await page.evaluate("[...document.querySelectorAll('.rm-object-row, .rm-row, button')].find(b => b.textContent.trim().startsWith('Supervisor') && !b.textContent.includes('desk') && !b.textContent.includes('chair'))?.click()");
   await wait(page, "[...document.querySelectorAll('.rm-help')].some(p => p.textContent.includes(\"Seated in Supervisor's chair\"))", 20_000);

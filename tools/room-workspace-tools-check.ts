@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Browser, type Page } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
+import { readScene } from "./scene-read.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "synergon-room-tools-"));
 const service = await serveRoom({ port: 0, dataDir: temp, example: "small" }),
@@ -133,7 +134,7 @@ try {
   await click(page, "Save picture");
   for (let n = 0; n < 200 && !readdirSync(temp).includes("Freestanding-display.png"); n++) await Bun.sleep(100);
   assert.equal(readFileSync(join(temp, "Freestanding-display.png")).readUInt32BE(0), 0x89504e47);
-  const object = original.result.scene.instances.find((i: { id: string }) => i.id === "display-a");
+  const object = original.result.placed.assets.find((i: { id: string }) => i.id === "display-a");
   const moved = await command("parts.move", { part: object.id, x: object.x - 2 });
   assert(moved.ok);
   await wait(page, `document.querySelector('.rm-version').textContent.includes('${moved.version}')`);
@@ -197,12 +198,12 @@ try {
     JSON.stringify({
       before: before.version,
       after: after.version,
-      initial: before.result?.scene.instances.map((i: any) => i.pose),
+      initial: before.result?.placed.assets.map((i: any) => i.pose),
       error: after.error,
       text: await page.evaluate("document.body.innerText.slice(-300)"),
     }),
   );
-  assert.equal(after.result.scene.instances.length, before.result.scene.instances.length);
+  assert.equal(after.result.placed.assets.length, before.result.placed.assets.length);
   assert((await command("undo", {})).ok);
   assert((await command("parts.remove", { part: "display-a" })).ok);
   await wait(
@@ -224,8 +225,8 @@ try {
       assert(connected.ok && connected.result.connected.length >= 1, JSON.stringify(connected.error ?? connected.result));
       listed = await command("layer.list", {}); added = true;
     }
-    const scene0 = (await command("state", {})).result.scene;
-    const equipment = scene0.instances.filter((i: any) => releases.find((r) => r.id === i.release)?.layer === "cabling");
+    const scene0 = (await command("state", {})).result.placed;
+    const equipment = scene0.assets.filter((i: any) => releases.find((r) => r.id === i.release)?.layer === "cabling");
     assert(equipment.length, "The scene has cabling equipment");
     const box = equipment[0], systems = [...new Set(listed.result.cables.map((c: any) => c.system))].sort();
     const cab = await browser.page(site + path);
@@ -272,8 +273,8 @@ try {
   await page.evaluate("document.querySelector('dialog[open] input').value='Option B';document.querySelector('dialog[open] form').requestSubmit()");
   await wait(page, `location.pathname!=='${path}' && document.querySelector('.hy-scene .hy-label')?.textContent==='Option B'`);
   const created = (await page.evaluate("location.pathname")).split("/").pop();
-  const createdScene = (await (await fetch(site + "/api/scenes/" + created + "/state")).json()) as any;
-  assert.equal(createdScene.instances.length, 0, "A scene made from the menu starts empty");
+  const createdScene = (await readScene(site + "/api/scenes/" + created + "/state")).view;
+  assert.equal(createdScene.assets.length, 0, "A scene made from the menu starts empty");
 
   // The homepage creates nothing on load. "Open demo" opens this browser's demo scene, reset to the furnished default
   // on every click; the demo is never prefilled or remembered. The breadcrumb starts at the last real scene, and Play opens it.
@@ -331,8 +332,8 @@ try {
     "The demo was remembered as a recent scene");
   await home.evaluate("document.querySelector('#home-demo').click()");
   await wait(home, `location.pathname==='${demoPath}' && document.querySelector('.rw-toolbar')`);
-  const reset = (await (await fetch(demoApi + "/state")).json()) as any;
-  assert(reset.instances.some((i: any) => i.id === "display-a") && reset.version > removed.version, "Open demo did not reset the demo scene");
+  const reset = (await readScene(demoApi + "/state")).view;
+  assert(reset.assets.some((i: any) => i.id === "display-a") && reset.version > removed.version, "Open demo did not reset the demo scene");
   assert.equal(await projectCount(), made + 1, "Open demo made more than one demo scene");
   // A real scene becomes the last scene: the breadcrumb starts there and Play opens it.
   await home.call("Page.navigate", { url: site + path });

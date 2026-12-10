@@ -55,7 +55,7 @@ try {
   };
   for (const [key, view] of Object.entries(SHOWS)) { const [instance, screen] = key.split("/"); await command("content.show", { instance, screen, app: "fake", item: "demo", view }); }
   // no people: what they hide is the 3D view's own depth (tested elsewhere), and picking through them takes minutes
-  for (const { id } of (await command("state", {})).scene.people as { id: string }[]) await command("person.remove", { person: id });
+  for (const { id } of (await command("state", {})).placed.people as { id: string }[]) await command("person.remove", { person: id });
   const page = await browser.page(`${site}/workspaces/${scene}?liveTimeouts=fast`);
   await page.viewport(1280, 860);
   await page.waitFor("document.querySelector('.rv-stage')?.dataset.look === 'full'", "the full look", 120_000);

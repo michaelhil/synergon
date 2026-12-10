@@ -1,6 +1,6 @@
 // The room loads this module only when the Assessment tab is opened.
 import type { AssessmentReport,Evidence,Finding,ProfileInfo,Settings } from "../../shared/assessment.ts";
-import type { RoomScene } from "../../shared/room.ts";
+import type { SceneView } from "../../shared/scene-view.ts";
 import type { AssessShown } from "./assess-room.ts";
 import { createViewingCheck,type FindingSelection } from "./assess-view.ts";
 import { h,link } from "./dom.ts";
@@ -9,7 +9,7 @@ import type { RoomMeasurement } from "./room-view.ts";
 import { PUBLIC_ROOM } from "./room-paths.ts";
 
 interface PanelOptions {
-  workspaceId:string;apiRoot:string;getScene:()=>RoomScene;showMeasurement:(value:RoomMeasurement|null)=>void;
+  workspaceId:string;apiRoot:string;getScene:()=>SceneView;showMeasurement:(value:RoomMeasurement|null)=>void;
   /** the drawing: where a viewing-check finding's card floats */
   stage:HTMLElement;
   /** the viewing check's selection (a finding and one of its eyes), or null, and what the room draws of the check with

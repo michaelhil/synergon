@@ -5,7 +5,8 @@ import { readLayersLink, readRoomViewLink, type CameraPreset } from "./room-came
 import { CABLING, type CablingList } from "./room-cabling.ts";
 import { DESIGN } from "../../shared/room-design-names.ts";
 import type { mountRoomView, RoomViewMode } from "./room-view.ts";
-import { seatedAt, type RoomPoint, type RoomScene } from "../../shared/room.ts";
+import { seatedAt, type RoomPoint } from "../../shared/room.ts";
+import type { SceneView } from "../../shared/scene-view.ts";
 import { watchGamepads, type PadButton } from "./gamepad.ts";
 import { isPhone } from "./room-content.ts";
 import { clothingCredit } from "./room-credits.ts";
@@ -18,7 +19,7 @@ interface ToolsOptions {
   /** Controls placed first in the view-controls group (the 2D/3D toggle). */
   leading?: HTMLElement[];
   view: View;
-  getScene: () => RoomScene;
+  getScene: () => SceneView;
   setMode: (m: RoomViewMode) => Promise<void>;
   select: (id: string | null, member?: string) => void;
   command: <T>(id: string, args: Args, base?: number) => Promise<{ version: number; result: T }>;
@@ -200,7 +201,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
       .then((blob) => {
         const url = URL.createObjectURL(blob),
           a = link("Download picture", url);
-        const subject = o.getScene().instances.find((i) => i.id === view.focusedAsset())?.label ?? o.getScene().name;
+        const subject = o.getScene().assets.find((i) => i.id === view.focusedAsset())?.label ?? o.getScene().name;
         a.download = (subject.replace(/[^\p{L}\p{N}.-]+/gu, "-") || "Room") + ".png";
         document.body.append(a);
         a.click();
@@ -222,7 +223,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
   const reset = toolButton("Reset all", "reset", () => {
     close();
     const focused = view.focusedAsset();
-    const label = o.getScene().instances.find((i) => i.id === focused)?.label;
+    const label = o.getScene().assets.find((i) => i.id === focused)?.label;
     void ask({
       title: "Reset adjustments and view?",
       body:
@@ -305,7 +306,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
   camera.append(...(o.leading ?? []), viewMenu, lamp, cablingButton, designButton, eye, reset);
   for (const b of [viewMenu, trace, cog]) b.setAttribute("aria-expanded", "false");
   /** The person whose eyes the operator's view takes: the one seated at the focused or selected station, else the first seated. */
-  function eyePerson(scene: RoomScene) {
+  function eyePerson(scene: SceneView) {
     const at = view.focusedAsset() ?? view.cameraState().selected;
     return (at ? seatedAt(scene, at) : undefined) ?? scene.people.find((p) => p.seat !== undefined);
   }
@@ -319,7 +320,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
     }
     const scene = o.getScene(),
       person = eyePerson(scene),
-      host = scene.instances.find((i) => i.id === person?.seat);
+      host = scene.assets.find((i) => i.id === person?.seat);
     if (!person || !host || (view.focusedAsset() && host.id !== view.focusedAsset())) {
       eyeMode = false;
       view.leaveEye();
@@ -401,7 +402,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
       body.append(check("Floor grid", d.grid, (on) => view.setDisplay({ ...view.display(), grid: on })));
     const scene = o.getScene(),
       parts = h("div");
-    for (const i of scene.instances) {
+    for (const i of scene.assets) {
       if (view.focusedAsset() && i.id !== view.focusedAsset()) continue;
       const components = view.components(i.id);
       if (components.length)
@@ -501,14 +502,14 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
     if (!state) return;
     if (state.labels !== undefined) view.setDisplay({ ...view.display(), labels: state.labels });
     if (state.focused) {
-      if (!o.getScene().instances.some((i) => i.id === state.focused)) {
+      if (!o.getScene().assets.some((i) => i.id === state.focused)) {
         o.notify("The shared asset is no longer in this scene. Showing the whole scene.");
         return;
       }
       await view.focusAsset(state.focused);
       if (view.focusedAsset() !== state.focused) return;
     }
-    const selected = o.getScene().instances.find((i) => i.id === state.selected);
+    const selected = o.getScene().assets.find((i) => i.id === state.selected);
     const validMember =
       selected &&
       view

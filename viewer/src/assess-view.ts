@@ -10,7 +10,7 @@
 // for a reply it cannot read). Names written by people come from `labels` and go in with textContent. Nothing is
 // shown as current once the scene has changed. A reply of another schema (a newer server under an old page) is not drawn.
 import type { CheckReply, Finding } from "../../shared/assess/reply.ts";
-import type { RoomScene } from "../../shared/room.ts";
+import type { SceneView } from "../../shared/scene-view.ts";
 import { figureMarks, renderMarks, wordMark } from "./assess-figure.ts";
 import { sightLine, worstEye } from "./assess-geometry.ts";
 import { planAssessment } from "./assess-plan.ts";
@@ -31,7 +31,7 @@ export interface FindingSelection {
 export interface ViewingOptions {
   /** the scene's API address (…/api/scenes/<id>) */
   apiRoot: string;
-  getScene: () => RoomScene;
+  getScene: () => SceneView;
   /** Called whenever the selection changes: a finding opened, another eye picked, and null when nothing is selected
    *  any more (the card closed, the tab left, the scene changed). The only way the selection leaves this section.
    *  `shown` is what the room draws of the check with it: the finding's geometry, with none selected the checked eyes
@@ -247,7 +247,7 @@ export function createViewingCheck(o: ViewingOptions) {
     const stage = o.stage, tag = [...stage.querySelectorAll<HTMLElement>(".rv-orbit-tag")].find(t => t.dataset.instance === seat);
     const box = tag?.getBoundingClientRect(), within = stage.getBoundingClientRect();
     if (box && box.width > 0) return box.left + box.width / 2 - within.left < within.width / 2;
-    const scene = o.getScene(), item = scene.instances.find(i => i.id === seat);
+    const scene = o.getScene(), item = scene.assets.find(i => i.id === seat);
     return item ? item.x < scene.room.width / 2 : true;
   }
   /** The card small (heading and result; the room has the rest of the drawing) or whole (with the figure and every

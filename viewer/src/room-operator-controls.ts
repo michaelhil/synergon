@@ -1,4 +1,5 @@
-import { seatedAt, type RoomInstance, type RoomPerson, type RoomRelease, type RoomScene, type RoomTarget } from "../../shared/room.ts";
+import { seatedAt, type RoomInstance, type RoomPerson, type RoomRelease, type RoomTarget } from "../../shared/room.ts";
+import type { SceneView } from "../../shared/scene-view.ts";
 import type { OperatorOptions } from "../../shared/room-person.ts";
 import type { SliderSpec } from "./room-slider.ts";
 import { h } from "./dom.ts";
@@ -6,7 +7,7 @@ import { action,field,select } from "./room-controls.ts";
 
 interface Context {
   /** the scene as these controls show it, and the version their edits build on */
-  scene:RoomScene;base:()=>number;releases:RoomRelease[];apiRoot:string;
+  scene:SceneView;base:()=>number;releases:RoomRelease[];apiRoot:string;
   write:(id:string,args:Record<string,unknown>,base?:number)=>Promise<boolean>;
   embedded?:boolean;
   bodySlider:(person:string,spec:SliderSpec)=>HTMLElement;
@@ -39,9 +40,9 @@ export function roomOperatorControls(c:Context&{item:RoomInstance;release:RoomRe
   return c.embedded?h("div","rm-disclosure-body",...content):details(item.id+"/operator",c.release.people?"Seated operator":"Seated person",content,person.label);
 }
 /** Target choices of a standing person: the scene's screens and the other people. */
-function targetChoices(scene:RoomScene,releases:RoomRelease[],self:string) {
+function targetChoices(scene:SceneView,releases:RoomRelease[],self:string) {
   const out:{value:string;label:string}[]=[];
-  for (const i of scene.instances) {
+  for (const i of scene.assets) {
     const r=releases.find(x=>x.id===i.release);
     for (const m of r?.members ?? []) if (/^S_/.test(m.id)) out.push({value:"i:"+i.id+"/"+m.id,label:i.label+": "+m.label.replace(/\s*:\s*lit area$/i,"")});
   }
@@ -59,7 +60,7 @@ export function personControls(c:Context&{person:RoomPerson}):Node[] {
     const picker=select(label,items,value);picker.onchange=()=>apply(picker.value);return field(label,picker);
   };
   const change=(key:string)=>(v:string)=>void submit({[key]:v});
-  const host=person.seat!==undefined ? scene.instances.find(i=>i.id===person.seat) : undefined;
+  const host=person.seat!==undefined ? scene.assets.find(i=>i.id===person.seat) : undefined;
   const release=c.releases.find(r=>r.id===(person.sit ? undefined : host?.release ?? person.stand?.release));
   const setup=async()=>{
     const config=await choices(c,{person:person.id},state.sex,state.style);
@@ -100,7 +101,7 @@ export function personControls(c:Context&{person:RoomPerson}):Node[] {
         body.append(choice(label,[{value:"",label:"Relaxed"},...targets.map(t=>({...t,label:"Points at "+t.label}))],hand?.mode==="point"?encode(hand.target):"",
           v=>aim(key,v?{mode:"point",target:decode(v)}:{mode:"rest"})));
       }
-      const free=scene.instances.filter(i=>c.releases.find(r=>r.id===i.release)?.seat && !seatedAt(scene,i.id));
+      const free=scene.assets.filter(i=>c.releases.find(r=>r.id===i.release)?.seat && !seatedAt(scene,i.id));
       if(free.length) body.append(choice("Sit down at",[{value:"",label:"Stays standing"},...free.map(i=>({value:i.id,label:i.label}))],"",v=>{if(v)void submit({seat:v});}));
       return;
     }

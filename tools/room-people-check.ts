@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Browser, type Page } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
+import { readScene, releasesAt } from "./scene-read.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "synergon-room-people-"));
 const service = await serveRoom({ port: 0, dataDir: temp, example: "small" }), site = service.url.origin;
@@ -63,13 +64,14 @@ try {
   await page.evaluate("document.querySelector('.rm-mode-toggle').click()");
   await wait(page, "document.querySelector('.rv-stage').dataset.view === 'plan' && document.querySelectorAll('[data-person]').length === 2");
   assert.equal(await page.evaluate("document.querySelectorAll('.rv-operator-marker').length"), 2);
-  const before = (await (await fetch(site + "/api/scenes/" + scene + "/state")).json() as any).people.find((p: any) => p.id === "standing-2").stand;
+  const releases = await releasesAt(site + "/api/catalog"), people = async () => (await readScene(site + "/api/scenes/" + scene + "/state", releases)).view.people;
+  const before = (await people()).find(p => p.id === "standing-2")!.stand!;
   const [x, y] = await page.evaluate("(() => { const b = document.querySelector('[data-person=\"standing-2\"] .rv-person-head').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()") as [number, number];
   const mouse = (type: string, px: number, py: number) => page.call("Input.dispatchMouseEvent", { type, x: px, y: py, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
   await mouse("mouseMoved", x, y); await mouse("mousePressed", x, y);
   for (let i = 1; i <= 8; i++) await mouse("mouseMoved", x - 4 * i, y);
   await mouse("mouseReleased", x - 32, y);
-  for (let n = 0; n < 100; n++) { const now = (await (await fetch(site + "/api/scenes/" + scene + "/state")).json() as any).people.find((p: any) => p.id === "standing-2").stand; if (now.x < before.x - .05) break; await Bun.sleep(100); if (n === 99) throw new Error("the dragged person did not move"); }
+  for (let n = 0; n < 100; n++) { const now = (await people()).find(p => p.id === "standing-2")!.stand!; if (now.x < before.x - .05) break; await Bun.sleep(100); if (n === 99) throw new Error("the dragged person did not move"); }
   // the person's own panel opens on it
   await wait(page, "[...document.querySelectorAll('.rm-kicker')].some(k => k.textContent === 'Standing person')", 10_000);
   // a person added and removed by command reaches the open view

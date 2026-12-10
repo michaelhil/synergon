@@ -209,14 +209,14 @@ test("an embedded re-import restores a previously linked release for the same wo
   target.restart(createRoomLibrary({ roles }));
   // the linked build is not here: the scene opens read-only, and refuses edits (REVIEW-D m4)
   // (an entry this installation cannot resolve stands for its release id, shared/scene-view.ts)
-  expect((await target.room(ws, "state")).scene.instances.map((i: { release: string }) => i.release)).toEqual([one.slice(0, one.indexOf("#")), two]);
+  expect((await target.room(ws, "state")).placed.assets.map((i: { release: string }) => i.release)).toEqual([one.slice(0, one.indexOf("#")), two]);
   await expect(target.room(ws, "parts.move", { part: "display", x: 1 })).rejects.toHaveProperty("code", "read_only");
   const same = await target.run("import", { package: embedded });
   expect(same.status).toBe("updated");
   expect(same.project.scenes[0].id).toBe(ws);
-  expect((await target.room(ws, "state")).scene.instances[0].release).toBe(one);
+  expect((await target.room(ws, "state")).placed.assets[0].release).toBe(one);
   target.restart(createRoomLibrary({ roles }));
-  expect((await target.room(ws, "state")).scene.instances.map((i: { release: string }) => i.release)).toEqual([
+  expect((await target.room(ws, "state")).placed.assets.map((i: { release: string }) => i.release)).toEqual([
     one,
     two,
   ]);
@@ -352,7 +352,7 @@ test("offline copy replays a saved operator assessment and preserves its indepen
     to: { instance: "wall-display", member: "D_screen_center" },
   });
   await source.run("save", { project: p.id, scene: scene.id, name: "Seated operator" });
-  for (const p of (await source.room(scene.id, "state", {})).scene.people) await source.room(scene.id, "person.remove", { person: p.id });
+  for (const p of (await source.room(scene.id, "state", {})).placed.people) await source.room(scene.id, "person.remove", { person: p.id });
   for (const instance of ["station-a", "station-b", "display-a", "wall-display"])
     await source.room(scene.id, "parts.remove", { part: instance });
   const pkg = await source.run("export", { project: p.id });

@@ -14,9 +14,10 @@ const CEILING_CANDELA = LIGHTING.ceiling.candela;
 const DAY = LIGHTING.daylight, LIT = LIGHTING.lighting_view;
 /** The most real light sources a ceiling grid uses; a denser grid is approximated (see buildCeiling). */
 const MAX_CEILING_LIGHTS = 12;
-import { insideRoom, openingSpan, outlineOutside, roomChords, ROOM_RULES, roomWalls, ruleThickness, wallRuns, type RoomWall } from "../../shared/room-shape.ts";
+import { insideRoom, outlineOutside, roomChords, ROOM_RULES, ruleThickness, shapeRuns, type RoomWall } from "../../shared/room-shape.ts";
+import { doorOf, windowOf, type SceneView } from "../../shared/scene-view.ts";
 import { DOUBLE_DOOR } from "./room-plan-renderer.ts";
-import { roomPoint, type RoomDimensions, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
+import { roomPoint, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
 import type { CameraPreset, OrbitCamera, RoomViewLink } from "./room-camera-state.ts";
 import type { Drawing, RoomViewCallbacks } from "./room-plan-renderer.ts";
 import { roomDirectGrab } from "./room-direct-grab.ts";
@@ -593,8 +594,8 @@ export class RoomOrbit {
     }
     const previous=this.drawing;
     const scopeChanged=(previous?.focused??null)!==(d.focused??null);
-    const instance=d.scene.instances.find(i=>i.id===d.focused);
-    const priorInstance=previous?.scene.instances.find(i=>i.id===d.focused);
+    const instance=d.scene.assets.find(i=>i.id===d.focused);
+    const priorInstance=previous?.scene.assets.find(i=>i.id===d.focused);
     const releaseChanged=!!priorInstance && priorInstance.release!==instance?.release;
     this.drawing = d;
     if (scopeChanged) cast = true;
@@ -613,7 +614,7 @@ export class RoomOrbit {
     }
     if(scopeChanged)this.finishGrab(false);
     const key = JSON.stringify(d.scene.room), first = !this.lastRoom;
-    if (this.lastRoom !== key) { this.lastRoom = key; this.buildRoom(d.scene.room); cast = true; }
+    if (this.lastRoom !== key) { this.lastRoom = key; this.buildRoom(d.scene); cast = true; }
     this.buildCeiling(d);
     // the cabling layer: its equipment and drawing are shown once their shaders are built (prepareCabling)
     const wantCabling = !!d.layers?.has(CABLING);
@@ -636,7 +637,7 @@ export class RoomOrbit {
     this.lampShadows(d);
     this.setTable(d);
     this.looks.dirty = true;
-    const row = d.scene.instances.find(i => i.id === d.selected), rel = d.releases.find(r => r.id === row?.release);
+    const row = d.scene.assets.find(i => i.id === d.selected), rel = d.releases.find(r => r.id === row?.release);
     clearObjects(this.overlay);
     if (!d.focused && row && rel) {
       const {min,max} = rel.footprint;
@@ -706,7 +707,7 @@ export class RoomOrbit {
       if (!s || v.z < -1 || v.z > 1) return;
       marks.push({ id, name, status: s.status, left: s.left, late: s.late, x: Math.round((v.x + 1) * this.width / 2), y: Math.round((1 - v.y) * this.height / 2) });
     };
-    for (const i of d.scene.instances) {
+    for (const i of d.scene.assets) {
       const model = d.models.get(i.id);
       if (!model || !model.holder.visible) continue;
       at(i.id, i.label, [i.x, i.y, model.asset.manifest.totals.bbox.max[2] - model.release.anchor[2] + .09]);
@@ -782,7 +783,7 @@ export class RoomOrbit {
     this.leaveEye();
     this.furniture.updateMatrixWorld(true);
     const { width:w, depth:d, height:h } = this.drawing.scene.room;
-    const focus=this.drawing.scene.instances.find(i=>i.id===this.drawing!.focused);
+    const focus=this.drawing.scene.assets.find(i=>i.id===this.drawing!.focused);
     let bounds:THREE.Box3,waitForOperator=false;
     if (focus) {
       const model=this.drawing.models.get(focus.id);
@@ -840,7 +841,7 @@ export class RoomOrbit {
   /** The scene's lights into the light table; the ceiling's shadow map is drawn only while the ceiling lights are on. */
   private setTable(d: Drawing) {
     // (the ceiling first: what finds no place any more is the last desk's lamps)
-    this.table.set([...this.ceilingSpots, ...d.scene.instances.flatMap(i => { const m = d.models.get(i.id); return m ? [...m.lamps, ...m.screenLights] : []; })]);
+    this.table.set([...this.ceilingSpots, ...d.scene.assets.flatMap(i => { const m = d.models.get(i.id); return m ? [...m.lamps, ...m.screenLights] : []; })]);
     const on = this.table.ceiling = this.ceiling.visible && this.ceilingSpots.length > 0, shadow = this.ceilingShadow.shadow;
     if (shadow.autoUpdate !== on) { shadow.autoUpdate = on; if (on) this.shadowsDirty = true; }
   }
@@ -887,7 +888,7 @@ export class RoomOrbit {
    *  each shadow map takes one of the texture units a material may use, and a second desk's lamps went past them. */
   private lampShadows(d: Drawing) {
     let left = LIGHTING.lamp_shadow.count;
-    for (const i of d.scene.instances) for (const l of d.models.get(i.id)?.lamps ?? []) if (l instanceof THREE.SpotLight) {
+    for (const i of d.scene.assets) for (const l of d.models.get(i.id)?.lamps ?? []) if (l instanceof THREE.SpotLight) {
       const cast = left > 0;
       if (cast) left--;
       if (l.castShadow !== cast) { l.castShadow = cast; this.shadowsDirty = true; }
@@ -925,7 +926,7 @@ export class RoomOrbit {
     const all = () => [...[...this.drawing!.models.values()].filter(m => m.release.layer === CABLING && (!d.focused || m.id === d.focused)).map(m => m.holder), ...(this.glassFloor ? [this.glassFloor] : []), this.cabling.group].flatMap(passes);
     void (async () => {
       // a link that opens with the layer: its equipment is still on its way (5 s at most: one may have failed)
-      for (const t = performance.now(); performance.now() - t < 5000 && this.drawing!.scene.instances.some(i => !this.drawing!.models.has(i.id) && this.drawing!.releases.some(r => r.id === i.release));) await new Promise(done => setTimeout(done, 50));
+      for (const t = performance.now(); performance.now() - t < 5000 && this.drawing!.scene.assets.some(i => !this.drawing!.models.has(i.id) && this.drawing!.releases.some(r => r.id === i.release));) await new Promise(done => setTimeout(done, 50));
       await this.looks.want(all(), Turn.Room);
       this.buildingCabling = false;
       this.looks.withFull(() => {
@@ -984,7 +985,8 @@ export class RoomOrbit {
   get look() { return { full: this.looks.full && !this.preparingCabling && !this.fullPending, missing: this.lost || this.looks.missing || this.preparingCabling, first: this.looks.early }; }
   /** The full look is there: what may be needed next is built. */
   settled() { this.warmCabling(); }
-  private buildRoom(r: RoomDimensions) {
+  private buildRoom(v: Pick<SceneView, "room" | "walls" | "openings">) {
+    const r = v.room;
     clearObjects(this.room); this.wallGroups.length = 0; this.roomBuilt = true; this.roomKey = {};
     const {width:w, depth:d, height:h} = r;
     const longest = Math.max(w,d,h);
@@ -1001,7 +1003,7 @@ export class RoomOrbit {
       glass.visible = false; this.room.add(glass);
     }
     // Each wall is built in its own frame: x along the wall from its first corner, y up, z outward through its thickness.
-    const walls = roomWalls(r), n = walls.length, win = openingSpan(r, "window"), door = openingSpan(r, "door")!;
+    const walls = v.walls, n = walls.length, win = windowOf(v), door = doorOf(v)!;
     const part = (g: THREE.Group, x0: number, x1: number, y0: number, y1: number, color: number, z0 = 0, z1 = t) => {
       if (x1 - x0 <= 0 || y1 - y0 <= 0 || z1 - z0 <= 0) return;
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), new THREE.MeshStandardMaterial({ color, roughness: .91 }));
@@ -1014,7 +1016,7 @@ export class RoomOrbit {
       // the outer corners are closed by running each wall on to where its outer face meets its neighbour's
       const turn = (a: RoomWall, b: RoomWall) => Math.atan2(a.along[0] * b.along[1] - a.along[1] * b.along[0], a.along[0] * b.along[0] + a.along[1] * b.along[1]);
       const before = Math.max(0, t * Math.tan(turn(walls[(wall.index + n - 1) % n], wall) / 2)), after = Math.max(0, t * Math.tan(turn(wall, walls[(wall.index + 1) % n]) / 2));
-      for (const [from, to] of wallRuns(r, wall)) part(g, from < R.fit_tolerance ? -before : from, to > wall.length - R.fit_tolerance ? wall.length + after : to, 0, h, plaster);
+      for (const [from, to] of shapeRuns(v, wall)) part(g, from < R.fit_tolerance ? -before : from, to > wall.length - R.fit_tolerance ? wall.length + after : to, 0, h, plaster);
       if (win?.wall.index === wall.index) {
         const a = win.from, b = win.to, sash = t * R.window_sash_share;
         part(g, a, b, 0, sill, plaster); part(g, a, b, head, h, plaster);
@@ -1027,7 +1029,7 @@ export class RoomOrbit {
     }
     // the floor's edge, open at the doorway, and the door's swing
     const edge = (wall: RoomWall, s: number, z: number, inwardBy = 0) => world([wall.a[0] + wall.along[0] * s + wall.inward[0] * inwardBy, wall.a[1] + wall.along[1] * s + wall.inward[1] * inwardBy, z]);
-    for (const wall of walls) for (const [from, to] of wallRuns({ ...r, window: null }, wall)) this.room.add(line([edge(wall, from, .006), edge(wall, to, .006)], 0x728176));
+    for (const wall of walls) for (const [from, to] of shapeRuns({ openings: v.openings.filter(o => o.kind === "door") }, wall)) this.room.add(line([edge(wall, from, .006), edge(wall, to, .006)], 0x728176));
     const swing = (hinge: number, radius: number, sense: 1 | -1) => {
       const arc: THREE.Vector3[] = [];
       for (let i=0;i<=32;i++) { const angle=i*Math.PI/64; arc.push(edge(door.wall, hinge + sense * radius * Math.cos(angle), .007, radius * Math.sin(angle))); }
@@ -1210,11 +1212,11 @@ export class RoomOrbit {
       this.afterRender?.(camera,this.width,this.height);
       this.renderMs += performance.now() - t0;
       // the objects drawn, by id, for scripts and checks (their models arrive one by one; `data-people` names the people)
-      const shown = this.drawing.scene.instances.filter(i => this.drawing!.models.get(i.id)?.holder.visible && !this.looks.absent.has(i.id)).map(i => i.id).join(" ");
+      const shown = this.drawing.scene.assets.filter(i => this.drawing!.models.get(i.id)?.holder.visible && !this.looks.absent.has(i.id)).map(i => i.id).join(" ");
       if (shown !== this.shown) this.host.dataset.objects = this.shown = shown;
       if (this.labels) {
         const labels = document.createDocumentFragment();
-        for (const i of this.drawing.scene.instances) {
+        for (const i of this.drawing.scene.assets) {
           const model = this.drawing.models.get(i.id);
           if (!model || !model.holder.visible) continue;
           const h = model.asset.manifest.totals.bbox.max[2]-model.release.anchor[2];

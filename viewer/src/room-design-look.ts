@@ -22,9 +22,8 @@
 import * as THREE from "three";
 import { decisionState, designCounts, designLook, designObjects, designOf, designStatus, overdue, type DesignLook, type DesignScene, type DesignStatus, type WallGap } from "../../shared/room-design.ts";
 import { DESIGN, ROOM_OBJECT } from "../../shared/room-design-names.ts";
-import type { RoomRelease, RoomScene } from "../../shared/room.ts";
-import { CABLING, type CablingLayer } from "../../shared/room-cabling.ts";
-import { openingSpan, roomWalls } from "../../shared/room-shape.ts";
+import type { RoomRelease } from "../../shared/room.ts";
+import type { SceneView } from "../../shared/scene-view.ts";
 import type { DesignShown } from "./room-plan-renderer.ts";
 import { LIGHTING } from "./room-lighting-params.ts";
 
@@ -162,17 +161,11 @@ const wallLook = (look: DesignLook | null): DesignLook | null => look === "defic
 /** Each object's status (instances by id, and the room) and the placements' gaps, worked out again only when what they depend
  *  on is another (a simulation's lighting, a selection or a measurement keep them; a drag's step makes them anew, which is a
  *  few dozen numbers formatted). */
-/** TEMPORARY (until piece E4 gives the viewer the scene's view): what design mode reads of a scene, from the flat scene. */
-export function designSceneOf(scene: RoomScene): DesignScene {
-  const floor = (scene.layers?.[CABLING] as CablingLayer | undefined)?.floor;
-  const openings = (['door', 'window'] as const).flatMap(kind => { const s = openingSpan(scene.room, kind); return s ? [{ ...s, kind }] : []; });
-  return { room: { ...scene.room, ...(floor && { raised_floor: { void: floor.void } }) }, walls: roomWalls(scene.room), openings, assets: scene.instances };
-}
-function designNow(scene: RoomScene, releases: readonly RoomRelease[]) {
-  const from = [scene.instances, scene.room, scene.layers, releases];
+function designNow(scene: SceneView, releases: readonly RoomRelease[]) {
+  const from = [scene.assets, scene.room, scene.design, releases];
   if (last && from.every((x, i) => x === last!.from[i])) return last;
-  const stored = designOf(scene.layers?.[DESIGN]), statuses: Shown = new Map(), gaps = new Map<string, readonly ShownGap[]>(), today = new Date().toISOString().slice(0, 10);
-  for (const o of designObjects(designSceneOf(scene), releases)) {
+  const stored = designOf(scene.design), statuses: Shown = new Map(), gaps = new Map<string, readonly ShownGap[]>(), today = new Date().toISOString().slice(0, 10);
+  for (const o of designObjects(scene, releases)) {
     const c = designCounts(stored[o.id], o.decisions), look = designLook(c);
     const late = o.decisions.some(d => overdue(decisionState(stored[o.id], d), today));
     statuses.set(o.id, { status: designStatus(c), left: c.total - c.settled, look: o.id === ROOM_OBJECT ? wallLook(look) : look, late });
@@ -191,7 +184,7 @@ function designNow(scene: RoomScene, releases: readonly RoomRelease[]) {
 
 /** What the views draw: each object's status (and its look, unless shading is off: the badges alone), the objects outlined,
  *  and the placement gaps of the object picked. */
-export function designShown(scene: RoomScene, releases: readonly RoomRelease[], outlined: ReadonlySet<string>, selected: string | null, shaded = true): DesignShown {
+export function designShown(scene: SceneView, releases: readonly RoomRelease[], outlined: ReadonlySet<string>, selected: string | null, shaded = true): DesignShown {
   const now = designNow(scene, releases);
   return { statuses: shaded ? now.statuses : unshaded(now.statuses), outlined, gaps: selected ? now.gaps.get(selected) ?? [] : [] };
 }

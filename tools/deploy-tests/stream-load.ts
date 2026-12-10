@@ -19,6 +19,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { viewOf } from "../scene-read.ts";
 
 const args = process.argv.slice(2), opt = (n: string, d: number) => { const i = args.indexOf(n); return i >= 0 ? Number(args[i + 1]) : d; };
 const str = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
@@ -82,7 +83,7 @@ console.log(`${STREAMS} streams asked for, ${taken} taken, ${refused} refused; $
 
 // full-pose edits: every movable joint of the scene's station in one pose.apply, spread over 50 visitors (each well under 60 a minute)
 const scene = await api(`scenes/${WS}/state`), releases: any[] = (await api("catalog")).releases;
-const host = scene.instances.find((i: any) => releases.find((r) => r.id === i.release)?.kind === "station");
+const host: any = viewOf(scene, releases).assets.find((i) => releases.find((r) => r.id === i.release)?.kind === "station");
 const movable = releases.find((r) => r.id === host.release).joints.filter((j: any) => j.type !== "ball" && !j.locked);
 let sent = 0, ok = 0, peak = 0, k = 0, peakTcp = 0, slowHealth = 0;
 const refusals: Record<string, number> = {};

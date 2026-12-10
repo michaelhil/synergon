@@ -1,6 +1,6 @@
 // The view's scope, the last menu of the panel's top line: what the drawing shows (whole scene or one asset) is also its
 // navigation; while it shows one asset, a cross beside it goes back to the whole scene. Changing scope only changes this viewer.
-import type { RoomScene } from "../../shared/room.ts";
+import type { SceneView } from "../../shared/scene-view.ts";
 import { h } from "./dom.ts";
 import { action, iconAction, icon } from "./room-controls.ts";
 
@@ -17,7 +17,7 @@ export function roomScope(open:(instance:string | null)=>Promise<void>) {
   const path=h("nav","rm-scope-path",selector,back);
   path.setAttribute("aria-label","View navigation");
   const node=h("div","rm-scope-head",path);
-  let focus:string|null=null, objects:RoomScene["instances"]=[], menuDirty=true;
+  let focus:string|null=null, objects:SceneView["assets"]=[], menuDirty=true;
   function activate(id:string|null) {
     selector.open=false;
     summary.focus({preventScroll:true});
@@ -50,9 +50,9 @@ export function roomScope(open:(instance:string | null)=>Promise<void>) {
     const next=here<0 ? (e.key==="ArrowDown"?0:buttons.length-1) : (here+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;
     buttons[next]?.focus();
   });
-  return {node, update(scene:RoomScene,id:string|null) {
-    const changed=id!==focus || objects.length!==scene.instances.length || objects.some((o,n)=>o.label!==scene.instances[n]?.label || o.id!==scene.instances[n]?.id);
-    focus=id;objects=scene.instances;
+  return {node, update(scene:SceneView,id:string|null) {
+    const changed=id!==focus || objects.length!==scene.assets.length || objects.some((o,n)=>o.label!==scene.assets[n]?.label || o.id!==scene.assets[n]?.id);
+    focus=id;objects=scene.assets;
     const item=objects.find(i=>i.id===id);
     back.hidden=!item;
     name.textContent=item?.label ?? "Whole scene";
