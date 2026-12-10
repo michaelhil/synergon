@@ -28,7 +28,7 @@ export function roomSceneOf(doc: SceneDoc, builds: Builds): RoomScene {
   if (r.raised_floor || trays.length || links.length) {
     const layer: CablingLayer = {};
     if (r.raised_floor) layer.floor = { void: r.raised_floor.void };
-    layer.paths = Object.fromEntries(trays.map(([id, { kind, label, points, section, carries }]) => [id, { kind, ...(label !== undefined && { label }), points, section, carries }]));
+    layer.paths = Object.fromEntries(trays.map(([id, { way, label, points, section, carries }]) => [id, { kind: way, ...(label !== undefined && { label }), points, section, carries }]));
     layer.links = Object.fromEntries(links.map(([id, c]) => [id, { from: { instance: c.a.part, port: c.a.port }, to: { instance: c.b.part, port: c.b.port }, cable: c.carrier, ...(c.via && { via: c.via }) }]));
     layers[CABLING] = layer;
   }
@@ -78,7 +78,7 @@ export function sceneDocOf(scene: RoomScene, editions: RoomEditions): SceneDoc {
     }
   }
   for (const [id, t] of Object.entries(cabling?.paths ?? {}))
-    parts[claim(id)] = { kind: "tray", ...(t.label !== undefined && { label: t.label }), points: t.points.map(p => [...p] as [number, number, number]), section: [...t.section], carries: [...t.carries] } satisfies TrayPart;
+    parts[claim(id)] = { kind: "tray", way: t.kind, ...(t.label !== undefined && { label: t.label }), points: t.points.map(p => [...p] as [number, number, number]), section: [...t.section], carries: [...t.carries] } satisfies TrayPart;
   const doc: SceneDoc = { format: SCENE_FORMAT, id: scene.id, name: scene.name, version: scene.version,
     lock: [...lock.values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0), parts };
   const links = Object.entries(cabling?.links ?? {});

@@ -46,8 +46,9 @@ export interface RoomPart {
   wall_thickness?: number;
   parts: Record<string, WallPart>;
 }
-/** A cable tray (a cabling path), in room metres. Written only by layer.set. */
-export interface TrayPart { kind: "tray"; label?: string; points: Vec3[]; section: [number, number]; carries: string[] }
+/** A cable way (a cabling path), in room metres. Written only by layer.set. `way` is its own kind, as given (tray,
+ *  trunking, duct, …: a lower-case word); the part's kind is always "tray". */
+export interface TrayPart { kind: "tray"; way: string; label?: string; points: Vec3[]; section: [number, number]; carries: string[] }
 export type ScenePart = AssetPart | WorkstationPart | PersonPart | RoomPart | WallPart | OpeningPart | TrayPart;
 export type PartKind = "asset" | Extract<ScenePart, { kind: string }>["kind"];
 /** A connection: a cable from the socket a to the socket b, its cable type (`carrier`) and the trays it runs in (`via`). */

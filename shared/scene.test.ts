@@ -23,7 +23,7 @@ function scene(): SceneDoc {
         "chair-a": { is: "chair@1", label: "Chair A", at: { pos: [-0.5, 0, 0], frame: "D_floor" }, pose: { J_seat_height: 0.48 }, parts: {
           "operator-d": { kind: "person", label: "Operator D", drawn_by: "rig@1", state: state("seated") } } } } },
       "standing-1": { kind: "person", label: "Standing 1", drawn_by: "rig@1", at: { pos: [4, 4, 0], turn: 370 }, state: state("standing"), aims: { look: { instance: "desk-a", member: "S_screen" } } },
-      T1: { kind: "tray", label: "Data tray", points: [[0.5, 0.5, -0.15], [7.5, 0.5, -0.15]], section: [0.2, 0.054], carries: ["data"] },
+      T1: { kind: "tray", way: "tray", label: "Data tray", points: [[0.5, 0.5, -0.15], [7.5, 0.5, -0.15]], section: [0.2, 0.054], carries: ["data"] },
     },
     connections: { W001: { a: { part: "desk-a", port: "D_port_data#1" }, b: { part: "station-a", port: "D_port_data" }, carrier: "data-cord", via: ["T1"] } },
   };
@@ -35,7 +35,7 @@ describe("the scene form", () => {
     const cases: [string, (s: SceneDoc) => void, RegExp][] = [
       ["an id with a leading digit", s => { s.parts["1desk"] = s.parts["station-a"]!; delete s.parts["station-a"]; }, /^1desk: an id is a letter/],
       ["ids equal but for case", s => { (s.parts["workstation-a"] as any).parts["Desk-A"] = { is: "desk@1", label: "x", at: { pos: [1, 0, 0], frame: "D_floor" }, pose: {} }; }, /Desk-A: the same id as desk-a but for case/],
-      ["a reserved id outside the room", s => { s.parts["wall-9"] = { kind: "tray", points: [[0, 0, 0], [1, 0, 0]], section: [0.1, 0.1], carries: ["data"] }; }, /wall-9: room and wall-<n> are the room's own ids/],
+      ["a reserved id outside the room", s => { s.parts["wall-9"] = { kind: "tray", way: "tray", points: [[0, 0, 0], [1, 0, 0]], section: [0.1, 0.1], carries: ["data"] }; }, /wall-9: room and wall-<n> are the room's own ids/],
       ["a workstation in a workstation", s => { (s.parts["workstation-a"] as any).parts.inner = { kind: "workstation", label: "x", at: { pos: [0, 0, 0] }, parts: {} }; }, /inner: a workstation cannot be in a workstation/],
       ["two people in one seat", s => { (s.parts["station-a"] as any).parts.extra = { kind: "person", label: "x", state: state() }; }, /station-a: one person per seat/],
       ["a wall missing", s => { delete (s.parts.room as any).parts["wall-3"]; }, /room: the room has one wall per edge/],
@@ -66,6 +66,7 @@ describe("a malformed file is reported, never thrown on", () => {
     ["an outline of numbers", s => { s.parts.room.outline = [1, 2, 3, 4]; }, /room: Each outline point is \[x, y\] in metres/],
     ["an outline that is a text", s => { s.parts.room.outline = "abcd"; }, /room: The outline needs 3 to 32 points/],
     ["an outline with a null point", s => { s.parts.room.outline = [[0, 0], null, [8, 6], [0, 6]]; }, /room: Each outline point is \[x, y\] in metres/],
+    ["a tray without its way", s => { delete s.parts.T1.way; }, /T1: way is the kind of cable way/],
     ["an empty outline", s => { s.parts.room.outline = []; }, /room: The outline needs 3 to 32 points/],
   ];
   for (const [what, change, want] of cases) test(what, () => {

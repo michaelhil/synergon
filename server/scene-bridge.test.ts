@@ -40,7 +40,17 @@ describe("the bridge", () => {
     const seated = back.people.filter(p => p.seat !== undefined).map(p => p.seat!), order = back.instances.map(i => i.id);
     expect(seated).toEqual([...seated].sort((a, b) => order.indexOf(a) - order.indexOf(b)));
     expect(back.people.findIndex(p => p.stand)).toBe(back.people.some(p => p.stand) ? seated.length : -1);
-  });  test("refuses what it cannot carry over: two parts with one id, a room without a door (REVIEW-BC-2 b2, b4)", () => {
+  });  test("a cabling path's own kind is kept exactly, both ways (REVIEW-BC-2 b3)", () => {
+    const flat = newRoom("00000000-0000-4000-8000-0000000000c2", "T", catalog, "demo").scene;
+    const paths = (flat.layers!.cabling as { paths: Record<string, { kind: string }> }).paths, ids = Object.keys(paths);
+    expect(ids.length).toBeGreaterThan(1);
+    paths[ids[0]!]!.kind = "trunking"; paths[ids[1]!]!.kind = "duct";
+    const doc = sceneDocOf(flat, catalog.editions);
+    expect(formProblems(doc)).toEqual([]);
+    expect([(doc.parts[ids[0]!] as { way: string }).way, (doc.parts[ids[1]!] as { way: string }).way]).toEqual(["trunking", "duct"]);
+    expect(comparable(roomSceneOf(doc, lockBuild(catalog.editions)))).toEqual(comparable(flat));
+  });
+  test("refuses what it cannot carry over: two parts with one id, a room without a door (REVIEW-BC-2 b2, b4)", () => {
     const flat = newRoom("00000000-0000-4000-8000-0000000000c1", "T", catalog, "small").scene;
     const clash = structuredClone(flat), person = clash.people[0]!;
     person.id = clash.instances[0]!.id;
