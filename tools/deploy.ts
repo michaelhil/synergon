@@ -2,6 +2,11 @@
 // bun run deploy --stored            read only: after the first round of housekeeping of the live release, wait for it and the
 //                                    server's check after it, and check the stored data: every scene and version opens, nothing
 //                                    stays on its build or is refused, every count 0
+// bun run deploy --wipe-old-data     a deploy whose release wipes the old data folder <data>/rooms once (server/store-facts.ts):
+//                                    only after the owner's word, only for the code the owner accepted (HEAD must be the
+//                                    live release's revision), only while the live server reports the store scene-1 clean,
+//                                    oldData kept and oldFolder present. It passes --wipe rooms to bun run check (hence
+//                                    "wipe": ["rooms"] in dist/version.json); with --prepared too, dist/version.json must say so
 // bun run deploy --prepared          upload, switch and check a dist/ that a `--dry-run` of the same commit has just built
 //                                    and checked (the CI runs the two as separate steps, so that the deploy key is on disk
 //                                    only while the network part runs; security review S9)
@@ -74,7 +79,8 @@ interface Step { step: string; seconds: number; ok: boolean; note?: string }
 
 const args = process.argv.slice(2), flag = (n: string) => args.includes(n);
 const dryRun = flag("--dry-run"), allowLint = flag("--allow-lint"), allowDirty = flag("--allow-dirty"), noImages = flag("--no-images"), prepared = flag("--prepared");
-const known = ["--dry-run", "--allow-lint", "--allow-dirty", "--no-images", "--config", "--prepared", "--force-check", "--stored"];
+const known = ["--dry-run", "--allow-lint", "--allow-dirty", "--no-images", "--config", "--prepared", "--force-check", "--stored", "--wipe-old-data"];
+const wipeOldData = flag("--wipe-old-data");
 const configArg = args.includes("--config") ? args[args.indexOf("--config") + 1] : undefined;
 const forcedArg = args.includes("--force-check") ? args[args.indexOf("--force-check") + 1] ?? "" : undefined, forced = (forcedArg ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 /** The distribution to publish (another one only in tools/deploy-tests/switch-back.test.sh). */
@@ -336,7 +342,7 @@ export async function verifyStored(u: string, ms = STORED_MS, o: { say?: (line: 
 }
 /** The public scene API, read only: health format, the stored data as this release reads it, the shared workspace and one of its
  *  scenes, the installed editions, the command catalogue, the agent guide and the homepage. Every check is required. */
-async function sceneChecks(u: string, server: { format: string; releases: { id: string; digest: string }[] }, all: boolean, selfCheckMs = SELF_CHECK_MS): Promise<Check[]> {
+async function sceneChecks(u: string, server: { format: string; releases: { id: string; digest: string }[]; commands?: string[] }, all: boolean, selfCheckMs = SELF_CHECK_MS): Promise<Check[]> {
   const out: Check[] = [];
   const read = async (url: string) => {
     const r = await get(url), body: any = r.status === 200 ? await r.json().catch(() => null) : (await r.arrayBuffer(), null);
@@ -380,8 +386,12 @@ async function sceneChecks(u: string, server: { format: string; releases: { id: 
   });
   await check("server: public scene command catalogue", u + "api/commands", async () => {
     const { commands } = await read(u + "api/commands");
-    return Array.isArray(commands) && ["parts.move", "assessment.run"].every((id) => commands.some((c: any) => c.id === id)) &&
-      commands.every((c: any) => !c.id.startsWith("project.")) ? true : "room or assessment commands missing, or project commands in the scene catalogue";
+    if (!Array.isArray(commands) || commands.some((c: any) => typeof c?.id !== "string" || c.id.startsWith("project."))) return "not a list of scene commands, or project commands in the scene catalogue";
+    const served = commands.map((c: any) => c.id as string).sort();
+    // the target's own list (version.json server.commands, written by tools/dist.ts); a release without one is the one
+    // before rooms were made of parts, checked as then
+    if (Array.isArray(server.commands)) return JSON.stringify(served) === JSON.stringify([...server.commands].sort()) ? true : `differs from version.json's server.commands: served ${served.filter((c) => !server.commands!.includes(c)).join(", ") || "nothing more"}, missing ${server.commands.filter((c) => !served.includes(c)).join(", ") || "nothing"}`;
+    return ["instances.move", "assessment.run"].every((id) => served.includes(id)) ? true : "room or assessment commands missing";
   });
   await check("agent guide, homepage and public screening source", u + "llms.txt", async () => {
     const guide = await get(u + "llms.txt"), text = guide.ok ? await guide.text() : "";
@@ -409,7 +419,7 @@ function printPlannedChecks(cfg: Config, glbPath: string, pages: string[], sourc
   if (server) {
     for (const [what, url] of [[`format ${ROOM_FORMAT}`, u + "api/health"], ["the shared workspace alone", u + "api/workspaces"], ["its projects, at least one scene", u + "api/workspaces/<shared id>"],
       ["the scene's workspace and project", u + "api/scenes/<scene id>/meta"], [`the editions pinned in ${source}, files under /api/library/`, u + "api/catalog"],
-      ["parts.move and assessment.run, no project.* command", u + "api/commands"], ["describes /api/scenes/", u + "llms.txt"], ["loads /release-entry.js?v=<tag>", u], ["200 with the criteria", u + "standards/workstation-screening.md"]])
+      [`exactly the command ids of ${source}'s server.commands (a release without them: instances.move and assessment.run), no project.* command`, u + "api/commands"], ["describes /api/scenes/", u + "llms.txt"], ["loads /release-entry.js?v=<tag>", u], ["200 with the criteria", u + "standards/workstation-screening.md"]])
       say(`  would check: GET ${url}  → ${what} (read only)`);
   }
   else say(`  (no api/health check: ${source} has no server entry)`);
@@ -426,8 +436,43 @@ export function switchBackRefusal(failed: { writes?: unknown }, target: { reads?
   return lacks.length ? `refusing to switch back: the new release ${failedName} writes ${lacks.join(", ")} into stored data and ${targetName} cannot read ${lacks.length > 1 ? "them" : "it"} (writes and reads in their version.json), so scenes saved since might not open there. Deploy a fixed release instead.` : null;
 }
 
+// ------------------------------------------------------------------------------------------------ the wipe of the old data
+/** What the owner runs as an administrator when the flag cannot be used (server/store-facts.ts). */
+export const ADMIN_WIPE = "sudo systemctl stop synergon-server && sudo -u synergon /opt/synergon/runtime/bun /srv/synergon/current/server/store-facts.js wipe --data /var/lib/synergon; sudo systemctl start synergon-server";
+/** The health words under which a deploy with --wipe-old-data may go on (DESIGN-v7 amendments m7). */
+export const WIPE_MAY = ["kept", "intent, untouched", "refused"];
+/** Why --wipe-old-data must not be used now, or null: HEAD must be the live release's revision (the owner said yes to that
+ *  code, and the wipe acts before the deploy's checks finish), and the live server must report the store scene-1, clean,
+ *  oldData kept (or untouched, or refused) and the old folder present. Read only. */
+export async function wipeGuard(u: string, head: { revision: string; dirty: boolean }): Promise<string | null> {
+  const why: string[] = [];
+  try {
+    const live = await (await get(u + "version.json?check=" + Date.now())).json() as any;
+    if (head.dirty || live?.revision !== head.revision) why.push(`HEAD is ${head.revision}${head.dirty ? " with uncommitted changes" : ""}, the live release is ${live?.revision ?? "unknown"}: deploy the accepted code first, then deploy that same commit again with the flag`);
+  } catch (e: any) { why.push("the live version.json cannot be read: " + (e?.message ?? e)); }
+  try {
+    const h = await (await get(u + "api/health")).json() as any, stored = storedData(h, true);
+    if (h?.data !== "scene-1") why.push(`the live server reports the data folder ${h?.data ?? "nothing"}, not scene-1`);
+    if (stored.wrong.length) why.push("the live store is not clean: " + stored.wrong.join(", "));
+    if (!WIPE_MAY.includes(h?.oldData)) why.push(`the live server reports oldData ${JSON.stringify(h?.oldData ?? null)}`);
+    if (h?.oldFolder !== "present") why.push(`the live server reports oldFolder ${JSON.stringify(h?.oldFolder ?? null)}`);
+  } catch (e: any) { why.push("the live health cannot be read: " + (e?.message ?? e)); }
+  return why.length ? why.join("; ") : null;
+}
+/** The deploy's flags must be the ones dist/version.json was built with: "wipe": ["rooms"] exactly when --wipe-old-data. */
+export function flagsRefusal(version: { wipe?: unknown }, wipe: boolean): string | null {
+  const has = JSON.stringify(version.wipe ?? []), want = JSON.stringify(wipe ? ["rooms"] : []);
+  return has === want ? null : `dist/version.json says "wipe": ${has} and the command line ${wipe ? "has" : "lacks"} --wipe-old-data: build dist/ again with the same flags`;
+}
+
 // ------------------------------------------------------------------------------------------------ deploy
 async function doDeploy(cfg: Config) {
+  if (wipeOldData) {
+    heading("--wipe-old-data: HEAD and the live server");
+    const refused = await wipeGuard(cfg.publicUrl, sourceRevision());
+    if (refused) stop(`refusing --wipe-old-data: ${refused}.\nIf the flag cannot be used, an administrator can wipe by hand on the accepted release:\n  ${ADMIN_WIPE}`);
+    say("  HEAD is the live revision; the live store is scene-1, clean, the old data kept and its folder present");
+  }
   let checked: ReturnType<typeof requireReceipt>;
   if (prepared) {
     // (a) and (b) ran in the --dry-run before this; dist/ must be that build of this very commit, unchanged since
@@ -485,7 +530,7 @@ async function prepare() {
   ] as [string, string[]][]) if (!local(step, cmd)) stop(`'${cmd.join(" ")}' failed; nothing was uploaded`);
   if (noImages) say("\n(--no-images: the documentation images were not regenerated; the committed ones are published)");
   unchanged();
-  const since = Date.now(), ok = local("check", ["bun", "run", "check"]);
+  const since = Date.now(), ok = local("check", ["bun", "run", "check", ...(wipeOldData ? ["--wipe", "rooms"] : [])]);
   unchanged();
   heading(`the check's receipt${ok ? "" : " (bun run check failed, see above)"}`);
   return requireReceipt(since);   // of this run, not of an earlier one of the same files
@@ -502,6 +547,8 @@ export async function publish(cfg: Config, checked: ReturnType<typeof requireRec
   // what was built
   const dist = DIST, version = JSON.parse(readFileSync(join(dist, "version.json"), "utf8"));
   if (!version.model) stop("dist/version.json has no model entry");
+  const flags = flagsRefusal(version, wipeOldData);
+  if (flags) stop("refusing to deploy: " + flags);
   const glbPath = `asset/${version.model.asset}.glb`, glbBuf = readFileSync(join(dist, glbPath));
   const glb = { path: glbPath, bytes: glbBuf.length, sha256: createHash("sha256").update(glbBuf).digest("hex") };
   if (glb.sha256 !== version.model.sha256) stop(`dist/${glbPath} does not match the hash in dist/version.json`);
@@ -554,12 +601,13 @@ export async function publish(cfg: Config, checked: ReturnType<typeof requireRec
   }
 
   // (d) switch
+  if (wipeOldData) say(`\n  command: bun run deploy ${args.join(" ")}: this release wipes the old data folder rooms once, after its first self-check (server/store-facts.ts)`);
   heading(`switch ${cfg.remoteRoot}/current → ${name}${previous ? ` (was ${previous.slice(releasesDir(cfg).length + 1)})` : dryRun ? "" : " (first release)"}`);
   remote(cfg, switchCommand(cfg, release));
 
   // (e) check the live site; go back on failure
   heading(`check ${cfg.publicUrl}`);
-  const receipt: any = { deployed: new Date().toISOString(), dryRun, host: cfg.host, remoteRoot: cfg.remoteRoot, publicUrl: cfg.publicUrl, release: name, releasePath: release, previous, version, glb, check: checked, noWayBack, steps, remoteCommands: remoteLog, checks: [] as Check[], pruned: [] as string[], result: "" };
+  const receipt: any = { deployed: new Date().toISOString(), command: ["bun run deploy", ...args].join(" "), dryRun, host: cfg.host, remoteRoot: cfg.remoteRoot, publicUrl: cfg.publicUrl, release: name, releasePath: release, previous, version, glb, check: checked, noWayBack, steps, remoteCommands: remoteLog, checks: [] as Check[], pruned: [] as string[], result: "" };
   const writeReceipt = () => writeFileSync(join(dist, "deploy-receipt.json"), JSON.stringify(receipt, null, 1) + "\n");
   if (dryRun) {
     printPlannedChecks(cfg, glbPath, wikiPages, "dist/version.json", version.server ? { revision: version.revision } : null);

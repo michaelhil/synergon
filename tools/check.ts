@@ -1,10 +1,12 @@
-// bun run check [--fast] [--build <name>] [--asset <id>]
+// bun run check [--fast] [--build <name>] [--asset <id>] [--wipe rooms]
 // --asset <id> checks a further asset (assets/<id>/): the asset's own checks only (types, kit, parameters, build, determinism,
 // independent reader, names, coverage, left/right, geometry, validator, motion, poses, budget, banned words, literals, and the
 // two browser checks). The platform's checks (server, people, deploy, scene pages) belong to the default run.
 // Runs every check of the build brief (section 10) and exits non-zero if one fails.
 // --fast skips the checks that need the headless browser (projection self-test, frame rate) and dist/.
 // --no-wait: say who runs a check on this Mac and exit (75) instead of waiting for it.
+// --wipe rooms: passed on to tools/dist.ts, whose version.json then asks the release to wipe the old data folder once
+// (server/store-facts.ts). Only `bun run deploy --wipe-old-data` passes it.
 //
 // Around the checks (tools/gate.ts): one check at a time on this Mac; `caffeinate -i` while it runs; every tool has a time limit
 // that is a safety net and says what hung; a whole run builds dist/ first and checks that one; and it leaves a receipt in
@@ -28,6 +30,8 @@ const args = process.argv.slice(2), opt = (n: string) => { const i = args.indexO
 const fast = args.includes("--fast"), buildFolder = opt("--build") ?? process.env.SYNERGON_BUILD_DIR, asset = opt("--asset") ?? "rig-b", own = asset !== "rig-b";
 // --nested: this run is one asset's part of the default gate (the caller has done the type check, kit tests and word scan)
 const nested = args.includes("--nested");
+const wipe = opt("--wipe");
+if (wipe !== undefined && wipe !== "rooms") { console.error("--wipe takes the folder name rooms, nothing else"); process.exit(2); }
 const BUDGET = { triangles: 150000, bytes: 4_000_000, primitives: 80, fps: 55 };   // the toolkit's defaults; a spec's [budget] replaces them for its asset
 const t0 = performance.now();
 let failures = 0, warnings = 0, lastReport = performance.now(), lock: Awaited<ReturnType<typeof holdLock>> | null = null;
@@ -351,7 +355,7 @@ if (!own) {
 // and before the deploy checks, which used to run on whatever dist/ the last release had left (release review, 2026-12-02). --------
 let distBuilt = false;
 if (complete) {
-  const r = await runTool(["bun", join(ROOT, "tools", "dist.ts")], { limitMs: TOOL_MS }), out = lines(r);
+  const r = await runTool(["bun", join(ROOT, "tools", "dist.ts"), ...(wipe ? ["--wipe", wipe] : [])], { limitMs: TOOL_MS }), out = lines(r);
   const version = r.ok ? JSON.parse(readFileSync(join(ROOT, "dist", "version.json"), "utf8")) : null;
   distBuilt = r.ok;
   if (receipt && version) receipt.dist = { revision: version.revision, built: version.built, digest: distDigest(join(ROOT, "dist"))! };
@@ -454,6 +458,7 @@ if (!fast) {
   else for (const [name, cmd, summary] of [
     ["deploy checks", ["bun", join(ROOT, "tools", "deploy-tests", "deploy-checks.ts")], /deploy checks test: .*/],
     ["deploy switch back", ["bash", join(ROOT, "tools", "deploy-tests", "switch-back.test.sh")], /switch back test: .*/],
+    ["wipe of the old data", ["bun", join(ROOT, "tools", "deploy-tests", "wipe-checks.ts")], /wipe checks test: .*/],
   ] as [string, string[], RegExp][]) {
     const r = await runTool(cmd, { limitMs: TOOL_MS });
     report(r.ok, name, (summary.exec(r.out)?.[0] ?? "no summary") + " (tools/deploy-tests/, local stand-ins, no SSH)", r.ok ? [] : why(r, r.out.split("\n").filter((l) => l.includes("FAIL"))));

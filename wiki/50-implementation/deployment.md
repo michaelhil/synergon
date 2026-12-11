@@ -44,8 +44,9 @@ not served.
 | `/standards/workstation-screening.md` | Public criteria read by the assessment engine, also rendered in the [standards wiki](../85-standards/workstation-screening.md) |
 | `/wiki/` | Public project documentation |
 
-The public room store lives under `/var/lib/synergon/rooms`. Its SQLite database holds public rooms
-and assessments. Its `public-library-v1` archive keeps redistributable editions admitted by published
+The public store lives under `/var/lib/synergon/scene-1` (since step 5, rooms made of parts; the releases before
+kept theirs in `/var/lib/synergon/rooms`, which step 5 never opens: [the data folders and the wipe](#the-data-folders-and-the-wipe)).
+It holds the workspaces, projects and scenes, and its `public-library-v1` archive keeps redistributable editions admitted by published
 release catalogs. A new edition is verified and installed atomically. Stored scenes follow to the current builds and the
 builds nothing needs any more are deleted ([housekeeping](workspaces-projects-scenes.md#housekeeping)). Include this directory with the existing station data in backups. Local project packages,
 imports and customer requirements stay in their own local installation.
@@ -167,6 +168,9 @@ stored in the repository.
    200 (the server's code is in the release folder but never served). For a release with a server:
    `api/health` must report the deployed revision within 20 s, asked every second (a 404, or a 502 or
    another revision after 20 s, is a failure); then, asked every second until it is done (at most 10 min), every count of the stored data must be there and 0 (`store.skipped`, `store.selfCheck`, `library.releases.skipped`); only a release switched back to may lack a count that came after it (named in the receipt).
+   `api/commands` must serve exactly the command ids of the target's `version.json` (`server.commands`, written by `bun run dist`);
+   the target is the new release on the way forward and the release before on the way back. A target without the list is the
+   release before step 5, checked for `instances.move` and `assessment.run` as then.
    After a release, run `bun run deploy --stored` (read only): it waits for the first round of housekeeping that is done or stopped and the check after it, and requires the same counts, the round done and not stopped, and nothing staying on its builds (`store.house.stay`). While it waits it says why (for example "a round not done: scenes open"; never a count). The public health says yes or no, never how many. Every browser of `bun run check` reaches only this machine (`tools/chrome.ts` `LOCAL_ONLY`).
    Each check is tried three times a second apart. If one
    fails, the link goes back to the previous release, that release is checked, and the command ends with
@@ -205,10 +209,11 @@ begins ten minutes after its start.
 minutes with the check). `bun run deploy --rollback` and the older release folders are gone since 2026-12-02. The stored scenes
 have followed to the newer builds of the assets by then, and follow back to the older commit's builds the same way. The copy of
 the project folders from before the first such move (`before-<time>/`) goes ten minutes after the start of release E.
-**Going back across step 5 (rooms made of parts)** is not possible with the stored data: step 5 stores every scene as a
-scene of parts (`synergon-scene/1`), which no earlier release reads. Step 5 converts no stored data: the owner's data is
-wiped and the templates rebuilt at its release (component library step 5, piece I). Step 4's one-time conversion (the copy
-`copy-before-releases/`, its marker, `tools/room-releases.ts` and `deploy --stored --copy-removed`) went with it.
+**Going back across step 5 (rooms made of parts)** works until the old data is wiped, and not after. Step 5 keeps its store in
+a new folder, `scene-1`, and never writes the old one, `rooms`, which the release before reads as it left it; step 5 converts
+nothing. After the wipe there is no way back but the optional archive ([the data folders and the wipe](#the-data-folders-and-the-wipe)).
+Step 4's one-time conversion (the copy `copy-before-releases/`, its marker, `tools/room-releases.ts` and
+`deploy --stored --copy-removed`) went with step 5.
 
 **When it does not go back by itself.** The failed release's `version.json` `writes` names something that the previous one's
 `reads` does not: a scene saved in between could not be opened there. The deploy says so before the switch, and the failed
@@ -230,6 +235,90 @@ But a build that was only damaged for a moment is gone after that first round. S
 edition or a build that could not be read, put the archive right first (copy the build back from the release folder or from
 an archive), and only then restart. A release record that cannot be read is safer: while one cannot be read, housekeeping
 moves no scene and deletes no build (`store.house.unread`), and the first round after the repair goes on as usual.
+
+<a id="the-data-folders-and-the-wipe"></a>
+
+## The data folders and the wipe
+
+**Folders named by their format** (component library step 5, `server/store-facts.ts`). A release keeps its store in
+`<data>/scene-1` (`/var/lib/synergon/scene-1`; locally `work/synergon-data/scene-1`). The releases before step 5 keep
+`<data>/rooms`, which step 5 never opens or writes, and which they never leave. So a failed step 5 deploy goes back to a store as
+it was, and `READS` and `WRITES` stay empty (the note in `tools/version.ts`). A leftover `scene-1` of a failed first attempt
+is a valid store and is reused. Locally, the old store `work/room-layout` is never opened or deleted; `bun run serve` names it
+while it is there.
+
+**The facts file** `<data>/store-facts.json` lies outside every store and is written by one module, atomically. It records when
+`scene-1` was made (`created`, written by the start that found no `scene-1`, before the folder is made; never for a folder that
+is there) and, under `rooms`, the wipe: `{release, hidden, state: intent|renamed|removed, at}`. A facts file that cannot be read,
+or a `scene-1` without a recorded creation, refuses every wipe.
+
+**No start ever deletes anything on its own.** `rooms` is wiped once, only by one flag, after the owner's word, on the code the
+owner accepted:
+
+```sh
+bun run deploy --wipe-old-data
+```
+
+- **The deploy refuses** unless HEAD is the live release's revision (deploy the accepted release first, then the same commit
+  again with the flag: nothing newer may ride along), and the live health reports `data: "scene-1"`, a clean store,
+  `oldData` `kept` (or `intent, untouched` or `refused`) and `oldFolder: "present"`. It passes `--wipe rooms` to
+  `bun run check`, which passes it to `bun run dist`; only that writes `"wipe": ["rooms"]` into `version.json`, never the
+  environment. On both paths, the build and `--prepared`, the deploy refuses unless `dist/version.json`'s flag equals its
+  command line. The receipt records the command, and the summary prints it before the switch.
+- **The server wipes** in deployed mode only (the flag is refused and logged in local mode, and outside a release layout),
+  after it listens and after its first self-check found the store clean (every scene read, none read-only, nothing skipped):
+  1. the facts read (a wipe fact `removed`: nothing; `renamed`: step 9);
+  2. `scene-1` a real folder, not inside `rooms`;
+  3. `rooms` literally that, a real folder (not a link), neither the store nor inside it, holding step 4's marker
+     `releases-converted.json` whose `at` is **older than `scene-1`'s creation** (a `rooms` made after the store, by an old
+     release started by mistake, fails here), and no `.rooms-wiped-*` in `<data>`;
+  4. to 8., as one synchronous run: `rooms`' strict lock (it never waits and never makes the folder), `current` read again (it
+     must still be this release), the intent stored, `rooms` renamed to `.rooms-wiped-<release>`, the state `renamed`;
+  9. the hidden folder, checked again, removed in the background; the state `removed`. Any release does this step.
+- **A crash** between the intent and the rename leaves `rooms` and no hidden folder: any flagged release (or the administrator
+  command) goes on. After the rename (`rooms` gone, the hidden folder there) any release goes on with step 9. Both or neither
+  there: refused, `interrupted`, and the owner decides.
+- **The administrator command**, when the flag cannot be used (the deploy prints it), with the server stopped:
+
+  ```sh
+  sudo systemctl stop synergon-server && sudo -u synergon /opt/synergon/runtime/bun /srv/synergon/current/server/store-facts.js wipe --data /var/lib/synergon; sudo systemctl start synergon-server
+  ```
+
+  It does steps 1 to 8 with the same checks (it takes `scene-1`'s lock, so it refuses while a server holds it, and it refuses
+  when `scene-1` is not there); the server does step 9 at its next start, so the fact is the same as a flagged wipe's.
+
+**The health's two words:** `oldData`, from the facts only: `kept`, `intent, untouched`, `interrupted`, `wiping`, `wiped`,
+`refused` (this start refused the flag; the reason is in the log), `facts unreadable`, `facts incomplete`. `oldFolder`,
+from the folder only: `present` or `absent`. A `rooms` that appears again after the wipe changes only `oldFolder`; it is never
+wiped by the flag (the fact exists); remove it by hand if wanted.
+
+**Tests:** `tools/deploy-tests/wipe-checks.ts` (every refusal, the wipe, each crash state, a second start, a killed start
+between the facts write and the folder, the administrator command, a `rooms` made again, on a temporary release layout of
+`dist/`) and section 13 of `tools/deploy-tests/deploy-checks.ts` (the deploy's guards and flags), both in `bun run check`.
+
+### The release runbook of step 5
+
+1. **Disk.** Before the release, check that the free disk exceeds the size of `rooms`' installed builds plus half that size:
+   at its first start `scene-1` installs every shipped build a second time while `rooms` still holds its own.
+2. **A broken leftover `scene-1`.** The deploy requires every scene readable and none read-only, so a broken leftover blocks
+   every retry. While the release before step 5 is live, an administrator deletes `/var/lib/synergon/scene-1` and the
+   `scene-1` entry of `store-facts.json` by hand; before the wipe they hold nothing of value.
+3. **Release** step 5 with `bun run deploy` (no flag), after the owner's word. Then `bun run deploy --stored`.
+4. **Before the wipe**, with the owner's permission: a read-only copy of `/var/lib/synergon/rooms/projects` into
+   `work/component-library/step5/before-wipe/` (never committed). Step 5 never writes `rooms`, so from the release on this
+   copy is the data that is wiped. The four non-demo scenes are found there (the public site lists only the shared
+   workspace) and shown to the owner as pictures (plan, 3D, from each door) by a local server of the live release before
+   step 5 on a copy of that copy. The owner is told that the new release does not import them. Optional: an off-server archive
+   of all of `rooms` by the administrator, as a way back.
+5. **The owner's word on the wipe**, then `bun run deploy --wipe-old-data` from the same commit.
+6. **After `oldData` reads `wiped`,** deploy the next release without the flag soon. Until then every restart reads the
+   flag again, which is safe: the fact says `removed`.
+
+**What the wipe removes: `/var/lib/synergon/rooms`, as a whole:** every workspace, project and scene of the releases before
+step 5 (117 on 10 December, 113 of them visitors' demo scenes), named versions, undo histories, saved assessment runs and
+embedded packages, step 4's kept copy and marker, the old library and its kept builds, and leftovers. **Not touched:** the code
+releases, the runtime, the web server, the deploy keys and Leitbild. **The way back:** before the wipe, deploy the release before
+step 5 again; after it, only the optional archive (accepted by the owner).
 
 ## Live screen content in a release
 

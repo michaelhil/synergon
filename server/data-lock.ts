@@ -4,7 +4,7 @@
 // ends, so a server that was killed never locks its successor out. Nothing is written to the file, and a release before
 // this one ignores it.
 import { Database } from "bun:sqlite";
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** How long a start waits for the server before it to be gone (a restart overlaps by its last moments). */
@@ -12,6 +12,21 @@ const WAIT_MS = 5_000;
 export class FolderInUse extends Error { override name = "FolderInUse"; }
 // the same process may open its folder more than once (tests, a tool beside its own server)
 const held = new Map<string, { db: Database; users: number }>();
+
+/** The strict lock of a folder that must already be there (the wipe of an old data folder, server/store-facts.ts): it never
+ *  makes the folder, never waits (busy_timeout 0, so the event loop is never held) and throws on any error, a disk that
+ *  cannot lock included. Returns what gives it back. */
+export function lockExisting(dir: string): () => void {
+  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new Error(dir + " is not a folder");
+  const db = new Database(join(dir, "in-use.sqlite"), { create: true });
+  try {
+    db.run("PRAGMA busy_timeout = 0");
+    db.run("PRAGMA locking_mode = EXCLUSIVE");
+    db.run("PRAGMA journal_mode = MEMORY");
+    db.run("BEGIN EXCLUSIVE");
+  } catch (e) { db.close(); throw e; }
+  return () => db.close();
+}
 
 /** Takes the data folder for this process, or throws FolderInUse. Returns what gives it back (the end of the process does too). */
 export function lockDataFolder(dir: string, waitMs = WAIT_MS): () => void {

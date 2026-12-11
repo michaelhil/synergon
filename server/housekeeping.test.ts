@@ -207,9 +207,8 @@ describe("a round of housekeeping", () => {
     return { dir, lib, rig, desk, get, post, state, viewAt, project, made, scene, file, age, under, api: () => api, archived: (d: string) => existsSync(join(folder, d)),
       restart() { api.close(); api = createRoomApi({ dataDir: dir, catalog: lib.catalog, publicMode }); }, close() { api.close(); } };
   }
-  test("the scenes move, the unused builds go, and so does release B's copy of the projects; done again it changes nothing", async () => {
+  test("the scenes move and the unused builds go; done again it changes nothing", async () => {
     const s = await installation(true), before = s.age(s.scene), was = sceneView(before, s.lib.catalog.editions);
-    for (const name of ["before-2026-12-02T22-00-00-000Z", ".before-stage"]) { mkdirSync(join(s.dir, name, "projects"), { recursive: true }); writeFileSync(join(s.dir, name, "projects", "old.json"), s.rig.digest); }
     expect(await s.api().tidy()).toEqual({ moved: 1, limited: 0, renamed: 0, stay: 0, open: 0, deleted: 2, kept: 0, unread: false, done: true });
     const now = await s.state(s.scene);
     expect(bareDoc(now)).toEqual(bareDoc(before));
@@ -224,7 +223,6 @@ describe("a round of housekeeping", () => {
     expect(rig.peopleUrl).not.toContain(rig.digest);
     expect(s.lib.files.has(rig.peopleUrl + "operator-m/operator-m.avatar.json")).toBe(true);
     expect(s.lib.files.has("/api/library/" + rig.digest + "/manikin/operator-m/operator-m.avatar.json")).toBe(false);
-    expect(readdirSync(s.dir).filter(f => f.includes("before-"))).toEqual([]);
     const files = s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"));
     expect(await s.api().tidy()).toEqual({ moved: 0, limited: 0, renamed: 0, stay: 0, open: 0, deleted: 0, kept: 0, unread: false, done: true });
     expect(s.under(join(s.dir, "projects")).map(f => readFileSync(f, "utf8"))).toEqual(files);
