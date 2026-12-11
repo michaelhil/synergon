@@ -58,7 +58,7 @@
 .rm-button.rm-object-row.rm-object-nested { padding-left: 25px; }
 .rm-button.rm-object-row.rm-object-nested2 { padding-left: 41px; }
 /* Walls, doors and windows: where a value comes from and the way back to the standard, on one line */
-.rm-source { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 10px; min-height: 22px; margin-top: -1px; }
+.rm-source { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; min-height: 22px; margin-top: -1px; }
 .rm-source:empty { display: none; }
 .rm-adjust-row + .rm-source { margin-top: -7px; }
 .rm-slider-list + .rm-source { margin-top: -2px; }

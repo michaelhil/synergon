@@ -126,6 +126,12 @@ describe("in a chair, standing, and who is named", () => {
     expect(Object.keys(people[1].not_applicable)).toEqual(["sight", "reach", "clearance"]);
     for (const p of people) expect(p.numbers.clearance).toBeUndefined();
   });
+  test("a standing person's aims: the head's turn and the pointing arm, not only a heading (step 5 rehearsal F12)", () => {
+    const s = scene("demo"), [p] = s.call("person.report", { person: "standing-1", what: "aims", numbers: true }).people;
+    expect(p.text).toMatch(/head turned .*\n.*the right arm points/);
+    expect(Object.keys(p.numbers.aims)).toEqual(["eye", "reach"]);
+    expect(p.not_applicable).toEqual({});
+  });
   test("everyone by default, in words only; one part on request; nobody and an unknown name are refused", () => {
     const s = scene("demo"), all = s.call("person.report");
     expect(all.people.map((p: any) => p.person)).toEqual(viewOf(s.record, catalog).people.map(p => p.id));

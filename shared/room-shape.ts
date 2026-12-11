@@ -143,12 +143,18 @@ export interface ShapeWall extends RoomWall { id: string; thickness: number; by:
 export interface ShapeOpening extends OpeningSpan {
   id: string; kind: "door" | "window"; label?: string; wall: ShapeWall; width: number;
   sill: number; head: number; leaves: 1 | 2; set: { height: boolean; sill: boolean };
+  /** Its place among the room's openings of its kind with a generated id (door-1, door-4 …) and no label, counted in the order of the ids'
+   *  numbers from 1: what its name says, so that the numbers close up when one is removed. */
+  number?: number;
 }
 export interface RoomShape { walls: ShapeWall[]; openings: ShapeOpening[]; /** The outline grown by each wall's thickness. */ outer: XY[] }
 
-/** What an opening is called where people read it: its label, else its id, with a generated id ("door-2") read as words
- *  ("Door 2"). */
-export const openingLabel = (o: { id: string; label?: string }) => o.label ?? o.id.replace(/^(door|window)-(\d+)$/, (_, k: string, n: string) => k[0]!.toUpperCase() + k.slice(1) + " " + n);
+/** What an opening is called where people read it: its label, else, for a generated id ("door-7"), its kind and its number
+ *  in the room (ShapeOpening.number: "Door 2"), else its id. */
+export const openingLabel = (o: { id: string; kind: "door" | "window"; label?: string; number?: number }) =>
+  o.label ?? (o.number !== undefined ? o.kind[0]!.toUpperCase() + o.kind.slice(1) + " " + o.number : o.id);
+/** The number of a generated opening id ("door-7" → 7), else undefined. */
+export const generatedNumber = (id: string, kind: string) => { const m = new RegExp("^" + kind + "-(\\d+)$").exec(id); return m ? Number(m[1]) : undefined; };
 /** What a wall is called where people read it: the side of the room it closes ("south wall"), when no other wall of the
  *  room closes the same side; else its number counted from 1 ("wall 3"). The ids (wall-0 …) stay internal. */
 export const wallWords = (wall: Pick<RoomWall, "index" | "name">, walls: readonly Pick<RoomWall, "name">[]) =>
@@ -182,6 +188,10 @@ export function roomShape(room: RoomPart, rules: RoomRules = ROOM_RULES): RoomSh
     const head = o.height !== undefined ? sill + o.height : o.kind === "door" ? doorHead : h * rules.window_head_share;
     openings.push({ id, kind: o.kind, ...(o.label !== undefined && { label: o.label }), wall, width: o.width, from, to, a: at(from), b: at(to), sill, head,
       leaves: o.kind === "door" && o.width >= rules.double_door ? 2 : 1, set: { height: o.height !== undefined, sill: o.sill !== undefined } });
+  }
+  for (const kind of ["door", "window"] as const) {
+    const generated = openings.filter(o => o.kind === kind && o.label === undefined && generatedNumber(o.id, kind) !== undefined);
+    generated.sort((p, q) => generatedNumber(p.id, kind)! - generatedNumber(q.id, kind)!).forEach((o, i) => { o.number = i + 1; });
   }
   return { walls, openings, outer: outlineOutside(room, walls.map(w => w.thickness)) };
 }

@@ -17,7 +17,7 @@ import { editionOf, effectiveLighting, hasRole, PERSON_SELECTION, ROOM_PEOPLE_MA
 import { catalogBuilds, view as viewOf, type SceneView } from "../../shared/scene-view.ts";
 import { room as roomOfDoc, type SceneDoc } from "../../shared/scene.ts";
 import { footprint } from '../../shared/room-geometry.ts';
-import { clean, openingLabel, resizeRoom, ROOM_RULES, roomMinimum, ruleThickness, wallEndWords, wallWords, type RoomPatch, type ShapeOpening, type ShapeWall } from '../../shared/room-shape.ts';
+import { clean, generatedNumber, openingLabel, resizeRoom, ROOM_RULES, roomMinimum, ruleThickness, wallEndWords, wallWords, type RoomPatch, type ShapeOpening, type ShapeWall } from '../../shared/room-shape.ts';
 import { personControls, roomOperatorControls } from './room-operator-controls.ts';
 import { embeddable, frameAddress, type AppSource, type SceneContent } from '../../shared/room-content.ts';
 import { liveStorage, screenKey, siteLabel } from './room-content.ts';
@@ -779,7 +779,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
             row.classList.add('rm-object-workstation'); rows.append(row);
           }
           group = top;
-          const row = objectRow(asset?.kind ?? 'display', item.label, asset ? displayName(asset) : '', selected === item.id && pickedGroup !== top, () => choose(item.id));
+          const row = objectRow(asset?.kind ?? 'display', item.label, asset ? shortRelease(asset) : '', selected === item.id && pickedGroup !== top, () => choose(item.id));
           if (top !== undefined) row.classList.add('rm-object-nested');
           rows.append(row);
           for (const p of scene.people) if (p.seat === item.id) {
@@ -937,7 +937,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
       const source=wall.by==='rule'?sourceLine('Standard ('+metres(rule)+')'):wall.by==='room'?sourceLine('Same as all walls ('+metres(all!)+')')
         :sourceLine('',all!==undefined?['Use the all-walls thickness ('+metres(all)+')',patch(wall.id,null)]:['Use the standard ('+metres(rule)+')',patch(wall.id,null)]);
       body.push(details('room/'+wall.id,wallName(wall),[thickness(wall.id,wall.thickness,'Thickness'),source,...on.map(o=>openingBlock(o,resized,doors))],
-        on.length?on.map(openingLabel).join(', '):metres(wall.thickness)));
+        [...(on.length?[on.map(openingLabel).join(', ')]:[]),metres(wall.thickness)].join(' · ')));
     }
     // a new door or window on the chosen wall: the server places it (the middle of the wall's longest free stretch, clear of
     // corners, other openings and other doors' swings) or says why it cannot; placed, its wall's fold opens on it and a
@@ -948,9 +948,10 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     const add=(kind:'door'|'window')=>action(kind==='door'?'Door':'Window',()=>{
       const wall=scene.walls.find(w=>w.id===wallPick.value);
       if(!wall)return;
-      const ids=new Set([...scene.tree.parts.keys(),...scene.openings.map(o=>o.id)].map(k=>k.toLowerCase()));
-      let n=1;while(ids.has(kind+'-'+n))n++;
-      const id=kind+'-'+n;
+      // the next number after every id of its kind in the scene (its parts, its openings, the decisions kept of removed
+      // ones): a new opening is the last of its kind, and the others keep their numbers (ShapeOpening.number)
+      const ids=[...scene.tree.parts.keys(),...scene.openings.map(o=>o.id),...Object.keys(doc.design??{})].map(k=>k.toLowerCase());
+      const id=kind+'-'+(Math.max(0,...ids.map(k=>generatedNumber(k,kind)??0))+1);
       void send('room.set',{openings:{[id]:{kind,wall:wall.id}}},shownAt).then(r=>{ if(r) added(id,r.recorded); });
     },'plus','rm-text-action');
     const door=add('door'),window=add('window');

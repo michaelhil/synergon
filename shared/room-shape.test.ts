@@ -2,7 +2,7 @@
 // lower limit (roomMinimum). Where they replace arithmetic of the release before step 5, they are compared with it.
 import { describe, expect, test } from "bun:test";
 import raw from "../assets/manikin/params/runtime-scene.toml";
-import { doorSwings, nullWithoutRule, outlineOutside, placeOpening, swingsCross, resizeRoom, ROOM_RULES, roomMinimum, roomShape, ruleThickness, shapeProblems, shapeRuns, wallEndWords, wallRunOn, wallWords, type XY } from "./room-shape.ts";
+import { doorSwings, nullWithoutRule, openingLabel, outlineOutside, placeOpening, swingsCross, resizeRoom, ROOM_RULES, roomMinimum, roomShape, ruleThickness, shapeProblems, shapeRuns, wallEndWords, wallRunOn, wallWords, type XY } from "./room-shape.ts";
 import { stripRuntime } from "./runtime-params.ts";
 import { openingDecision } from "./room-design.ts";
 import type { OpeningPart, RoomPart } from "./scene.ts";
@@ -334,5 +334,16 @@ describe("placeOpening: a new door or window without an offset (step 5 designer 
   test("a field that has no rule refuses null by name; height and sill do not", () => {
     expect(nullWithoutRule({ openings: { "door-2": { width: null } } })).toBe("door-2: width takes a number in metres; only height and sill take null (the rule's value).");
     expect(nullWithoutRule({ openings: { "window-1": { height: null, sill: null }, "door-1": null } })).toBeNull();
+  });
+});
+
+describe("opening names: numbers close up (second design look L3)", () => {
+  test("a door or window with a generated id is named by its place among its kind, counted in the ids' order", () => {
+    const room = box();
+    room.parts["wall-0"]!.parts = { "door-7": door(1, 1), "door-2": door(4, 1), "door-5": door(6, 0.9, { label: "Fire exit" }) };
+    room.parts["wall-1"]!.parts = { "window-4": window_(1, 1), "vent": window_(3, 1) };
+    const names = Object.fromEntries(roomShape(room).openings.map(o => [o.id, openingLabel(o)]));
+    // door-2 and door-7 are the first and second door; a label is kept and not counted; an id of its own is its name
+    expect(names).toEqual({ "door-2": "Door 1", "door-7": "Door 2", "door-5": "Fire exit", "window-1": "Window 1", "window-4": "Window 2", "vent": "vent" });
   });
 });

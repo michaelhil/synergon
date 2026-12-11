@@ -156,18 +156,21 @@ export function chairFindings({ report, aims }: ChairSeat, what: string, fullNam
     aims: named, ...(Object.keys(named).length ? { aims_source: AIM_SOURCE } : {}), not_applicable, notes: report.notes, lines });
 }
 
+/** A standing person. Its aims are what the head, chest and a pointing arm turn toward: asked for the aims, the report gives
+ *  the eye's turn and the pointing arm (as under eye and reach), so that what:"aims" is never only a heading. */
 export function standFindings({ above_floor_m, report }: StandReport, what: string): Findings {
   const turned = (x: number, plus: string, minus: string) => `${Math.abs(r1(x))}° ${x >= 0 ? plus : minus}`, point = Object.entries(report.point) as ["l" | "r", { tip_error_mm: number; reach_share: number }][];
-  const lines: string[] = [];
-  if (wants(what, "eye")) lines.push(`Eye (midpoint): ${cm(above_floor_m)} cm above the floor; head turned ${turned(report.head_yaw_deg, "left", "right")} and ${turned(report.head_pitch_deg, "down", "up")}, chest ${turned(report.chest_yaw_deg, "left", "right")}.`);
-  if (wants(what, "reach")) lines.push(...(point.length ? point.map(([s, p]) => `Reach: the ${s === "l" ? "left" : "right"} arm points, held out to ${Math.round(p.reach_share * 100)} % of its length (fingertip ${p.tip_error_mm} mm off its line).`) : ["Reach: not applicable (no arm is pointed at anything)."]));
+  const lines: string[] = [], aimed = what === "aims";
+  if (wants(what, "eye") || aimed) lines.push(`Eye (midpoint): ${cm(above_floor_m)} cm above the floor; head turned ${turned(report.head_yaw_deg, "left", "right")} and ${turned(report.head_pitch_deg, "down", "up")}, chest ${turned(report.chest_yaw_deg, "left", "right")}.`);
+  if (wants(what, "reach") || aimed) lines.push(...(point.length ? point.map(([s, p]) => `Reach: the ${s === "l" ? "left" : "right"} arm points, held out to ${Math.round(p.reach_share * 100)} % of its length (fingertip ${p.tip_error_mm} mm off its line).`) : ["Reach: not applicable (no arm is pointed at anything)."]));
   if (wants(what, "clearance")) lines.push("Thighs, knees, hips, head: not applicable standing (there is no seat, and no part around a standing person is measured).");
   if (wants(what, "sight")) lines.push("Screens: not applicable standing; person.measure gives the distance from this eye to any screen.");
-  return only(what, {
+  const found: Findings = {
     eye: { above_floor_m, head_turned_left_deg: r1(report.head_yaw_deg), head_down_deg: r1(report.head_pitch_deg), chest_turned_left_deg: r1(report.chest_yaw_deg), ...(report.eye_in_head_deg === undefined ? {} : { eyes_off_the_head_deg: report.eye_in_head_deg }),
       source: "the standing solve (viewer/src/person/standing.ts): the package's relaxed stand, head and chest turned toward the look target, the soles on the floor" },
     ...(point.length ? { reach: { ...Object.fromEntries(point.map(([s, p]) => [s === "l" ? "left_hand" : "right_hand", p])), source: "the pointing arm's solve: shoulder to index fingertip over upper arm, forearm, wrist to knuckle and the finger; people point with a nearly straight arm (runtime-person.toml [standing.point]), so this is not a reach to the target" } } : {}),
     not_applicable: { sight: "Only a seated person's screens are measured. person.measure gives the distance from this eye to a screen.",
       ...(point.length ? {} : { reach: "No arm is pointed at anything." }), clearance: "There is no seat, and no part around a standing person is measured." },
-    notes: [], lines });
+    notes: [], lines };
+  return aimed ? { aims: { eye: found.eye!, ...(found.reach ? { reach: found.reach } : {}) }, not_applicable: {}, notes: [], lines } : only(what, found);
 }

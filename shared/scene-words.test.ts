@@ -26,7 +26,8 @@ describe("sceneWords: a server's message in a page's words", () => {
       .toBe("Drafting stool, Bench is no longer at Desk, Bench, so Kim no longer sits at it.");
     expect(sceneWords("No room for another door on the east wall: it needs 1.40 m of free wall. Move or remove an opening, choose another wall, or give an offset and width.", scene))
       .toBe("No room for another door on the east wall: it needs 1.40 m of free wall. Move or remove an opening, choose another wall.");
-    expect(sceneWords("wall-1 is too short for door-7.", scene)).toBe("South-east wall is too short for Door 7.");
+    // the room's only door, door-7, is its first: opening numbers close up (second design look L3)
+    expect(sceneWords("wall-1 is too short for door-7.", scene)).toBe("South-east wall is too short for Door 1.");
     // an id the scene does not hold stays as it is
     expect(sceneWords("left-over-1 is gone.", scene)).toBe("Left-over-1 is gone.");
   });
