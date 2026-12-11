@@ -751,3 +751,13 @@ project's working files.
   release changes (dropped as not worth its cost).
 - **Consequences.** Every command and reply says `part`, and the agent guide and Skills say so. Saved runs, versions and
   scenes from before the release do not carry over.
+
+### D-82 — The component library programme closed; the pump wear study dropped (2026-12-11)
+
+- **Decided by / status.** The owner, 2026-12-11: "lets scrap step 9". In force.
+- **What.** The programme of [D-80](#d-80) ends with step 8. Step 9, a bench study of one pump's bearing wear fed into a
+  reference-plant run, is not built. The format for one particular unit and its history stays reserved.
+- **Reason.** It proved a method with an invented wear rate and delivered nothing a user needs now. It is built when a real
+  unit's history is to be studied.
+- **Consequences.** Nothing to remove: no code or stored data was made for it. The programme spent about 11 agent-days
+  on step 5 against 15 to 25 planned.

@@ -1,8 +1,8 @@
 ---
 title: The component library programme
-tldr: Approved by the owner on 2026-12-09. Synergon and Leitbild get one shared component library and clean house in one programme of ten steps (0 to 9). Each step starts when the one before it passes its gate. The old forms are frozen from step 0. The owner's word is still needed for the step-1 sample pages, the four releases that change stored data, and any failed gate.
-status: living
-updated: 2026-12-09
+tldr: Approved by the owner on 2026-12-09 and closed on 2026-12-11. Synergon and Leitbild got one shared component library and cleaned house in steps 0 to 8, all released; step 9, the pump wear study, was dropped by the owner (D-82).
+status: stable
+updated: 2026-12-11
 tags: [plan, components, leitbild, decisions]
 ---
 
@@ -14,7 +14,7 @@ tags: [plan, components, leitbild, decisions]
 - **One shared tool.** It reads components, checks them, and answers which value is in force and why. Its master copy lives in Leitbild; Synergon carries a checked copy. This replaces [D-20](../20-decisions/decision-log.md#d-20).
 - **Clean house, as one programme.** The owner chose this over adding first and rewriting later ([D-80](../20-decisions/decision-log.md#d-80)). The step-0 counts show that the stored data to convert is small.
 - **The freeze.** From step 0, no new work may build on the forms the programme removes ([the freeze](#the-freeze)).
-- **Where it stands.** Steps 0 and 1 were released in both apps on 2026-12-09. Step 2, [the lifted view](#step-2-in-synergon-the-lifted-view), is built on a branch in both repositories, reviewed twice and changed after the reviews; not yet released.
+- **Where it stands.** Closed on 2026-12-11. Steps 0 to 8 are released in both apps; the last, rooms made of parts, went out on 2026-12-11 ([D-81](../20-decisions/decision-log.md#d-81)) and Synergon's old stored data is wiped. Step 9 was dropped by the owner (D-82).
 
 ## What the investigation found
 
@@ -43,7 +43,7 @@ An expert team investigated both apps and about 75 industry formats (2026-12-08)
 | 6 | Leitbild's hidden dispatch defaults removed | Leitbild | 1 to 3 | built-in exercises reseeded |
 | 7 | Plant components generated, with a record of every number the solver reads | Leitbild | 3 to 5 | none |
 | 8 | Plant and layout identity | Leitbild | 16 to 26 | stored plant runs stop restoring |
-| 9 | Wear study of one pump on the bench | Leitbild | 4 to 6 | none |
+| 9 | ~~Wear study of one pump on the bench~~ dropped ([D-82](../20-decisions/decision-log.md#d-82)) | Leitbild | — | none |
 
 60 to 100 agent-days in all. After step 1 the two apps run side by side. Received CAD and building files are not in the programme; they start when a real file arrives.
 
@@ -144,6 +144,7 @@ later step.
 
 ## What the programme does not fix
 
-- **LD-01** is described and gets its identity, but its engine takes no values from outside. The wear study runs on the reference plant only.
+- **LD-01** is described and gets its identity, but its engine takes no values from outside.
+- **One unit and its history.** The format for one particular unit (this pump, its wear) is reserved but not built: step 9 would have built it and was dropped. It is built when a real unit's history is to be studied.
 - **Detail per pump.** One engine runs a whole plant, so the level of detail cannot be chosen per pump. Changing that is solver work nobody has sized.
 - **Shared components.** No component is used by both apps yet. They share the language, the tool and frozen versions.

@@ -22,6 +22,20 @@
         "work/home-preview-data"
       ],
       "port": 4290
+    },
+    {
+      "name": "synergon-room-ui",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "SYNERGON_DEMO_CONTENT=off",
+        "bun",
+        "tools/room-serve.ts",
+        "--port",
+        "4296",
+        "--data",
+        "work/ui-preview-data"
+      ],
+      "port": 4296
     }
   ]
 }

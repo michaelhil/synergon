@@ -2935,3 +2935,13 @@ go; then `bun run deploy --stored --copy-removed`.
 - Two test gaps showed only on a wipe build and were fixed first, each released on its own because a wipe deploys only the
   live commit: the release self-test now expects the wipe refused on its fresh test folder (9256b6d), and the switch-back
   test's stand-in releases drop the wipe flag (421d14d).
+
+## 2026-12-11 · Component library programme closed; the public seat cap corrected in the guides
+
+- The owner dropped step 9, the pump wear study, and the programme closed with steps 0 to 8 released
+  ([D-82](20-decisions/decision-log.md#d-82); [the plan](30-plan/component-library-plan.md)).
+- Corrected: the Agent guide, `remote-commands` and the `assessing-synergon` Skill said the public site refuses
+  `assessment.check` beyond 4 seats; the cap is 6 since the task-chair seats (`assess.caps.seats`,
+  `assets/manikin/params/runtime-assess.toml`). Found in the demo rehearsal of 2026-12-08 and left uncommitted until now.
+- Tidied: merged worktrees and branches of the programme and of design mode removed in both repositories; two stray local
+  test servers stopped.
