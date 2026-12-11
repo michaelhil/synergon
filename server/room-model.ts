@@ -28,6 +28,7 @@ import { CABLE_TYPES, CABLING, CABLING_DEMOS, CABLING_RULES, cablingErrors, cabl
   socketsOf, systemOf, defaultCable, type Cabling, type CablingWait, type CablingWorld, type DemoCabling, type PortEnd } from "../shared/room-cabling.ts";
 import { loadLiveApps } from "./live-apps.ts";
 import { cleanName } from "./names.ts";
+import { kindName } from "../shared/scene-words.ts";
 import { freePlace, outsideRoom } from "./room-place.ts";
 
 export const ROOM_HISTORY = 200;
@@ -594,7 +595,7 @@ function leftBehind(before: SceneView, after: SceneView, catalog: RoomCatalog, w
     const was = before.byId.get(seat.id), desk = was && deskOf(before.assets, src, was);
     if (!desk || before.byId.get(desk.id)?.parent !== workstation || deskOf(after.assets, src, seat)?.id === desk.id) return [];
     const person = seatedAt(after, seat.id);
-    return [seat.id + " is no longer at " + desk.id + (person ? ", so " + person.label + " no longer sits at the desk" : "") + ". Move " + workstation + " to move the desk and its seat together."];
+    return [seat.id + " is no longer at " + desk.id + (person ? ", so " + person.label + " no longer sits at it" : "") + ". Move " + workstation + " to move the desk and its seat together."];
   });
 }
 /** The eyes of a person on a chair in the room: the chair binding with the scene around the chair resolved. */
@@ -1999,8 +2000,9 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     const index = Object.keys(draft.parts).length;
     before = keys.map(k => ({ key: k, part: null, index }));
     draft.parts[id] = { kind: "workstation", label, at: { pos: [spot.x, spot.y, 0], turn: spot.yaw }, parts: {
-      [deskId]: { is: desk.pin.id, label: "Desk, " + label, at: { pos: [0, 0, 0], frame: FLOOR }, pose: {} },
-      [seatId]: { is: seat.pin.id, label: "Chair, " + label, at: { pos: [seatAt[0], seatAt[1], 0], frame: FLOOR }, pose: {} },
+      // each named by its kind and the workstation (shared/scene-words.ts kindName): "Desk, Workstation 1", "Task chair, Workstation 1"
+      [deskId]: { is: desk.pin.id, label: kindName(desk.build) + ", " + label, at: { pos: [0, 0, 0], frame: FLOOR }, pose: {} },
+      [seatId]: { is: seat.pin.id, label: kindName(seat.build) + ", " + label, at: { pos: [seatAt[0], seatAt[1], 0], frame: FLOOR }, pose: {} },
     } } satisfies WorkstationPart;
     lock = lockAfter(draft, [desk.pin, seat.pin]);
     checkTree(draft, catalog);

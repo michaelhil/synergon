@@ -288,12 +288,20 @@ describe("placeOpening: a new door or window without an offset (step 5 designer 
     const no = placeOpening(shape, west, "door", 6);
     expect("problem" in no && no.problem).toBe("No room for another door on the west wall: it needs 6.60 m of free wall (6.00 m for the door and 0.30 m each side), and its longest free stretch is 6.00 m. Move or remove an opening, choose another wall, or give an offset and width.");
   });
-  test("a door placed never swings across another door's leaf, on its own wall or the next: every wall of a box and of the demo's outline", () => {
+  test("a door placed never swings across another door's leaf, on its own wall or the next: every wall of a box, the demo's outline and a hexagon of no template", () => {
     const crossing = (room: RoomPart) => { const doors = roomShape(room).openings.filter(o => o.kind === "door"), out: string[] = [];
       for (let i = 0; i < doors.length; i++) for (let j = i + 1; j < doors.length; j++)
         if (doorSwings(doors[i]!).some(p => doorSwings(doors[j]!).some(q => swingsCross(p, q)))) out.push(doors[i]!.id + "/" + doors[j]!.id);
       return out; };
-    for (const start of [box(), outlined()]) {
+    // a hexagon with walls at 45°, a 1.9 m double door (two leaves, by double_door) on its first wall
+    const hexagon: RoomPart = { kind: "room", width: 9, depth: 7, height: 3, outline: [[0, 0], [6, 0], [9, 3], [9, 7], [3, 7], [0, 4]],
+      parts: { "wall-0": { kind: "wall", parts: { "door-1": door(2, 1.9) } }, "wall-1": { kind: "wall" }, "wall-2": { kind: "wall" }, "wall-3": { kind: "wall" }, "wall-4": { kind: "wall" }, "wall-5": { kind: "wall" } } };
+    // each leaf sweeps as far as it is wide: half the doorway for a double door, the whole of it for a single one
+    const reach = (o: ReturnType<typeof roomShape>["openings"][number]) => doorSwings(o).map(p => Math.max(...p.map(q => Math.hypot(q[0] - p[0]![0], q[1] - p[0]![1]))));
+    expect(roomShape(hexagon).openings[0]!.leaves).toBe(2);
+    for (const r of reach(roomShape(hexagon).openings[0]!)) expect(r).toBeCloseTo(0.95, 9);
+    expect(reach(roomShape(box()).openings.find(o => o.kind === "door")!)).toEqual([expect.closeTo(1.2, 9)]);
+    for (const start of [box(), outlined(), hexagon]) {
       let r = start, placed = 0;
       // round the room, wall by wall, until no wall takes another door
       for (let k = 0, refused = 0; refused < roomShape(r).walls.length && k < 60; k++) {

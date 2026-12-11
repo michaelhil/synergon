@@ -18,6 +18,7 @@ import { windowOf } from "../shared/scene-view.ts";
 import { viewOf } from "./test-stored.ts";
 import { footprint } from "../shared/room-geometry.ts";
 import { insideRoom } from "../shared/room-shape.ts";
+import { kindName, sceneWords } from "../shared/scene-words.ts";
 
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
 const root = mkdtempSync(join(tmpdir(), "scene-commands-"));
@@ -50,12 +51,32 @@ describe("a workstation: a desk and its seat as one part", () => {
     const ahead = (edge[0] - seat.x) * Math.cos(yaw) + (edge[1] - seat.y) * Math.sin(yaw), across = -(edge[0] - seat.x) * Math.sin(yaw) + (edge[1] - seat.y) * Math.cos(yaw);
     expect(ahead).toBeCloseTo(SETBACK, 9); expect(across).toBeCloseTo(0, 9);
     expect(seat.yaw).toBe(desk.yaw);
-    // its parts named by it, as the demo's are by their desk (second design look S-d)
-    expect([ws.label, desk.label, seat.label]).toEqual(["Workstation 1", "Desk, Workstation 1", "Chair, Workstation 1"]);
-    const named = run(r, "workstation.add", { label: "Bench" }).result.parts as AssetPlace[];
-    expect(named.map(p => p.label)).toEqual(["Desk, Bench", "Chair, Bench"]);
+    // its parts named by their kind and the workstation (second design look S-d): the library's default pair here
+    expect([ws.label, desk.label, seat.label]).toEqual(["Workstation 1", "Desk, Workstation 1", "Task chair, Workstation 1"]);
     const undone = run(r, "undo").record;
     expect([id in undone.doc.parts, v(undone).assets, undone.doc.lock]).toEqual([false, [], []]);
+  });
+  test("every desk and seat the library offers: the parts named by their kind and the workstation's label, the parting told by their names", () => {
+    const desks = library.catalog.releases.filter(x => !x.retained && x.kind === "desk" && x.members.some(m => m.id === "D_desk_front_edge"));
+    const seats = library.catalog.releases.filter(x => !x.retained && x.seat);
+    expect(desks.length * seats.length).toBeGreaterThan(1);
+    let n = 0, told = 0;
+    for (const d of desks) for (const s of seats) {
+      const label = "Bench " + ++n, made = run(empty(), "workstation.add", { desk: d.id, seat: s.id, label, x: 4, y: 3 });
+      const [desk, seat] = made.result.parts as AssetPlace[];
+      expect([desk!.label, seat!.label]).toEqual([kindName(d) + ", " + label, kindName(s) + ", " + label]);
+      // its seat moved away from its desk: where the seat stood at the desk (a chair, by the chair binding's rule; a station
+      // is no seat at a desk), the warning in a page's words names both by their labels and no id
+      const away = run(made.record, "parts.move", { part: seat!.id, y: seat!.y + 2 }), warnings = away.result.warnings as string[] | undefined;
+      if (!warnings) { expect(s.kind).toBe("station"); continue; }
+      expect(sceneWords(warnings.join(" "), v(away.record))).toBe(seat!.label + " is no longer at " + desk!.label + ".");
+      // and with a person in the seat, the person by name
+      const sat = run(made.record, "person.add", { seat: seat!.id, label: "Ada" }).record;
+      const parted = run(sat, "parts.move", { part: seat!.id, y: seat!.y + 2 });
+      expect(sceneWords((parted.result.warnings as string[]).join(" "), v(parted.record))).toBe(seat!.label + " is no longer at " + desk!.label + ", so Ada no longer sits at it.");
+      told++;
+    }
+    expect(told).toBeGreaterThan(1);
   });
   test("without x and y it goes to a free place for the desk and its seat together, in the room and clear of every door", () => {
     let r = run(empty(), "workstation.add", { part: "w1" }).record;

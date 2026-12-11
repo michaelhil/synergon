@@ -2906,3 +2906,15 @@ go; then `bun run deploy --stored --copy-removed`.
   Workstation 1"; the Add object row reads "Desk and task chair · v1"; the Activity panel reads Restored version “Two doors
   and a window” (11 Dec, 09:30); a wall's openings are listed in order along it; "75°" without a space.
 - After-screenshots in `work/component-library/step5/gate/designer/second/after/` (not committed).
+
+## 2026-12-11 · Step 5's last polish round: every word built from the scene (on the branch, not released)
+
+- At the owner's question "generic or hard-coded?", the round's words now come from the scene by one rule each, and the
+  tests use rooms and workstations no template holds. A part is named by its release's kind (shared/scene-words.ts
+  `kindName`: the kind's word for a station, desk or display, the release's own label for equipment and furniture), so a
+  new workstation's parts are "Desk, Workstation 1" and "Task chair, Workstation 1" (not "Chair, …"), a station seat's
+  "Station, …"; the switch reads "Task chair alone", and the card, the status line and the Add object row
+  ("Desk and task chair · v1") use the same words. A server's message reaches the page through `sceneWords` (ids as
+  the parts' labels, the walls' and openings' names; no agent's instruction), and the parting warning ends "…, so
+  <person> no longer sits at it". The swing test adds a hexagon with a double door; a workstation test places every desk
+  and seat pair the library offers ([room layout](50-implementation/room-layout.md)).

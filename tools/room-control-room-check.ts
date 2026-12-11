@@ -11,7 +11,7 @@
 // each wall at its thickness; a workstation's row picks the workstation and the plan outlines all of it; an Alt-drag moves a
 // chair alone. The last polish round (designer/second/DESIGN-LOOK-2.md N1, N2, S-c): a door added in the panel opens its
 // wall's fold on it and says where it went, with Undo; the warning after a chair moved alone names the parts and the
-// person and offers Undo; the switch "The chair alone" decides what a plain drag moves, and Option (Alt) reverses it for
+// person and offers Undo; the switch ("Task chair alone": the part by its kind) decides what a plain drag moves, and Option (Alt) reverses it for
 // one drag; what will move is outlined, and the card and the status line say so in one sentence each.
 import { strict as assert } from "node:assert";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -22,6 +22,7 @@ import { serveRoom } from "./room-serve.ts";
 import { readScene } from "./scene-read.ts";
 import { windowOf } from "../shared/scene-view.ts";
 import type { WorkstationPart } from "../shared/scene.ts";
+import { inText, kindName } from "../shared/scene-words.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "synergon-control-room-"));
 const service = await serveRoom({ port: 0, dataDir: temp }), site = service.url.origin;
@@ -155,7 +156,14 @@ try {
   await wait(page, `${row}?.getAttribute('aria-pressed') === 'true' && !!document.querySelector('.rv-plan .rv-group-bounds')`, 20_000);
   const placementText = await page.evaluate("document.querySelector('.rm-scroll').innerText") as string;
   const KEY = "(?:Option \\(Alt\\)|Alt)";
-  assert(new RegExp("Drag in the plan to move all of Workstation A \\(desk, chair and Operator D\\); hold " + KEY + " to move the desk or chair alone\\.").test(placementText), "the card says what Placement moves: " + placementText.slice(-900));
+  // the words the page builds from the scene, not fixed in it: each part by its release's kind, the person and the parts by
+  // their labels (shared/scene-words.ts)
+  const { releases: catalog } = await (await fetch(site + "/api/catalog")).json() as { releases: { id: string; kind: string; label: string }[] };
+  const asset = (id: string) => moved.view.assets.find((a: { id: string }) => a.id === id) as { label: string; release: string };
+  const word = (id: string) => inText(kindName(catalog.find(r => r.id === asset(id).release)!));
+  const deskWord = word("desk-a"), chairWord = word("chair-a"), sitter = (moved.view.people as { label: string; seat?: string }[]).find(p => p.seat === "chair-a")!.label;
+  const re = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  assert(new RegExp("Drag in the plan to move all of Workstation A \\(" + re(deskWord + ", " + chairWord + " and " + sitter) + "\\); hold " + KEY + " to move the " + re(deskWord) + " or the " + re(chairWord) + " alone\\.").test(placementText), "the card says what Placement moves: " + placementText.slice(-900));
   // an Alt-drag of chair A, far enough that it no longer stands at its desk, moves the chair alone: the desk stays, the
   // chair's place in its workstation changes
   const [desk2, chair2] = ws(moved.view);
@@ -171,7 +179,7 @@ try {
   // the warning in the page's words, by the parts' and the person's names, no agent's instruction, with Undo
   await wait(page, "!document.querySelector('.rm-notice').hidden", 20_000);
   const warned = await page.evaluate("document.querySelector('.rm-notice').innerText") as string;
-  assert(/^Chair, desk A is no longer at Operator desk A, so Operator D no longer sits at the desk\.\s*Undo/.test(warned) && !/workstation-|chair-a|desk-a|Move /.test(warned), "the warning in words, with Undo: " + JSON.stringify(warned));
+  assert(new RegExp("^" + re(asset("chair-a").label + " is no longer at " + asset("desk-a").label + ", so " + sitter + " no longer sits at it.") + "\\s*Undo").test(warned) && !/workstation-|chair-a|desk-a|Move /.test(warned), "the warning in words, with Undo: " + JSON.stringify(warned));
   await wait(page, `document.querySelector('.rm-version')?.textContent === 'Revision ${alone.doc.version}'`, 20_000);
   // N1: the switch decides what a plain drag moves; Option (Alt) reverses it for one drag; the outline shows what moves
   const pressAt = async (id: string) => await page.evaluate(`(() => { const r = document.querySelector('.rv-plan [data-instance="${id}"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`) as { x: number; y: number };
@@ -181,17 +189,17 @@ try {
   // an edit seen by the server, then by the page (a scene that arrives during the next drag would end that drag)
   const until = async (moved: (v: any) => boolean, what: string) => { for (let n = 0; ; n++) { const now = await read(); if (moved(now.view)) { await wait(page, `document.querySelector('.rm-version')?.textContent === 'Revision ${now.doc.version}'`, 20_000); return now; } assert(n < 100, what); await Bun.sleep(100); } };
   await page.evaluate("[...document.querySelectorAll('.rm-object-row')].find(b => b.textContent.trim().startsWith('Chair, desk A'))?.click()");
-  await wait(page, "[...document.querySelectorAll('.rm-segment')].some(b => b.textContent.trim() === 'The chair alone')", 20_000);
+  await wait(page, `[...document.querySelectorAll('.rm-segment')].some(b => b.textContent.trim() === ${JSON.stringify(chairWord[0]!.toUpperCase() + chairWord.slice(1) + " alone")})`, 20_000);
   const whole = await page.evaluate("({ card: document.querySelector('.rm-moves').innerText, help: document.querySelector('.rm-view-help').innerText })") as { card: string; help: string };
-  assert(new RegExp("^Drag in the plan to move the whole workstation; hold " + KEY + " to move the chair alone\\.$").test(whole.card), "the card, whole workstation: " + whole.card);
-  assert(new RegExp("^Drag moves the workstation · Hold " + KEY + " to move the chair alone$").test(whole.help), "the status line, whole workstation: " + whole.help);
+  assert(new RegExp("^Drag in the plan to move the whole workstation; hold " + KEY + " to move the " + re(chairWord) + " alone\\.$").test(whole.card), "the card, whole workstation: " + whole.card);
+  assert(new RegExp("^Drag moves the workstation · Hold " + KEY + " to move the " + re(chairWord) + " alone$").test(whole.help), "the status line, whole workstation: " + whole.help);
   assert((await outline()).group > 0, "the whole workstation outlined while it is what a drag moves");
-  await page.evaluate("[...document.querySelectorAll('.rm-segment')].find(b => b.textContent.trim() === 'The chair alone').click()");
-  await wait(page, "document.querySelector('.rm-moves')?.innerText.startsWith('Drag in the plan to move the chair alone')", 20_000);
+  await page.evaluate(`[...document.querySelectorAll('.rm-segment')].find(b => b.textContent.trim() === ${JSON.stringify(chairWord[0]!.toUpperCase() + chairWord.slice(1) + " alone")}).click()`);
+  await wait(page, `document.querySelector('.rm-moves')?.innerText.startsWith(${JSON.stringify("Drag in the plan to move the " + chairWord + " alone")})`, 20_000);
   const single = await page.evaluate("({ card: [...document.querySelectorAll('.rm-scroll .rm-help')].filter(p => /Drag|Alt/.test(p.innerText)).map(p => p.innerText), help: document.querySelector('.rm-view-help').innerText })") as { card: string[]; help: string };
   assert.equal(single.card.length, 1, "one sentence in the card: " + JSON.stringify(single.card));
-  assert(new RegExp("^Drag in the plan to move the chair alone; hold " + KEY + " to move the whole workstation\\.$").test(single.card[0]!), "the card, the chair alone: " + single.card[0]);
-  assert(new RegExp("^Drag moves the chair alone · Hold " + KEY + " to move the workstation$").test(single.help), "the status line, the chair alone: " + single.help);
+  assert(new RegExp("^Drag in the plan to move the " + re(chairWord) + " alone; hold " + KEY + " to move the whole workstation\\.$").test(single.card[0]!), "the card, the chair alone: " + single.card[0]);
+  assert(new RegExp("^Drag moves the " + re(chairWord) + " alone · Hold " + KEY + " to move the workstation$").test(single.help), "the status line, the chair alone: " + single.help);
   { const o = await outline(); assert(o.group === 0 && o.own > 0, "the chair alone outlined, not its workstation: " + JSON.stringify(o)); }
   // a plain drag with the switch on: the chair alone, outlined alone while dragging
   const [desk4, chair4] = ws((await read()).view);
@@ -219,7 +227,7 @@ try {
   assert(/Looks at/.test(card) && /Right hand/.test(card) && /Stand up beside the chair/.test(card) && !/joystick|pedal/i.test(card), "the panel of a person on a chair: gaze, hands, stand up; no joystick or pedal");
   const noise = page.errors.filter(e => !/favicon|ERR_|net::/i.test(e));
   assert.deepEqual(noise.slice(0, 3), [], "the page logged errors or warnings");
-  console.log(`the control-room demo: ${people.length} people drawn (three seated in task chairs at desks: no skin inside a part of a desk or chair beyond the cushion's and backrest's designed sink, feet on the floor, hands at the keyboard; every joint as it was after four turns of the chairs and back), eight walls in 3D (${built.shown} drawn, the others cut away), ${built.lampShadows} of ${built.lampSpots} lamps with a shadow of their own, the plan's nine wall parts and double door, the panel's door and no window, the object list nested, the walls' section in words (every wall, the compass end, the only door kept), each wall drawn at its thickness, a door added in the panel drawn with its swing, a door added in the panel opened and named with Undo, a chair dragged moves its workstation, the workstation's row picks it outlined, an Alt-drag moves the chair alone with a warning in words and Undo, the switch "The chair alone" moves the chair alone on a plain drag and the workstation on an Option (Alt) drag, outlined as it moves, with one sentence in the card and the status line, a wider room scales the outline, no error or warning on the page`);
+  console.log(`the control-room demo: ${people.length} people drawn (three seated in task chairs at desks: no skin inside a part of a desk or chair beyond the cushion's and backrest's designed sink, feet on the floor, hands at the keyboard; every joint as it was after four turns of the chairs and back), eight walls in 3D (${built.shown} drawn, the others cut away), ${built.lampShadows} of ${built.lampSpots} lamps with a shadow of their own, the plan's nine wall parts and double door, the panel's door and no window, the object list nested, the walls' section in words (every wall, the compass end, the only door kept), each wall drawn at its thickness, a door added in the panel drawn with its swing, a door added in the panel opened and named with Undo, a chair dragged moves its workstation, the workstation's row picks it outlined, an Alt-drag moves the chair alone with a warning in words and Undo, the switch "<Part> alone" moves that part alone on a plain drag and the workstation on an Option (Alt) drag, outlined as it moves, with one sentence in the card and the status line, a wider room scales the outline, no error or warning on the page`);
 } finally {
   await browser.close(); service.close(); rmSync(temp, { recursive: true, force: true });
 }

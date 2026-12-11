@@ -24,6 +24,7 @@ import { liveStorage, screenKey, siteLabel } from './room-content.ts';
 import { sourceRunName } from '../../shared/run-name.ts';
 import { CABLING, shownRelease } from './room-cabling.ts';
 import { DESIGN, ROOM_OBJECT } from '../../shared/room-design-names.ts';
+import { inText, kindName, sceneWords } from '../../shared/scene-words.ts';
 
 type PanelTab = 'layout' | 'measure' | 'assessment';
 type Args = Record<string, unknown>;
@@ -43,7 +44,6 @@ const displayName = (r: RoomRelease) => r.kind === 'station' ? kindLabel(r) : r.
 const KIND_WORD: Record<RoomRelease['kind'], string> = { station: 'Station', desk: 'Desk', display: 'Display', equipment: 'Equipment', furniture: 'Furniture' };
 const shortRelease = (release: RoomRelease) => displayName(release) + ' · v' + release.version + (release.retained ? ' (earlier build)' : '');
 /** A label's first letter small in running text ("and task chair"), unless the label starts with a capitalised word ("LED …"). */
-const inText = (label: string) => /^\p{Lu}\p{Ll}/u.test(label) ? label[0]!.toLowerCase() + label.slice(1) : label;
 /** The desk and the seat workstation.add places, found as the server finds them (server/room-model.ts operatorDesk with a
  *  front edge, plainChair): the first current desk with a front edge, an operator's first; the first current plain seat. */
 const DESK_EDGE = 'D_desk_front_edge';
@@ -266,12 +266,18 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   }
   /** What the switch says, everywhere it shows: the panel, the plan's drag and outline, the status line. */
   function syncAlone() { view.setPlaceAlone(aloneNow()); viewHelp.textContent = helpText(); }
-  /** A part of a workstation in a word: "desk", "chair", else its label. */
+  /** A part of a workstation in running text, by its release's kind (shared/scene-words.ts kindName, the rule its name was
+   *  given by): "desk", "task chair"; its label while its release is not known. */
   function partWord(a: AssetPlace) {
     const r = byRelease.get(a.release);
-    return r && hasRole(r, 'desk') ? 'desk' : r?.seat ? 'chair' : a.label;
+    return r ? inText(kindName(r)) : a.label;
   }
-  /** The parts of a workstation and who sits in them, in words: "desk, chair and Operator D". */
+  /** The parts of a workstation as alternatives: "the desk or the task chair". */
+  function orWords(top: string) {
+    const words = [...new Set(scene.assets.filter(a => a.path[0] === top).map(a => 'the ' + partWord(a)))];
+    return words.length > 1 ? words.slice(0, -1).join(', ') + ' or ' + words.at(-1) : words.join('');
+  }
+  /** The parts of a workstation and who sits in them, in words: "desk, task chair and Operator D". */
   function groupWords(top: string) {
     const parts = scene.assets.filter(a => a.path[0] === top), words = [...parts.map(partWord), ...scene.people.filter(p => parts.some(a => a.id === p.seat)).map(p => p.label)];
     return words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words.at(-1) : words.join('');
@@ -541,18 +547,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   }
   /** A refusal or a warning in the words of this page: no agent's hint, and the ids it names (wall-4, door-2, chair-a) as the panel
    *  names those parts ("north wall", "Door 2", "Chair, desk A"); its first letter a capital. */
-  function userWords(text: string) {
-    // and the instructions for agents: "Move workstation-b to move …" (the switch and the drag say how), "or give an offset
-    // and width" (the panel places a new opening itself)
-    const plain = text.replace(/\s*Use discover\b[^.]*(\.|$)/gi, '').replace(/\s*\(?see the command's argument schema\)?\.?/gi, '')
-      .replace(/\s*Move [a-z][a-z0-9]*(?:-[a-z0-9]+)+ to move [^.]*\./g, '').replace(/,? or give an offset and width(?=\.)/g, '').trim();
-    const named = plain.replace(/\b[a-z][a-z0-9]*(?:-[a-z0-9]+)+\b/g, id => {
-      const wall = scene.walls.find(w => w.id === id); if (wall) return wallWords(wall, scene.walls);
-      const opening = scene.openings.find(o => o.id === id); if (opening) return openingLabel(opening);
-      return (scene.tree.parts.get(id)?.part as { label?: string } | undefined)?.label ?? id;
-    });
-    return named.replace(/^\p{Ll}/u, c => c.toUpperCase());
-  }
+  function userWords(text: string) { return sceneWords(text, scene); }
   /** The scene version a notice with Undo announced; a later edit hides that notice (its Undo would mislead). */
   let undoNoticeAt: number | null = null;
   /** `undo`: the recorded version of the edit the notice announces; its Undo undoes exactly that edit. */
@@ -861,9 +856,9 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     // a desk and its seat as one part (workstation.add), when the library has a desk with a front edge and a plain seat;
     // the row names the two it places
     const parts = workstationParts(releases), desks = !!parts;
-    // ("Desk and task chair · v1", in the shape of the other rows: the desk is its workstation's "Desk, Workstation 1")
+    // ("Desk and task chair · v1", in the shape of the other rows): each part by its kind, as workstation.add names the parts
     if (parts) { const dv = buildOf(parts.desk).version, sv = buildOf(parts.seat).version;
-      pick(WORKSTATION, 'Workstation', 'workstation', 'Desk and ' + inText(displayName(parts.seat)) + ' · v' + dv + (sv === dv ? '' : ' and v' + sv)); }
+      pick(WORKSTATION, 'Workstation', 'workstation', kindName(parts.desk) + ' and ' + inText(kindName(parts.seat)) + ' · v' + dv + (sv === dv ? '' : ' and v' + sv)); }
     for (const r of offered) {
       const build = buildOf(r), name = displayName(r), kind = kindLabel(r);
       // where an asset is offered in more than one version, the newest says so
@@ -873,7 +868,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     }
     if (chosenRelease === WORKSTATION && !desks) chosenRelease = releases.find(r => !r.retained)?.id ?? '';
     const asset = chosenRelease === WORKSTATION ? undefined : byRelease.get(chosenRelease)!;
-    const base = !asset ? 'Workstation' : asset.kind === 'station' ? 'Station' : asset.kind === 'desk' ? 'Desk' : asset.kind === 'equipment' || asset.kind === 'furniture' ? asset.label : 'Display';
+    const base = !asset ? 'Workstation' : kindName(asset);
     let no = 1; while (scene.assets.some(i => i.label === base + ' ' + no) || [...scene.tree.parts.values()].some(x => (x.part as { label?: string }).label === base + ' ' + no)) no++;
     const automaticName = base + ' ' + no;
     const input = h('input'); input.type = 'text'; input.maxLength = 80; input.value = newLabel; input.placeholder = automaticName;
@@ -1086,12 +1081,12 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
       if (pickedGroup !== top) {
         // which of the two Placement moves: the whole workstation, or this part alone
         const choice = (label: string, on: boolean) => { const b = action(label, () => { placeAlone = on; kept.delete('chosen'); syncAlone(); renderPanel(); }, undefined, 'rm-segment'); b.setAttribute('aria-pressed', String(placeAlone === on)); return b; };
-        const moves = h('div', 'rm-segmented', choice('Whole workstation', false), choice('The ' + word + ' alone', true));
+        const moves = h('div', 'rm-segmented', choice('Whole workstation', false), choice(word[0]!.toUpperCase() + word.slice(1) + ' alone', true));
         moves.setAttribute('role', 'group'); moves.setAttribute('aria-label', 'Placement moves');
         what.push(moves);
       }
       // one sentence that follows the switch: what the fields and a drag in the plan move, and what the key reverses
-      what.push(h('p', 'rm-help rm-moves', pickedGroup === top ? 'Drag in the plan to move all of ' + name + ' (' + groupWords(top) + '); hold ' + ALT_KEY + ' to move the desk or chair alone.'
+      what.push(h('p', 'rm-help rm-moves', pickedGroup === top ? 'Drag in the plan to move all of ' + name + ' (' + groupWords(top) + '); hold ' + ALT_KEY + ' to move ' + orWords(top) + ' alone.'
         : alone ? 'Drag in the plan to move the ' + word + ' alone; hold ' + ALT_KEY + ' to move the whole workstation.'
         : 'Drag in the plan to move the whole workstation; hold ' + ALT_KEY + ' to move the ' + word + ' alone.'));
     }
