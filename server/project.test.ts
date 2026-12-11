@@ -75,6 +75,43 @@ const doorIn = (scene: SceneDoc) =>
 /** The release digest a build's release has here (the one a scene that places it locks). */
 const releaseOf = (pin: string) => library.catalog.editions.of(pin)!.digest;
 
+test("project.compare reports room places: a moved workstation as its assets' x, y and yaw, people by seat or stand", async () => {
+  const at = installation("compare-places", library);
+  const made: ProjectDetail = await at.run("create", { name: "Places", sceneName: "Plan" });
+  const ws = made.scenes[0].id;
+  const added = await at.room(ws, "workstation.add", { part: "ws", x: 4, y: 3, yaw: 0 });
+  const [desk, chair] = added.parts as { id: string; x: number; y: number; yaw: number }[];
+  await at.room(ws, "person.add", { person: "sitter", seat: chair.id });
+  await at.room(ws, "person.add", { person: "visitor", stand: { x: 1, y: 1, heading: 0 } });
+  const v1 = (await at.run("save", { project: made.id, scene: ws, name: "v1" })).versions[0].id;
+  // the whole added parts as compare reads them: room places, no at; the standing person's place inside stand
+  const fresh = await at.run("create", { name: "Empty", sceneName: "Empty" });
+  const e = fresh.scenes[0].id, e1 = (await at.run("save", { project: fresh.id, scene: e, name: "e1" })).versions[0].id;
+  await at.room(e, "person.add", { person: "visitor", stand: { x: 1, y: 1, heading: 0 } });
+  const e2 = (await at.run("save", { project: fresh.id, scene: e, name: "e2" })).versions.find((v: { id: string }) => v.id !== e1).id;
+  const whole = (await at.run("compare", { project: fresh.id, version: e1, other: e2 })).changes.find((c: { path: string }) => c.path === "parts/visitor");
+  expect(Object.keys(whole.after).sort()).toEqual(["kind", "label", "stand", "state"]);
+  expect(whole.after.stand).toMatchObject({ x: 1, y: 1, heading: 0 });
+
+  await at.room(ws, "parts.move", { part: "ws", x: 5, y: 3, yaw: 90 });
+  await at.room(ws, "person.set", { person: "visitor", stand: { x: 2 } });
+  const v2 = (await at.run("save", { project: made.id, scene: ws, name: "v2" })).versions.find((v: { id: string }) => v.id !== v1).id;
+  const { changes } = await at.run("compare", { project: made.id, version: v1, other: v2 });
+  const paths = changes.map((c: { path: string }) => c.path);
+  // the workstation itself reports nothing (it has no room place of its own); its desk and chair do, as in state
+  expect(paths.filter((p: string) => p.startsWith("parts/ws/") || p === "parts/ws")).toEqual([]);
+  expect(paths.some((p: string) => p.includes("/at"))).toBe(false);
+  const state = (await at.room(ws, "state")).placed.assets as { id: string; x: number; y: number; yaw: number }[];
+  for (const a of [desk, chair]) {
+    const now = state.find((x) => x.id === a.id)!;
+    for (const k of ["x", "y", "yaw"] as const) if (now[k] !== a[k]) expect(changes).toContainEqual({ path: "parts/" + a.id + "/" + k, before: a[k], after: now[k] });
+    expect(paths).toContain("parts/" + a.id + "/yaw");
+  }
+  // the seated person moved with the chair: still in the same seat, so no change; the standing one by its stand
+  expect(paths.filter((p: string) => p.startsWith("parts/sitter"))).toEqual([]);
+  expect(changes).toContainEqual({ path: "parts/visitor/stand/x", before: 1, after: 2 });
+});
+
 test("moved and renamed two-scene folder, frozen revisions, comparison, offline restore, independent edits, undo, idempotency and copies", async () => {
   const src = installation("original", library),
     receiverLib = createRoomLibrary({ roles }),
@@ -99,8 +136,9 @@ test("moved and renamed two-scene folder, frozen revisions, comparison, offline 
   await src.room(a.id, "parts.move", { part: "right", x: 0 });
   const later = await src.run("save", { project: projectId, scene: a.id, name: "Adjusted" });
   const other = later.versions.find((v: any) => v.id !== version).id;
+  // a placed part reports the view's room x, y and yaw, never its stored at (DESIGN-v6 §6)
   expect((await src.run("compare", { project: projectId, version, other })).changes).toEqual([
-    { path: "parts/right/at/pos", before: [3, 4, 0], after: [0, 4, 0] },
+    { path: "parts/right/x", before: 3, after: 0 },
   ]);
   await src.run("move", { project: projectId, folder: "Customer/Revised/Operations" });
   await src.run("rename", { project: projectId, name: "Operations" });

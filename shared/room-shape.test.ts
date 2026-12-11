@@ -2,7 +2,7 @@
 // lower limit (roomMinimum). Where they replace arithmetic of the release before step 5, they are compared with it.
 import { describe, expect, test } from "bun:test";
 import raw from "../assets/manikin/params/runtime-scene.toml";
-import { outlineOutside, openingSpan, resizeRoom, ROOM_RULES, roomMinimum, roomShape, ruleThickness, shapeProblems, shapeRuns, wallRunOn, wallRuns, type XY } from "./room-shape.ts";
+import { outlineOutside, resizeRoom, ROOM_RULES, roomMinimum, roomShape, ruleThickness, shapeProblems, shapeRuns, wallRunOn, wallWords, type XY } from "./room-shape.ts";
 import { stripRuntime } from "./runtime-params.ts";
 import { openingDecision } from "./room-design.ts";
 import type { OpeningPart, RoomPart } from "./scene.ts";
@@ -34,13 +34,13 @@ describe("roomShape", () => {
     expect([d!.id, d!.sill, d!.head, d!.leaves]).toEqual(["door-1", 0, Math.min(2.8 * .82, 2.4), 1]);
     expect([w!.id, w!.sill, w!.head]).toEqual(["window-1", 2.8 * .34, 2.8 * .77]);
   });
-  test("an opening's room ends are the wall's first corner plus along × offset, as openingSpan gives them", () => {
-    const s = roomShape(box()), legacy = { width: 8, depth: 6, door: { offset: 1, width: 1.2, wall: 0 }, window: { offset: 3, width: 2, wall: 2 } };
-    for (const [o, key] of [[s.openings[0]!, "door"], [s.openings[1]!, "window"]] as const) {
-      const span = openingSpan(legacy, key)!;
-      expect([o.from, o.to, o.a, o.b]).toEqual([span.from, span.to, span.a, span.b]);
-    }
-    expect(shapeRuns(s, s.walls[0]!)).toEqual(wallRuns({ ...legacy, window: null }, s.walls[0]! as never));
+  test("an opening's room ends are the wall's first corner plus along × offset; a wall's runs are the stretches between its openings", () => {
+    const s = roomShape(box()), [d, w] = s.openings;
+    expect([d!.from, d!.to, d!.a, d!.b]).toEqual([1, 2.2, [1, 0], [2.2, 0]]);
+    // the north wall runs west from the east corner: 3 m along it is x = 5
+    expect([w!.from, w!.to, w!.a, w!.b]).toEqual([3, 5, [5, 6], [3, 6]]);
+    expect(shapeRuns(s, s.walls[0]!)).toEqual([[0, 1], [2.2, 8]]);
+    expect(shapeRuns(s, s.walls[1]!)).toEqual([[0, 6]]);
   });
   test("with one thickness for every wall, the outer outline is today's, bit for bit (the box and the demo's outline)", () => {
     for (const room of [box(), outlined()]) expect(roomShape(room).outer).toEqual(outlineOutside(room, ruleThickness(room)));
@@ -206,17 +206,26 @@ describe("an outline is checked on read", () => {
 
 describe("an opening's design decision", () => {
   test("its words from the wall's left end seen from inside, as the panel shows it; its basis its room ends: a resize that leaves it in place changes nothing", () => {
-    const before = roomShape(box()).openings[1]!, after = roomShape(ok(resizeRoom(box(), { width: 9.3 })).room).openings[1]!;
+    const shape = roomShape(box()), resized = roomShape(ok(resizeRoom(box(), { width: 9.3 })).room);
+    const before = openingDecision(shape.openings[1]!, shape.walls), after = openingDecision(resized.openings[1]!, resized.walls);
     // the north wall runs east to west; seen from inside, its left end is the west corner, 3 m from the window
-    expect(openingDecision(before)).toEqual({ id: "window-1", label: "Window 1", value: "2.00 m wide, wall 2, 3.00 m from its left end (seen from inside)", basis: "5.00, 6.00 – 3.00, 6.00" });
-    expect(openingDecision(after)).toEqual(openingDecision(before));
-  });  test("an opening flush at its wall's far end is 0.00 m from that end, never -0.00", () => {
+    expect(before).toEqual({ id: "window-1", label: "Window 1", value: "2.00 m wide, north wall, 3.00 m from its left end (seen from inside)", basis: "5.00, 6.00 – 3.00, 6.00" });
+    expect(after).toEqual(before);
+  });
+  test("a wall is named by its side where people read it; one of two walls on the same side by its number from 1, never its id", () => {
+    expect(roomShape(box()).walls.map(w => wallWords(w, roomShape(box()).walls))).toEqual(["south wall", "east wall", "north wall", "west wall"]);
+    // an L-shaped room: two walls close the north side and two the east side
+    const l = { ...box(), outline: [[0, 0], [8, 0], [8, 3], [5, 3], [5, 6], [0, 6]] as [number, number][] }, walls = roomShape(l).walls;
+    expect(walls.map(w => wallWords(w, walls))).toEqual(["south wall", "wall 2", "wall 3", "wall 4", "wall 5", "west wall"]);
+    expect(openingDecision(roomShape(l).openings.find(o => o.kind === "door")!, walls).value).toMatch(/^[0-9.]+ m wide, south wall, /);
+  });
+  test("an opening flush at its wall's far end is 0.00 m from that end, never -0.00", () => {
     // a window on the octagon's east wall, flush at its far end: its length less its end is a float's breadth below 0 (-4e-16)
     const r = outlined(), w = roomShape(r).walls[3]!, width = w.length * 0.2;
     r.parts["wall-3"] = { kind: "wall", parts: { "window-9": window_(w.length - width, width) } };
     const o = roomShape(r).openings.find(o => o.id === "window-9")!;
     expect(o.wall.length - o.to).toBeLessThan(0);
-    expect(openingDecision(roomShape(r).openings.find(o => o.id === "window-9")!).value).toMatch(/, 0\.00 m from its left end/);
+    expect(openingDecision(roomShape(r).openings.find(o => o.id === "window-9")!, roomShape(r).walls).value).toMatch(/, 0\.00 m from its left end/);
   });
 });
 

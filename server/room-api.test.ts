@@ -160,11 +160,15 @@ describe("room workspace", () => {
     const reset=await ws.command("scene.reset",{});
     app.restart();
     expect((await ws.view()).assets.map(i=>i.pose)).toEqual([{},{}]);
-    expect((await ws.command("history.list")).result.entries[0].command).toBe("scene.reset");
+    // the reset's history key is "poses" (DESIGN-v6 §10), as before step 5, and it survives a restart
+    expect((await ws.command("history.list")).result.entries[0]).toMatchObject({command:"scene.reset",key:"poses"});
     expect((await ws.command("undo",{version:reset.recorded})).ok).toBe(true);
     app.restart();
+    expect((await ws.command("history.list")).result.entries[0]).toMatchObject({command:"undo",key:"poses",undoes:reset.recorded});
     expect((await ws.view()).assets.map(i=>i.pose)).toEqual([{J_slide:0.2},{J_slide:0.7}]);
     const single=await ws.command("scene.reset",{part:"left"});
+    expect((await ws.command("history.list")).result.entries[0]).toMatchObject({command:"scene.reset",key:"poses"});
+    app.restart();
     await ws.command("pose.set",{part:"right",member:"J_slide",value:0.5});
     expect((await ws.command("undo",{version:single.recorded})).ok).toBe(true);
     expect((await ws.view()).assets.map(i=>i.pose)).toEqual([{J_slide:0.2},{J_slide:0.5}]);

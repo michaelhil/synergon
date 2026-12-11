@@ -78,7 +78,8 @@ tags: [manikin, viewer, commands, scene-format, performance]
 
 - `person` takes an id, a unique label, or a station's id or label (the person seated there).
 - Each person has its own undo key (`person/<id>`): undoing one person's change never touches another's.
-- A station or chair someone sits in cannot be removed (`occupied`, with the person named). At most 8 people per scene.
+- `parts.remove` of a station or chair someone sits in removes the person with it (the reply names them under
+  `people`); one undo brings both back. At most 8 people per scene.
 - `seat` in `person.add` and `person.set` is a station or a task chair; `person.measure` solves a person in a chair
   with the chair's own seated solve ([commands for a person in a chair](seated-in-a-chair.md#commands)).
 - The old `person.set {"host": …}` is gone; the agent guide (`/llms.txt`), the operating Skill and the MCP tool list
@@ -126,7 +127,8 @@ holds for every body. Numbers: `runtime-person.toml` `[standing.*]`.
   the heading, selectable (Enter or a click) and dragged to move it (one `person.set`).
 - **Panel:** a *People* list under the scene objects (a seated person opens its station's Operator card, a standing one its
   own panel: spot sliders, body, *Looks at*, the hands' *Points at*, *Sit down at*) and *Add a standing person*.
-- **Operator's eye view:** the person seated at the focused or selected station, else the first seated person.
+- **Operator's eye view:** the person seated at the focused or selected station, else the first seated person by id
+  (the lowest; never by stored or listed order, `firstSeated` in `shared/room.ts`).
 - Local installations expose `window.__synergonView` for checks and review pictures (`people()`, `eye(from, to, fov)`,
   `clearance()`, `bench()`).
 

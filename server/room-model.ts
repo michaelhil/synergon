@@ -41,11 +41,10 @@ export class RoomError extends Error {
   wire() { return { code: this.code, message: this.message, hint: this.hint, ...(this.candidates ? { candidates: this.candidates } : {}) }; }
 }
 const invalid = (message: string) => new RoomError("invalid_args", message, "Use discover or the command's argument schema.");
-type PoseGroup = {instance:string; pose:AssetPlace["pose"]}[];
 /** An entry's prior state. On the tree (step 5): a list of parts and people as they were (part/<id>, person/<id>), the room
  *  part (room), the cabling's trays, connections and raised floor (layer/cabling); and as before the lighting, the content
  *  and an object's design decisions. Older shapes are kept in a history but never undone. */
-type Prior = RoomPerson | AssetPlace | RoomDimensions | RoomLighting | SceneContent | PoseGroup | RoomPart | CablingPrior | TreePrior[] | Record<string, unknown> | null;
+type Prior = RoomPerson | AssetPlace | RoomDimensions | RoomLighting | SceneContent | RoomPart | CablingPrior | TreePrior[] | Record<string, unknown> | null;
 /** One edit in the undo history: its key (and keys, when it touches several), the prior state of what it changed, and what
  *  it did to the lock (DESIGN-v7 I1): the entries it added and dropped, so that undo carries a dropped one back. */
 interface Change { version: number; command: string; key: string; keys?:string[]; before: Prior; index?: number; undoes?: number; lock?: LockChange; cleared?: Cleared }
@@ -362,24 +361,14 @@ function controlRoomPeople(catalog: RoomCatalog, station: RoomRelease, deskSeats
   return people;
 }
 
-export function validPose(value: unknown): boolean {
-  return value !== null && typeof value === "object" && !Array.isArray(value) &&
-    Object.values(value).every(v => Array.isArray(v) ? v.length === 3 && v.every(Number.isFinite) : Number.isFinite(v));
-}
-
 function validHistoryEntry(entry: Change, version: number): boolean {
   if (!entry || entry.version !== version || typeof entry.key !== "string" || !("before" in entry)) return false;
   if (entry.lock !== undefined && !lockChangeOf(entry.lock)) return false;
   // on the tree: the parts and people as they were, one per key
-  if (Array.isArray(entry.before) && /^(part|person)\//.test(entry.key)) {
+  // scene.reset's entry is under "poses" (DESIGN-v6 §10), its parts in keys
+  if (Array.isArray(entry.before) && (/^(part|person)\//.test(entry.key) || entry.key === POSES)) {
     const priors = treePriors(entry.before), keys = entry.keys ?? [entry.key];
     return !!priors && priors.length === keys.length && priors.every((p, n) => p.key === keys[n]) && new Set(keys).size === keys.length;
-  }
-  if (entry.key === "poses") {
-    const {before, keys} = entry;
-    return Array.isArray(before) && Array.isArray(keys) && before.length === keys.length &&
-      new Set(keys).size === keys.length && before.every((row, n) =>
-        !!row && typeof (row as PoseGroup[number]).instance === "string" && keys[n] === instanceKey((row as PoseGroup[number]).instance) && validPose((row as PoseGroup[number]).pose));
   }
   if (entry.key === "content" || entry.key.startsWith("layer/")) return entry.keys === undefined && (entry.before === null || (typeof entry.before === "object" && !Array.isArray(entry.before)));
   if (entry.key === "room" || entry.key === "lighting" || entry.key.startsWith("instance/") || entry.key.startsWith("person/") || entry.key.startsWith("part/")) return entry.keys === undefined;
@@ -393,9 +382,11 @@ function knownEntry(e: Change) {
   if (e.key === "lighting" || e.key === "content" || e.key.startsWith(DESIGN_PREFIX)) return true;
   if (e.key === "room") return (e.before as RoomPart | null)?.kind === "room";
   if (e.key === layerKey(CABLING)) return e.before === null || isCablingPrior(e.before);
-  if (/^(part|person)\//.test(e.key)) return !!treePriors(e.before);
+  if (/^(part|person)\//.test(e.key) || e.key === POSES) return !!treePriors(e.before);
   return false;
 }
+/** scene.reset's history key (DESIGN-v6 §10): the parts it reset are the entry's keys. */
+const POSES = "poses";
 const layerKey = (layer: string) => "layer/" + layer;
 /** Design mode keeps one history key per object, so that its undo entries stay small and edits of different objects never meet. */
 const DESIGN_PREFIX = layerKey(DESIGN) + "/", designKey = (object: string) => DESIGN_PREFIX + object;
@@ -428,7 +419,6 @@ function releaseFor(catalog: RoomCatalog, pin: string) {
   return r;
 }
 const fold = (s: string) => s.toLowerCase().replace(/[-_]+/g, " ").trim();
-const instanceKey = (id: string) => "instance/" + id;
 function describe(i: AssetPlace) { return { id: i.id, label: i.label, release: i.release }; }
 function getAsset(scene: SceneView, catalog: RoomCatalog, name: string) {
   const exact = scene.assets.find(i => i.id === name);
@@ -1752,7 +1742,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     const items = a.part ? [getAsset(scene, catalog, a.part)] : scene.assets;
     guard(record, wire.expectedVersion, items.map(i => partKey(i.id)));
     const changed = items.filter(i => Object.keys(i.pose).length);
-    keys = changed.map(i => partKey(i.id)); key = keys[0] ?? "poses";
+    keys = changed.map(i => partKey(i.id)); key = POSES;
     before = keys.map(k => priorOf(record.doc, k));
     for (const i of changed) (spotOf(draft, i.id)!.part as AssetPart).pose = {};
     result = { reset: changed.map(i => i.id) };
@@ -2015,7 +2005,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
   } else throw invalid("Unsupported edit");
   if (isDeepStrictEqual(record.doc, draft)) return reply(result);
   draft.version = record.doc.version + 1;
-  const change: Change = { command: wire.id, version: draft.version, key, ...(keys && keys.length > 1 && { keys }), before, ...(undoes !== undefined && { undoes }),
+  const change: Change = { command: wire.id, version: draft.version, key, ...(keys && (keys.length > 1 || keys[0] !== key) && { keys }), before, ...(undoes !== undefined && { undoes }),
     ...(lock && lockChanged(lock) && { lock: { added: lock.added, dropped: lock.dropped } }) };
   return reply(result, recordOf(draft, [...record.history, change].slice(-ROOM_HISTORY), editions, record.historyStart));
 }

@@ -6,7 +6,7 @@ import { assessmentCommands,evidenceSchema,settingsFields } from "../shared/asse
 import { check, type Schema } from "../shared/schema.ts";
 import { bindScene,EVALUATOR,evaluateFinding,initialSettings,profiles,runView,
   type AssessmentAttachment,type AssessmentReport,type Binding,type Evidence,type ProfileInfo,type Rule,type RunInputs,type SavedRun,type Settings } from "../shared/assessment.ts";
-import type { RoomCatalog } from "../shared/room.ts";
+import { firstSeated, type RoomCatalog } from "../shared/room.ts";
 import { SCENE_FORMAT, type SceneDoc } from "../shared/scene.ts";
 import { formProblems } from "../shared/scene-rules.ts";
 import { view, type SceneView } from "../shared/scene-view.ts";
@@ -74,7 +74,8 @@ function readRun(doc:SceneDoc,catalog:RoomCatalog,live=false):SceneView {
 export function evaluate(inputs:RunInputs,catalog:RoomCatalog,scene:SceneView=readRun(inputs.scene,catalog)):AssessmentReport {
   const {rules,bindings}=inputs;
   const findings=rules.flatMap(rule=>bindings.filter(b=>b.measure===rule.measure).map(b=>evaluateFinding(rule,b,inputs,catalog,scene)));
-  const person=scene.people.find(p=>p.seat!==undefined)?.state;
+  // the person the report names: the scene's first seated person by id, never by stored or walk order (firstSeated)
+  const person=firstSeated(scene.people)?.state;
   return {evaluator:EVALUATOR,sceneId:scene.id,revision:scene.version,profile:inputs.settings.profile,
     population:person ? person.preset??"Individual operator, custom body" : null,posture:person?.posture??null,geometryPins:geometryPins(scene),
     rulePin:assessmentPin({rules,customer:inputs.settings.profile==="customer-layout"?inputs.settings.customer:null}),

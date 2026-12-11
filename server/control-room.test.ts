@@ -312,6 +312,6 @@ describe("several doors and windows (piece F)", () => {
       { id: "door/door-2", measure: "door-opening", roles: { threshold: { part: "door-2", member: "threshold" } } }]);
     const room = run(r, "design.list", { part: "room" }).result.objects.at(-1);
     expect(room.decisions.map((d: any) => [d.id, d.label])).toEqual([["floor", "Floor"], ["ceiling", "Ceiling height"], ["door-1", "Door 1"], ["door-2", "Door 2"], ["window-1", "Window 1"], ["window-2", "Window 2"]]);
-    expect(room.decisions.find((d: any) => d.id === "door-2").value).toBe("1.00 m wide, wall 1, 1.00 m from its left end (seen from inside)");
+    expect(room.decisions.find((d: any) => d.id === "door-2").value).toBe("1.00 m wide, east wall, 1.00 m from its left end (seen from inside)");
   });
 });

@@ -19,7 +19,7 @@
 // decimals, so that the rounding is the tolerance and the server and the viewer agree.
 import { editionOf, roomPoint, type AssetPlace, type RoomJoint, type RoomRelease } from "./room.ts";
 import type { RoomPart } from "./scene.ts";
-import { clean, openingLabel, roomOutline, type RoomWall, type ShapeOpening, type XY } from "./room-shape.ts";
+import { clean, openingLabel, roomOutline, wallWords, type RoomWall, type ShapeOpening, type XY } from "./room-shape.ts";
 import type { JointValue } from "./pose.ts";
 import { adjWords } from "./words.ts";
 import { ROOM_OBJECT } from "./room-design-names.ts";
@@ -114,9 +114,9 @@ function placement(i: AssetPlace, r: RoomRelease, walls: readonly RoomWall[]): D
  *  width, never because its offset was measured again after a resize. Its place is told from the wall's left end seen
  *  from inside the room, as the room panel shows it: the walls run counter-clockwise, so that is the wall's length less
  *  the opening's far end (the stored offset runs from the wall's first corner, its right end seen from inside). */
-export function openingDecision(o: ShapeOpening): Decision {
+export function openingDecision(o: ShapeOpening, walls: readonly RoomWall[]): Decision {
   const end = (p: XY) => p[0].toFixed(2) + ", " + p[1].toFixed(2);
-  return { id: o.id, label: openingLabel(o), value: m(o.width) + " wide, wall " + o.wall.index + ", " + m(Math.max(0, clean(o.wall.length - o.to))) + " from its left end (seen from inside)", basis: end(o.a) + " – " + end(o.b) };
+  return { id: o.id, label: openingLabel(o), value: m(o.width) + " wide, " + wallWords(o.wall, walls) + ", " + m(Math.max(0, clean(o.wall.length - o.to))) + " from its left end (seen from inside)", basis: end(o.a) + " – " + end(o.b) };
 }
 
 /** What design mode reads of a scene: the room, its walls and openings, and the placed assets (a scene's view). */
@@ -157,7 +157,7 @@ export function designObjects(scene: DesignScene, releases: readonly RoomRelease
     { id: "ceiling", label: "Ceiling height", value: m(room.height) },
   ];
   // each door and window, by its id, in walk order
-  for (const o of scene.openings) decisions.push(openingDecision(o));
+  for (const o of scene.openings) decisions.push(openingDecision(o, scene.walls));
   const floor = room.raised_floor?.void;
   if (typeof floor === "number" && Number.isFinite(floor)) decisions.push({ id: "raised-floor", label: "Raised floor", value: m(floor) + " void" });
   objects.push({ id: ROOM_OBJECT, label: "Room", kind: "room", decisions });

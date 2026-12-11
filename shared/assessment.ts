@@ -1,5 +1,5 @@
 import { doorClearance, doorJambs } from "./room-geometry.ts";
-import { roomPoint, type RoomCatalog, type RoomPoint, type RoomRef, type RoomRelease } from "./room.ts";
+import { firstSeated, roomPoint, type RoomCatalog, type RoomPoint, type RoomRef, type RoomRelease } from "./room.ts";
 import type { SceneDoc } from "./scene.ts";
 import { view, type SceneView } from "./scene-view.ts";
 
@@ -57,8 +57,9 @@ export const runView = (scene:SceneDoc,catalog:Pick<RoomCatalog,"editions">):Sce
   view(scene,pin=>{ const r=catalog.editions.open(pin); return "release" in r ? r.release.build : undefined; });
 export function bindScene(scene:SceneView,catalog:RoomCatalog):Binding[] {
   // a station's own display is read from its own seated person; any other display from the scene's first seated person
-  // (a person in a task chair is not such a reader: this measurement solves the operating posture of a station's seat)
-  const first = scene.people.find(p=>p.seat!==undefined && !p.sit), eye = first ? {part:first.seat!,member:"eye"} : null;
+  // (firstSeated: the lowest id; a person in a task chair is not such a reader: this measurement solves the operating
+  // posture of a station's seat)
+  const first = firstSeated(scene.people,p=>!p.sit), eye = first ? {part:first.seat!,member:"eye"} : null;
   const bindings:Binding[] = [];
   for (const asset of scene.assets) {
     const release = catalog.releases.find(r=>r.id===asset.release);

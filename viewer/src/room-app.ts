@@ -16,7 +16,7 @@ import { editionOf, effectiveLighting, hasRole, PERSON_SELECTION, ROOM_PEOPLE_MA
 import { catalogBuilds, view as viewOf, type SceneView } from "../../shared/scene-view.ts";
 import { room as roomOfDoc, type SceneDoc } from "../../shared/scene.ts";
 import { footprint } from '../../shared/room-geometry.ts';
-import { clean, NEW_OPENING, openingLabel, resizeRoom, roomMinimum, ruleThickness, shapeRuns, type RoomPatch, type ShapeOpening, type ShapeWall } from '../../shared/room-shape.ts';
+import { clean, NEW_OPENING, openingLabel, resizeRoom, roomMinimum, ruleThickness, shapeRuns, wallWords, type RoomPatch, type ShapeOpening, type ShapeWall } from '../../shared/room-shape.ts';
 import { personControls, roomOperatorControls } from './room-operator-controls.ts';
 import { embeddable, frameAddress, type AppSource, type SceneContent } from '../../shared/room-content.ts';
 import { liveStorage, screenKey, siteLabel } from './room-content.ts';
@@ -825,7 +825,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     if(room.outline)dims.append(h('p','rm-help',room.outline.length+' walls · width and depth are the outline\u2019s box and scale it'));
     return [section('Room dimensions',dims), wallsSection(resized), lightingProperties()];
   }
-  const wallName=(w:ShapeWall)=>w.name.replace(/^./,c=>c.toUpperCase())+' wall';
+  const wallName=(w:ShapeWall)=>wallWords(w,scene.walls).replace(/^./,c=>c.toUpperCase());
   /** The walls with openings, each opening in its own section; thickness, height and sill "by rule" until set, with a way
    *  back to the rule; Add door and Add window on a chosen wall (DESIGN-v6 section 7). An opening's place is shown from
    *  its wall's left end seen from inside the room (the stored offset runs from the wall's first corner, its right end). */
@@ -846,7 +846,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     // a new door or window: on the chosen wall, in the middle of its longest free stretch, as wide as a new room's
     const free=(w:ShapeWall)=>shapeRuns(scene,w).reduce<[number,number]|null>((best,r)=>!best||r[1]-r[0]>best[1]-best[0]?r:best,null);
     if(!scene.walls.some(w=>w.id===chosenWall))chosenWall=scene.walls[0]?.id??'';
-    const wallPick=select('Wall',scene.walls.map(w=>({value:w.id,label:wallName(w)+' ('+w.id+')'})),chosenWall);
+    const wallPick=select('Wall',scene.walls.map(w=>({value:w.id,label:wallName(w)})),chosenWall);
     wallPick.onchange=()=>{chosenWall=wallPick.value;};
     const add=(kind:'door'|'window')=>action(kind==='door'?'Add door':'Add window',()=>{
       const wall=scene.walls.find(w=>w.id===wallPick.value), run=wall&&free(wall);

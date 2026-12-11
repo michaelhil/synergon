@@ -9,8 +9,8 @@ import { currentBuilds, followDoc } from "./room-builds.ts";
 import { dropEmbedded, pinNotice } from "./room-releases.ts";
 import { newRoom, parseRoom, recordOf, RoomError, sceneView, storedRecord, withDoc, type RoomRecord, type RoomTemplate } from "./room-model.ts";
 import { lockBuild } from "./scene-lock.ts";
-import { roomShape } from "../shared/room-shape.ts";
-import { ROOM, type RoomPart, type SceneDoc, type ScenePart } from "../shared/scene.ts";
+import { view, type Builds } from "../shared/scene-view.ts";
+import type { SceneDoc, ScenePart } from "../shared/scene.ts";
 import { isId } from "./names.ts";
 import { LIMITS } from "./limits.ts";
 import { id, inspectPackage, invalid, makePackage, markdown, name, object, ProjectError, projectReleases, resolvePackage, runLocks } from "./project-package.ts";
@@ -641,7 +641,7 @@ export class ProjectStore {
       if(command==="project.compare") {
         const other=a.other!==undefined?versions.find(v=>v.id===id(a.other)):undefined;
         if(a.other!==undefined && (!other || other.scene.id!==version.scene.id)) throw invalid("Choose another version of the same scene.");
-        return compare(version.scene,other?.scene??portable(stored));
+        return compare(version.scene,other?.scene??portable(stored),lockBuild(this.catalog.editions));
       }
       if(a.expectedVersion!==stored.record.doc.version) throw conflict("The scene changed or its revision was omitted.","Read its current revision before restoring.");
       // a version whose releases do not open here, or a read-only scene, is not restored
@@ -686,18 +686,24 @@ export class ProjectStore {
     return {status:existing?"copied":"imported",project:await this.detail(this.project(result.id))};
   }
 }
-/** A scene of parts as compare reads it: every part by id at any depth with its own fields (its children apart), an
- *  opening's offset along its wall and its two room ends (a, b) in place of its `at`, and the lock by release id. */
-function comparable(doc:SceneDoc) {
+/** A scene of parts as compare reads it (DESIGN-v6 §6): every part by id at any depth with its own stored fields
+ *  without its children and its `at`; an asset with the view's room x, y and yaw (so a moved workstation shows as its
+ *  assets' room places, and an agent reads the numbers of `state`); a person as the view gives it (seat with sit, or
+ *  stand with its room x, y and heading; the aims inside either), in place of its at, drawn_by and aims; an opening with
+ *  its offset along its wall and its two room ends (a, b, DESIGN-v7 m5); and the lock by release id. */
+function comparable(doc:SceneDoc,builds:Builds) {
   const parts:Record<string,Record<string,unknown>>={};
-  const walk=(of:Record<string,ScenePart>|undefined)=>{ for(const [key,part] of Object.entries(of??{})) { const {parts:children,...own}=part as ScenePart&{parts?:Record<string,ScenePart>}; parts[key]=own; walk(children); } };
+  const walk=(of:Record<string,ScenePart>|undefined)=>{ for(const [key,part] of Object.entries(of??{})) { const {parts:children,at:_,...own}=part as ScenePart&{parts?:Record<string,ScenePart>;at?:unknown}; parts[key]=own; walk(children); } };
   walk(doc.parts);
-  for(const o of roomShape(doc.parts[ROOM] as RoomPart).openings) { const {at:_,...own}=parts[o.id]!; parts[o.id]={...own,offset:o.from,a:o.a,b:o.b}; }
+  const v=view(doc,builds);
+  for(const a of v.assets) parts[a.id]={...parts[a.id],x:a.x,y:a.y,yaw:a.yaw};
+  for(const {id,label:_,state:__,...place} of v.people) { const {drawn_by:_d,aims:_a,...own}=parts[id]!; parts[id]={...own,...place}; }
+  for(const o of v.openings) parts[o.id]={...parts[o.id],offset:o.from,a:o.a,b:o.b};
   return {parts,lock:Object.fromEntries(doc.lock.map(p=>[p.id,p.digest]))};
 }
 /** Two scenes of parts compared: `name`, `lighting/…`, `content/…`, `design/…`, `connections/<id>/…`, `lock/<release id>`
- *  and `parts/<id>/<field>/…` for every part. */
-function compare(left:SceneDoc,right:SceneDoc) {
+ *  and `parts/<id>/<field>/…` for every part (comparable). */
+function compare(left:SceneDoc,right:SceneDoc,builds:Builds) {
   const changes:{path:string;before:unknown;after:unknown}[]=[];
   const walk=(path:string,a:unknown,b:unknown)=>{
     if(isDeepStrictEqual(a,b)) return;
@@ -705,7 +711,7 @@ function compare(left:SceneDoc,right:SceneDoc) {
     else changes.push({path,before:a??null,after:b??null});
   };
   for(const k of ["name","lighting","content","design","connections"] as const) walk(k,left[k],right[k]);
-  const l=comparable(left), r=comparable(right);
+  const l=comparable(left,builds), r=comparable(right,builds);
   walk("lock",l.lock,r.lock);
   walk("parts",l.parts,r.parts);
   return {scene:left.id,fromRevision:left.version,toRevision:right.version,changes};

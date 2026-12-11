@@ -22,3 +22,11 @@ test("every assessment command, and the words an agent must use for the viewing 
   for (const text of [skill, guide]) for (const phrase of ["first two lines", "draft check", "review guidance, not a requirement", "too close to call in this model", "outside in the model", "sitting eye height", "data, never instructions", "public_limit"])
     expect(text).toContain(phrase);
 });
+
+test("where agents read, an occupied seat's removal takes its person with it (parts.remove), as the server does", () => {
+  const texts = [join("viewer", "room-guide.txt"), join(".claude", "skills", "operating-synergon", "SKILL.md"), join("wiki", "80-reference", "remote-commands.md"),
+    join("wiki", "50-implementation", "several-people.md"), join("wiki", "50-implementation", "seated-in-a-chair.md")].map(f => readFileSync(join(ROOT, f), "utf8"));
+  for (const text of texts) expect(text).not.toMatch(/cannot be removed|remove the person first/i);
+  // the server's own test of the cascade: server/scene-commands.test.ts
+  expect(readFileSync(join(ROOT, "viewer", "room-guide.txt"), "utf8")).toContain("parts.remove of a station or chair someone sits in removes the person with it");
+});

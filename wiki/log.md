@@ -2832,3 +2832,19 @@ go; then `bun run deploy --stored --copy-removed`.
   strict lock, or by the administrator's command. The health says `oldData` and `oldFolder`. The deploy checks each
   target's command list from its `version.json`. Runbook in
   [deployment](50-implementation/deployment.md#the-data-folders-and-the-wipe).
+
+## 2026-12-11 · Component library step 5: the gate's fix round (on the branch, not released)
+
+- **Undo history:** `scene.reset` is recorded under the key `poses` again, as before step 5; its parts are the entry's
+  keys ([remote commands](80-reference/remote-commands.md)).
+- **The screening's person:** `assessment.run` reports the population and posture of the first seated person by id (the
+  lowest), and a display without its own operator is read from the eye of the first operator seated at a station, by
+  id; the operator's eye view takes the same person when nothing is focused. No stored or listed order changes them.
+- **Comparing versions** reports room places, as `state` gives them: an asset's room `x`, `y` and `yaw` (a moved
+  workstation shows as its desk's and seat's places), a person's `seat` and `sit` or `stand`; no stored `at`
+  ([portable projects](50-implementation/portable-projects.md)).
+- **Words:** doors and windows in design decisions and in the room's panel are on the "south wall" (the side the wall
+  closes), or "wall 3" (counted from 1) when two walls close the same side; wall ids stay internal. The agent guide and
+  two pages no longer say an occupied seat cannot be removed: `parts.remove` takes its person with it
+  ([several people](50-implementation/several-people.md)).
+- Three helpers of the flat room (`openingSpan`, `openingProblem`, `openingWall`, with `wallRuns`) are deleted.

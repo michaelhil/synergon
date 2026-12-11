@@ -100,3 +100,20 @@ test("immutable saved assessment replays without current rule file; transfer val
   expect(command(scene,"assessment.profiles",{},{publicMode:true}).profiles.length).toBe(1);
   expect(()=>command(scene,"assessment.run",{},{standardsPath:"/absent"})).toThrow("standards entry");
 });
+test("the report's person and the eye of a display without its own operator are the first seated by id, in any stored order",()=>{
+  // two stations, each with an operator; the one stored (and walked) first has the larger id
+  const two=(first:"zed"|"amy")=>{
+    const {scene,settings,rules:r,evidence,observation}=fixture(), {station:_s,detached,...rest}=scene.parts;
+    const zed=part(station,"Station Z",1,{zed:{...operator,state:{...operator.state,preset:"Zed preset"}}});
+    const amy=part(station,"Station A",4,{amy:{...operator,state:{...operator.state,preset:"Amy preset"}}});
+    scene.parts=first==="zed" ? {...rest,"station-z":zed,"station-a":amy,detached:detached!} : {...rest,"station-a":amy,"station-z":zed,detached:detached!};
+    const inputs:RunInputs={scene,settings,rules:r,bindings:bindScene(runView(scene,catalog),catalog),evidence,observation};
+    return inputs;
+  };
+  for (const order of ["zed","amy"] as const) {
+    const inputs=two(order);
+    expect(runView(inputs.scene,catalog).people.map(p=>p.id)).toEqual(order==="zed" ? ["zed","amy"] : ["amy","zed"]);
+    expect(evaluate(inputs,catalog).population).toBe("Amy preset");
+    expect(inputs.bindings.find(b=>b.id==="reading/detached")!.roles.eye).toEqual({part:"station-a",member:"eye"});
+  }
+});

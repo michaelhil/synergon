@@ -5,7 +5,7 @@ import { readLayersLink, readRoomViewLink, type CameraPreset } from "./room-came
 import { CABLING, type CablingList } from "./room-cabling.ts";
 import { DESIGN } from "../../shared/room-design-names.ts";
 import type { mountRoomView, RoomViewMode } from "./room-view.ts";
-import { seatedAt, type RoomPoint } from "../../shared/room.ts";
+import { firstSeated, seatedAt, type RoomPoint } from "../../shared/room.ts";
 import type { SceneView } from "../../shared/scene-view.ts";
 import { watchGamepads, type PadButton } from "./gamepad.ts";
 import { isPhone } from "./room-content.ts";
@@ -305,10 +305,10 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
   if (readLayersLink(location.hash).includes(DESIGN)) showDesign(true);
   camera.append(...(o.leading ?? []), viewMenu, lamp, cablingButton, designButton, eye, reset);
   for (const b of [viewMenu, trace, cog]) b.setAttribute("aria-expanded", "false");
-  /** The person whose eyes the operator's view takes: the one seated at the focused or selected station, else the first seated. */
+  /** The person whose eyes the operator's view takes: the one seated at the focused or selected station, else the first seated (by id). */
   function eyePerson(scene: SceneView) {
     const at = view.focusedAsset() ?? view.cameraState().selected;
-    return (at ? seatedAt(scene, at) : undefined) ?? scene.people.find((p) => p.seat !== undefined);
+    return (at ? seatedAt(scene, at) : undefined) ?? firstSeated(scene.people);
   }
   async function operator(on: boolean) {
     const epoch = ++eyeEpoch;
