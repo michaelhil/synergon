@@ -2945,3 +2945,10 @@ go; then `bun run deploy --stored --copy-removed`.
   `assets/manikin/params/runtime-assess.toml`). Found in the demo rehearsal of 2026-12-08 and left uncommitted until now.
 - Tidied: merged worktrees and branches of the programme and of design mode removed in both repositories; two stray local
   test servers stopped.
+
+## 2026-12-11 · Close-out released (8e1c1d0), seen on the public site
+
+- Release `20261211T091320Z-8e1c1d0` on the owner's "Yes, release it": the Agent guide served at `llms.txt` now says the
+  public check takes at most 6 seats, and the decision log shows D-82. The health reads `ok`, the old data `wiped`, the
+  self-check done. Its first full check failed three tests while the machine was busy (two time-outs, a crashed test
+  browser); each passed alone and a second full check passed.
