@@ -2869,3 +2869,19 @@ go; then `bun run deploy --stored --copy-removed`.
 - **With the server's side (lane B):** no page shows a refusal's or a cabling problem's hint any more; a new door or window
   is sent with its kind and wall only and the server places it, or its refusal is shown as it is; the nearest door is
   named as the server names it; a move's warnings show as a notice; the Activity panel names a restored version.
+
+## 2026-12-11 · Component library step 5: polish round, server and guidance (on the branch, not released)
+
+- **Refusals that say how far, why and which** (the agent rehearsal): a joint setting beyond its travel names the end
+  and its distance from the current setting; an opening's null on a field without a rule is refused by name; discover
+  answers a workstation's desk, seat and person, and moving a desk or seat alone that parts them warns; layer.connect
+  lists every port it skips with the reason and refuses an asset without ports or a `to` that is no cabling equipment;
+  after project.restore undo says "Nothing to undo since the restore of version …", and an undo of an undo says there
+  is no redo; the import conflict's hint names separateCopy: true ([remote commands](80-reference/remote-commands.md)).
+- **New doors and windows keep their wall** (the designer's look): without an offset the server places one in the middle
+  of the longest free stretch, 0.3 m from corners and other openings (opening_return, door_min_width 0.8 m,
+  window_min_width 0.5 m in runtime-scene.toml [room]), or refuses: "No room for another door on the west wall".
+- **Doorway clearance names the door** (name and wall); the viewing check lists "which way the seat faces" as not
+  assessed.
+- **Guidance:** the rehearsal's wording in the agent guide, the operating and assessing Skills and the remote-commands
+  page; a refusal's message is for the person, its hint for the agent.

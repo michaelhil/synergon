@@ -39,7 +39,8 @@ Commands: [remote commands](../80-reference/remote-commands.md#viewing-check). C
 | an answer for the seat and the monitor **as set** | an answer for every adjustment of the seat and the monitor |
 | separate from the screening | a replacement for it: the [screening](../85-standards/workstation-screening.md) needs site evidence and keeps its own commands, saved runs and tab section |
 
-It does not look at standing viewers, see-over, reach, legibility, a forward lean, or a desk without a seat (a desk has a
+It does not look at standing viewers, which way the seat faces (a display behind the viewer can be inside every
+limit), see-over, reach, legibility, a forward lean, or a desk without a seat (a desk has a
 seated viewer when an occupied task chair stands at it:
 [a person seated in a task chair](seated-in-a-chair.md#the-viewing-check)). Every
 reply lists these under *not assessed*.

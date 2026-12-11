@@ -185,7 +185,7 @@ test("the demo scene: every finding carries what a picture needs, and the pictur
   expect(lines[0]).toStartWith("seat 1 → seat 1/S_mon_screen · vertical viewing angle · draft check, not accepted by a person: " + VERT);
   expect(lines[1]).toMatch(/^As set: outside in the model for women-p5 relaxed \(\+3\.[456]°\); too close to call in this model for women-p5 upright \(\+[01]\.[089]°\); inside the limit for men-p95 upright \(-/);
   // what is not looked at is said
-  for (const what of ["Standing viewers (2 in this scene)", "See-over", "Reach to controls", "Legibility", "Forward lean", "Seat and monitor moved through their ranges", "Desks without a seat: desk 1",
+  for (const what of ["Which way the seat faces", "Standing viewers (2 in this scene)", "See-over", "Reach to controls", "Legibility", "Forward lean", "Seat and monitor moved through their ranges", "Desks without a seat: desk 1",
     "Other screens of this station: seat 1/S_ts_screen", "Other screens of this station: seat 2/S_ts_screen"])
     expect(r.notAssessed.map(n => n.what)).toContain(what);
   expect(r.method).toContain("nothing verified on site"); expect(r.method).toContain("not your staff"); expect(r.method).toContain("698 mm and 860 mm");

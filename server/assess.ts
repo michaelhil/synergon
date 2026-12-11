@@ -95,6 +95,7 @@ const MEASURE_WORDS: Record<MeasureKind, string> = {
 const SIGNED: MeasureKind[] = ["elevation", "plan-angle"];
 const WHY = {
   standing: "the checks of this release are for seated viewers",
+  facing: "not built in this release: the angles are taken at the display, so a display behind the viewer can be inside every limit",
   seeOver: "not built in this release: what of a group-view display is hidden behind the viewer's own monitor",
   reach: "not built in this release",
   legibility: "not built in this release: character size, contrast and what the screens show",
@@ -462,6 +463,7 @@ function compute(scene: SceneView, catalog: RoomCatalog, plan: Plan, fingerprint
   const standing = scene.people.filter(p => p.stand !== undefined).length, desks = scene.assets.filter(i => releaseOf(catalog, i)?.kind === "desk" && !viewed.has(i.id)).map(i => h.desk(i.id));
   const notAssessed: NotAssessed[] = [
     { what: "Standing viewers" + (standing ? " (" + standing + " in this scene)" : ""), why: WHY.standing },
+    { what: "Which way the seat faces", why: WHY.facing },
     { what: "See-over", why: WHY.seeOver }, { what: "Reach to controls", why: WHY.reach }, { what: "Legibility", why: WHY.legibility },
     { what: "Forward lean", why: WHY.lean }, { what: "Seat and monitor moved through their ranges", why: WHY.adjust },
     ...(desks.length ? [{ what: "Desks without a seat: " + desks.join(", "), why: WHY.desk }] : []), ...missing,
