@@ -2,12 +2,13 @@
 import { API, apiRoot, publicSite, sceneURL } from './room-paths.ts';
 import { earlyFetch } from './room-early.ts';
 import { h, link } from './dom.ts';
-import { action, brand, displayNumber, field, icon, iconAction, section, select, store, stored, wirePanel, type Glyph } from './room-controls.ts';
+import { action, brand, displayNumber, field, icon, iconAction, metresText, section, select, store, stored, wirePanel, type Glyph } from './room-controls.ts';
 import { sliderRow, type SliderSpec, type Drag } from "./room-slider.ts";
 import { componentCard, componentPanel, floatingCard, placeFloatingCard, replaceComponentCard, type BeginPoseGesture } from './room-component-card.ts';
 import {mountRoomWorkspaceTools} from './room-workspace-tools.ts';
 import { roomScope } from './room-scope.ts';
 import { mountRoomView } from './room-view.ts';
+import { moveGroup } from './room-plan-renderer.ts';
 import { readRoomViewLink } from './room-camera-state.ts';
 import { createConnection } from './live-connection.ts';
 import { DEMO_WORKSPACE, firstNote, forgetScene, hierarchy, lastScene, openDemo, rememberScene, rememberWorkspace, type Place } from './hierarchy.ts';
@@ -16,7 +17,7 @@ import { editionOf, effectiveLighting, hasRole, PERSON_SELECTION, ROOM_PEOPLE_MA
 import { catalogBuilds, view as viewOf, type SceneView } from "../../shared/scene-view.ts";
 import { room as roomOfDoc, type SceneDoc } from "../../shared/scene.ts";
 import { footprint } from '../../shared/room-geometry.ts';
-import { clean, NEW_OPENING, openingLabel, resizeRoom, roomMinimum, ruleThickness, shapeRuns, wallWords, type RoomPatch, type ShapeOpening, type ShapeWall } from '../../shared/room-shape.ts';
+import { clean, openingLabel, resizeRoom, ROOM_RULES, roomMinimum, ruleThickness, wallEndWords, wallWords, type RoomPatch, type ShapeOpening, type ShapeWall } from '../../shared/room-shape.ts';
 import { personControls, roomOperatorControls } from './room-operator-controls.ts';
 import { embeddable, frameAddress, type AppSource, type SceneContent } from '../../shared/room-content.ts';
 import { liveStorage, screenKey, siteLabel } from './room-content.ts';
@@ -29,14 +30,30 @@ type Args = Record<string, unknown>;
 interface Receipt<T> { ok: boolean; version: number; recorded: number | null; result: T }
 interface Distance { metres: number; from: RoomRef & { point: RoomPoint }; to: RoomRef & { point: RoomPoint } }
 interface Span { metres: number; edges: [string, string] }
-interface Clearance extends Span { opening: Span }
+/** measure.clearance: the nearest door's (`door`, its id) approach and clear opening. */
+interface Clearance extends Span { opening: Span; door?: string; name?: string; wall?: string; doors?: unknown[] }
 /** A scene of the live stream: the scene of parts, as stored (the page derives its view). `undoable`: whether something can be undone. */
 type Snapshot = SceneDoc & { undoable?: boolean };
 /** A release's kind in words (the library, the object list). */
 const kindLabel = (r: RoomRelease) => r.kind === 'station' ? 'Operator station' : r.kind === 'desk' ? (hasRole(r, 'operator') ? 'Operator desk' : 'Desk') : r.kind === 'equipment' ? 'Cabling equipment' : r.kind === 'furniture' ? 'Furniture' : 'Display';
-const shortRelease = (release: RoomRelease) => release.label + ' · v' + release.version + (release.retained ? ' (earlier build)' : '');
-const distanceFormat = new Intl.NumberFormat('en', { minimumFractionDigits: 2, maximumFractionDigits: 3, useGrouping: false });
-const metres = (n: number) => distanceFormat.format(n) + ' m';
+/** What a release is called where people read it: a station by its kind's words ("Operator station"), as its own label is
+ *  the modeller's name of the thing it was built from; any other release by its label ("Wall display"). */
+const displayName = (r: RoomRelease) => r.kind === 'station' ? kindLabel(r) : r.label;
+/** A kind in one plain word, where the kind's words would repeat the name ("Operator desk · Operator desk"). */
+const KIND_WORD: Record<RoomRelease['kind'], string> = { station: 'Station', desk: 'Desk', display: 'Display', equipment: 'Equipment', furniture: 'Furniture' };
+const shortRelease = (release: RoomRelease) => displayName(release) + ' · v' + release.version + (release.retained ? ' (earlier build)' : '');
+/** A label's first letter small in running text ("and task chair"), unless the label starts with a capitalised word ("LED …"). */
+const inText = (label: string) => /^\p{Lu}\p{Ll}/u.test(label) ? label[0]!.toLowerCase() + label.slice(1) : label;
+/** The desk and the seat workstation.add places, found as the server finds them (server/room-model.ts operatorDesk with a
+ *  front edge, plainChair): the first current desk with a front edge, an operator's first; the first current plain seat. */
+const DESK_EDGE = 'D_desk_front_edge';
+function workstationParts(releases: readonly RoomRelease[]) {
+  const desks = releases.filter(r => !r.retained && hasRole(r, 'desk') && r.members.some(m => m.id === DESK_EDGE));
+  const desk = desks.find(r => hasRole(r, 'operator')) ?? desks[0], seat = releases.find(r => !r.retained && hasRole(r, 'seat') && !hasRole(r, 'station'));
+  return desk && seat ? { desk, seat } : null;
+}
+/** Lengths as the whole page writes them: to the centimetre, with a point (room-controls.ts metresText). */
+const metres = metresText;
 /** A room yaw as the panel shows it: wrapped to (−180°, 180°]. */
 const wrapped = (yaw: number) => { const w = ((yaw % 360) + 360) % 360; return w > 180 ? w - 360 : w; };
 /** The library row of a workstation (a desk and its seat, workstation.add). */
@@ -51,8 +68,9 @@ async function request<T>(url: string, body?: Args): Promise<T> {
   const response = await (body ? fetch : earlyFetch)(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Synergon': '1', 'X-Synergon-Client': 'person' }, body: JSON.stringify(body) } : { cache: 'no-store' });
   const json = await response.json().catch(() => null);
   if (!response.ok || json?.ok === false || json === null) {
+    // the message only: a refusal's hint is for agents ("Use discover or the command's argument schema"), never shown here
     const error = json?.error;
-    throw new RoomApiError([error?.message || 'The server could not complete the request.', error?.hint].filter(Boolean).join(' '), response.status);
+    throw new RoomApiError(error?.message || 'The server could not complete the request.', response.status);
   }
   return json as T;
 }
@@ -123,10 +141,14 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
    *  the build the served catalogue lists its release under, as the server reads it. Drafts (a slider's step) derive their own. */
   const viewFrom = (d: SceneDoc) => viewOf(d, catalogBuilds(releases));
   let doc = first, scene = viewFrom(first), selected: string | null = null, member = '', tab: PanelTab = 'layout', library = false;
-  let mode: 'plan' | '3d' = 'plan', measurementToken = 0, chosenRelease = releases.find(r => !r.retained)?.id ?? '', newLabel = '', chosenWall = '';
+  let mode: 'plan' | '3d' = 'plan', measurementToken = 0, chosenRelease = WORKSTATION, newLabel = '', chosenWall = '';
   /** Which apps, views and screens live content offers (they come after the page). */
   let listShape = '';
   let undoable = scene.version > 0, addId = '';
+  /** The workstation picked as a whole by its row in the object list (its desk is the selection), or null. */
+  let pickedGroup: string | null = null;
+  /** The panel's Placement of a part of a workstation moves that part alone (else the whole workstation, as a drag does). */
+  let placeAlone = false;
   /** The scene's version when the panel was last brought up to date: what its controls show, and so what their edits build on
    *  (a part of the panel kept since an earlier version shows the same as one built now). An edit of someone else in between
    *  is then refused by the server, as before. */
@@ -198,7 +220,8 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     },
     // view-only: a drag on an asset or a person pans the plan
     onPersonPlace: readOnly ? undefined : (id, spot) => { void write('person.set', { person: id, stand: spot }, placementVersion).then(ok => { if (!ok) view.setScene(scene, releases); }); },
-    onPlace: readOnly ? undefined : (id, placement) => { void write('parts.move', dragTo(id, placement), placementVersion).then(ok => { if (!ok) view.setScene(scene, releases); }); },
+    // a part of a workstation dragged with Alt held moves alone (its own place in the room), else its workstation moves
+    onPlace: readOnly ? undefined : (id, placement, alone) => { void write('parts.move', alone ? { part: id, ...placement } : dragTo(id, placement), placementVersion).then(ok => { if (!ok) view.setScene(scene, releases); }); },
     onError: message => tell(message, true),
   }, { api: apiRoot(first.id) });
   stage.addEventListener('pointerdown', () => { placementVersion = scene.version; }, true);
@@ -228,7 +251,26 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   }
   function helpText() {
     if (view.content.using()) return 'Click outside the screen or press Done to leave';
+    // a part of a workstation picked in the plan: what a drag moves, and how to move the part alone
+    const part = mode === 'plan' && !readOnly ? scene.byId.get(selected ?? '') : undefined;
+    if (part && part.path.length > 1) return 'Drag moves the workstation · Alt-drag moves the ' + partWord(part) + ' alone';
     return mode === 'plan' ? 'Drag to place or pan · Scroll to zoom' : 'Drag to orbit · Scroll to zoom';
+  }
+  /** A part of a workstation in a word: "desk", "chair", else its label. */
+  function partWord(a: AssetPlace) {
+    const r = byRelease.get(a.release);
+    return r && hasRole(r, 'desk') ? 'desk' : r?.seat ? 'chair' : a.label;
+  }
+  /** The parts of a workstation and who sits in them, in words: "desk, chair and Operator D". */
+  function groupWords(top: string) {
+    const parts = scene.assets.filter(a => a.path[0] === top), words = [...parts.map(partWord), ...scene.people.filter(p => parts.some(a => a.id === p.seat)).map(p => p.label)];
+    return words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words.at(-1) : words.join('');
+  }
+  const groupLabel = (top: string) => String((scene.tree.parts.get(top)?.part as { label?: string } | undefined)?.label ?? top);
+  /** A workstation picked by its row: its desk (else its first part) is the selection, the plan outlines all of it. */
+  function pickWorkstation(top: string) {
+    const parts = scene.assets.filter(a => a.path[0] === top), desk = parts.find(a => { const r = byRelease.get(a.release); return !!r && hasRole(r, 'desk'); }) ?? parts[0];
+    if (desk) choose(desk.id, '', top);
   }
   async function setMode(next: typeof mode) {
     await view.setView(next);
@@ -473,23 +515,37 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     }
     choose(item.id,part);
   }
-  function choose(id: string | null, part = '') {
+  function choose(id: string | null, part = '', group: string | null = null) {
     id ??= view.focusedAsset();
+    if (id !== selected) placeAlone = false;
+    pickedGroup = group;
     // design mode: another object picked shows its decisions, at the top of the panel
     const other = view.layers().has(DESIGN) && id !== selected;
     selected = id; member = part;
     docked = id && part ? {asset:id,part} : null;
     if (docked) { if (tab === 'assessment') assessment?.deactivate(); tab='layout'; scroll.scrollTop=0; }
     if (tab === 'layout') library = false;
-    view.select(selected, member || undefined); renderPanel();
+    view.select(selected, member || undefined); renderPanel(); viewHelp.textContent = helpText();
     // design mode: the picked object's fold brought into view
     if (other && tab === 'layout') { if (designPanel) designPanel.reveal(); else scroll.scrollTop = 0; }
+  }
+  /** A refusal in the words of this page: no agent's hint, and the ids it names (wall-4, door-2, chair-a) as the panel
+   *  names those parts ("north wall", "Door 2", "Chair, desk A"); its first letter a capital. */
+  function userWords(text: string) {
+    const plain = text.replace(/\s*Use discover\b[^.]*(\.|$)/gi, '').replace(/\s*\(?see the command's argument schema\)?\.?/gi, '').trim();
+    const named = plain.replace(/\b[a-z][a-z0-9]*(?:-[a-z0-9]+)+\b/g, id => {
+      const wall = scene.walls.find(w => w.id === id); if (wall) return wallWords(wall, scene.walls);
+      const opening = scene.openings.find(o => o.id === id); if (opening) return openingLabel(opening);
+      return (scene.tree.parts.get(id)?.part as { label?: string } | undefined)?.label ?? id;
+    });
+    return named.replace(/^\p{Ll}/u, c => c.toUpperCase());
   }
   /** The scene version a notice with Undo announced; a later edit hides that notice (its Undo would mislead). */
   let undoNoticeAt: number | null = null;
   /** `undo`: the recorded version of the edit the notice announces; its Undo undoes exactly that edit. */
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   function tell(message: string, error = false, undo?: number, extra?: { label: string; run: () => void }) {
+    if (error) message = userWords(message);
     notice.classList.toggle('rm-error', error); notice.classList.remove('rm-notice-top'); notice.setAttribute('role', error ? 'alert' : 'status');
     const undoNow = undo !== undefined ? action('Undo', () => { notice.hidden = true; undoNoticeAt = null; void write('undo', { version: undo }); }, undefined, 'rm-text-action') : null;
     const more = extra ? action(extra.label, extra.run, undefined, 'rm-text-action') : null;
@@ -510,7 +566,10 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
       await reached(reply.version);
       // nothing changed (a value held at its limit): the control that asked may still show what it asked for
       if (reply.recorded === null) kept.clear();
-      notice.hidden = true;
+      // what the server warns of (a part moved where it overlaps another, say): a notice, not an error
+      const warnings = (reply.result as { warnings?: unknown } | null)?.warnings;
+      if (Array.isArray(warnings) && warnings.length) tell(warnings.map(String).join(' '));
+      else notice.hidden = true;
       return true;
     } catch (error) { kept.clear(); tell(errorText(error), true); return false; }
   }
@@ -695,16 +754,21 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
       if (design === null) void loadDesign();
       const review = design ? keep('design-review', design.shows(), design.review) : design === null ? [h('p', 'rm-help', 'Opening design mode…')] : [];
       const addObject = (cls: string) => action('Add object', () => { addId = ''; library = true; renderPanel(); }, 'plus', cls);
-      const list = design !== undefined ? keep('objects', ['design'], () => [h('div', 'rm-section dm-add', addObject('rm-text-action'))]) : keep('objects', [places, groups, crowd, selected, member], () => {
+      const list = design !== undefined ? keep('objects', ['design'], () => [h('div', 'rm-section dm-add', addObject('rm-text-action'))]) : keep('objects', [places, groups, crowd, selected, member, pickedGroup], () => {
         const rows = h('div', 'rm-object-list');
         rows.append(objectRow('room', 'Room envelope', '', selected === null, () => choose(null)));
-        // nested as the scene holds them: a workstation's desk and seat under it, a seat's person under the seat
+        // nested as the scene holds them: a workstation's desk and seat under it, a seat's person under the seat; a
+        // workstation's own row picks it as a whole (its desk, the plan outlining all of it)
         let group: string | undefined;
         for (const item of listed().assets) {
           const asset = byRelease.get(item.release), top = item.path.length > 1 ? item.path[0] : undefined;
-          if (top !== undefined && top !== group) rows.append(h('div', 'rm-object-group', icon('desk'), h('span', null, String((scene.tree.parts.get(top)?.part as { label?: string } | undefined)?.label ?? top))));
+          if (top !== undefined && top !== group) {
+            const whole = pickedGroup === top && scene.byId.get(selected ?? '')?.path[0] === top;
+            const row = objectRow('workstation', groupLabel(top), 'Workstation: ' + groupWords(top), whole, () => pickWorkstation(top));
+            row.classList.add('rm-object-workstation'); rows.append(row);
+          }
           group = top;
-          const row = objectRow(asset?.kind ?? 'display', item.label, asset?.label ?? '', selected === item.id, () => choose(item.id));
+          const row = objectRow(asset?.kind ?? 'display', item.label, asset ? displayName(asset) : '', selected === item.id && pickedGroup !== top, () => choose(item.id));
           if (top !== undefined) row.classList.add('rm-object-nested');
           rows.append(row);
           for (const p of scene.people) if (p.seat === item.id) {
@@ -729,7 +793,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
       // what the targets and seats in a person's controls are chosen from
       const { width, depth, height } = scene.room, around = [scene.assets.map(i => [i.id, i.label, i.release]), crowd, width, depth];
       const last = standing ? keep('chosen', ['person', standing, around], () => [personPanel(standing)])
-        : item && release ? keep('chosen', ['object', item, member, seatedAt(scene, item.id), around, height, chosenJoints.get(item.id), view.lampCount(item.id), scene.lighting, scene.content, listShape],
+        : item && release ? keep('chosen', ['object', item, member, placeAlone, pickedGroup, seatedAt(scene, item.id), around, height, chosenJoints.get(item.id), view.lampCount(item.id), scene.lighting, scene.content, listShape],
           () => { clearanceAt = -1; return inspect(item, release); })
         : keep('chosen', ['room', scene.room, scene.lighting], roomProperties);
       const clearance = item && last.map(n => n.querySelector<HTMLElement>('.rm-clearance')).find(Boolean);
@@ -775,13 +839,19 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
       row.setAttribute('aria-pressed', String(chosenRelease === id)); row.querySelector('span')!.append(h('small', null, small));
       if (chosenRelease === id) row.append(icon('check')); picker.append(row);
     };
-    // a desk and its seat as one part (workstation.add), when the library has a desk with a front edge and a seat
-    const desks = releases.some(r => !r.retained && hasRole(r, 'desk') && r.members.some(m => m.id === 'D_desk_front_edge')) && releases.some(r => !r.retained && r.seat && !r.people);
-    if (desks) pick(WORKSTATION, 'Workstation', 'desk', 'A desk and its seat');
-    for (const r of releases.filter(r => !r.retained)) {
-      // the build a new part of this edition takes here: the scene's own when its lock holds the edition (library.for)
-      const locked = scene.lock.find(p => p.id === editionOf(r.id)), build = (locked && byRelease.get(builds(locked) ?? '')) || r;
-      pick(r.id, r.label, r.kind, kindLabel(r) + ' · v' + build.version + (build !== r ? ', as in this scene' : ''));
+    // the build a new part of an edition takes here: the scene's own when its lock holds the edition (library.for)
+    const buildOf = (r: RoomRelease) => { const locked = scene.lock.find(p => p.id === editionOf(r.id)); return (locked && byRelease.get(builds(locked) ?? '')) || r; };
+    const offered = releases.filter(r => !r.retained);
+    // a desk and its seat as one part (workstation.add), when the library has a desk with a front edge and a plain seat;
+    // the row names the two it places
+    const parts = workstationParts(releases), desks = !!parts;
+    if (parts) pick(WORKSTATION, 'Workstation', 'workstation', displayName(parts.desk) + ' v' + buildOf(parts.desk).version + ' and ' + inText(displayName(parts.seat)) + ' v' + buildOf(parts.seat).version);
+    for (const r of offered) {
+      const build = buildOf(r), name = displayName(r), kind = kindLabel(r);
+      // where an asset is offered in more than one version, the newest says so
+      const versions = offered.filter(o => o.asset === r.asset);
+      const newest = versions.length > 1 && versions.every(o => Number(o.version) <= Number(r.version));
+      pick(r.id, name, r.kind, (kind === name ? KIND_WORD[r.kind] : kind) + ' · v' + build.version + (build !== r ? ', as in this scene' : newest ? ' (newest)' : ''));
     }
     if (chosenRelease === WORKSTATION && !desks) chosenRelease = releases.find(r => !r.retained)?.id ?? '';
     const asset = chosenRelease === WORKSTATION ? undefined : byRelease.get(chosenRelease)!;
@@ -826,60 +896,79 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     return [section('Room dimensions',dims), wallsSection(resized), lightingProperties()];
   }
   const wallName=(w:ShapeWall)=>wallWords(w,scene.walls).replace(/^./,c=>c.toUpperCase());
-  /** The walls with openings, each opening in its own section; thickness, height and sill "by rule" until set, with a way
-   *  back to the rule; Add door and Add window on a chosen wall (DESIGN-v6 section 7). An opening's place is shown from
-   *  its wall's left end seen from inside the room (the stored offset runs from the wall's first corner, its right end). */
+  /** What a door or window of this room measures where the scene sets nothing (roomShape's rule): its sill, and its height
+   *  over the sill it has. */
+  function standardOf(o:ShapeOpening) {
+    const h=scene.room.height, R=ROOM_RULES, sill=o.kind==='door'?0:h*R.window_sill_share;
+    const head=o.kind==='door'?Math.min(h*R.door_head_share,R.door_head_max):h*R.window_head_share;
+    return {sill,height:head-(o.set.sill?o.sill:sill)};
+  }
+  /** One line under a value: where it comes from ("Standard (0.10 m)"), and the way back to it when it is set. */
+  function sourceLine(text:string,back?:[string,RoomPatch]) {
+    return h('div','rm-source',text?h('span','rm-help',text):null,back?action(back[0],()=>void write('room.set',back[1] as Args,shownAt),undefined,'rm-text-action'):null);
+  }
+  /** The thickness of every wall at once, then every wall (folded): its own thickness and, indented under it, its doors and
+   *  windows; then a door or window added on a chosen wall (DESIGN-v6 section 7). A value not set reads as the standard it
+   *  is, with its number; a value set offers the way back to what it would be. */
   function wallsSection(resized:(patch:RoomPatch)=>SceneView) {
-    const {room}=scene, body:HTMLElement[]=[];
-    const thickness=(id:string,value:number,set:boolean,label:string)=>{
-      const patch=(n:number|null):RoomPatch=>({walls:{[id]:{thickness:n}}}), high=Math.max(.5,2*value);
-      return [sceneSlider({key:'thickness',label,value,unit:'m',step:.01,low:.01,high,min:.01},'room/'+id+'/thickness',
-        n=>write('room.set',patch(n) as Args,shownAt),(_,n)=>resized(patch(n))), byRule(set?[]:['Thickness'],set,patch(null))];
-    };
-    // every wall at once: the room's one value, else the rule
-    body.push(...thickness('*',room.wall_thickness??ruleThickness(room),room.wall_thickness!==undefined,'All walls'));
+    const {room}=scene, rule=ruleThickness(room), all=room.wall_thickness, body:HTMLElement[]=[];
+    const patch=(id:string,n:number|null):RoomPatch=>({walls:{[id]:{thickness:n}}});
+    const thickness=(id:string,value:number,label:string)=>sceneSlider({key:'thickness',label,value,unit:'m',step:.01,low:.01,high:Math.max(.5,2*value),min:.01},'room/'+id+'/thickness',
+      n=>write('room.set',patch(id,n) as Args,shownAt),(_,n)=>resized(patch(id,n)));
+    body.push(thickness('*',all??rule,'Wall thickness'),
+      all===undefined?sourceLine('All walls · standard ('+metres(rule)+')'):sourceLine('All walls',['Use the standard ('+metres(rule)+')',patch('*',null)]));
+    const doors=scene.openings.filter(o=>o.kind==='door').length;
     for(const wall of scene.walls){
       const on=scene.openings.filter(o=>o.wall.index===wall.index);
-      if(!on.length)continue;
-      body.push(details('room/'+wall.id,wallName(wall),[...thickness(wall.id,wall.thickness,wall.by==='wall','Thickness'),...on.map(o=>openingSection(o,resized))],on.map(openingLabel).join(', ')));
+      const source=wall.by==='rule'?sourceLine('Standard ('+metres(rule)+')'):wall.by==='room'?sourceLine('Same as all walls ('+metres(all!)+')')
+        :sourceLine('',all!==undefined?['Use the all-walls thickness ('+metres(all)+')',patch(wall.id,null)]:['Use the standard ('+metres(rule)+')',patch(wall.id,null)]);
+      body.push(details('room/'+wall.id,wallName(wall),[thickness(wall.id,wall.thickness,'Thickness'),source,...on.map(o=>openingBlock(o,resized,doors))],
+        on.length?on.map(openingLabel).join(', '):metres(wall.thickness)));
     }
-    // a new door or window: on the chosen wall, in the middle of its longest free stretch, as wide as a new room's
-    const free=(w:ShapeWall)=>shapeRuns(scene,w).reduce<[number,number]|null>((best,r)=>!best||r[1]-r[0]>best[1]-best[0]?r:best,null);
+    // a new door or window on the chosen wall: the server places it (the middle of the wall's longest free stretch, clear of
+    // corners and other openings) or says why it cannot, and its message is shown as it is
     if(!scene.walls.some(w=>w.id===chosenWall))chosenWall=scene.walls[0]?.id??'';
-    const wallPick=select('Wall',scene.walls.map(w=>({value:w.id,label:wallName(w)})),chosenWall);
+    const wallPick=select('Wall for a new door or window',scene.walls.map(w=>({value:w.id,label:wallName(w)})),chosenWall);
     wallPick.onchange=()=>{chosenWall=wallPick.value;};
-    const add=(kind:'door'|'window')=>action(kind==='door'?'Add door':'Add window',()=>{
-      const wall=scene.walls.find(w=>w.id===wallPick.value), run=wall&&free(wall);
-      if(!wall||!run){tell('That wall has no free stretch for a '+kind+'.',true);return;}
-      const ids=new Set([...scene.tree.parts.keys()].map(k=>k.toLowerCase()));
+    const add=(kind:'door'|'window')=>action(kind==='door'?'Door':'Window',()=>{
+      const wall=scene.walls.find(w=>w.id===wallPick.value);
+      if(!wall)return;
+      const ids=new Set([...scene.tree.parts.keys(),...scene.openings.map(o=>o.id)].map(k=>k.toLowerCase()));
       let n=1;while(ids.has(kind+'-'+n))n++;
-      const width=Math.min(NEW_OPENING[kind],run[1]-run[0]);
-      void write('room.set',{openings:{[kind+'-'+n]:{kind,wall:wall.id,offset:clean(run[0]+(run[1]-run[0]-width)/2),width:clean(width)}}},shownAt);
+      void write('room.set',{openings:{[kind+'-'+n]:{kind,wall:wall.id}}},shownAt);
     },'plus','rm-text-action');
-    body.push(field('Wall',wallPick),h('div','rm-opening-actions',add('door'),add('window')));
-    return section('Walls, doors and windows',...body);
+    const door=add('door'),window=add('window');
+    door.setAttribute('aria-label','Add a door');window.setAttribute('aria-label','Add a window');
+    body.push(h('div','rm-add-opening',h('p','rm-add-caption','Add a door or window'),
+      h('div','rm-add-row',h('label','rm-add-on',h('span',null,'On'),wallPick),door,window)));
+    const walls=section('Walls, doors and windows',...body);walls.classList.add('rm-walls');
+    return walls;
   }
-  function openingSection(o:ShapeOpening,resized:(patch:RoomPatch)=>SceneView) {
+  /** A door or window, under its wall: its name and Remove on one line, its place from the wall's left end seen from inside
+   *  (named by the compass, wallEndWords), width, height and sill, and where its height and sill come from. A room's only
+   *  door cannot be removed. */
+  function openingBlock(o:ShapeOpening,resized:(patch:RoomPatch)=>SceneView,doors:number) {
     const {room}=scene, wall=o.wall, sliders=h('div','rm-slider-list'), change=(c:Record<string,number|null>|null):RoomPatch=>({openings:{[o.id]:c}});
     const slider=(key:string,label:string,value:number,low:number,high:number,patch:(n:number)=>RoomPatch)=>sceneSlider({key,label,value,unit:'m',step:.01,low,high,min:low,max:high},'room/'+o.id+'/'+key,
       n=>write('room.set',patch(n) as Args,shownAt),(_,n)=>resized(patch(n)));
     // from the left end seen from inside: the wall's length less the opening's far end
-    const left=Math.max(0,clean(wall.length-o.to));
-    sliders.append(slider('from','From the left end',left,0,clean(wall.length-o.width),n=>change({offset:clean(wall.length-n-o.width)})),
+    const left=Math.max(0,clean(wall.length-o.to)), end=wallEndWords(wall,scene.walls);
+    sliders.append(slider('from','From '+end,left,0,clean(wall.length-o.width),n=>change({offset:clean(wall.length-n-o.width)})),
       slider('width','Width',o.width,.01,clean(wall.length-o.from),n=>change({width:n})),
       slider('height','Height',o.head-o.sill,.01,clean(room.height-o.sill),n=>change({height:n})));
     if(o.kind==='window')sliders.append(slider('sill','Sill',o.sill,0,clean(o.head-.01),n=>change({sill:n})));
-    const ruled=[...(o.set.height?[]:['Height']),...(o.kind==='window'&&!o.set.sill?['Sill']:[])];
-    const remove=action('Remove',()=>void write('room.set',change(null) as Args,shownAt),'close','rm-text-action');
-    return details('room/'+o.id,openingLabel(o),[h('p','rm-help',(o.kind==='door'?'Door':'Window')+' in the '+wallName(wall).toLowerCase()+' · '+metres(left)+' from its left end, seen from inside'),sliders,
-      byRule(ruled,o.set.height||o.set.sill,change({height:null,...(o.kind==='window'&&{sill:null})})),h('div','rm-opening-actions',remove)],metres(o.width));
-  }
-  /** What reads "by rule" (not set in the scene), and a way back to the rule for what is set. */
-  function byRule(ruled:string[],set:boolean,patch:RoomPatch) {
-    const line=h('div','rm-opening-actions');
-    if(ruled.length)line.append(h('span','rm-help',ruled.join(' and ')+' by rule'));
-    if(set)line.append(action('Back to the rule',()=>void write('room.set',patch as Args,shownAt),undefined,'rm-text-action'));
-    return line;
+    const only=o.kind==='door'&&doors===1;
+    const remove=action('Remove',()=>void write('room.set',change(null) as Args,shownAt),'close','rm-text-action rm-opening-remove');
+    remove.setAttribute('aria-label','Remove '+openingLabel(o));
+    if(only){remove.disabled=true;remove.title='A room needs at least one door';}
+    // the standard height (and sill) while not set; the way back to the standard for what is set
+    const std=standardOf(o), unset=[...(o.set.height?[]:['height']),...(o.kind==='window'&&!o.set.sill?['sill']:[])], set=[...(o.set.height?['height']:[]),...(o.kind==='window'&&o.set.sill?['sill']:[])];
+    const shownStd=(k:string)=>k+' ('+metres(k==='height'?o.head-o.sill:o.sill)+')';
+    const text=unset.length?'Standard '+unset.map(shownStd).join(' and '):'';
+    const back:[string,RoomPatch]|undefined=set.length?['Use the standard '+set.join(' and ')+(set.length===1?' ('+metres(set[0]==='height'?std.height:std.sill)+')':''),change({...(o.set.height&&{height:null}),...(o.kind==='window'&&o.set.sill&&{sill:null})})]:undefined;
+    const block=h('div','rm-opening',h('div','rm-opening-head',h('strong',null,openingLabel(o)),h('small',null,metres(o.width)+' wide'),remove),sliders,sourceLine(text,back));
+    if(only)block.append(h('p','rm-help rm-only-door','A room needs at least one door.'));
+    return block;
   }
   // ---- lighting: part of the scene (lighting.set), so agents and simulations can drive it too. Editing it switches this
   // viewer's lighting view on, where the daylight is dimmed and the lights show.
@@ -942,17 +1031,34 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   }
   function inspect(item: AssetPlace, release: RoomRelease, isolated=false) {
     const prefix = item.id + '/';
+    // a part of a workstation: Placement moves the whole workstation (as a drag in the plan does), or the part alone; the
+    // panel says which, and how the plan moves the part alone
+    const top = (scene.byId.get(item.id)?.path ?? []).length > 1 ? scene.byId.get(item.id)!.path[0]! : undefined;
+    const alone = top === undefined || (placeAlone && pickedGroup !== top);
     const placement=h('div','rm-slider-list');
     for(const key of ['x','y','yaw'] as const){
       const turn=key==='yaw';
       // the turn shown wrapped to (−180°, 180°]; what is stored and read elsewhere is the unwrapped room yaw
       placement.append(sceneSlider({key,label:turn?'Turn':key.toUpperCase(),value:turn?wrapped(item.yaw):item[key],unit:turn?'°':'m',step:turn?1:.01,
-        low:turn?-180:0,high:turn?180:scene.room[key==='x'?'width':'depth']},prefix+'placement',
-        n=>write('parts.move',{part:item.id,[key]:n},shownAt),
+        low:turn?-180:0,high:turn?180:scene.room[key==='x'?'width':'depth']},prefix+'placement'+(alone?'':'/group'),
+        n=>write('parts.move',alone?{part:item.id,[key]:n}:dragTo(item.id,{x:item.x,y:item.y,yaw:item.yaw,[key]:n}),shownAt),
         (draft,n)=>{draft.assets.find(i=>i.id===item.id)![key]=n;},
-        n=>{const now=scene.assets.find(i=>i.id===item.id);if(now)view.previewPlacement({...now,[key]:n});}));
+        n=>{const now=scene.byId.get(item.id);if(now)view.previewPlacement(alone?{...now,[key]:n}:[...moveGroup(scene.assets,now,{...now,[key]:n}).values()]);}));
     }
-    const inspector = section('Placement', placement);
+    const what: HTMLElement[] = [];
+    if (top !== undefined) {
+      const word = partWord(item), name = groupLabel(top);
+      if (pickedGroup !== top) {
+        // which of the two Placement moves: the whole workstation, or this part alone
+        const choice = (label: string, on: boolean) => { const b = action(label, () => { placeAlone = on; kept.delete('chosen'); renderPanel(); }, undefined, 'rm-segment'); b.setAttribute('aria-pressed', String(placeAlone === on)); return b; };
+        const moves = h('div', 'rm-segmented', choice('Whole workstation', false), choice('The ' + word + ' alone', true));
+        moves.setAttribute('role', 'group'); moves.setAttribute('aria-label', 'Placement moves');
+        what.push(moves);
+      }
+      what.push(h('p', 'rm-help rm-moves', alone ? 'Moves the ' + word + ' only; the rest of ' + name + ' stays.' : 'Moves ' + name + ' (' + groupWords(top) + ').'),
+        h('p', 'rm-help rm-hint', 'In the plan, a drag moves the whole workstation. Hold Alt while dragging to move the ' + (pickedGroup === top ? 'desk or chair' : word) + ' alone.'));
+    }
+    const inspector = section('Placement', ...what, placement);
     const controls = h('div', 'rm-detail-group');
     // live screen content first and open: the asset's screens are what people come here for
     const screens = screensSection(item);
@@ -979,7 +1085,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     const remove = action('Remove object', () => void write('parts.remove', { part: item.id }, shownAt), 'remove', 'rm-danger');
     controls.append(details(prefix + 'release', 'Asset release', [field('Installed release', versions), h('div', 'rm-object-actions', swap, remove)], 'v' + release.version));
     if (isolated) {
-      controls.append(details(prefix+'placement','Room placement',[placement]));
+      controls.append(details(prefix+'placement','Room placement',[...what, placement]));
       return [section('Asset controls',controls)];
     }
     const clearance = h('div', 'rm-clearance');      // read by renderPanel, at every version: any change of the room can narrow a way
@@ -1353,7 +1459,12 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
         return h('div', 'rm-reading', h('span', null, label), reading);
       };
       const edge = (label: string, span: Span) => h('p', 'rm-edges', h('b', null, label), span.edges.map(describeEdge).join(' ↔ '));
-      target.replaceChildren(stat('Door approach', result), stat('Clear opening', result.opening), details('clearance/edges', 'Bounding edges', [edge('Door approach', result), edge('Clear opening', result.opening)]));
+      // with more than one door: which door these are of (the nearest, by its approach)
+      // with several doors, which one the numbers are for: the server's name and wall ("Door 2", "west wall"), else the scene's
+      const doors = scene.openings.filter(o => o.kind === 'door'), door = doors.length > 1 ? doors.find(o => o.id === result.door) : undefined;
+      const name = result.name ?? (door && openingLabel(door)), wall = result.wall ?? (door && wallWords(door.wall, scene.walls));
+      const nearest = doors.length > 1 && name ? [h('p', 'rm-help rm-nearest-door', 'Nearest door: ' + name + (wall ? ' (' + wall + ')' : ''))] : [];
+      target.replaceChildren(...nearest, stat('Door approach', result), stat('Clear opening', result.opening), details('clearance/edges', 'Bounding edges', [edge('Door approach', result), edge('Clear opening', result.opening)]));
     }).catch(error => { if (read === clearanceRead) target.textContent = errorText(error); });
   }
   function measurePanel() {

@@ -2849,3 +2849,20 @@ go; then `bun run deploy --stored --copy-removed`.
   two pages no longer say an occupied seat cannot be removed: `parts.remove` takes its person with it
   ([several people](50-implementation/several-people.md)).
 - Three helpers of the flat room (`openingSpan`, `openingProblem`, `openingWall`, with `wallRuns`) are deleted.
+
+## 2026-12-11 · Component library step 5: the viewer's polish round, lane A (on the branch, not released)
+
+- **No agent hints in the panel:** refusals lose "Use discover or the command's argument schema" and name walls, doors and
+  parts in words. The room's only door cannot be removed: its Remove is disabled, with "A room needs at least one door".
+- **Walls, doors and windows:** every wall listed, its thickness "Standard (0.10 m)" or "Same as all walls (0.30 m)" with
+  "Use the standard" or "Use the all-walls thickness"; "Standard height (2.40 m)"; no "by rule". Each door and window is
+  indented under its wall with its actions on one line, and its place is measured "From east end" (the end named by the
+  compass from the wall's direction). The add controls sit below a divider: "Add a door or window · On [wall]".
+- **Workstations:** a workstation's row in the object list is a row like the others, with its own icon, and picks the
+  workstation. While a part of a workstation is picked or dragged the plan outlines all of it; Alt-drag moves the part
+  alone, and the status line says so. Placement says what it moves and offers the whole workstation or the part alone.
+- **Numbers:** one formatter, metres to the centimetre with a point ("3.90 m"), in text and in the fields; a field takes a
+  comma too. **The plan** draws each wall at its thickness, the dimension lines and captions outside it.
+- **Add object:** Workstation chosen first and naming the desk and chair it places; display names (a station by its kind);
+  "(newest)" on the newest of several versions. With several doors the doorway clearance names the nearest
+  ([room layout](50-implementation/room-layout.md)).

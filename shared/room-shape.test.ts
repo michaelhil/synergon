@@ -2,7 +2,7 @@
 // lower limit (roomMinimum). Where they replace arithmetic of the release before step 5, they are compared with it.
 import { describe, expect, test } from "bun:test";
 import raw from "../assets/manikin/params/runtime-scene.toml";
-import { outlineOutside, resizeRoom, ROOM_RULES, roomMinimum, roomShape, ruleThickness, shapeProblems, shapeRuns, wallRunOn, wallWords, type XY } from "./room-shape.ts";
+import { outlineOutside, resizeRoom, ROOM_RULES, roomMinimum, roomShape, ruleThickness, shapeProblems, shapeRuns, wallEndWords, wallRunOn, wallWords, type XY } from "./room-shape.ts";
 import { stripRuntime } from "./runtime-params.ts";
 import { openingDecision } from "./room-design.ts";
 import type { OpeningPart, RoomPart } from "./scene.ts";
@@ -218,6 +218,14 @@ describe("an opening's design decision", () => {
     const l = { ...box(), outline: [[0, 0], [8, 0], [8, 3], [5, 3], [5, 6], [0, 6]] as [number, number][] }, walls = roomShape(l).walls;
     expect(walls.map(w => wallWords(w, walls))).toEqual(["south wall", "wall 2", "wall 3", "wall 4", "wall 5", "west wall"]);
     expect(openingDecision(roomShape(l).openings.find(o => o.kind === "door")!, walls).value).toMatch(/^[0-9.]+ m wide, south wall, /);
+  });
+  test("the end a place along a wall is told from: its left end seen from inside, by the compass, or by the wall it meets", () => {
+    const walls = roomShape(box()).walls;
+    // the south wall runs west to east: seen from inside, its left end is the east end; the north wall's is the west end
+    expect(walls.map(w => wallEndWords(w, walls))).toEqual(["east end", "north end", "west end", "south end"]);
+    // a chamfered corner: the diagonal wall from (8, 5) to (7, 6) meets the north wall at its left end
+    const cut = { ...box(), outline: [[0, 0], [8, 0], [8, 5], [7, 6], [0, 6]] as [number, number][] }, cw = roomShape(cut).walls;
+    expect(cw.map(w => wallEndWords(w, cw))).toEqual(["east end", "north end", "the north wall", "west end", "south end"]);
   });
   test("an opening flush at its wall's far end is 0.00 m from that end, never -0.00", () => {
     // a window on the octagon's east wall, flush at its far end: its length less its end is a float's breadth below 0 (-4e-16)

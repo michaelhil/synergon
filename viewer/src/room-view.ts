@@ -667,13 +667,15 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   return {
     previewPose(part:string,values:Record<string,JointValue>) {posePreview={part,values};schedulePose();},
     clearPosePreview() {if (posePreview) {posePreview=undefined;schedulePose();}},
-    /** A step of a dragged placement: only that object moves, and who sits in it. What depends on where it stands (who looks
-     *  at it, whose hands lie on it, the cables) is worked out when the edit is saved; setScene ends the drag either way. */
-    previewPlacement(next:AssetPlace) {
-      const model=models.get(next.id);
-      if (!scene || disposed || !model) return;
-      applyPose(model,next);
-      paintNow("drag",withAsset(scene,next));
+    /** A step of a dragged placement: only those objects move (one, or the parts of a workstation), and who sits in them.
+     *  What depends on where they stand (who looks at them, whose hands lie on them, the cables) is worked out when the edit
+     *  is saved; setScene ends the drag either way. */
+    previewPlacement(next:AssetPlace|readonly AssetPlace[]) {
+      const moved=(Array.isArray(next) ? next : [next]) as readonly AssetPlace[];
+      if (!scene || disposed || !moved.length || moved.some(a=>!models.has(a.id))) return;
+      let shown=scene;
+      for (const a of moved) { applyPose(models.get(a.id)!,a); shown=withAsset(shown,a); }
+      paintNow("drag",shown);
     },
     /** `dragged`: a step of a drag that is not saved yet (a body size, the room, the lighting). */
     setScene(next:SceneView,catalog:RoomRelease[],dragged=false) {

@@ -53,19 +53,52 @@
 .rm-object-row .rm-icon { color: #67766a; width: 17px; height: 17px; }
 .rm-button.rm-object-row[aria-pressed=true] { background: var(--rm-tint); color: #135649; font-weight: 600; }
 .rm-button.rm-object-row[aria-pressed=true] .rm-icon { color: var(--rm-accent); }
-/* a workstation's desk and seat under it, a seat's person under the seat (the object list nests as the scene holds them) */
-.rm-object-group { display: flex; align-items: center; gap: 8px; padding: 6px 9px 2px; font-size: 12px; font-weight: 600; color: #4d5c51; }
-.rm-object-group .rm-icon { color: #67766a; width: 15px; height: 15px; }
-.rm-object-group > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a workstation's desk and seat under it, a seat's person under the seat (the object list nests as the scene holds them); a
+   workstation's own row is a row like the others, which picks the workstation */
 .rm-button.rm-object-row.rm-object-nested { padding-left: 25px; }
 .rm-button.rm-object-row.rm-object-nested2 { padding-left: 41px; }
-.rm-opening-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+/* Walls, doors and windows: where a value comes from and the way back to the standard, on one line */
+.rm-source { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 10px; min-height: 22px; margin-top: -1px; }
+.rm-source:empty { display: none; }
+.rm-adjust-row + .rm-source { margin-top: -7px; }
+.rm-slider-list + .rm-source { margin-top: -2px; }
+/* one label column in the walls' section, wide enough for "From east end" and "Wall thickness" on one line */
+.rm-walls .rm-adjust-row { grid-template-columns: 96px minmax(44px, 1fr) 7.8ch; }
+.rm-source .rm-help { font-size: 11.5px; }
+.rm-source .rm-button.rm-text-action { min-height: 22px; font-size: 11.5px; font-weight: 500; }
+/* a door or window, indented under its wall: its name, width and Remove on one line */
+.rm-opening { display: grid; gap: 5px; margin: 6px 0 2px 14px; padding: 8px 0 2px 11px; border-left: 2px solid var(--rm-faint); }
+.rm-opening-head { display: flex; align-items: baseline; gap: 8px; min-height: 24px; }
+.rm-opening-head strong { font-size: 12px; font-weight: 600; color: #36483e; }
+.rm-opening-head small { flex: 1; font-size: 11px; color: var(--rm-muted); }
+.rm-button.rm-text-action.rm-opening-remove { min-height: 22px; gap: 4px; font-size: 11.5px; font-weight: 500; text-decoration: none; }
+.rm-button.rm-opening-remove .rm-icon { width: 12px; height: 12px; }
+.rm-button.rm-opening-remove span { text-decoration: underline; text-underline-offset: 3px; }
+.rm-button.rm-opening-remove:disabled { color: #9aa79f; cursor: default; }
+.rm-button.rm-opening-remove:disabled span { text-decoration: none; }
+.rm-only-door { font-size: 11.5px; margin-top: -2px; }
+/* the add controls, below the walls: a caption, then the wall and the two buttons on one line */
+.rm-add-opening { display: grid; gap: 7px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--rm-faint); }
+.rm-add-caption { font-size: 12px; font-weight: 600; color: #36483e; }
+.rm-add-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 14px; row-gap: 6px; }
+.rm-add-on { display: flex; flex: 1 1 200px; min-width: 0; align-items: center; gap: 7px; font-size: 12px; color: var(--rm-muted); }
+.room-app .rm-add-on select { min-height: 30px; padding-top: 3px; padding-bottom: 3px; font-size: 12px; }
+.rm-add-row .rm-button.rm-text-action { gap: 4px; font-size: 12.5px; white-space: nowrap; }
+.rm-add-row .rm-button.rm-text-action .rm-icon { width: 13px; height: 13px; }
+/* Placement of a part of a workstation: what it moves (the whole workstation or the part alone) */
+.rm-segmented { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 8px; border: 1px solid #cdd5ca; border-radius: 5px; overflow: hidden; }
+.rm-button.rm-segment { min-height: 30px; padding: 4px 8px; border: 0; border-radius: 0; font-size: 12px; font-weight: 520; color: var(--rm-muted); background: #fff; }
+.rm-button.rm-segment + .rm-button.rm-segment { border-left: 1px solid #cdd5ca; }
+.rm-button.rm-segment[aria-pressed=true] { background: var(--rm-tint); color: #135649; font-weight: 620; }
+.rm-moves { color: var(--rm-ink); margin-bottom: 6px; }
+.rm-hint { font-size: 11.5px; margin-bottom: 10px; }
+.rm-nearest-door { margin-bottom: 4px; }
 .rm-selected-dot, .rm-connected::before { width: 6px; height: 6px; border-radius: 50%; background: var(--rm-accent); flex: none; }
 .rm-field { display: grid; gap: 5px; min-width: 0; }
 .rm-field-label, .rm-endpoint legend { color: #516358; font-size: 11px; font-weight: 550; }
 .room-app input, .room-app select { width: 100%; min-width: 0; min-height: 34px; padding: 5px 8px; background: #fff; color: var(--rm-ink); border: 1px solid #ccd4ca; border-radius: 4px; }
 .room-app select { display: block; text-overflow: ellipsis; padding-right: 20px; }
-.room-app input[type=number] { appearance: textfield; -moz-appearance: textfield; font-variant-numeric: tabular-nums; }
+.room-app input.rm-number, .room-app input[type=number] { appearance: textfield; -moz-appearance: textfield; font-variant-numeric: tabular-nums; }
 .room-app input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
 .rm-object-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .rm-object-actions { justify-content: space-between; }
@@ -188,7 +221,7 @@
 .rm-adjust-row { display:grid; grid-template-columns:minmax(55px,.95fr) minmax(48px,1.25fr) 7.8ch; align-items:center; column-gap:7px; min-height:28px; }
 .rm-adjust-name { font-size:12px; line-height:1.2; overflow-wrap:anywhere; }
 .rm-adjust-value { display:flex; justify-content:flex-end; align-items:baseline; gap:2px; color:var(--rm-muted); font-size:11px; }
-.rm-adjust-value input[type=number] { width:6.4ch; min-height:24px; padding:2px 1px; border:1px solid transparent; border-radius:3px;
+.rm-adjust-value input.rm-number { width:6.4ch; font-variant-numeric:tabular-nums; min-height:24px; padding:2px 1px; border:1px solid transparent; border-radius:3px;
   background:transparent; color:var(--rm-ink); text-align:right; line-height:1.2; font-family:inherit; font-size:12px; font-weight:500; }
 .rm-adjust-value:hover input,.rm-adjust-value input:focus { border-color:#a8b9af; background:#fff; }
 .rm-adjust-value input:user-invalid { border-color:#a95037; }

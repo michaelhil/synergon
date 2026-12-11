@@ -21,7 +21,7 @@ const paths = {
   cursor: 'm6 3 13 10-7 1-3 6z', furniture: 'M7 12V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7 M5 10v4h14v-4 M12 14v4 M8 21l4-3 4 3', equipment: 'M4 4h16v16H4z M8 8h2v2H8zm6 0h2v2h-2z M8 14h8 M12 17v3', check: 'm4 12 5 5L20 6',
   // the gear of a settings popup, a palette (colour by status), a chevron pointing left (fold the panel away)
   settings: 'm10 3-.6 2.2-2 .9-2-.8-2 3.4 1.6 1.5v2.7l-1.6 1.5 2 3.4 2-.8 2 .9.6 2.2h4l.6-2.2 2-.9 2 .8 2-3.4-1.6-1.5v-2.7l1.6-1.5-2-3.4-2 .8-2-.9L14 3z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
-  palette: 'M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.9-.8-1.3-.8-2.2 0-1 .8-1.6 1.7-1.6H17a4 4 0 0 0 4-4C21 6.8 17 3 12 3z M7.5 11.5h.01 M9.5 7.5h.01 M14.5 7.5h.01 M17 11h.01', back: 'm15 6-6 6 6 6', door: 'M3 21h18m-15 0V3h12v18m-10 0V6l7 2v13m-3-7h.2',
+  palette: 'M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.9-.8-1.3-.8-2.2 0-1 .8-1.6 1.7-1.6H17a4 4 0 0 0 4-4C21 6.8 17 3 12 3z M7.5 11.5h.01 M9.5 7.5h.01 M14.5 7.5h.01 M17 11h.01', back: 'm15 6-6 6 6 6', workstation: 'M2 9h12v2H2z M4 11v9m8-9v9 M20 6v9h-5 M17.5 15v3.5 M15 21l2.5-2.5L20 21', door: 'M3 21h18m-15 0V3h12v18m-10 0V6l7 2v13m-3-7h.2',
 } as const;
 export type Glyph = keyof typeof paths;
 export function icon(name: Glyph) {
@@ -47,6 +47,22 @@ export function select(label: string, choices: Choice[], selected?: string) {
 }
 export function field(label: string, input: HTMLElement) { return h('label', 'rm-field', h('span', 'rm-field-label', label), input); }
 export const displayNumber = (n: number, precision = 3) => Number(n.toFixed(precision)).toString();
+/** The one way a length in metres reads in the panel, its fields and the plan: to the centimetre, with a point ("3.90"). */
+export const metresNumber = (n: number) => (Math.abs(n) < .005 ? 0 : n).toFixed(2);
+export const metresText = (n: number) => metresNumber(n) + ' m';
+/** A number as a field shows it: metres to the centimetre (finer when the field steps finer, as a joint's millimetres),
+ *  other units as before; always with a point, whatever the browser's language. */
+export function fieldNumber(n: number, unit: string, step = .01) {
+  if (unit !== 'm') return displayNumber(n, 3);
+  const places = Math.max(2, Math.min(4, Math.ceil(-Math.log10(step) - 1e-9)));
+  return places === 2 ? metresNumber(n) : n.toFixed(places);
+}
+/** A typed number: a comma reads as a point; null when it is none. */
+export function readNumber(text: string): number | null {
+  const t = text.trim().replace(/\s/g, '').replace(',', '.');
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t)) return null;
+  const n = Number(t); return Number.isFinite(n) ? n : null;
+}
 export function section(title: string, ...content: (Node | string)[]) {
   return h('section', 'rm-section', h('h2', 'rm-section-title', title), ...content);
 }

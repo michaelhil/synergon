@@ -117,7 +117,7 @@ export function cablingLegend(host: HTMLElement, data: CablingList | null) {
   }
   if (data.problems.length) {
     const p = cell("rv-cabling-problems", data.problems.length === 1 ? "1 problem" : data.problems.length + " problems");
-    p.title = data.problems.map(x => x.message + (x.hint ? " " + x.hint : "")).join("\n");
+    p.title = data.problems.map(x => x.message).join("\n");
     host.append(p);
   }
 }

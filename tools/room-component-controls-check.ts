@@ -90,7 +90,7 @@ async function pressKey(page: Page, key: string, code: number) {
 }
 
 async function exact(page: Page, joint: string, value: string) {
-  const selector = inspector + ` input[type=number][data-joint="${joint}"]`;
+  const selector = inspector + ` input.rm-number[data-joint="${joint}"]`;
   await clickControl(page, selector);
   await page.call("Input.insertText", { text: value });
   await pressKey(page, "Enter", 13);
@@ -715,7 +715,7 @@ try {
   );
   assert.equal(
     await page.evaluate(
-      "document.activeElement === " + element(inspector + " input[type=number][data-joint=J_mon_pan]"),
+      "document.activeElement === " + element(inspector + " input.rm-number[data-joint=J_mon_pan]"),
     ),
     true,
     "The pan input lost keyboard focus after committing its precise value",
@@ -749,7 +749,7 @@ try {
   assert.deepEqual((await state()).doc, saved.doc, "Room edits changed after service restart");
   await pick(page, "station-b", "C_seat_pan");
   assert.equal(
-    await page.evaluate(element(inspector + " input[type=number][data-joint=J_seat_slide]") + ".value"),
+    await page.evaluate(element(inspector + " input.rm-number[data-joint=J_seat_slide]") + ".value"),
     "18",
   );
   await pick(page, "station-b", "C_stand_monitor");

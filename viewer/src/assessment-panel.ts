@@ -62,7 +62,7 @@ export function createAssessmentPanel({apiRoot,getScene,showMeasurement,stage,sh
     const response=await fetch(apiRoot+"/command",{method:"POST",headers:{"Content-Type":"application/json","X-Synergon":"1","X-Synergon-Client":"person"},
       body:JSON.stringify({id,args,...(expectedVersion===undefined?{}:{expectedVersion})})});
     const receipt=await response.json();
-    if(!response.ok || !receipt.ok) throw new Error([receipt?.error?.message??"Assessment request failed.",receipt?.error?.hint].filter(Boolean).join(" "));
+    if(!response.ok || !receipt.ok) throw new Error(receipt?.error?.message??"Assessment request failed.");
     return receipt.result;
   }
   async function perform(job:()=>Promise<void>) {

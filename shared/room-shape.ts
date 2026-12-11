@@ -147,6 +147,15 @@ export const openingLabel = (o: { id: string; label?: string }) => o.label ?? o.
  *  room closes the same side; else its number counted from 1 ("wall 3"). The ids (wall-0 …) stay internal. */
 export const wallWords = (wall: Pick<RoomWall, "index" | "name">, walls: readonly Pick<RoomWall, "name">[]) =>
   walls.filter(w => w.name === wall.name).length === 1 ? wall.name + " wall" : "wall " + (wall.index + 1);
+/** The end of a wall a place along it is told from, where people read it: the end on the left seen from inside the room
+ *  (the wall's second corner, b), named by the compass when the wall runs east, north, west or south ("east end"), else by
+ *  the wall it meets there ("the west wall"). Worked out from the wall's direction, for any outline. */
+export function wallEndWords(wall: Pick<RoomWall, "index" | "along">, walls: readonly Pick<RoomWall, "index" | "name">[]): string {
+  const sector = ((Math.round(Math.atan2(wall.along[1], wall.along[0]) / (Math.PI / 4)) % 8) + 8) % 8;
+  if (sector % 2 === 0) return COMPASS[sector] + " end";
+  const next = walls[(walls.findIndex(w => w.index === wall.index) + 1) % walls.length]!;
+  return "the " + wallWords(next, walls);
+}
 /** Rounded to the nanometre (as shared/room-geometry.ts rounds): what a measured offset is stored as. */
 export const clean = (n: number) => Math.round(n * 1e9) / 1e9;
 /** The rule's thickness of a room's walls. */

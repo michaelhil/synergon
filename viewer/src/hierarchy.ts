@@ -39,7 +39,7 @@ async function api<T>(url: string, body?: unknown): Promise<T> {
   const r = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Synergon': '1' }, body: JSON.stringify(body) } : { cache: 'no-store' });
   const json = await r.json().catch(() => null);
   if (!r.ok || json === null || json?.ok === false)
-    throw new ApiError([json?.error?.message || 'The server could not complete the request.', json?.error?.hint].filter(Boolean).join(' '), r.status);
+    throw new ApiError(json?.error?.message || 'The server could not complete the request.', r.status);
   return json as T;
 }
 const command = <T>(id: string, args: Record<string, unknown>) => api<T>(API + '/projects/command', { id, args });

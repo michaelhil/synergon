@@ -1,5 +1,5 @@
 // A dimensioned, north-up floor drawing in CSS pixels. Its geometry is in room metres.
-import { openingLabel, roomArea, roomOutline, shapeRuns, type OpeningSpan } from "../../shared/room-shape.ts";
+import { openingLabel, roomArea, roomOutline, shapeRuns, wallRunOn, type OpeningSpan } from "../../shared/room-shape.ts";
 import { PERSON_SELECTION, roomPoint, seatedAt, type AssetPlace, type RoomPerson, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
 import type { SceneView, ViewAsset } from "../../shared/scene-view.ts";
 import type { PlanCamera } from "./room-camera-state.ts";
@@ -8,6 +8,7 @@ import type { JointValue } from "../../shared/pose.ts";
 import { CABLING, planCabling, shownRelease, type CablingList } from "./room-cabling.ts";
 import type { PadInput } from "./gamepad.ts";
 import { ROOM_OBJECT, roomMarkAt } from "../../shared/room-design-names.ts";
+import { metresText } from "./room-controls.ts";
 import type { DesignLook, DesignStatus, WallGap } from "../../shared/room-design.ts";
 
 type Point = [number, number];
@@ -21,7 +22,7 @@ function element<K extends keyof SVGElementTagNameMap>(tag: K, a: Attributes = {
 }
 const line = (a: Point, b: Point, cls: string) => element("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: cls });
 const label = (p: Point, text: string, cls: string) => element("text", { x: p[0], y: p[1], class: cls, "text-anchor": "middle", "dominant-baseline": "central" }, text);
-const format = (n: number) => n.toFixed(2) + " m";
+const format = metresText;
 const path = (d: string, cls: string) => element("path", { d, class: cls });
 const meter = (x: number) => Number(x.toFixed(3));
 
@@ -34,8 +35,9 @@ export type RoomPlacement = Pick<AssetPlace, "x" | "y" | "yaw">;
 export interface RoomViewCallbacks {
   onFocusChange?(part:string|null, mode:"plan"|"3d", selected:string|null, member?:string):void;
   onSelect(partId: string | null, memberId?: string, additional?: boolean): void;
-  /** An asset dragged to a new place or turned. Without it (a page for viewing only) a drag on an asset pans the plan. */
-  onPlace?(partId: string, placement: RoomPlacement): void;
+  /** An asset dragged to a new place or turned. Without it (a page for viewing only) a drag on an asset pans the plan.
+   *  `alone`: a part of a workstation dragged with Alt held, to move it without the rest of its workstation. */
+  onPlace?(partId: string, placement: RoomPlacement, alone?: boolean): void;
   /** A standing person dragged to a new spot on the floor (east, north metres). Without it a drag on a person pans the plan. */
   onPersonPlace?(personId: string, spot: { x: number; y: number }): void;
   onAdjust?(partId:string,values:Record<string,JointValue>,version:number):void;
@@ -63,7 +65,16 @@ export interface Drawing {
   /** Design mode, while it is on. */
   design?: DesignShown | null;
 }
-type Gesture = { pointer: number; start: Point; local: Point; pan: Point; moved: boolean; rotate: boolean; object?: ViewAsset; member?: string; person?: RoomPerson };
+type Gesture = { pointer: number; start: Point; local: Point; pan: Point; moved: boolean; rotate: boolean; object?: ViewAsset; member?: string; person?: RoomPerson; alone?: boolean };
+
+/** A part of a workstation put in another place or turn, and the rest of its workstation with it: every other part by the
+ *  same turn about the moved part and the same shift (the plan's drag, the panel's Placement). A part of no workstation
+ *  moves alone. */
+export function moveGroup(assets: readonly ViewAsset[], part: ViewAsset, next: AssetPlace): Map<string, AssetPlace> {
+  const top = part.path.length > 1 ? part.path[0] : undefined, d = next.yaw - part.yaw, r = d * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+  return new Map(assets.filter(a => a.id === part.id || (top !== undefined && a.path[0] === top)).map(a => [a.id, a.id === part.id ? next :
+    { ...a, x: next.x + c * (a.x - part.x) - s * (a.y - part.y), y: next.y + s * (a.x - part.x) + c * (a.y - part.y), yaw: a.yaw + d }]));
+}
 
 let diagramIndex = 0;
 export class RoomPlan {
@@ -183,10 +194,9 @@ export class RoomPlan {
         this.preview = { ...i, yaw };
       } else this.preview = { ...i, x: meter(i.x + px - g.local[0]), y: meter(i.y + py - g.local[1]) };
       // a part of a workstation moves the workstation (the app sends the workstation's place): the rest of it follows
-      // by the same turn about the dragged part and the same shift
-      const q = this.preview, top = i.path.length > 1 ? i.path[0] : undefined, d = q.yaw - i.yaw, r = d * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
-      this.moving = new Map(this.drawing!.scene.assets.filter(a => a.id === i.id || (top !== undefined && a.path[0] === top)).map(a => [a.id, a.id === i.id ? q :
-        { ...a, x: q.x + c * (a.x - i.x) - s * (a.y - i.y), y: q.y + s * (a.x - i.x) + c * (a.y - i.y), yaw: a.yaw + d }]));
+      // by the same turn about the dragged part and the same shift; with Alt held, the part moves alone
+      g.alone = e.altKey && i.path.length > 1;
+      this.moving = g.alone ? new Map([[i.id, this.preview]]) : moveGroup(this.drawing!.scene.assets, i, this.preview);
     }
     this.paint();
   };
@@ -202,7 +212,7 @@ export class RoomPlan {
     }
     if (preview && g.moved) {
       this.callbacks.onSelect(preview.id);
-      this.callbacks.onPlace?.(preview.id, { x: preview.x, y: preview.y, yaw: preview.yaw });
+      this.callbacks.onPlace?.(preview.id, { x: preview.x, y: preview.y, yaw: preview.yaw }, g.alone);
     }
     else if (g.object && !g.moved && !g.rotate) this.callbacks.onSelect(g.object.id, g.member, e.shiftKey);
     else if (!g.object && !g.moved && e.button === 0) this.callbacks.onSelect(null);
@@ -272,8 +282,17 @@ export class RoomPlan {
     content.append(element("path", { d: floor, fill: `url(#${this.uid}-grid)` }));
     // the room's look (only something deficient, changed or waiting) on its walls, never over the floor
     const room_ = design?.statuses.get(ROOM_OBJECT), wallClass = "rv-wall" + (room_?.look ? " rv-dm-wall-" + room_.look : "");
-    for (const wall of walls) for (const [from, to] of shapeRuns(scene, wall))
-      content.append(line(P(wall.a[0] + wall.along[0] * from, wall.a[1] + wall.along[1] * from), P(wall.a[0] + wall.along[0] * to, wall.a[1] + wall.along[1] * to), wallClass));
+    // each wall at its own thickness, outward from its inner face (as in 3D): a stretch that reaches a corner runs on to
+    // meet its neighbour's outer face (wallRunOn), a stretch beside an opening ends square; never thinner than 3 px
+    const tol = 1e-6;
+    for (const wall of walls) {
+      const t = Math.max(wall.thickness, 3 / s), [on0, on1] = wallRunOn(walls, wall.index);
+      const at = (d: number, out = 0) => P(wall.a[0] + wall.along[0] * d - wall.inward[0] * out, wall.a[1] + wall.along[1] * d - wall.inward[1] * out).join(" ");
+      for (const [from, to] of shapeRuns(scene, wall)) {
+        const f0 = from <= tol ? from - on0 * t / wall.thickness : from, t1 = to >= wall.length - tol ? to + on1 * t / wall.thickness : to;
+        content.append(element("path", { d: `M${at(from)}L${at(to)}L${at(t1, t)}L${at(f0, t)}Z`, class: wallClass }));
+      }
+    }
     // the room's badge (a click on it picks nothing: the room), named
     if (room_) { const [rx, ry] = P(...roomMarkAt(room)); badges.append(this.badge([rx, ry], room_.status, room_.left, false, room_.late, "Room"), label([rx + 13, ry + 4], "Room", "rv-dm-room-label")); }
     // the room outlined: along its walls, over them
@@ -285,16 +304,18 @@ export class RoomPlan {
     };
     // where a feature's name goes: outside the wall, beside the middle of the opening
     const outside = (span: OpeningSpan, by: number): Point => {
-      const [x, y] = P((span.a[0] + span.b[0]) / 2, (span.a[1] + span.b[1]) / 2);
-      return [x - span.wall.inward[0] * by, y + span.wall.inward[1] * by];
+      // (outward: beyond the wall's outer face)
+      const [x, y] = P((span.a[0] + span.b[0]) / 2, (span.a[1] + span.b[1]) / 2), past = by > 0 ? by + ((span.wall as { thickness?: number }).thickness ?? 0) * s : by;
+      return [x - span.wall.inward[0] * past, y + span.wall.inward[1] * past];
     };
     // each window, then each door; the name is "Window" and "Door" while the room has one of a kind, else the opening's own
     const single = (kind: string) => scene.openings.filter(o => o.kind === kind).length === 1;
     for (const win of scene.openings) {
       if (win.kind !== "window") continue;
-      const ww = (win.to - win.from) * s, g = onWall(win);
-      g.append(element("rect", { x: 0, y: -3, width: ww, height: 6, class: "rv-window" }),
-        line([0,0], [ww,0], "rv-window-mid"), line([ww/2,-3], [ww/2,3], "rv-window-mid"));
+      // across its wall's thickness (outward is +y here), the glass along the middle
+      const ww = (win.to - win.from) * s, g = onWall(win), T = Math.max(win.wall.thickness * s, 3);
+      g.append(element("rect", { x: 0, y: 0, width: ww, height: T, class: "rv-window" }),
+        line([0,T/2], [ww,T/2], "rv-window-mid"), line([ww/2,0], [ww/2,T], "rv-window-mid"));
       content.append(g);
       if (ww > 60) content.append(label(outside(win, -15), single("window") ? "Window" : openingLabel(win), "rv-feature"));
     }
@@ -310,8 +331,10 @@ export class RoomPlan {
         entry.append(element("title", {}, door.wall.name.replace(/^./, c => c.toUpperCase()) + " doorway · " + format(door.to - door.from))); content.append(entry);
       }
     }
-    content.append(this.dimension([left, top], [right, top], -29, format(w)),
-      this.dimension([left, top], [left, bottom], -29, format(d), true));
+    // the dimensions outside the walls, however thick they are
+    const clear = -29 - Math.max(0, ...walls.map(x => x.thickness)) * s;
+    content.append(this.dimension([left, top], [right, top], clear, format(w)),
+      this.dimension([left, top], [left, bottom], clear, format(d), true));
     if (!scene.assets.length) {
       const mid = P(w/2, d/2);
       content.append(label([mid[0],mid[1]-9], "FLOOR AREA", "rv-area-title"),
@@ -319,6 +342,11 @@ export class RoomPlan {
     }
     const labels = element("g"), handles = element("g");
     const assets = scene.assets.map(i => this.moving.get(i.id) ?? i);
+    // the workstation a dragged or picked part belongs to, outlined as a whole (a part dragged alone, with Alt: that part)
+    const dragged = this.gesture?.moved ? this.gesture.object : undefined, alone = !!(dragged && this.gesture?.alone);
+    const groupOf = dragged ?? scene.assets.find(i => i.id === selected), groupTop = groupOf && groupOf.path.length > 1 ? groupOf.path[0] : undefined;
+    const outlinedGroup = groupTop === undefined ? [] : alone ? (dragged!.id === selected ? [] : [this.moving.get(dragged!.id) ?? dragged!])
+      : scene.assets.filter(a => a.path[0] === groupTop).map(a => this.moving.get(a.id) ?? a);
     for (const i of assets) {
       const rel = releases.find(r => r.id === i.release);
       if (!rel || !shownRelease(rel, this.drawing.layers)) continue;
@@ -367,18 +395,20 @@ export class RoomPlan {
       }
       if (sel) {
         const gap = 4/s, handle = 21/s, mid = (min[0]+max[0])/2;
-        group.append(element("rect", { x:min[0]-gap,y:min[1]-gap,width:max[0]-min[0]+2*gap,height:max[1]-min[1]+2*gap,class:"rv-selected-bounds" }),
+        // a part of a workstation: its workstation is outlined (below), the part itself only faintly
+        group.append(element("rect", { x:min[0]-gap,y:min[1]-gap,width:max[0]-min[0]+2*gap,height:max[1]-min[1]+2*gap,class:groupTop !== undefined && !alone ? "rv-member-bounds" : "rv-selected-bounds" }),
           line([mid,max[1]+gap],[mid,max[1]+handle],"rv-stem"));
         // Keep a large transparent hit target on touch without covering a visible component.
         const grip = element("g", { "data-rotate": i.id, class: "rv-rotation", role: "button", "aria-label": "Rotate " + i.label });
         grip.append(element("circle", {cx:mid,cy:max[1]+handle,r:12/s,fill:"transparent"}), element("circle", {cx:mid,cy:max[1]+handle,r:4.2/s,class:"rv-handle"}),
-          element("title", {}, "Drag to rotate. Hold Shift for 15° steps."));
+          element("title", {}, "Drag to rotate. Hold Shift for 15° steps." + (groupTop !== undefined ? " Hold Alt to turn it alone." : "")));
         const topHandle=element("g", { "data-instance":i.id, transform:group.getAttribute("transform")! });
         topHandle.append(grip);
         handles.append(topHandle);
       }
       content.append(group);
     }
+    if (outlinedGroup.length) content.append(this.groupOutline(outlinedGroup, scene, releases));
     // the cabling layer over the furniture (it takes no pointer: the furniture under it stays draggable)
     if (this.drawing.layers?.has(CABLING) && this.drawing.cabling) content.append(planCabling(this.drawing.cabling, P, s));
     // the standing people: shoulders, head and a nose tick toward the heading, at their spot on the floor
@@ -441,6 +471,25 @@ export class RoomPlan {
     }
   }
 
+  /** A dashed outline round parts of one workstation (or one part): the box round their footprints in the workstation's own
+   *  frame (a part's room turn less its turn in the workstation), so that it turns with the workstation. */
+  private groupOutline(parts: AssetPlace[], scene: SceneView, releases: RoomRelease[]) {
+    const first = parts[0]!, local = (scene.tree.parts.get(first.id)?.part as { at?: { turn?: number } } | undefined)?.at?.turn ?? 0;
+    const turn = (parts.length > 1 ? first.yaw - local : first.yaw) * Math.PI / 180, c = Math.cos(turn), s = Math.sin(turn);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const i of parts) {
+      const box = releases.find(r => r.id === i.release)?.footprint;
+      if (!box) continue;
+      for (const x of [box.min[0], box.max[0]]) for (const y of [box.min[1], box.max[1]]) {
+        const [wx, wy] = roomPoint(i, [x, y, 0]), u = c * wx + s * wy, v = -s * wx + c * wy;
+        x0 = Math.min(x0, u); y0 = Math.min(y0, v); x1 = Math.max(x1, u); y1 = Math.max(y1, v);
+      }
+    }
+    if (!Number.isFinite(x0)) return element("g");
+    const gap = 6 / this.scale; x0 -= gap; y0 -= gap; x1 += gap; y1 += gap;
+    const corner = (u: number, v: number) => this.pixel(c * u - s * v, s * u + c * v).join(" ");
+    return element("path", { d: `M${corner(x0, y0)}L${corner(x1, y0)}L${corner(x1, y1)}L${corner(x0, y1)}Z`, class: "rv-group-bounds" });
+  }
   /** Design mode's status badge of an object (room-view.css .rv-dm-badge): a round mark, the number of decisions left in it
    *  while some are unchecked; a red ring when something of it is overdue. A click picks its object. */
   private badge(at: Point, status: DesignStatus, left: number, active: boolean, late: boolean, name: string) {

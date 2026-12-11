@@ -460,11 +460,13 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
     const n = ++traceEpoch;
     body.textContent = "Reading activity…";
     void o
-      .command<{ entries: { version: number; command: string; key?: string; at?: string }[]; cleared?: { note: string } }>("history.list", {})
+      .command<{ entries: { version: number; command: string; key?: string; at?: string }[]; cleared?: { note: string }; restored?: { version: number; id: string; name: string; at?: string } }>("history.list", {})
       .then((r) => {
         if (n !== traceEpoch || panel !== "Activity") return;
         const entries = [...r.result.entries].sort((a, b) => b.version - a.version);
+        // a scene restored from a saved version says which, above its edits since
         body.replaceChildren(
+          ...(r.result.restored ? [h("p", "rw-restored", "Restored version " + r.result.restored.name)] : []),
           ...(entries.length
             ? entries.map((e) =>
                 h(

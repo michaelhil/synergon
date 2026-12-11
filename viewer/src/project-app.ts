@@ -28,7 +28,7 @@ async function call<T>(id: string, args: Record<string, unknown> = {}): Promise<
   if (!r.ok)
     throw new ProjectRequestError(
       data.error?.code,
-      [data.error?.message, data.error?.hint].filter(Boolean).join(" ") || "Could not open this project.",
+      data.error?.message || "Could not open this project.",
     );
   return data as T;
 }

@@ -1,5 +1,5 @@
 import { h } from "./dom.ts";
-import { displayNumber } from "./room-controls.ts";
+import { fieldNumber, readNumber } from "./room-controls.ts";
 
 export interface Drag {
   update(): void;
@@ -37,10 +37,13 @@ export function sliderRow(
   range.setAttribute("aria-label", spec.label);
   range.dataset.focus = focusKey + "/slider";
 
-  const exact = h("input");
-  exact.type = "number";
-  exact.step = "any";
-  exact.required = true;
+  // a text field, not a number field: a number field writes "3,9" in a browser set to a language with a decimal comma, beside
+  // texts that say "3.90 m" (one formatter for both, fieldNumber); a typed comma still reads as a point (readNumber)
+  const exact = h("input", "rm-number");
+  exact.type = "text";
+  exact.inputMode = "decimal";
+  exact.autocomplete = "off";
+  exact.spellcheck = false;
   exact.name = spec.key;
   if (spec.min !== undefined) exact.min = String(spec.min);
   if (spec.max !== undefined) exact.max = String(spec.max);
@@ -51,10 +54,20 @@ export function sliderRow(
   const valueLabel = h("label", "rm-adjust-value", exact, h("span", null, spec.unit));
   const row = h("div", "rm-adjust-row", label, range, valueLabel);
   let saved = spec.value;
+  const text = (n: number) => fieldNumber(n, spec.unit, spec.step);
+  /** The typed value, or null (and the field says why) when it is no number or out of the field's range. */
+  function typed(): number | null {
+    const n = readNumber(exact.value), low = spec.min, high = spec.max;
+    const why = n === null ? "Type a number" : low !== undefined && n < low - 1e-9 ? "At least " + text(low) + " " + spec.unit
+      : high !== undefined && n > high + 1e-9 ? "At most " + text(high) + " " + spec.unit : "";
+    exact.setCustomValidity(why);
+    return why ? null : n;
+  }
 
   function show(value: number) {
     range.value = String(value);
-    exact.value = document.activeElement === exact ? String(value) : displayNumber(value, 3);
+    exact.value = text(value);
+    exact.setCustomValidity("");
     range.setAttribute("aria-valuetext", exact.value + " " + spec.unit);
   }
   function reset() { show(saved); }
@@ -72,20 +85,22 @@ export function sliderRow(
   function finish(accept: boolean) {
     if (!row.hasAttribute("data-typing")) return;
     delete row.dataset.typing;
-    if (accept && exact.validity.valid) void commit(exact.valueAsNumber);
+    const n = accept ? typed() : null;
+    if (n !== null) void commit(n);
     else reset();
     row.dispatchEvent(new Event("room-edit-end", {bubbles:true}));
   }
   exact.onfocus = () => {
-    exact.value = String(saved);
+    exact.value = text(saved);
     exact.select();
   };
-  exact.oninput = () => { row.dataset.typing = ""; };
+  exact.oninput = () => { row.dataset.typing = ""; exact.setCustomValidity(""); };
   exact.onblur = () => { finish(true); reset(); };
   exact.onkeydown = event => {
     if (event.key === "Enter") {
       event.preventDefault();
-      if (exact.reportValidity()) finish(true);
+      if (typed() !== null) finish(true);
+      else exact.reportValidity();
     } else if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -95,7 +110,7 @@ export function sliderRow(
 
   const drag = wireDrag(range, cancel => begin(() => range.valueAsNumber, cancel), reset);
   range.oninput = () => {
-    exact.value = displayNumber(range.valueAsNumber, 3);
+    exact.value = text(range.valueAsNumber);
     range.setAttribute("aria-valuetext", exact.value + " " + spec.unit);
     drag.input();
   };
