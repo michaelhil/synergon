@@ -2866,3 +2866,6 @@ go; then `bun run deploy --stored --copy-removed`.
 - **Add object:** Workstation chosen first and naming the desk and chair it places; display names (a station by its kind);
   "(newest)" on the newest of several versions. With several doors the doorway clearance names the nearest
   ([room layout](50-implementation/room-layout.md)).
+- **With the server's side (lane B):** no page shows a refusal's or a cabling problem's hint any more; a new door or window
+  is sent with its kind and wall only and the server places it, or its refusal is shown as it is; the nearest door is
+  named as the server names it; a move's warnings show as a notice; the Activity panel names a restored version.
