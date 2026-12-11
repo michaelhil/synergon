@@ -12,7 +12,7 @@ import { sceneReleases, type RoomCatalog } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
 import { currentBuilds, followDoc } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
-import { editionRelease, loadRoomLibrary } from "./room-library.ts";
+import { editionRelease, editions, loadRoomLibrary } from "./room-library.ts";
 import { HISTORY_CLEARED, newRoom, parseRoom, recordOf, RoomError, roomCommand, storedRecord } from "./room-model.ts";
 import { isPerson, type AssetPart, type PersonPart, type SceneConnection, type SceneDoc, type ScenePart } from "../shared/scene.ts";
 import { addEmbedded, dropEmbedded, memoryEditions, openEditions, pinNotice } from "./room-releases.ts";
@@ -70,7 +70,7 @@ describe("a project's embedded releases (DESIGN-v7 I2, I5)", () => {
 
 describe("the releases of the editions", () => {
   test("every edition's build is released: its id the edition, its second key the build's pin, and it opens by its pin", () => {
-    expect(library.shipped.length).toBe(12);
+    expect(library.shipped.length).toBe(editions.length);
     for (const r of library.shipped) {
       const build = library.catalog.releases.find(b => r.build === b.id)!;
       expect([r.id, r.build, r.format]).toEqual([build.asset + "@" + build.version, build.id, "components-release/1"]);

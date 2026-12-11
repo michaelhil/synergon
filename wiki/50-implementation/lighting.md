@@ -8,6 +8,21 @@ tags: [viewer, rendering, performance, manikin, lighting]
 
 # The light in the 3D view
 
+## Ceiling lights at given positions, and wall trunking (2026-12-11)
+
+`ceiling.at` is an optional list of `[x, y]` positions in metres from the room's south-west corner (x east, y north), 1 to 64 of
+them, each inside the room's box (`validateLighting`, `lighting.set`). `null` or absent: the even `countX × countY` grid. When it
+is a list, the lights stand there and `countX` and `countY` are ignored; on, height, brightness, spread, colour temperature and
+colour work as before, and so does the total brightness: it follows the number of lights as the grid's does. A position outside
+the room's outline is not lit. With more than 12 positions the closest pair is merged into its centroid (weighted by count)
+until 12 groups are left, and each group's beam widens with its count (`mergeLights`, `buildCeiling`), as a dense grid's does.
+The panel shows "N fixtures (positions from the scene)" instead of the two sliders, with "Use an even grid" to set `at: null`.
+The floor plan draws no ceiling lights, and the orbit view still draws no fixtures, only their light.
+
+Wall trunking (a tray whose `way` is `trunking`) is drawn as plain solid white channels also while the cabling layer is off
+(`CablingMeshes.buildTrunking`: one mesh and one line set for all runs, no labels, unlit); with the layer on, the layer draws it
+as every other path.
+
 ## TL;DR
 
 - **Brighter for demos** (2026-12-02): the owner found the control-room demo too dark to identify things. In
@@ -126,7 +141,7 @@ on average (0.4 % of pixels by more than 4).
 |---|---|---|---|
 | Room key (directional) | `room-orbit-renderer.ts` | 2048², fitted to the room (≈ 4 mm texels in the small room, the demo then; was ±longest side, 7.8 mm), bias 4 mm, normal offset 8 mm, filter radius 2 texels | daylight 2.3, lighting view 0.2 |
 | Sky (hemisphere) and environment | same | – | daylight 1.12 / 0.62, lighting view 0.175 / 0.125 (0.07 / 0.05 until 2026-12-02) |
-| Ceiling downlights (spot) | same, `buildCeiling`, lighting view only | one **shared** map straight down over the room (below) | at most 12 lights for any grid; 12 per light at intensity 1 for a 3 × 2 grid (9 until 2026-12-02) |
+| Ceiling downlights (spot) | same, `buildCeiling`, lighting view only | one **shared** map straight down over the room (below) | at most 12 lights for any grid or list of positions; 12 per light at intensity 1 for a 3 × 2 grid (9 until 2026-12-02) |
 | Desk lamps (spot, from the asset's `lamp` nodes) | `room-assets-renderer.ts` | 512², normal offset 6 mm, radius 2.5 texels; since 2026-12-01 only the first two lamps of a scene, in its order, cast a shadow of their own (`[lamp_shadow] count`); the others still light | the canopy's two downlights over the desk top |
 | Screens' glow (area light per lit screen) and light strips | same | – | 5 nits per screen; a live page's mean colour |
 | The people's own soft key | `person/shaders.ts` `PERSON_KEY`, per person | – | from the camera's side and above (REVIEW-11); lighting view 0.35 of its daylight strength |

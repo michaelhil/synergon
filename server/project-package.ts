@@ -94,7 +94,7 @@ export function packageScene(x: unknown): SceneDoc {
   if (x.lighting !== undefined) {
     if (!object(x.lighting)) throw invalid("Invalid scene lighting.");
     try {
-      validateLighting(x.lighting as unknown as RoomLighting, room(doc).height);
+      validateLighting(x.lighting as unknown as RoomLighting, room(doc).height, room(doc));
     } catch (e) {
       throw invalid("Invalid scene lighting: " + (e instanceof Error ? e.message : String(e)));
     }

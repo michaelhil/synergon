@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { PERSON_SELECTION, effectiveLighting } from "../../shared/room.ts";
+import { PERSON_SELECTION, effectiveLighting, mergeLights } from "../../shared/room.ts";
 import { cctColour } from "../../shared/light-colour.ts";
 import { LIGHTING } from "./room-lighting-params.ts";
 import { LightTable } from "./light-table.ts";
@@ -204,7 +204,7 @@ export class RoomOrbit {
     const colour = (name: string) => getComputedStyle(host).getPropertyValue(name).trim();
     this.cabling = new CablingMeshes(system => colour("--rv-cable-" + system), () => colour("--rv-path-3d"));
     this.cabling.group.visible = false;
-    this.scene.add(this.cabling.group);
+    this.scene.add(this.cabling.group, this.cabling.trunking);
     // after the objects' casting lamps in three's lists (light-table.ts)
     this.scene.add(this.ceilingShadow, this.ceilingShadow.target, this.ceiling, this.table.spare);
     // (and the shadow maps three would make in this drawing are made without their unread colour picture: shadow-target.ts)
@@ -620,6 +620,9 @@ export class RoomOrbit {
     if (wantCabling !== this.cablingShown && !this.preparingCabling) this.prepareCabling(wantCabling);
     this.cabling.build(this.cablingShown || this.preparingCabling ? d.cabling ?? null : null);
     this.cabling.group.visible = this.cablingShown && !d.focused;
+    // wall trunking is part of the building's look: plain white channels while the layer is off (the layer draws it itself)
+    this.cabling.buildTrunking(d.scene.trays);
+    this.cabling.trunking.visible = !this.cabling.group.visible && !d.focused;
     // With the cabling on, the floor is a translucent copy of itself: what lies under it (cables, trays, the floor boxes'
     // bodies) shows dimmed through it, and the assets and people still cover what is behind them, as in the room.
     if (this.floorSlab && this.glassFloor) { const see = this.cabling.group.visible; this.floorSlab.visible = !see; this.glassFloor.visible = see; }
@@ -861,20 +864,25 @@ export class RoomOrbit {
     // Spread: 0 a narrow downlight (15° half angle, a sharp edge), 1 a wide diffuse light (80°, a soft edge).
     const angle = THREE.MathUtils.degToRad(15 + 65 * c.spread), penumbra = .25 + .75 * c.spread;
     const colour = c.colour ? new THREE.Color(c.colour) : new THREE.Color().setRGB(...cctColour(c.cct), THREE.SRGBColorSpace).lerp(new THREE.Color(0xffffff), 2 / 3);
-    const height = c.height ?? r.height - .02, per = CEILING_CANDELA * c.intensity * (1 + 2 * c.spread) / Math.sqrt(c.countX * c.countY / 6);
+    const height = c.height ?? r.height - .02, per = CEILING_CANDELA * c.intensity * (1 + 2 * c.spread) / Math.sqrt((c.at?.length ? c.at.length : c.countX * c.countY) / 6);
     // The fixtures themselves are not drawn (the owner's choice, 2026-11-30: the discs drew over the room in the orbit view);
     // their light is. At most MAX_CEILING_LIGHTS real light sources: a denser grid is lit by a coarser one of the same total
     // brightness with wider beams (each light source costs every pixel of every frame).
-    let lx = c.countX, ly = c.countY;
-    while (lx * ly > MAX_CEILING_LIGHTS) { if (lx >= ly) lx--; else ly--; }
-    const share = (c.countX * c.countY) / (lx * ly), wide = Math.min(THREE.MathUtils.degToRad(80), angle * Math.sqrt(share));
-    const places: [number, number][] = [];
-    for (let i = 0; i < lx; i++) for (let j = 0; j < ly; j++) {
-      const x = (i + .5) * r.width / lx, y = (j + .5) * r.depth / ly;
-      if (insideRoom(r, x, y)) places.push([x, y]);   // not over a cut-off corner of the room's box
+    const places: { x: number; y: number; share: number }[] = [];
+    if (c.at?.length) {   // lights at given positions: the closest are merged when there are too many
+      for (const g of mergeLights(c.at.filter(([x, y]) => insideRoom(r, x, y)), MAX_CEILING_LIGHTS)) places.push({ x: g.x, y: g.y, share: g.count });
+    } else {
+      let lx = c.countX, ly = c.countY;
+      while (lx * ly > MAX_CEILING_LIGHTS) { if (lx >= ly) lx--; else ly--; }
+      const share = (c.countX * c.countY) / (lx * ly);
+      for (let i = 0; i < lx; i++) for (let j = 0; j < ly; j++) {
+        const x = (i + .5) * r.width / lx, y = (j + .5) * r.depth / ly;
+        if (insideRoom(r, x, y)) places.push({ x, y, share });   // not over a cut-off corner of the room's box
+      }
     }
     while (this.ceilingSpots.length > places.length) { const old = this.ceilingSpots.pop()!; old.target.removeFromParent(); old.removeFromParent(); old.dispose(); }
-    places.forEach(([x, y], k) => {
+    places.forEach(({ x, y, share }, k) => {
+      const wide = Math.min(THREE.MathUtils.degToRad(80), angle * Math.sqrt(share));
       let light = this.ceilingSpots[k];
       if (!light) { light = this.ceilingSpots[k] = new THREE.SpotLight(); this.ceiling.add(light, light.target); }
       light.color.copy(colour); light.intensity = per * share; light.distance = height * 3; light.angle = wide; light.penumbra = share > 1 ? Math.max(penumbra, .6) : penumbra; light.decay = 2;

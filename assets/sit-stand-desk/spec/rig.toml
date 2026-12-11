@@ -1,0 +1,111 @@
+# Sit-stand desk: a generic electrically height-adjustable office desk (black frame, white worktop). Blockout-plus.
+# Frame: metres, Z up, X forward (from the user toward the far edge), Y to the user's left. Origin on the floor under the
+# centre of the worktop. The worktop with the inner column stages and the crossbar rides on J_desk_height; feet and outer stages stand.
+
+asset = "sit-stand-desk"
+title = "Sit-stand desk"
+frame = "Metres, right-handed, Z up, X forward (from the user toward the far edge of the desk), Y to the user's left. The origin is on the floor under the centre of the worktop."
+groups = ["frame", "top"]
+
+[stage]
+min = [-1.1, -1.1, -0.05]
+max = [1.1, 1.1, 1.45]
+
+[budget]
+triangles = 3000
+primitives = 16
+
+[clearance]
+min = 0.02
+
+[materials]
+frame_black = { color = "#232426", roughness = 0.55, note = "black powder-coated steel: feet, columns, crossbar" }
+top_white   = { color = "#e9e9e6", roughness = 0.5, note = "white laminate worktop" }
+top_dark    = { color = "#2c2d30", roughness = 0.5, note = "dark laminate worktop (edition by top.dark)" }
+
+[nodes.C_desk]
+label = "Sit-stand desk"
+assembly = true
+
+[nodes.D_floor]
+parent = "C_desk"
+label = "Floor anchor: on the floor under the centre of the worktop; x forward, y to the user's left, z up"
+
+[nodes.C_foot_L]
+parent = "C_desk"
+group = "frame"
+label = "Left T-foot with the fixed outer stage of the lifting column"
+pos = ["0", "leg.y", "0"]
+tags = ["structure", "floor"]
+
+[nodes.C_foot_R]
+parent = "C_desk"
+group = "frame"
+label = "Right T-foot with the fixed outer stage of the lifting column"
+pos = ["0", "-leg.y", "0"]
+tags = ["structure", "floor"]
+
+[nodes.C_desk_carriage]
+parent = "C_desk"
+group = "frame"
+label = "Everything that rides on the lifting columns"
+assembly = true
+joints = ["J_desk_height"]
+tags = ["adjustable"]
+
+[nodes.C_column_L]
+parent = "C_desk_carriage"
+group = "frame"
+label = "Left lifting column, inner stage (slides in the outer stage)"
+pos = ["0", "leg.y", "0"]
+tags = ["structure", "adjustable"]
+
+[nodes.C_column_R]
+parent = "C_desk_carriage"
+group = "frame"
+label = "Right lifting column, inner stage (slides in the outer stage)"
+pos = ["0", "-leg.y", "0"]
+tags = ["structure", "adjustable"]
+
+[nodes.C_crossbar]
+parent = "C_desk_carriage"
+group = "frame"
+label = "Crossbar between the columns, under the worktop"
+pos = ["crossbar.x", "0", "top.height - top.thickness"]
+tags = ["structure"]
+
+# Top frame: centre of the user-side edge, on the surface; +x away from the user.
+[nodes.C_desk_top]
+parent = "C_desk_carriage"
+group = "top"
+label = "Worktop"
+pos = ["-top.depth / 2", "0", "top.height"]
+tags = ["structure", "body_contact", "hand"]
+
+[nodes.D_desk_front_edge]
+parent = "C_desk_top"
+label = "User-side edge of the worktop, centre, on the surface (follows the height adjustment); x forward, z up"
+
+[nodes.D_desk_surface]
+parent = "C_desk_top"
+label = "Worktop surface, middle of the working strip near the user, on the surface (follows the height adjustment); z is the surface normal"
+pos = ["top.depth * 0.3", "0", "0"]
+
+# Worktop height: the value is how far the worktop is raised or lowered from the seated height the model is drawn at
+# (top.height), as on the other desks of the library.
+[joints.J_desk_height]
+type = "prismatic"
+axis = [0, 0, 1]
+lower = "lift.min - top.height"
+upper = "lift.max - top.height"
+neutral = "0"
+kind = "adjustment"
+evidence = "assumed"
+locked = false
+
+[motion]
+J_desk_height = ["C_desk_carriage", "C_column_*", "C_crossbar", "C_desk_top", "D_desk_front_edge", "D_desk_surface"]
+
+[symmetry]
+single = ["C_crossbar", "C_desk_top"]
+free = []

@@ -5,6 +5,7 @@
 // so their shaders are built once, in the background (warm).
 import * as THREE from "three";
 import type { RoomPoint } from "../../shared/room.ts";
+import type { TrayPart } from "../../shared/scene.ts";
 import { SIDE_STEP, SYSTEMS, sideways, type CablingList } from "./room-cabling.ts";
 
 /** Visual tube radius and sides, the sideways step between systems sharing a path (metres). */
@@ -43,7 +44,7 @@ function tubes(routes: RoomPoint[][]): THREE.BufferGeometry {
 }
 /** A box per path segment: as wide (across, level) and as high as the section, centred on the path's line. Its faces and
  *  its edges. */
-function boxes(paths: CablingList["trays"]): { faces: THREE.BufferGeometry; edges: THREE.BufferGeometry } {
+function boxes(paths: readonly { points: RoomPoint[]; section: [number, number] }[]): { faces: THREE.BufferGeometry; edges: THREE.BufferGeometry } {
   const pos: number[] = [], index: number[] = [], edge: number[] = [];
   const up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3(), across = new THREE.Vector3(), high = new THREE.Vector3();
   const corner = (o: THREE.Vector3, sa: number, sh: number) => o.clone().addScaledVector(across, sa).addScaledVector(high, sh);
@@ -123,6 +124,21 @@ export class CablingMeshes {
       this.drawn.add(mesh);
     }
   }
+  /** Wall trunking as part of the building's look, shown while the layer is off: plain solid white channels, one mesh per
+   *  scene (no labels, nothing pickable). Rebuilt only when the trunking runs change. */
+  readonly trunking = new THREE.Group();
+  private trunkKey = "";
+  private readonly trunkMaterials = { faces: solid("#f4f4f2", { side: THREE.DoubleSide }), edges: new THREE.LineBasicMaterial({ color: "#b9b9b5", toneMapped: false, fog: false }) };
+  buildTrunking(trays: Record<string, TrayPart> | undefined) {
+    const runs = Object.values(trays ?? {}).filter(t => t.way === "trunking"), key = JSON.stringify(runs.map(t => [t.points, t.section]));
+    if (key === this.trunkKey) return;
+    this.trunkKey = key;
+    for (const o of this.trunking.children) (o as THREE.Mesh).geometry.dispose();
+    this.trunking.clear();
+    if (!runs.length) return;
+    const { faces, edges } = boxes(runs);
+    this.trunking.add(new THREE.Mesh(faces, this.trunkMaterials.faces), new THREE.LineSegments(edges, this.trunkMaterials.edges));
+  }
   /** How many cable meshes and tray boxes are drawn (checks). */
   counts() { return { meshes: this.drawn.children.filter(o => o.name.startsWith("cables-")).map(o => o.name.slice(7)), trays: this.data?.trays.length ?? 0 }; }
   private clear() {
@@ -132,9 +148,10 @@ export class CablingMeshes {
     this.drawn.clear();
   }
   dispose() {
-    this.clear();
+    this.clear(); this.buildTrunking(undefined);
     for (const m of this.cable.values()) m.dispose();
     for (const m of Object.values(this.path)) m.dispose();
+    for (const m of Object.values(this.trunkMaterials)) m.dispose();
     (this.warm.children[0] as THREE.Mesh | undefined)?.geometry.dispose();
   }
 }

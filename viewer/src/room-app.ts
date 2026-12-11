@@ -1029,10 +1029,13 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   /** The colour a colour temperature shows in the lighting view (a third of the black-body tint, as the viewer draws it). */
   const tempColour = (kelvin: number) => '#' + cctColour(kelvin).map(v => Math.round((v + 2 * (1 - v) / 3) * 255).toString(16).padStart(2, '0')).join('');
   function lightingProperties() {
-    const l = effectiveLighting(scene), c = l.ceiling, roomHeight = scene.room.height;
+    const l = effectiveLighting(scene), c = l.ceiling, roomHeight = scene.room.height, at = c.at?.length ? c.at : null;
+    const evenGrid = h('button', 'rm-link', 'Use an even grid'); evenGrid.type = 'button'; evenGrid.onclick = () => void lightingWrite({ ceiling: { at: null } });
     const ceiling = h('div', 'rm-slider-list',
+      ...(at ? [h('p', 'rm-help', at.length + ' fixtures (positions from the scene)'), evenGrid] : []),
+      ...(at ? [] : [
       lightingSlider('countX', 'Lights across', c.countX, '', 1, 1, 8, n => ({ ceiling: { countX: Math.round(n) } }), (n, x) => { x.ceiling.countX = Math.round(n); }),
-      lightingSlider('countY', 'Lights along', c.countY, '', 1, 1, 8, n => ({ ceiling: { countY: Math.round(n) } }), (n, x) => { x.ceiling.countY = Math.round(n); }),
+      lightingSlider('countY', 'Lights along', c.countY, '', 1, 1, 8, n => ({ ceiling: { countY: Math.round(n) } }), (n, x) => { x.ceiling.countY = Math.round(n); })]),
       lightingSlider('height', 'Height', c.height ?? roomHeight, 'm', .01, 1.5, roomHeight,
         n => ({ ceiling: { height: n >= roomHeight - .005 ? null : n } }), (n, x) => { x.ceiling.height = n >= roomHeight - .005 ? null : n; }),
       lightingSlider('intensity', 'Brightness', c.intensity, '', .05, 0, 3, n => ({ ceiling: { intensity: n } }), (n, x) => { x.ceiling.intensity = n; }),
@@ -1046,7 +1049,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
       h('p', 'rm-help', 'Shown in the lighting view (the lamp button below the drawing). Visual only, not lux.'),
       details('lighting/ceiling', 'Ceiling lights', [toggle('On', c.on, on => void lightingWrite({ ceiling: { on } })), ceiling,
         h('p', 'rm-help', 'Spread: 0 is a narrow downlight, 1 a wide, diffuse light.'),
-        colourField('Colour', c.colour, tempColour(c.cct), colour => void lightingWrite({ ceiling: { colour } }))], c.on ? c.countX + ' × ' + c.countY : 'Off'),
+        colourField('Colour', c.colour, tempColour(c.cct), colour => void lightingWrite({ ceiling: { colour } }))], c.on ? (at ? at.length + ' fixtures' : c.countX + ' × ' + c.countY) : 'Off'),
       details('lighting/screens', 'Screens', [toggle('Screens glow and give light', l.screens.on, on => void lightingWrite({ screens: { on } })), screens], l.screens.on ? 'On' : 'Off'),
       details('lighting/lamps', 'Asset lamps', [toggle('On', l.lamps.on, on => void lightingWrite({ lamps: { on } })), lamps,
         colourField('Colour', l.lamps.colour, tempColour(4000), colour => void lightingWrite({ lamps: { colour } }))], l.lamps.on ? 'On' : 'Off'));

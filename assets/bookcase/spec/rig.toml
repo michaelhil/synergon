@@ -1,0 +1,36 @@
+# Bookcase: tall white open shelving unit. Blockout-plus; one group. Frame: metres, Z up, X toward the open front,
+# Y to the left looking at the front, origin on the floor at the centre of the footprint.
+
+asset = "bookcase"
+title = "Bookcase"
+frame = "Metres, right-handed, Z up, X toward the open front, Y to the left looking at the front. The origin is on the floor at the centre of the footprint."
+groups = ["carcass"]
+
+[stage]
+min = [-0.7, -0.7, -0.05]
+max = [0.7, 0.7, 2.1]
+
+[budget]
+triangles = 1000
+primitives = 8
+
+[materials]
+board_white = { color = "#ebebe8", roughness = 0.55, note = "white melamine board" }
+
+[nodes.C_bookcase]
+label = "Bookcase"
+assembly = true
+
+[nodes.D_floor]
+parent = "C_bookcase"
+label = "Floor anchor: on the floor at the centre of the footprint; x toward the open front, z up"
+
+[nodes.C_carcass]
+parent = "C_bookcase"
+group = "carcass"
+label = "Carcass: two sides, top, bottom board, plinth, back and the loose shelves"
+tags = ["structure", "floor"]
+
+[symmetry]
+single = ["C_carcass"]
+free = []

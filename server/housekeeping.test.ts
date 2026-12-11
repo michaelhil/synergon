@@ -10,7 +10,7 @@ import { editionOf, sceneReleases } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
 import { currentBuilds, followDoc } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
-import { assetRoles, loadRoomLibrary } from "./room-library.ts";
+import { assetRoles, editions, loadRoomLibrary } from "./room-library.ts";
 import { openPublicRoomLibrary, releaseLibrary } from "./room-public-library.ts";
 import { addEmbedded, releasesFolder } from "./room-releases.ts";
 import { canonical, releaseDigest, type Release } from "../shared/components/src/index.ts";
@@ -215,7 +215,7 @@ describe("a round of housekeeping", () => {
     expect(placedBare(sceneView(now, s.lib.catalog.editions))).toEqual(placedBare(was));
     expect(now.version).toBe(1);
     expect([s.archived(s.rig.digest), s.archived(s.desk.digest)]).toEqual([false, false]);
-    expect((await s.get("catalog")).releases.length).toBe(12);
+    expect((await s.get("catalog")).releases.length).toBe(editions.length);
     expect((await s.get("catalog")).releases.some((r: { retained?: boolean }) => r.retained)).toBe(false);
     // the people's files are served at their own address, also after the other build with the same people went
     const rig = current(s.lib, "rig-b");

@@ -270,6 +270,14 @@ describe("room workspace", () => {
     expect(set.result.lighting.screens.intensity).toBe(2);
     expect((await ws.command("lighting.set", { ceiling: { countX: 9 } })).error.code).toBe("invalid_args");
     expect((await ws.command("lighting.set", { ceiling: { height: 3.5 } })).error.code).toBe("invalid_args");
+    // lights at given positions: kept, replaced by a grid again with null, refused when outside the room, empty or too many
+    const at = await ws.command("lighting.set", { ceiling: { at: [[1, 1], [2.5, 1.5]] } });
+    expect(at.result.lighting.ceiling.at).toEqual([[1, 1], [2.5, 1.5]]);
+    expect((await ws.command("lighting.set", { ceiling: { at: [[1e3, 1]] } })).error.code).toBe("invalid_args");
+    expect((await ws.command("lighting.set", { ceiling: { at: [] } })).error.code).toBe("invalid_args");
+    expect((await ws.command("lighting.set", { ceiling: { at: Array.from({ length: 65 }, () => [1, 1]) } })).error.code).toBe("invalid_args");
+    expect((await ws.command("lighting.set", { ceiling: { at: [[1, "x"]] } })).error.code).toBe("invalid_args");
+    expect((await ws.command("lighting.set", { ceiling: { at: null } })).result.lighting.ceiling.at).toBeNull();
     await ws.command("parts.add", { part: "left", release: station.id });
     const own = await ws.command("lighting.set", { part: "left", lamps: { colour: "#00ff00", intensity: 2 } });
     expect(own.result.lighting.parts.left).toEqual({ colour: "#00ff00", intensity: 2 });

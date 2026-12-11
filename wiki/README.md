@@ -25,6 +25,7 @@ commit message or an agent's memory, the wiki wins; if the wiki is wrong, fix th
 | `60-lessons/` | Numbered lessons, failures and fixes, reusable patterns, ideas | What did we learn? |
 | `70-results/` | The asset's model card, gallery, critique, goal assessment | What is the result and how good is it? |
 | `75-operator-desk/` | A second object, a control-room desk built from photos: steps, accuracy, reviews, photo guide, questions for the site | Does the method work on another object, and which photos does it need? |
+| `76-rig-lab/` | A whole room built from photos: a lab with four rig stations, measured on its ceiling grid and built as a script of scene commands: steps, accuracy, review, lessons, questions for the site | Does the method work for a room, and what does the platform still lack? |
 | `80-reference/` | Skills and agents, tools, standards, research sources | Where is the detail? |
 | `90-next/` | Next steps and open questions | What now? |
 | `img/` | Images, by topic | — |

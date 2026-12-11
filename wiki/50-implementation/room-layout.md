@@ -158,7 +158,7 @@ A scene has its own artificial lighting, saved with the scene and changed with o
 
 | Part | Controls (Room envelope › Lighting) | Command fields |
 |---|---|---|
-| Ceiling lights | On; lights across and along (1–8 each, evenly spaced); height (default: just under the ceiling); brightness; spread (narrow downlight to wide, diffuse); colour temperature (2200–8000 K); colour (replaces the temperature) | `ceiling: {on, countX, countY, height, intensity, spread, cct, colour}` |
+| Ceiling lights | On; lights across and along (1–8 each, evenly spaced), or `at`: 1–64 given `[x, y]` positions (then no counts); height (default: just under the ceiling); brightness; spread (narrow downlight to wide, diffuse); colour temperature (2200–8000 K); colour (replaces the temperature) | `ceiling: {on, countX, countY, height, intensity, spread, cct, colour}` |
 | Screens | Screens glow and give light; brightness (also how bright they glow) | `screens: {on, intensity}` |
 | Asset lamps | On, brightness, colour for every asset's own lamps (a desk's downlights and light strip); per asset in its card under **Lamps** | `lamps: {on, intensity, colour}`, with `part` for one asset |
 

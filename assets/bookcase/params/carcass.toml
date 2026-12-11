@@ -1,0 +1,77 @@
+# Bookcase: a tall white open shelving unit with a plinth and a back panel. Generic, blockout-plus.
+# Frame: metres, Z up, X toward the open front, Y to the left looking at the front; origin on the floor at the centre of the footprint.
+[case.width]
+value = 0.54
+unit = "m"
+range = 0.40
+class = "photo"
+basis = "cross_instance"
+tier = "layout"
+evidence = "Outer width (across the front). CONFLICT, both recorded: the measurer's table (inventory bookcase, photo A) gives 0.93 along the wall (y 6.25-7.18); an independent size check gave 0.54. Crop a-bookcase (photo C seen from the side, front opening narrow beside a broad side panel) favours a narrow unit, so 0.54 is modelled; the range 0.14-0.94 covers both. The photos cannot separate the two."
+
+[case.depth]
+value = 0.41
+unit = "m"
+range = 0.11
+class = "photo"
+basis = "cross_instance"
+tier = "layout"
+evidence = "Outer depth front to back. CONFLICT, both recorded: the measurer's table gives 0.30 (x 4.27-4.57); the independent check gave 0.41. Crop a-bookcase shows a deep side panel against a narrow front, consistent with the larger figure. Range 0.30-0.52 covers both."
+
+[case.height]
+value = 1.95
+unit = "m"
+range = 0.06
+class = "photo"
+basis = "cross_instance"
+tier = "layout"
+evidence = "Overall height. The measurer's table gives 2.0 (photo A); the independent check gave 1.95. Range 1.89-2.01 covers both."
+
+[case.board]
+value = 0.018
+unit = "m"
+range = 0.004
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "Thickness of the sides, top, bottom and shelves (18 mm board, the usual for this kind of unit); crop a-bookcase shows thin shelves."
+
+[case.back]
+value = 0.006
+unit = "m"
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "Thickness of the back panel (thin hardboard)."
+
+[case.plinth]
+value = 0.06
+unit = "m"
+range = 0.03
+class = "assumed"
+basis = "by_eye"
+tier = "cosmetic"
+evidence = "Height of the plinth under the bottom board, set back from the front. Crop a-bookcase shows a low recessed base."
+
+[case.plinth_setback]
+value = 0.03
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "How far the plinth is set back from the front; modelling device."
+
+[shelves.count]
+value = 4
+unit = "count"
+range = 1
+class = "photo"
+basis = "by_eye"
+tier = "cosmetic"
+evidence = "Loose shelf boards between the bottom and the top board. Crop a-bookcase shows five compartments, hence four boards, spaced evenly (spacing of the lower ones is slightly irregular in the photo)."
+
+[detail.bevel]
+value = 0.002
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Edge chamfer so the edges catch light; modelling device."

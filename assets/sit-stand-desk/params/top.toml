@@ -1,0 +1,52 @@
+# Sit-stand desk, worktop. Blockout-plus level: a generic electrically height-adjustable office desk, not a product.
+# Frame: metres, Z up, X forward (user toward the far edge), Y to the user's left; origin on the floor under the centre of the worktop.
+[top.width]
+value = 1.60
+unit = "m"
+range = 0.20
+class = "assumed"
+basis = "by_eye"
+tier = "layout"
+evidence = "Width of the worktop. Office desks along the east and west walls of the rig lab (photo A, crop a-desk-black-sit-stand, a-desk-front-left/right; measurement table inventory desks_east x 3.8-4.57, y 2.6-6.0 for two or three desks, desk_west y 2.6-4.6) fit 1.4 to 1.8 m each; 1.60 is the usual size of the product kind. Not measured: the table's extents are layout boxes of several desks."
+
+[top.depth]
+value = 0.80
+unit = "m"
+range = 0.10
+class = "assumed"
+basis = "standard_default"
+tier = "layout"
+evidence = "Depth of the worktop. Same crops and table rows; 0.70 to 0.80 m is the standard office desk depth. The desks' east-west extent in the table (0.77 m including a monitor) is consistent. Not measured."
+
+[top.thickness]
+value = 0.025
+unit = "m"
+class = "assumed"
+basis = "convention"
+tier = "cosmetic"
+evidence = "Worktop thickness, as the usual 25 mm board."
+
+[top.height]
+value = 0.74
+unit = "m"
+range = 0.02
+class = "assumed"
+basis = "convention"
+tier = "critical"
+evidence = "Worktop surface above the floor at the seated setting, the neutral value of J_desk_height. The task names 0.74 m. The photo (a-desk-black-sit-stand) shows the desk at a seated height, not measured."
+
+[top.dark]
+value = 0
+unit = "1"
+range = 0
+class = "assumed"
+basis = "by_eye"
+tier = "cosmetic"
+evidence = "0 = white worktop (the task), 1 = dark worktop. CONFLICT recorded: the crop a-desk-black-sit-stand shows a black top on the desk at the near end of the east run; the task asks for white. Set to 1 for a colour edition."
+
+[top.bevel]
+value = 0.003
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Edge chamfer so the edges catch light; modelling device."

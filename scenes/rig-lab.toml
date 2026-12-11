@@ -1,0 +1,202 @@
+# The rig lab as photographed on 2026-12-02: four rig stations, two wall TVs, office desks, the glazed partition, wall
+# trunking and the ceiling lights. Room frame: x east, y north from the south-west inside corner, z up from the carpet.
+# Every number comes from the measurement table of wiki/76-rig-lab/measurements-and-accuracy.md (its row named in the
+# comment); "estimated" values carry the range given there. Run: bun run rig script scenes/rig-lab.toml
+name = "Rig lab (as photographed 2026-12-02)"
+
+# The room: a rectangle 4.57 (4.48–4.66) × 9.36 (9.0–9.8, estimated: the length needs a tape) × 2.61 (2.53–2.72).
+# Walls: wall-0 south, wall-1 east, wall-2 north, wall-3 west (the glazed partition, offsets from its north end).
+[[step]]
+id = "room.set"
+[step.args]
+height = 2.61
+outline = [[0, 0], [4.57, 0], [4.57, 9.36], [0, 9.36]]
+openings = { "window-1" = "null" }
+
+# The glazed partition (west wall): glazed bays as full-height windows up to the top rail (2.11), two doors.
+# partition.mullions_y, door_D1, door_D2, top_rail. Bays south of y 3.95 are seen only in photo C (uncalibrated):
+# their split into two windows is assumed. The empty scene's own door and window are removed last.
+[[step]]
+id = "room.set"
+[step.args.openings]
+"glazing-1" = { kind = "window", wall = "wall-3", offset = 0.28, width = 0.94, sill = 0, height = 2.11 }
+"door-glass" = { kind = "door", wall = "wall-3", offset = 1.49, width = 1.0, height = 2.10 }
+"glazing-2" = { kind = "window", wall = "wall-3", offset = 2.51, width = 0.66, sill = 0, height = 2.11 }
+"glazing-3" = { kind = "window", wall = "wall-3", offset = 3.40, width = 1.04, sill = 0, height = 2.11 }
+"door-dark" = { kind = "door", wall = "wall-3", offset = 4.46, width = 0.9, height = 2.10 }
+"glazing-4" = { kind = "window", wall = "wall-3", offset = 5.46, width = 1.85, sill = 0, height = 2.11 }
+"glazing-5" = { kind = "window", wall = "wall-3", offset = 7.36, width = 1.85, sill = 0, height = 2.11 }
+
+[[step]]
+id = "room.set"
+[step.args.openings]
+"door-1" = "null"
+
+# Ceiling lights: the eight 600 × 600 LED panels at their grid cells (ceiling.led_*), wide and diffuse.
+[[step]]
+id = "lighting.set"
+[step.args.ceiling]
+on = true
+at = [[0.589, 1.356], [2.389, 1.356], [4.189, 1.356], [0.589, 4.356], [2.389, 4.356], [0.589, 7.956], [2.389, 7.956], [4.189, 7.956]]
+spread = 0.85
+cct = 4000
+
+# Wall trunking (cable channel) on the north, east and south walls: bottom 0.81, top 0.93, about 0.06 deep
+# (trunking.height, depth, north_run, east_run, south_run). One run, centre line 0.03 off the walls.
+[[step]]
+id = "layer.set"
+[step.args.trays.trunking-walls]
+way = "trunking"
+label = "Wall trunking"
+points = [[0.05, 9.33, 0.87], [4.54, 9.33, 0.87], [4.54, 0.03, 0.87], [0.05, 0.03, 0.87]]
+section = [0.06, 0.12]
+carries = ["power", "data"]
+
+# The four rig stations (inventory.rig_*): deck centre and yaw; +90 faces north (the TVs), -90 faces south.
+[[step]]
+id = "parts.add"
+[step.args]
+release = "rig-b@1"
+part = "station-nw"
+label = "Station NW"
+x = 1.49
+y = 8.37
+yaw = 90
+
+[[step]]
+id = "parts.add"
+[step.args]
+release = "rig-b@1"
+part = "station-ne"
+label = "Station NE"
+x = 3.14
+y = 8.37
+yaw = 90
+
+[[step]]
+id = "parts.add"
+[step.args]
+release = "rig-b@1"
+part = "station-sw"
+label = "Station SW"
+x = 1.21
+y = 0.93
+yaw = -90
+
+[[step]]
+id = "parts.add"
+[step.args]
+release = "rig-b@1"
+part = "station-se"
+label = "Station SE"
+x = 3.31
+y = 0.90
+yaw = -90
+
+# The two 70-inch wall TVs on the north wall, centre height 1.93 (inventory.tv_left, tv_right): back to the wall
+# (yaw 90): the display's anchor is its back, so y is the north wall's inner face.
+[[step]]
+id = "parts.add"
+[step.args]
+release = "wall-display@3"
+part = "tv-west"
+label = "Wall TV west"
+x = 1.39
+y = 9.36
+yaw = 90
+
+[[step]]
+id = "parts.add"
+[step.args]
+release = "wall-display@3"
+part = "tv-east"
+label = "Wall TV east"
+x = 3.12
+y = 9.36
+yaw = 90
+
+# Office desks with their chairs (inventory.desks_east, desk_west; estimated, ±0.3): sit-stand desks 1.60 × 0.80 against
+# the east wall, in front of the trunking, the user facing the wall (yaw 0 = east); one along the partition, clear of
+# the dark door (yaw 180 = west). The northern east desk has a dark top (edition 2). Chairs: the library's task chair.
+[[step]]
+id = "workstation.add"
+[step.args]
+part = "desk-east-1"
+label = "Desk east 1"
+desk = "sit-stand-desk@1"
+seat = "task-chair@1"
+x = 4.11
+y = 3.4
+yaw = 0
+
+[[step]]
+id = "workstation.add"
+[step.args]
+part = "desk-east-2"
+label = "Desk east 2"
+desk = "sit-stand-desk@2"
+seat = "task-chair@1"
+x = 4.11
+y = 5.1
+yaw = 0
+
+[[step]]
+id = "workstation.add"
+[step.args]
+part = "desk-west"
+label = "Desk west"
+desk = "sit-stand-desk@1"
+seat = "task-chair@1"
+x = 0.47
+y = 3.1
+yaw = 180
+
+# The white bookcase against the east wall, in front of the trunking, its open front facing west
+# (inventory.bookcase; size from the bookcase asset, which records both measured figures).
+[[step]]
+id = "parts.add"
+[step.args]
+release = "bookcase@1"
+part = "bookcase"
+label = "Bookcase"
+x = 4.30
+y = 6.7
+yaw = 180
+
+# People: an operator seated at each rig station (photo A shows two of them at work at the north pair). Bodies are the
+# library's defaults; sex and skin tone vary only so the four are told apart.
+[[step]]
+id = "person.add"
+[step.args]
+person = "operator-nw"
+label = "Operator NW"
+seat = "station-nw"
+sex = "female"
+tone = "light"
+
+[[step]]
+id = "person.add"
+[step.args]
+person = "operator-ne"
+label = "Operator NE"
+seat = "station-ne"
+sex = "male"
+tone = "medium"
+
+[[step]]
+id = "person.add"
+[step.args]
+person = "operator-sw"
+label = "Operator SW"
+seat = "station-sw"
+sex = "male"
+tone = "dark"
+
+[[step]]
+id = "person.add"
+[step.args]
+person = "operator-se"
+label = "Operator SE"
+seat = "station-se"
+sex = "female"
+tone = "medium"

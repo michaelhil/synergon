@@ -422,7 +422,7 @@ export function parseRoom(text: string, editions: RoomEditions): RoomRecord {
   if (problems.length) throw new RoomError("invalid_scene", "The stored scene is not a well-formed scene of parts: " + problems.slice(0, 3).join("; ") + ".", "Recover a complete copy of this scene.");
   let record: RoomRecord;
   try { record = recordOf(d, history as Change[], editions, raw!.historyStart); } catch { throw malformed(); }
-  if (d.lighting !== undefined) try { validateLighting(d.lighting, roomOf(d).height); } catch { throw malformed(); }
+  if (d.lighting !== undefined) try { validateLighting(d.lighting, roomOf(d).height, roomOf(d)); } catch { throw malformed(); }
   return record;
 }
 function releaseFor(catalog: RoomCatalog, pin: string) {
@@ -660,10 +660,16 @@ function personReport(scene: SceneView, catalog: RoomCatalog, p: RoomPerson, wha
 }
 
 const COLOUR = /^#[0-9a-fA-F]{6}$/;
-export function validateLighting(l: RoomLighting, roomHeight: number) {
+export function validateLighting(l: RoomLighting, roomHeight: number, box?: { width: number; depth: number }) {
   const { count, intensity, spread, cct, height } = LIGHTING_LIMITS, c = l.ceiling;
   const within = (v: unknown, [lo, hi]: readonly [number, number]) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
   const bool = (v: unknown) => typeof v === "boolean", colour = (v: unknown) => v === null || (typeof v === "string" && COLOUR.test(v));
+  if (c && c.at !== undefined && c.at !== null) {
+    const [lo, hi] = LIGHTING_LIMITS.at, ok = Array.isArray(c.at) && c.at.length >= lo && c.at.length <= hi && c.at.every(p => Array.isArray(p) && p.length === 2 && p.every(n => typeof n === "number" && Number.isFinite(n)));
+    if (!ok) throw invalid("Ceiling lights: at is " + lo + " to " + hi + " positions [x, y] in metres (finite numbers), or null for the even grid.");
+    const bad = box && c.at.find(([x, y]) => x < 0 || y < 0 || x > box.width || y > box.depth);
+    if (bad) throw invalid("Ceiling light at " + bad[0] + ", " + bad[1] + " is outside the room: x 0 to " + box!.width + ", y 0 to " + box!.depth + " m.");
+  }
   if (!c || !bool(c.on) || ![c.countX, c.countY].every(n => Number.isInteger(n) && within(n, count)))
     throw invalid("Ceiling lights: countX and countY are whole numbers from " + count[0] + " to " + count[1] + ".");
   if (c.height !== null && !within(c.height, [height, roomHeight])) throw invalid("Ceiling light height is between " + height + " m and the room height (" + roomHeight + " m), or null.");
@@ -1842,7 +1848,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
       if (patch.lamps.on === null || patch.lamps.intensity === null) throw invalid("Without part, lamps.on and lamps.intensity need values; only colour may be null.");
       Object.assign(next.lamps, patch.lamps);
     }
-    validateLighting(next, scene.room.height);
+    validateLighting(next, scene.room.height, scene.room);
     before = record.doc.lighting ?? null; draft.lighting = next; result = { lighting: next };
     // A live value (a simulation's): stored and sent to every viewer, but no revision and no undo entry.
     if ((wire.args as { live?: boolean }).live) return { record: isDeepStrictEqual(before, next) ? record : recordOf(draft, record.history, editions, record.historyStart), result, recorded: null, live: true };

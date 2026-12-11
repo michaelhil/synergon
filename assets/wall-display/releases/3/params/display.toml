@@ -1,0 +1,21 @@
+# A 70-inch class set as measured on the north wall of the rig lab (wiki/76-rig-lab), other values as edition 2.
+[display]
+width = { value = 1.569, unit = "m", range = 0.02, class = "photo", tier = "layout", evidence = "Rig lab photo A, two sets on the north wall: 1.569 m outer width each (camera solved on the 600 mm ceiling grid); an independent check from vanishing points gave 1.58. Matches the 70-inch class (1.569 m)." }
+height = { value = 0.89, unit = "m", range = 0.02, class = "photo", tier = "layout", evidence = "Rig lab photo A: outer height 0.89 (independent check 0.88); a 70-inch class set is about 0.90." }
+thickness = { value = 0.054, unit = "m", class = "invented", tier = "layout", evidence = "Nominal room-layout concept geometry." }
+centre = { value = 1.93, unit = "m", range = 0.045, class = "photo", tier = "layout", evidence = "Rig lab photo A: centre height above the carpet 1.93 for both sets (independent check 1.925)." }
+standoff = { value = 0.092, unit = "m", class = "invented", tier = "layout", evidence = "Nominal room-layout concept geometry." }
+border = { value = 0.019, unit = "m", class = "invented", tier = "layout", evidence = "Nominal room-layout concept geometry." }
+glass_lift = { value = 0.0007, unit = "m", class = "invented", tier = "layout", evidence = "Nominal room-layout concept geometry." }
+bevel = { value = 0.006, unit = "m", class = "invented", tier = "layout", evidence = "Nominal room-layout concept geometry." }
+plate_width = { value = 0.4, unit = "m", class = "invented", tier = "layout", evidence = "Nominal room-layout concept geometry." }
+plate_height = { value = 0.3, unit = "m", class = "invented", tier = "layout", evidence = "Nominal room-layout concept geometry." }
+min_lift = { value = -0.4, unit = "m", class = "invented", tier = "layout", evidence = "Selectable mounting heights in this layout concept." }
+max_lift = { value = 0.62, unit = "m", class = "invented", tier = "layout", evidence = "Selectable mounting heights in this layout concept." }
+
+# Ports (connection panel on the display's rear, near its lower edge).
+[ports]
+power_y = { value = -0.2, unit = "m", class = "invented", tier = "layout", evidence = "Where the power cord leaves the rear connection panel, from the panel's centre line." }
+video_y = { value = 0.2, unit = "m", class = "invented", tier = "layout", evidence = "Where the video cord leaves the rear connection panel, from the panel's centre line." }
+edge_offset = { value = 0.12, unit = "m", class = "assumed", basis = "convention", tier = "layout", evidence = "Height of the rear connection panel above the display's lower edge, typical of large displays." }
+power_load = { value = 200, unit = "W", range = 80, class = "assumed", basis = "standard_default", tier = "layout", evidence = "Typical nameplate power of a professional display of about 75 inches at normal brightness (about 150 to 280 W)." }

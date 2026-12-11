@@ -2985,3 +2985,23 @@ go; then `bun run deploy --stored --copy-removed`.
   tooltips, and the component package copied from Leitbild `dc09a75f7` (live in Leitbild as `a51c600c5`, with one value
   for each plant kind and key). The health reads `ok`, the self-check done; the decision log shows D-83; the shared
   example opened in a headless browser with no page error.
+
+## 2026-12-11 Ceiling lights at given positions, trunking without the cabling layer
+
+`ceiling.at` (a list of `[x, y]` metres, 1 to 64, or null for the grid) added to `lighting.set`, validated, drawn (merged to at
+most 12 light sources), shown in the room panel; wall trunking is drawn as white channels while the cabling layer is off. Page:
+[lighting](50-implementation/lighting.md).
+
+## 2026-12-11 The rig lab: a whole room modelled from photos
+
+On the owner's request, the lab where the rig stations stand was modelled from two site photos (and one older photo for
+the architecture) by a team of agents working in parallel: two independent measurers, an evidence and masking agent, a
+code architect, two platform builders, a furniture modeller, a renders agent and a fresh reviewer. The room is a script
+of scene commands, `scenes/rig-lab.toml`, run by the new `bun run rig script` and tested on every check. New in the
+library: `wall-display@3` (70-inch, measured), `sit-stand-desk@1` and `@2`, `bookcase@1`; four tests that counted the
+library's builds now follow the editions table. Two of the coordinator's early readings of the photos (which
+configuration photo B shows; where it was taken) were wrong and were caught by the agents. Section:
+[the rig lab](76-rig-lab/overview.md). The weekly usage limit was near its end throughout (park point 99 %). On the
+owner's word ("add people, then release, push and deploy. Keep the current default demo room, and put this room under
+workspace Michael and project RemoteRig") an operator was seated at each rig, the work released, and the scene made on
+the public site in workspace Michael, project RemoteRig; the default demo room is unchanged.

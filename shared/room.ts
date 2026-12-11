@@ -82,7 +82,10 @@ export function sceneReleases(assets: readonly { release: string }[], people: re
 export interface RoomLighting {
   /** A grid of ceiling lights: countX across the room (east), countY along it (north), at height metres above the floor
    *  (null: just under the ceiling). spread 0 is a narrow downlight, 1 a wide diffuse light. */
-  ceiling: { on: boolean; countX: number; countY: number; height: number | null; intensity: number; spread: number; cct: number; colour: string | null };
+  ceiling: { on: boolean; countX: number; countY: number; height: number | null; intensity: number; spread: number; cct: number; colour: string | null;
+    /** Light positions [x east, y north] in metres from the room's south-west corner; when a non-empty list, the lights stand
+     *  there and countX and countY are ignored. null or absent: the even grid. */
+    at?: [number, number][] | null };
   /** Lit screens of the assets also light their surroundings. intensity also sets how bright the screens glow. */
   screens: { on: boolean; intensity: number };
   /** The assets' own lamps (a desk's downlights and light strip). colour replaces the lamps' colour when set. */
@@ -95,7 +98,23 @@ export const DEFAULT_LIGHTING: RoomLighting = {
   screens: { on: true, intensity: 1 },
   lamps: { on: true, intensity: 1, colour: null },
 };
-export const LIGHTING_LIMITS = { count: [1, 8], intensity: [0, 3], spread: [0, 1], cct: [2200, 8000], height: 1.5 } as const;
+export const LIGHTING_LIMITS = { count: [1, 8], intensity: [0, 3], spread: [0, 1], cct: [2200, 8000], height: 1.5, at: [1, 64] } as const;
+/** At most `max` groups of light positions: the closest pair merges into its centroid (weighted by count), until few enough.
+ *  Each group carries how many lights it stands for. */
+export function mergeLights(points: readonly (readonly [number, number])[], max: number): { x: number; y: number; count: number }[] {
+  const g = points.map(([x, y]) => ({ x, y, count: 1 }));
+  while (g.length > Math.max(1, max)) {
+    let bi = 0, bj = 1, best = Infinity;
+    for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) {
+      const d = Math.hypot(g[i].x - g[j].x, g[i].y - g[j].y);
+      if (d < best) { best = d; bi = i; bj = j; }
+    }
+    const a = g[bi], b = g[bj], n = a.count + b.count;
+    g[bi] = { x: (a.x * a.count + b.x * b.count) / n, y: (a.y * a.count + b.y * b.count) / n, count: n };
+    g.splice(bj, 1);
+  }
+  return g;
+}
 /** The scene's lighting with every field present. */
 export function effectiveLighting(scene: { lighting?: RoomLighting }): RoomLighting {
   const l = scene.lighting;

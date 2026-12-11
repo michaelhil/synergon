@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createViewingCheck } from "./assess.ts";
 import { createRoomLibrary, releaseInventory, type Roles } from "./room-installed.ts";
-import { assetRoles, loadRoomLibrary } from "./room-library.ts";
+import { assetRoles, editions, loadRoomLibrary } from "./room-library.ts";
 import { newRoom, roomCommand, type RoomRecord } from "./room-model.ts";
 import { bindScene } from "../shared/assessment.ts";
 import type { RoomCatalog, RoomRelease } from "../shared/room.ts";
@@ -131,7 +131,7 @@ describe("the whole library under names the code has never seen", () => {
       lib.install(pin, payload);
       pins.set(release.id, pin);
     });
-    expect(pins.size).toBe(12);
+    expect(pins.size).toBe(editions.length);
     released(lib.catalog);
     const swap = (text: string) => { for (const [a, b] of pins) text = text.split(a).join(b); return text; };
     for (const template of ["demo", "small"] as const) {

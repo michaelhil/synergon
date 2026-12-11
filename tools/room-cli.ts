@@ -19,6 +19,7 @@ async function main() {
   const base = new URL(suppliedBase ?? url?.origin ?? "http://127.0.0.1:4173");
   if (url && url.origin !== base.origin) throw new Error("Scene link and server refer to different installations");
   if (revision !== undefined && !/^\d+$/.test(revision)) throw new Error("Expected a non-negative integer for --expected-version");
+  const project = option("--project");
   const [command, arg, ...extra] = words;
   if (extra.length) throw new Error("Unexpected arguments: " + extra.join(" "));
   if (!command || command === "--help") {
@@ -26,6 +27,7 @@ async function main() {
       "bun run rig list                          the scene command catalogue",
       "bun run rig workspaces                    workspaces with their projects and scenes",
       "bun run rig workspace.create|project.create|project.scene|...  [JSON]   create or rename (project.help lists them)",
+      "bun run rig script <file.toml> [--project <id> | --workspace <id>] [--server URL]   run a scene script into a new empty scene",
       "bun run rig <command> [JSON] --scene <scene name, UUID or link> [--server URL] [--expected-version N]",
     ].join("\n"));
     return;
@@ -40,6 +42,12 @@ async function main() {
     const { workspaces } = await request("/api/workspaces") as { workspaces: { id: string }[] };
     return Promise.all(workspaces.map(w => request("/api/workspaces/" + w.id) as Promise<Tree>));
   };
+  if (command === "script") {
+    if (!arg) throw new Error("Usage: bun run rig script <file.toml> [--project <id> | --workspace <id>]");
+    const { runScript } = await import("./scene-script.ts");
+    const done = await runScript(Bun.TOML.parse(await Bun.file(arg).text()), (path, body) => request(path, body), { project, workspace: scene });
+    return { ...done, link: new URL(done.link, base).href };
+  }
   if (command.startsWith("project.") || command.startsWith("workspace.") || command.startsWith("scene.")) {
     const { runProjectCli } = await import("./project-cli.ts");
     return runProjectCli(command, arg, request);

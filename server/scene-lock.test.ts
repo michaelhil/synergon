@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Release } from "../shared/components/src/index.ts";
-import { loadRoomLibrary } from "./room-library.ts";
+import { editions, loadRoomLibrary } from "./room-library.ts";
 import { lockBuild, lockOffers, releaseOffer } from "./scene-lock.ts";
 import { servedReleases } from "./room-releases.ts";
 import { catalogBuilds } from "../shared/scene-view.ts";
@@ -53,7 +53,7 @@ describe("the lock's releases", () => {
     expect([viewer(none), server(none)]).toEqual([undefined, undefined]);
   });
   test("every shipped release has D_floor, with the identity rotation and no joint that moves it", () => {
-    expect(library.shipped.length).toBe(12);
+    expect(library.shipped.length).toBe(editions.length);
     for (const r of library.shipped) {
       const o = releaseOffer(r), all = frames(r);
       expect([r.id, !!o.frames.D_floor]).toEqual([r.id, true]);

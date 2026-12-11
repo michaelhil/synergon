@@ -1,0 +1,104 @@
+# Sit-stand desk, frame: two T-feet with lifting columns and a crossbar under the top.
+[leg.y]
+value = 0.70
+unit = "m"
+range = 0.08
+class = "assumed"
+basis = "by_eye"
+tier = "layout"
+evidence = "Lateral position of each lifting column (centre), 0.10 m in from the worktop end. Crop a-desk-black-sit-stand shows the column set in from the desk end; not measured."
+
+[leg.foot_size]
+value = [0.65, 0.06, 0.035]
+unit = "m"
+range = 0.05
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "Foot [length along x, width, height]: a T-foot of a typical sit-stand desk (crop a-desk-black-sit-stand shows a flat black foot lying along the depth of the desk)."
+
+[leg.foot_x]
+value = 0.0
+unit = "m"
+range = 0.05
+class = "assumed"
+basis = "by_eye"
+tier = "cosmetic"
+evidence = "Foot centre along x relative to the worktop centre."
+
+[column.outer]
+value = [0.06, 0.08]
+unit = "m"
+range = 0.015
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "Outer stage cross-section [x, y] of the lifting column (rectangular tube)."
+
+[column.inner]
+value = [0.05, 0.068]
+unit = "m"
+range = 0.015
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "Inner (moving) stage cross-section [x, y]; slides inside the outer stage."
+
+[column.sleeve_top]
+value = 0.65
+unit = "m"
+range = 0.03
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "Top of the fixed outer stage above the floor. Set to 0.65 (the low end of its range) by the clearance check: the worktop must clear it at the lowest setting, and the inner stage keeps its overlap at the highest. Not seen in the photos."
+
+[column.overlap]
+value = 0.12
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Length of the inner stage kept inside the outer stage at the highest setting; modelling device."
+
+[lift.min]
+value = 0.71
+unit = "m"
+range = 0.06
+class = "assumed"
+basis = "standard_default"
+tier = "layout"
+evidence = "Lowest worktop height. A desk with two-stage columns typically goes down to about 0.65–0.72 m. Assumed for a two-stage column. Not seen in the photos."
+
+[lift.max]
+value = 1.20
+unit = "m"
+range = 0.06
+class = "assumed"
+basis = "standard_default"
+tier = "layout"
+evidence = "Highest worktop height of a desk with two-stage columns, typically about 1.20 m. Not seen in the photos."
+
+[crossbar.size]
+value = [0.05, 0.05]
+unit = "m"
+range = 0.02
+class = "assumed"
+basis = "standard_default"
+tier = "cosmetic"
+evidence = "Cross-section [x depth, z height] of the crossbar between the two columns under the worktop."
+
+[crossbar.x]
+value = -0.10
+unit = "m"
+range = 0.05
+class = "assumed"
+basis = "by_eye"
+tier = "cosmetic"
+evidence = "Crossbar position along x relative to the worktop centre (slightly toward the user)."
+
+[detail.bevel]
+value = 0.003
+unit = "m"
+class = "invented"
+tier = "cosmetic"
+evidence = "Edge chamfer so the edges catch light; modelling device."
