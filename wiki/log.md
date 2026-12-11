@@ -3011,3 +3011,12 @@ the public site in workspace Michael, project RemoteRig; the default demo room i
 - `/workspaces/{id}` now takes a workspace or project id as well as a scene id, and opens the most recently changed scene;
   "Copy link to this …" in each breadcrumb menu; `link.for` and `bun run rig link <id>` for agents. First built as `/open/{id}`,
   changed to the existing address so that no web-server configuration changes (Caddy already serves `/workspaces/*`). See workspaces-projects-scenes.md, "Links".
+
+## 2026-12-11 · Rig lab and links released (b3f226d, 0e28a09), seen on the public site
+
+- b3f226d (the rig lab, rebased onto 3922c62 after a refused push) and 0e28a09 (links) are live. The room was made on the
+  public site in workspace Michael › project RemoteRig › scene Rig lab by the scene script; the public site's 10 writes a
+  second stopped the script at step 10, and the rest was sent paced into the same scene. The default demo room is unchanged.
+- Live look: the workspace's, the project's and the scene's links each open the Rig lab; an unknown id answers 404; the
+  workspace menu's "Copy link to this workspace" showed the address in a selected field where the browser refused the
+  clipboard. Anyone with a public link can edit the scene (there is no view-only link yet).
