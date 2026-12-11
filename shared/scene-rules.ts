@@ -2,6 +2,7 @@
 // opens read-only with the reason (DESIGN-v6 section 1). A malformed file is reported, never thrown on. What needs the
 // installed releases (the lock's releases, the frames and ports they offer, poses, seats) the server checks against them.
 import { ends } from "./components/src/place.ts";
+import { HEX as DIGEST } from "./components/src/release.ts";
 import { CABLING_LIMITS, CABLING_PATTERNS } from "./room-cabling.ts";
 import { outlineProblem } from "./room-shape.ts";
 import { FLOOR, PART_ID, PART_ID_MAX, plain, reserved, ROOM, sceneTree, wallId, type SceneDoc } from "./scene.ts";
@@ -11,7 +12,6 @@ import { aimForm, aimTarget } from "./person-aims.ts";
 const finite = (...xs: unknown[]) => xs.every(x => typeof x === "number" && Number.isFinite(x));
 const text = (x: unknown) => typeof x === "string";
 const vec3 = (x: unknown): x is [number, number, number] => Array.isArray(x) && x.length === 3 && finite(...x);
-const DIGEST = /^[0-9a-f]{64}$/;
 const ASSET = ["is", "label", "at", "pose", "parts"], PERSON = ["kind", "label", "state", "drawn_by", "aims", "at"];
 const KEYS: Record<string, string[]> = {
   workstation: ["kind", "label", "at", "parts"],
