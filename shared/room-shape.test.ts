@@ -2,7 +2,7 @@
 // lower limit (roomMinimum). Where they replace arithmetic of the release before step 5, they are compared with it.
 import { describe, expect, test } from "bun:test";
 import raw from "../assets/manikin/params/runtime-scene.toml";
-import { outlineOutside, resizeRoom, ROOM_RULES, roomMinimum, roomShape, ruleThickness, shapeProblems, shapeRuns, wallRunOn, wallWords, type XY } from "./room-shape.ts";
+import { nullWithoutRule, outlineOutside, placeOpening, resizeRoom, ROOM_RULES, roomMinimum, roomShape, ruleThickness, shapeProblems, shapeRuns, wallRunOn, wallWords, type XY } from "./room-shape.ts";
 import { stripRuntime } from "./runtime-params.ts";
 import { openingDecision } from "./room-design.ts";
 import type { OpeningPart, RoomPart } from "./scene.ts";
@@ -20,9 +20,11 @@ const ok = (r: ReturnType<typeof resizeRoom>) => { if ("problem" in r) throw new
 
 describe("the rules", () => {
   test("the records hold the numbers the release before step 5 drew with", () => {
-    const { outline_points, ...rest } = ROOM_RULES;
+    const { outline_points, opening_return, door_min_width, window_min_width, ...rest } = ROOM_RULES;
     expect(rest).toEqual({ wall_thickness: 0.10, wall_thickness_share: 0.018, window_sill_share: 0.34, window_head_share: 0.77, door_head_share: 0.82, door_head_max: 2.4, window_sash_share: 0.34, double_door: 1.8, fit_tolerance: 1e-9, outline_side: 0.2 });
     expect(outline_points).toEqual([3, 32]);
+    // the new opening placement (step 5 designer gate M6)
+    expect([opening_return, door_min_width, window_min_width]).toEqual([0.3, 0.8, 0.5]);
   });
 });
 
@@ -188,7 +190,9 @@ describe("adding and removing openings, in the same function the viewer's previe
     expect(ok(resizeRoom(added, { openings: { "door-1": null, "window-1": null } })).room.parts["wall-0"]!.parts).toBeUndefined();
     expect(resizeRoom(box(), { openings: { "door-1": null } })).toEqual({ problem: "a room has at least one door." });
     expect(resizeRoom(box(), { openings: { "door-9": null } })).toEqual({ problem: "The room has no opening door-9." });
-    expect(resizeRoom(box(), { openings: { "door-2": { kind: "door", wall: "wall-1" } } })).toEqual({ problem: "A new opening door-2 needs kind (door or window), wall, offset and width." });
+    // without an offset a new opening is placed on its wall (placeOpening); an offset without a width is refused
+    expect(resizeRoom(box(), { openings: { "door-2": { kind: "door", offset: 1 } } })).toEqual({ problem: "A new opening door-2 needs kind (door or window) and wall, and with an offset its width (without an offset it is placed on its wall)." });
+    expect(resizeRoom(box(), { openings: { "door-2": { kind: "door", wall: "wall-1", offset: 1 } } })).toEqual({ problem: "A new opening door-2 needs kind (door or window) and wall, and with an offset its width (without an offset it is placed on its wall)." });
     expect(resizeRoom(box(), { openings: { "wall-9": { kind: "door", wall: "wall-1", offset: 0, width: 1 } } })).toEqual({ problem: expect.stringContaining("not room or wall-<n>") });
     expect(resizeRoom(box(), { openings: { "door-1": { kind: "window" } } })).toEqual({ problem: "door-1 is a door: an opening keeps its kind." });
     expect(resizeRoom(box(), { openings: { "door-2": { kind: "door", wall: "wall-0", offset: 1.5, width: 1 } } })).toEqual({ problem: "door-1 and door-2 overlap on wall-0." });
@@ -240,5 +244,42 @@ describe("roomMinimum", () => {
     const r = outlined(), m = roomMinimum(r, 0);
     expect("room" in resizeRoom(r, { width: m })).toBe(true);
     expect("room" in resizeRoom(r, { width: m - 2e-6 })).toBe(false);
+  });
+});
+
+describe("placeOpening: a new door or window without an offset (step 5 designer gate M6)", () => {
+  const R = ROOM_RULES, keep = R.opening_return;
+  test("the same rule on every wall of a box and of the demo's outline: never closer than the return to a corner or another opening", () => {
+    for (const room of [box(), outlined()]) for (const kind of ["door", "window"] as const) {
+      const shape = roomShape(room);
+      for (const wall of shape.walls) {
+        let r = room;
+        for (let k = 0; k < 20; k++) {
+          const got = resizeRoom(r, { openings: { ["new-" + k]: { kind, wall: wall.id } } });
+          if ("problem" in got) { expect(got.problem).toStartWith("No room for another " + kind + " on "); break; }
+          r = got.room;
+        }
+        const on = roomShape(r).openings.filter(o => o.wall.index === wall.index && o.id.startsWith("new-")).sort((a, b) => a.from - b.from);
+        const all = roomShape(r).openings.filter(o => o.wall.index === wall.index).sort((a, b) => a.from - b.from);
+        for (const o of on) {
+          expect(o.from).toBeGreaterThanOrEqual(keep - 1e-9);
+          expect(o.to).toBeLessThanOrEqual(wall.length - keep + 1e-9);
+          expect(o.width).toBeGreaterThanOrEqual((kind === "door" ? R.door_min_width : R.window_min_width) - 1e-9);
+          const k = all.findIndex(x => x.id === o.id), prev = all[k - 1], next = all[k + 1];
+          if (prev) expect(o.from - prev.to).toBeGreaterThanOrEqual(keep - 1e-9);
+          if (next) expect(next.from - o.to).toBeGreaterThanOrEqual(keep - 1e-9);
+        }
+      }
+    }
+  });
+  test("a given width is placed whole or refused; the refusal names the wall and the wall it needs", () => {
+    const shape = roomShape(box()), west = shape.walls[3]!;
+    expect(placeOpening(shape, west, "door", 2)).toEqual({ offset: 2, width: 2 });
+    const no = placeOpening(shape, west, "door", 6);
+    expect("problem" in no && no.problem).toBe("No room for another door on the west wall: it needs 6.60 m of free wall (6.00 m for the door and 0.30 m each side), and its longest free stretch is 6.00 m. Move or remove an opening, choose another wall, or give an offset and width.");
+  });
+  test("a field that has no rule refuses null by name; height and sill do not", () => {
+    expect(nullWithoutRule({ openings: { "door-2": { width: null } } })).toBe("door-2: width takes a number in metres; only height and sill take null (the rule's value).");
+    expect(nullWithoutRule({ openings: { "window-1": { height: null, sill: null }, "door-1": null } })).toBeNull();
   });
 });

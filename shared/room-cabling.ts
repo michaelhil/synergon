@@ -384,15 +384,28 @@ export function planConnections(assets: readonly AssetPlace[], world: CablingWor
   const draft: Record<string, SceneConnection> = { ...connections };
   const made: Record<string, SceneConnection> = {}, skipped: { port: string; why: string }[] = [];
   const own = world.release(from), isEquipment = (id: string) => !!world.release(id)?.layer;
-  const on = (part: string, socket: string) => Object.values(draft).filter(c => (c.a.part === part && c.a.port === socket) || (c.b.part === part && c.b.port === socket));
+  const on = (part: string, socket: string) => Object.entries(draft).filter(([, c]) => (c.a.part === part && c.a.port === socket) || (c.b.part === part && c.b.port === socket));
+  // every port it does not connect is listed with the reason (F6 of the step 5 rehearsal: never nothing and no reason)
+  const skip = (socket: string, why: string) => { skipped.push({ port: socket, why }); };
+  const inUse = (used: [string, SceneConnection][]) => "in use by " + used.map(([id]) => id).join(", ");
   for (const p of own?.ports ?? []) for (const socket of socketsOf(p)) {
-    const used = on(from, socket);
+    const entries = on(from, socket), used = entries.map(([, c]) => c);
     let install: "fixed" | "cord";
-    if (!own?.layer || p.wiring === "cord") { if (used.length || (own?.layer && p.dir !== "in")) continue; install = "cord"; }
+    if (!own?.layer || p.wiring === "cord") {
+      if (entries.length) { skip(socket, inUse(entries)); continue; }
+      if (own?.layer && p.dir !== "in") { skip(socket, "an outlet: a device's cord connects to it (layer.connect from the device)"); continue; }
+      install = "cord";
+    }
     else {
       // equipment: its feed (a fixed in port) and its outlets in use on the front get their installed cable
-      const wantsFixed = accepts(p, "fixed") && !used.some(c => CABLE_TYPES[c.carrier]?.install === "fixed") && (p.dir === "in" || (p.wiring === "both" && used.length > 0));
-      if (!wantsFixed) continue;
+      const fixed = entries.filter(([, c]) => CABLE_TYPES[c.carrier]?.install === "fixed");
+      const wantsFixed = accepts(p, "fixed") && !fixed.length && (p.dir === "in" || (p.wiring === "both" && used.length > 0));
+      if (!wantsFixed) {
+        skip(socket, fixed.length ? inUse(fixed) : entries.length ? inUse(entries)
+          : p.wiring === "fixed" ? "an outgoing port: its cable is planned from the equipment it feeds (layer.connect from that equipment)"
+          : "an outlet not in use: its installed cable is planned once a device's cord uses it");
+        continue;
+      }
       install = "fixed";
     }
     const here = world.point(from, p.id);

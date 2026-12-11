@@ -179,7 +179,8 @@ test("moved and renamed two-scene folder, frozen revisions, comparison, offline 
   for (const d of pkg.dependencies) expect(restarted.catalog.editions.of(d.pin)?.build).toBe(d.pin);
   expect((await receiver.room(destA.id, "measure.distance", metric)).metres).toBe(5);
   expect(await receiver.room(destB.id, "state")).toEqual(beforeB);
-  await expect(receiver.run("import", { package: pkg })).rejects.toHaveProperty("code", "project_conflict");
+  // the hint names the argument an agent gives (F10 of the step 5 rehearsal)
+  await expect(receiver.run("import", { package: pkg })).rejects.toMatchObject({ code: "project_conflict", hint: expect.stringContaining("Import again with separateCopy: true") });
   const copied = await receiver.run("import", { package: pkg, separateCopy: true });
   expect(copied.status).toBe("copied");
   expect((await receiver.run("import", { package: pkg, separateCopy: true })).project.id).toBe(copied.project.id);
@@ -240,6 +241,24 @@ test("restoring a named version keeps today's design decisions", async () => {
   await app.run("restore", { project: project.id, version: saved.versions[0].id, expectedVersion: now.version });
   const list = await app.room(scene, "design.list", { part: "left" });
   expect(list.objects[0].decisions.find((d: any) => d.id === "model")).toMatchObject({ s: "confirmed", by: "Ana" });
+});
+
+test("after a restore, undo says it has nothing to undo since the restore of that version (F8 of the step 5 rehearsal)", async () => {
+  const app = installation("restore-undo", library);
+  const project: ProjectDetail = await app.run("create", { name: "Restore", sceneName: "North" });
+  const scene = project.scenes[0].id;
+  await app.room(scene, "parts.add", { part: "left", release: one, x: 1, y: 1 });
+  const saved = await app.run("save", { project: project.id, scene, name: "Option B" });
+  await app.room(scene, "parts.move", { part: "left", x: 2 });
+  const { scene: now } = await app.room(scene, "state");
+  await app.run("restore", { project: project.id, version: saved.versions[0].id, expectedVersion: now.version });
+  expect((await app.room(scene, "state")).undoable).toEqual([]);
+  await expect(app.room(scene, "undo")).rejects.toMatchObject({ code: "undo_unavailable", message: expect.stringMatching(/^Nothing to undo since the restore of version Option B at \d{4}-\d\d-\d\d \d\d:\d\d UTC\.$/) });
+  expect((await app.room(scene, "history.list")).restored).toMatchObject({ name: "Option B", id: saved.versions[0].id });
+  // an edit made after it is undone as usual
+  await app.room(scene, "parts.move", { part: "left", x: 3 });
+  await app.room(scene, "undo");
+  expect((await app.room(scene, "state")).placed.assets[0].x).toBe(1);
 });
 
 test("an embedded re-import restores a previously linked release for the same workspace across restart", async () => {

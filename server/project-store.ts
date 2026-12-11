@@ -7,7 +7,7 @@ import { sceneReleases, type RoomCatalog } from "../shared/room.ts";
 import type { Pin } from "../shared/components/src/release.ts";
 import { currentBuilds, followDoc } from "./room-builds.ts";
 import { dropEmbedded, pinNotice } from "./room-releases.ts";
-import { newRoom, parseRoom, recordOf, RoomError, sceneView, storedRecord, withDoc, type RoomRecord, type RoomTemplate } from "./room-model.ts";
+import { newRoom, parseRoom, recordOf, restoredRecord, RoomError, sceneView, storedRecord, withDoc, type RoomRecord, type RoomTemplate } from "./room-model.ts";
 import { lockBuild } from "./scene-lock.ts";
 import { view, type Builds } from "../shared/scene-view.ts";
 import type { SceneDoc, ScenePart } from "../shared/scene.ts";
@@ -651,7 +651,8 @@ export class ProjectStore {
       // design mode's decisions are today's, not the version's: they stay (a confirmation whose value the version changes
       // reads as changed)
       const {design:_,...rest}=doc, design=stored.record.doc.design;
-      const record=recordOf({...rest,...(design!==undefined?{design}:{}),id:stored.record.doc.id,version:next},[],this.catalog.editions,next);
+      // its history is the restore's own entry: an undo then says why there is nothing before it
+      const record=restoredRecord({...rest,...(design!==undefined?{design}:{}),id:stored.record.doc.id,version:next},{id:version.id,name:version.name,at:new Date().toISOString()});
       this.publish(this.writeScene(join(p.dir,"scenes",record.doc.id+".json"),{portableId:stored.portableId,sourceRevision:next},record));
     } else if(command==="project.export") {
       return this.withSnapshot(p,(s,pins)=>makePackage(s,pins,this.catalog,(a.defaultMode??"embed") as ReleaseMode,(a.modes??{}) as Record<string,ReleaseMode>));
@@ -677,7 +678,7 @@ export class ProjectStore {
         for (const s of prepared.commit()) this.skip("embedded",match.folder+" "+s.pin,new Error(s.why));
         return {status:updated?"updated":"unchanged",project:await this.detail(match)};
       }
-      if(!a.separateCopy) throw new ProjectError("project_conflict","A different project with ID "+project.id+" already exists.","Choose Import as separate copy to keep both projects.",409);
+      if(!a.separateCopy) throw new ProjectError("project_conflict","A different project with ID "+project.id+" already exists.","Import again with separateCopy: true to keep both projects (in the page: Import as separate copy).",409);
     }
     const result=existing?{...project,id:randomUUID()}:project;
     this.install(result,folder??this.defaultFolder(result.name),dependencies,existing?project.id:undefined,a.workspace===undefined?DEFAULT_WORKSPACE:this.workspace(a.workspace).id,prepared.catalog.editions);

@@ -20,6 +20,9 @@ export interface RoomRules {
   wall_thickness: number; wall_thickness_share: number; window_sill_share: number; window_head_share: number;
   door_head_share: number; door_head_max: number; window_sash_share: number; double_door: number; fit_tolerance: number;
   outline_points: [number, number]; outline_side: number;
+  /** A door or window placed without an offset: the least wall it keeps from a corner and from another opening, and the
+   *  narrowest it is made when the free stretch is shorter than a new one (it is refused below). */
+  opening_return: number; door_min_width: number; window_min_width: number;
 }
 export const ROOM_RULES = (stripRuntime(raw) as { room: RoomRules }).room;
 /** The width of a door or window added on a wall without one given: as a new empty scene's ([empty_room] door, window). */
@@ -212,10 +215,22 @@ export function shapeProblems(room: RoomPart, given?: RoomShape, rules: RoomRule
 export interface RoomPatch {
   width?: number; depth?: number; height?: number; outline?: [number, number][] | null;
   walls?: Record<string, { thickness: number | null }>;
-  /** By id: null removes it; a new id with kind, wall, offset and width adds it. */
+  /** By id: null removes it; a new id with kind and wall adds it, at offset with width, or without an offset placed on its
+   *  wall by the rule (placeOpening). */
   openings?: Record<string, { kind?: "door" | "window"; label?: string; wall?: string; offset?: number; width?: number; height?: number | null; sill?: number | null } | null>;
 }
 export type Resized = { room: RoomPart; dropped: string[] } | { problem: string };
+/** What an opening's field takes, where null has no meaning: only height and sill have a rule to go back to. */
+const NO_RULE: Record<string, string> = { kind: "door or window", label: "a name", wall: "a wall id (wall-0, wall-1, …)", offset: "a number in metres", width: "a number in metres" };
+/** Why a room.set's openings give null to a field that has no rule (only height and sill take null), or null when none
+ *  does: read before the argument schema, whose own message ("expected an object or null") would not say which field. */
+export function nullWithoutRule(patch: unknown): string | null {
+  const openings = (patch as { openings?: unknown } | null)?.openings;
+  if (!openings || typeof openings !== "object") return null;
+  for (const [id, o] of Object.entries(openings)) if (o && typeof o === "object")
+    for (const [k, v] of Object.entries(o)) if (v === null && Object.hasOwn(NO_RULE, k)) return id + ": " + k + " takes " + NO_RULE[k] + "; only height and sill take null (the rule's value).";
+  return null;
+}
 
 const placeOf = (room: RoomPart) => {
   const out = new Map<string, { wall: string; part: OpeningPart }>();
@@ -248,16 +263,18 @@ export function resizeRoom(room: RoomPart, patch: RoomPatch, rules: RoomRules = 
   const { parts: _, outline: _o, ...own } = room;
   const next: RoomPart = { ...own, width: w, depth: d, height, ...(outline && { outline: outline.map(([x, y]) => [x, y] as [number, number]) }), parts: {} };
   const before = roomWalls(room), after = roomWalls(next), same = before.length === after.length, dropped: string[] = [];
-  const named = patch.openings ?? {}, places = placeOf(room);
+  const named = patch.openings ?? {}, places = placeOf(room), autos: string[] = [];
   for (const [id, change] of Object.entries(named)) {
     const had = places.get(id);
     if (change === null) { if (!had) return { problem: "The room has no opening " + id + "." }; places.delete(id); continue; }
     if (had) { if (change.kind !== undefined && change.kind !== had.part.kind) return { problem: id + " is a " + had.part.kind + ": an opening keeps its kind." }; continue; }
     // a new opening: its kind, its wall, its place and its width
     if (!PART_ID.test(id) || reserved(id)) return { problem: id + ": an opening's id is a letter, then letters, digits, hyphens or underscores (not room or wall-<n>)." };
-    if ((change.kind !== "door" && change.kind !== "window") || change.wall === undefined || change.offset === undefined || change.width === undefined)
-      return { problem: "A new opening " + id + " needs kind (door or window), wall, offset and width." };
-    places.set(id, { wall: change.wall, part: { kind: change.kind, ...(change.label !== undefined && { label: change.label }), at: { pos: [change.offset, 0, 0] }, width: change.width } });
+    if ((change.kind !== "door" && change.kind !== "window") || change.wall === undefined || (change.offset !== undefined && change.width === undefined))
+      return { problem: "A new opening " + id + " needs kind (door or window) and wall, and with an offset its width (without an offset it is placed on its wall)." };
+    // without an offset: placed once every other opening is on its wall
+    if (change.offset === undefined) { autos.push(id); continue; }
+    places.set(id, { wall: change.wall, part: { kind: change.kind, ...(change.label !== undefined && { label: change.label }), at: { pos: [change.offset, 0, 0] }, width: change.width! } });
   }
   if (!same) {
     const unnamed = [...places.keys()].filter(id => named[id]?.wall === undefined);
@@ -280,12 +297,12 @@ export function resizeRoom(room: RoomPart, patch: RoomPatch, rules: RoomRules = 
   }
   // openings: each to its wall, moved with it, then the change named for it
   const tol = rules.fit_tolerance;
-  for (const [id, { wall: from, part: o }] of places) {
+  const put = (id: string, from: string, o: OpeningPart, placed = false): string | undefined => {
     const change = named[id] ?? {}, to = change.wall ?? from, label = change.label, target = after.find(x => wallId(x.index) === to);
-    if (!target) return { problem: id + ": the room has no wall " + to + " (its walls are wall-0 to " + wallId(after.length - 1) + ")." };
+    if (!target) return id + ": the room has no wall " + to + " (its walls are wall-0 to " + wallId(after.length - 1) + ").";
     const width = change.width ?? o.width;
     let offset = change.offset ?? o.at.pos[0];
-    if (change.offset === undefined && same && to === from) {
+    if (change.offset === undefined && !placed && same && to === from) {
       const old = before[target.index]!;
       if (old.a[0] !== target.a[0] || old.a[1] !== target.a[1]) {
         const c = o.at.pos[0] + o.width / 2, cx = old.a[0] + old.along[0] * c, cy = old.a[1] + old.along[1] * c;
@@ -299,15 +316,45 @@ export function resizeRoom(room: RoomPart, patch: RoomPatch, rules: RoomRules = 
       const v = change[k];
       if (v === undefined) continue;
       if (v === null) { delete moved[k]; continue; }
-      if (k === "sill" && o.kind === "door") return { problem: id + ": a door has no sill." };
-      if (!(Number.isFinite(v) && (k === "sill" ? v >= 0 : v > 0))) return { problem: id + ": its " + k + " is " + (k === "sill" ? "0 or more" : "above 0") + " (metres), or null for the rule." };
+      if (k === "sill" && o.kind === "door") return id + ": a door has no sill.";
+      if (!(Number.isFinite(v) && (k === "sill" ? v >= 0 : v > 0))) return id + ": its " + k + " is " + (k === "sill" ? "0 or more" : "above 0") + " (metres), or null for the rule.";
       moved[k] = v;
     }
-    if (!(Number.isFinite(width) && width > 0) || !Number.isFinite(offset)) return { problem: id + ": its width is above 0 and its offset a number (metres)." };
+    if (!(Number.isFinite(width) && width > 0) || !Number.isFinite(offset)) return id + ": its width is above 0 and its offset a number (metres).";
     (next.parts[to]!.parts ??= {})[id] = moved;
+    return undefined;
+  };
+  for (const [id, { wall: from, part: o }] of places) { const why = put(id, from, o); if (why) return { problem: why }; }
+  for (const id of autos) {
+    const change = named[id]!, kind = change.kind as "door" | "window", target = after.find(x => wallId(x.index) === change.wall);
+    if (!target) return { problem: id + ": the room has no wall " + change.wall + " (its walls are wall-0 to " + wallId(after.length - 1) + ")." };
+    const spot = placeOpening(roomShape(next, rules), target, kind, change.width, rules);
+    if ("problem" in spot) return spot;
+    const why = put(id, change.wall!, { kind, ...(change.label !== undefined && { label: change.label }), at: { pos: [spot.offset, 0, 0] }, width: spot.width }, true);
+    if (why) return { problem: why };
   }
   const problems = shapeProblems(next, roomShape(next, rules), rules);
   return problems.length ? { problem: problems.join("; ") + "." } : { room: next, dropped };
+}
+
+/** Where a new door or window goes on a wall when no offset is given (step 5 designer gate M6): in the middle of the
+ *  longest stretch of wall that keeps opening_return of wall to each corner and to each other opening; as wide as `width`
+ *  when given, else as a new room's (NEW_OPENING), narrowed to the stretch down to the kind's minimum width. Refused, with
+ *  the wall's name and the wall it needs, when no stretch is long enough: openings are never packed edge to edge into
+ *  corners, nor squeezed below their minimum. The same rule for every wall of every room. */
+const onWall = (name: string) => name.startsWith("wall ") ? name : "the " + name;
+export function placeOpening(shape: Pick<RoomShape, "openings" | "walls">, wall: Pick<RoomWall, "index" | "length" | "name">, kind: "door" | "window", width?: number, rules: RoomRules = ROOM_RULES): { offset: number; width: number } | { problem: string } {
+  const keep = rules.opening_return, least = width ?? (kind === "door" ? rules.door_min_width : rules.window_min_width);
+  const usable = shapeRuns(shape, wall, rules).map(([a, b]) => [a + keep, b - keep] as [number, number]).filter(([a, b]) => b > a);
+  const best = usable.reduce<[number, number] | undefined>((x, r) => !x || r[1] - r[0] > x[1] - x[0] + rules.fit_tolerance ? r : x, undefined);
+  const room = best ? best[1] - best[0] : 0;
+  if (!best || room < least - rules.fit_tolerance) {
+    const longest = Math.max(0, ...shapeRuns(shape, wall, rules).map(([a, b]) => b - a)), m = (n: number) => n.toFixed(2) + " m";
+    return { problem: "No room for another " + kind + " on " + onWall(wallWords(wall, shape.walls)) + ": it needs " + m(least + 2 * keep) + " of free wall (" + m(least) + " for the " + kind +
+      " and " + m(keep) + " each side), and its longest free stretch is " + m(longest) + ". Move or remove an opening, choose another wall, or give an offset and width." };
+  }
+  const w = clean(width ?? Math.min(NEW_OPENING[kind], room));
+  return { offset: clean(best[0] + (room - w) / 2), width: w };
 }
 
 /** The smallest width (axis 0) or depth (axis 1) a room can take with every opening still on its wall: for a box, the
