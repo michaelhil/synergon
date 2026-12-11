@@ -94,6 +94,18 @@ function startButton(label: string, ...beside: Node[]) {
 export async function startRoomApp() {
   document.body.className = 'room-app'; document.documentElement.classList.remove('page');
   const path = location.pathname.replace(/\/+$/, '');
+  // One address for a workspace, project or scene: the server says which scene it opens (link.for).
+  if (path.startsWith('/open/')) {
+    document.body.replaceChildren(h('main', 'rm-loading', brand(), h('p', null, 'Opening the link…')));
+    try {
+      const { opens } = await request<{ opens: { scene: { id: string } } }>(API + '/projects/command', { id: 'link.for', args: { id: decodeURIComponent(path.slice('/open/'.length)) } });
+      location.replace(sceneURL(opens.scene.id));
+    } catch (error) {
+      if (error instanceof RoomApiError && [400, 404].includes(error.status)) page('This link is not valid.', h('p', 'rm-help rm-start-text', 'It may be mistyped, or what it pointed to was removed.'), link('Homepage', '/', 'rm-link'));
+      else page('Link unavailable', h('p', 'rm-error', errorText(error)), action('Try again', () => location.reload()));
+    }
+    return;
+  }
   const id = path.startsWith('/workspaces/') ? decodeURIComponent(path.slice('/workspaces/'.length)) : '';
   document.body.replaceChildren(h('main', 'rm-loading', brand(), h('p', null, 'Opening your scene…')));
   try {

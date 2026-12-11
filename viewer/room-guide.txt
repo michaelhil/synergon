@@ -7,6 +7,7 @@ Synergon is a work environment layout, design and evaluation tool. All paths bel
 ## The hierarchy: Workspace -> Project -> Scene
 - A workspace holds projects. A project holds scenes, plus its record, named versions and saved assessments.
 - A scene is what the viewer shows and what you edit: a room (walls, door, window), zero or more placed assets (stations, desks, displays), any number of people (up to 8, each seated at a station or standing on the floor), its lighting and what its screens show (live screen content), with its own revision and undo history. Inside a scene the viewer can show one asset on its own ("Show one asset"); that only changes the view.
+- To give someone a link, use link.for (POST /api/projects/command {id:"link.for",args:{id}}; or bun run rig link <id>): it takes a workspace, project or scene id and returns {url,kind,name,opens}. The url /open/{id} lands in that scene, or in the most recently changed scene of that project or workspace. Send that url to partners.
 - A scene opens at /workspaces/{sceneId}. The URL names only the scene; GET /api/scenes/{sceneId}/meta tells you its workspace and project.
 - Names repeat (every project can have a "Scene 1"). Act by ID. If a name the user gives matches more than one item, list the matches with their workspace and project and ask which one.
 

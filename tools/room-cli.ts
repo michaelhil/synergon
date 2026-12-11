@@ -24,6 +24,7 @@ async function main() {
   if (!command || command === "--help") {
     console.log([
       "bun run rig list                          the scene command catalogue",
+      "bun run rig link <id> [--server URL]     the shareable address of a workspace, project or scene, and what it opens",
       "bun run rig workspaces                    workspaces with their projects and scenes",
       "bun run rig workspace.create|project.create|project.scene|...  [JSON]   create or rename (project.help lists them)",
       "bun run rig <command> [JSON] --scene <scene name, UUID or link> [--server URL] [--expected-version N]",
@@ -43,6 +44,13 @@ async function main() {
   if (command.startsWith("project.") || command.startsWith("workspace.") || command.startsWith("scene.")) {
     const { runProjectCli } = await import("./project-cli.ts");
     return runProjectCli(command, arg, request);
+  }
+  if (command === "link") {
+    if (!arg || !ID.test(arg)) throw new Error("Usage: bun run rig link <workspace, project or scene ID> [--server URL]");
+    const r = await request("/api/projects/command", { id: "link.for", args: { id: arg } }) as { url: string; kind: string; name: string; opens: { scene: { name: string }; project: { name: string }; workspace: { name: string } } };
+    const at = r.opens, where = `scene ${at.scene.name} in project ${at.project.name}, workspace ${at.workspace.name}`;
+    console.log(r.url + "\n" + (r.kind === "scene" ? "opens " + where : `${r.kind} ${r.name}: opens ${where}`));
+    return;
   }
   if (command === "list") return request("/api/commands");
   if (command === "workspaces") return trees();

@@ -53,8 +53,10 @@ interface RoomApiOptions {
   revision?: string;
 }
 /** Commands that answer and store nothing, though they are posted. The assessment commands that may save stay edits. */
-const STORES = new Set(["assessment.configure", "assessment.run", "assessment.replay"]), PROJECT_READS = new Set(["project.list", "project.open", "project.compare", "project.export"]);
+const STORES = new Set(["assessment.configure", "assessment.run", "assessment.replay"]), PROJECT_READS = new Set(["project.list", "link.for", "project.open", "project.compare", "project.export"]);
 const sceneKind = (id: unknown): "read" | "write" => { const c = roomCommands.find(c => c.id === id); return c && !c.edit && !STORES.has(c.id) ? "read" : "write"; };
+/** A link.for answer carries the absolute address, built on the origin the request came to. */
+const withOrigin = (result: unknown, origin: string) => result && typeof result === "object" && "path" in result && "kind" in result ? { url: origin + String((result as { path: string }).path), ...result } : result;
 const projectKind = (id: unknown): "read" | "write" => PROJECT_READS.has(String(id)) ? "read" : "write";
 /** An MCP message by the tool it calls (its name with underscores); every other message (initialize, tools/list, ping) reads. */
 const mcpKind = (data: unknown, ids: readonly { id: string }[], kind: (id: unknown) => "read" | "write"): "read" | "write" => {
@@ -351,7 +353,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
         const data = await body(req, publicMode ? LIMITS.bodyBytes : PROJECT_BODY_BYTES);
         const mcp = path.endsWith("/mcp"), allow = allowCreate && (() => allowCreate(req));
         check(req, mcp ? mcpKind(data, projectCommands, projectKind) : projectKind(obj(data) ? data.id : undefined));
-        return mcp ? await projectMcp(projects, data, allow) : json(await projectCommand(projects, data, allow));
+        return mcp ? await projectMcp(projects, data, allow) : json(withOrigin(await projectCommand(projects, data, allow), url.origin));
       }
       if (path === "/api/workspaces") {
         if (req.method !== "GET") return method();

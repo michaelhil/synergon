@@ -2985,3 +2985,9 @@ go; then `bun run deploy --stored --copy-removed`.
   tooltips, and the component package copied from Leitbild `dc09a75f7` (live in Leitbild as `a51c600c5`, with one value
   for each plant kind and key). The health reads `ok`, the self-check done; the decision log shows D-83; the shared
   example opened in a headless browser with no page error.
+
+## 2026-12-11 · One link for a workspace, project or scene
+
+- `/open/{id}` opens a scene, or the most recently changed scene of a project or workspace; "Copy link to this …" in each
+  breadcrumb menu; `link.for` and `bun run rig link <id>` for agents. The Caddy file gained `/open/*` (needs a deploy of
+  the site configuration as well as a release). See workspaces-projects-scenes.md, "Links".

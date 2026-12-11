@@ -12,6 +12,7 @@
 #                             visitor has gone, so a closed tab would hold one of its live connections (review S1)
 #   /workspaces/*          -> the viewer page (index.html) of the release: the address of a workspace is a page
 #                             of the viewer, which reads the workspace's id from the address
+#   /open/*                -> the same page: one address for a workspace, project or scene, resolved by the page
 #   everything else        -> files from /srv/synergon/current (a symlink switched by `bun run deploy`):
 #                             the viewer at /, the wiki at /wiki/, the model under /asset/
 #
@@ -45,6 +46,14 @@ synergon.mightwork.ai {
 			max_size 64KiB
 		}
 		reverse_proxy 127.0.0.1:4191
+	}
+
+	handle /open/* {
+		encode zstd gzip
+		root * /srv/synergon/current
+		rewrite * /index.html
+		header Cache-Control "no-cache"
+		file_server
 	}
 
 	handle /workspaces/* {

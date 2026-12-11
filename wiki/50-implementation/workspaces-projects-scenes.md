@@ -124,6 +124,18 @@ The single-station workspaces (one rig per workspace, with a viewer, an API and 
 public site stopped serving them on 2026-11-27 and their code was deleted on 2026-12-02 (git has it). Their data on the server's
 disk was left as it was. The addresses `/api/room`, `/workspaces/room` and links of that form are gone too.
 
+## Links
+
+One address for any of the three: `/open/{id}`, where the id is a workspace, project or scene id, on the installation's own origin
+(local and public). The page asks the server (`link.for`, a read; also allowed on the public site) which scene it opens and goes
+there: a scene opens itself (as `/workspaces/{scene}` does, which keeps working); a project opens its most recently changed scene;
+a workspace opens its most recently changed project's most recently changed scene ("changed" is the stored scene file's time; ties
+go to the first by name). An unknown id gets a plain page saying the link is not valid, with a link to the homepage. The
+breadcrumb then shows where the person is. Each breadcrumb menu has "Copy link to this workspace / project / scene" (it says "Link
+copied", or shows the address in a selectable field when the clipboard is refused); the demo workspace has none, as every browser
+has its own. For agents: `link.for {id}` returns `{url, kind, name, opens}`, and `bun run rig link <id> [--server URL]` prints it.
+The web server of an installation must serve the viewer page for `/open/*` (`deploy/synergon.caddy` and `tools/room-serve.ts` do).
+
 ## Deferred
 
 Keeping a copy of the demo as a scene of one's own; duplicating and deleting scenes, projects and workspaces; removing unused sandbox workspaces after a while; a phone layout with a drill-down sheet; an asset editor.

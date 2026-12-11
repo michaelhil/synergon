@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { PROJECT_FORMAT, type ProjectDependency, type ProjectDetail, type ProjectSnapshot, type ProjectSummary, type NamedVersion, type ReleaseFiles, type ReleaseMode, type SceneLocation, type WorkspaceSummary, type WorkspaceTree } from "../shared/project.ts";
@@ -22,6 +22,8 @@ export interface StoredScene { portableId: string; sourceRevision: number; recor
  *  way (a release's earlier names). `why`: of one that stays, why (the notice of a release that does not verify here, or
  *  what of it would be lost). */
 export interface Renewal { state: "same" | "moved" | "stays" | "unreadable" | "open"; limited: number; renamed?: number; why?: string }
+/** What an address /open/{id} resolves to (see ProjectStore.link). */
+export interface LinkTarget { kind:"workspace"|"project"|"scene"; id:string; name:string; path:string; opens:{scene:{id:string;name:string};project:{id:string;name:string};workspace:{id:string;name:string}} }
 interface Location extends ProjectSummary { copiedFrom?:string; dir: string; device: number; inode: number; workspaces: string[] }
 /** Projects written before workspaces existed belong to this one. */
 export const DEFAULT_WORKSPACE = "00000000-0000-4000-8000-000000000001";
@@ -29,7 +31,7 @@ export const DEFAULT_WORKSPACE = "00000000-0000-4000-8000-000000000001";
 export const DEMO_WORKSPACE = "00000000-0000-4000-8000-000000000002";
 const DEMO = {id:DEMO_WORKSPACE,name:"Demo"};
 /** What an open public sandbox may do: navigate and create, nothing that reads or writes files outside the store. */
-const PUBLIC_COMMANDS = new Set(["demo.open","workspace.create","workspace.rename","project.list","project.open","project.create","project.rename","project.scene","scene.rename"]);
+const PUBLIC_COMMANDS = new Set(["demo.open","workspace.create","workspace.rename","project.list","link.for","project.open","project.create","project.rename","project.scene","scene.rename"]);
 const byName = (a:{name:string},b:{name:string}) => a.name.localeCompare(b.name,"en",{numeric:true});
 /** "My project" when there is none yet, then the count plus one ("Project 3" beside two others), skipping names in use. */
 function nextName(first:string, stem:string, used:string[]) {
@@ -282,6 +284,31 @@ export class ProjectStore {
     const p=this.owner(ws); if(!p) throw missing("scene");
     const w=p.workspace===DEMO_WORKSPACE?DEMO:this.workspaces().find(x=>x.id===p.workspace) ?? {id:p.workspace,name:"Workspace"};
     return {workspace:w,project:{id:p.id,name:p.name}};
+  }
+  /** What an address `/open/{id}` opens: a scene opens itself; a project its most recently changed scene; a workspace its most
+   *  recently changed project's. "Changed" is the stored scene's file time; ties and unreadable times fall to the first by name. */
+  link(key:unknown):LinkTarget {
+    const key_=id(key);
+    const changed=(p:Location,ws:string)=>{try{return statSync(join(p.dir,"scenes",ws+".json")).mtimeMs;}catch{return 0;}};
+    const newest=(p:Location)=>{
+      const scenes=this.readableScenes(p).map(s=>({id:s.record.doc.id,name:s.record.doc.name,at:changed(p,s.record.doc.id)}));
+      scenes.sort((a,b)=>b.at-a.at||byName(a,b));
+      return scenes[0]&&{...scenes[0],project:p};
+    };
+    const done=(kind:LinkTarget["kind"],name:string,found:ReturnType<typeof newest>):LinkTarget=>{
+      if(!found) throw missing("scene");
+      const {workspace,project}=this.location(found.id);
+      return {kind,id:key_,name,path:"/open/"+key_,opens:{scene:{id:found.id,name:found.name},project,workspace}};
+    };
+    const owner=this.owner(key_), own=owner&&this.readable(owner,key_);
+    if(owner) return done("scene",own?own.record.doc.name:"",own&&{id:key_,name:own.record.doc.name,at:0,project:owner});
+    const proj=this.index.get(key_);
+    if(proj) return done("project",proj.name,newest(proj));
+    const w=this.workspace(key_);
+    if(w.id===DEMO_WORKSPACE) throw missing("workspace");
+    const best=[...this.index.values()].filter(p=>p.workspace===w.id).map(p=>({p,s:newest(p)})).filter(x=>x.s)
+      .sort((a,b)=>b.s!.at-a.s!.at||byName(a.p,b.p))[0];
+    return done("workspace",w.name,best?.s);
   }
   private meta(p:Location, change:Partial<Pick<Location,"name"|"workspace">>={}) {
     write(join(p.dir,"project.json"),{format:PROJECT_FORMAT,id:p.id,name:change.name??p.name,workspace:change.workspace??p.workspace,...(p.copiedFrom?{copiedFrom:p.copiedFrom}:{})});
@@ -552,6 +579,7 @@ export class ProjectStore {
     if(this.publicMode && !PUBLIC_COMMANDS.has(command))
       throw new ProjectError("local_only","This command is available on a local installation only.","Run Synergon locally to manage project files, versions and transfers.",403);
     if(command==="project.list") return {projects:this.listed()};
+    if(command==="link.for") return this.link(a.id);
     if(command==="project.import") return this.import(a);
     if(command==="demo.open") {
       // With the browser's own demo scene: reset it to the furnished default (a new revision, an empty undo history)
