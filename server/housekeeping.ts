@@ -7,7 +7,7 @@
 // Every step can be interrupted and done again: a scene is either the old file or the new one, and a build goes receipt first.
 // What is not finished is tried again every ten minutes and after every start.
 import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, sep } from "node:path";
 import type { RoomCatalog } from "../shared/room.ts";
 import { LIMITS } from "./limits.ts";
 import type { ProjectStore } from "./project-store.ts";

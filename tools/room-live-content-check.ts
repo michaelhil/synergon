@@ -29,7 +29,7 @@ const apps = [{ id: "fake", label: "Fake", origin: provider.url.origin, items: [
   { id: "broken", label: "Broken item", page: "/refused?run={run}&item={item}&view={view}", views: [{ id: "map", label: "Map" }] },
 ] }];
 // the simulation layout: the rig's curved monitor and the desk's big left screen first
-const layout = [{ instance: "station-a", screen: "S_mon_screen", app: "fake", view: "one" }, { instance: "desk-a", screen: "S_big_screen_L", app: "fake", view: "two" }];
+const layout = [{ part: "station-a", screen: "S_mon_screen", app: "fake", view: "one" }, { part: "desk-a", screen: "S_big_screen_L", app: "fake", view: "two" }];
 const service = await serveRoom({ port: 0, dataDir: temp, apps, layout, example: "small" });
 const site = service.url.origin;
 const browsers = [await Browser.launch(), await Browser.launch()];
@@ -160,7 +160,7 @@ try {
   const sceneId = tree.projects[0]!.scenes[0]!.id, api = site + "/api/scenes/" + sceneId;
   const command = async (id: string, args: object) => await (await fetch(api + "/command", { method: "POST",
     headers: { "content-type": "application/json", "x-synergon": "1" }, body: JSON.stringify({ id, args }) })).json() as { ok: boolean; version: number; result: any; error?: any };
-  const contentList = async () => await (await fetch(api + "/content")).json() as { screens: { instance: string; screen: string; seen: { viewer: string; state: string; run?: string }[] }[] };
+  const contentList = async () => await (await fetch(api + "/content")).json() as { screens: { part: string; screen: string; seen: { viewer: string; state: string; run?: string }[] }[] };
   // person_idle=0: this check counts what live content alone redraws (moving people have room-people-motion-check.ts)
   const A = await browsers[0]!.page(site + "/workspaces/" + sceneId + "?liveTimeouts=fast&person_idle=0");
   await A.viewport(1280, 860);
@@ -453,7 +453,7 @@ try {
   const runNow = (await debug(B))[bigL]!.run;
   let seen: { viewer: string; state: string; run?: string }[] = [];
   for (let n = 0; n < 40; n++) {
-    seen = (await contentList()).screens.find(s => s.instance === "desk-a" && s.screen === "S_big_screen_L")?.seen ?? [];
+    seen = (await contentList()).screens.find(s => s.part === "desk-a" && s.screen === "S_big_screen_L")?.seen ?? [];
     if (seen.filter(s => s.state === "showing" && s.run === runNow).length >= 2) break;
     await sleep(150);
   }
@@ -466,7 +466,7 @@ try {
   const gone = await until(A, `document.querySelectorAll('.rv-frames iframe').length === 0`, 3000);
   let off = false;
   for (let n = 0; n < 30 && !off; n++) {
-    const s = (await contentList()).screens.find(s => s.instance === "desk-a" && s.screen === "S_big_screen_L")?.seen ?? [];
+    const s = (await contentList()).screens.find(s => s.part === "desk-a" && s.screen === "S_big_screen_L")?.seen ?? [];
     off = s.some(x => x.state === "off") && s.some(x => x.state === "showing");
     if (!off) await sleep(150);
   }
@@ -549,8 +549,8 @@ try {
   await watchNotices(A);
   await press(A, simButton("Start new"));
   const started = await noticed(A, /Started Demo item on 6 screens/, 6000);
-  const listed14 = async () => (await (await fetch(api + "/content")).json() as { screens: { instance: string; screen: string; shows: { view?: string } | null }[] }).screens
-    .filter(x => x.shows).map(x => x.instance + "/" + x.screen + "=" + x.shows!.view);
+  const listed14 = async () => (await (await fetch(api + "/content")).json() as { screens: { part: string; screen: string; shows: { view?: string } | null }[] }).screens
+    .filter(x => x.shows).map(x => x.part + "/" + x.screen + "=" + x.shows!.view);
   const shows14 = await listed14();
   step(!!started && shows14.length === 6 && shows14.includes(mon + "=one") && shows14.includes("desk-a/S_big_screen_L=two"),
     "Simulation › Start new: the item's six views on six screens, the layout's first (curved monitor: one, desk: two)", (started ?? "no notice").replace(/\s+/g, " ") + "; " + shows14.join(", "));

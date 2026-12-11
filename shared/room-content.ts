@@ -25,13 +25,13 @@ export const LIVE_PATTERNS = {
   name: /^[a-z2-7]{26}$/,                        // run name (base32)
   view: /^[A-Za-z0-9._:-]{1,64}$/,               // view id
   run: /^[A-Za-z0-9_-]{1,64}$/,                  // app-side run id (reports, status messages)
-  instance: /^[a-z0-9][a-z0-9_-]{0,79}$/,        // instance id (as parts.add names a part)
+  part: /^[a-z0-9][a-z0-9_-]{0,79}$/,            // part id (as parts.add names a part)
   screen: /^S_[A-Za-z0-9_]{1,78}$/,              // S_ member id
 } as const;
 
 export interface SceneContent {
   sources: Record<string, ContentSource>;                 // id ^[a-z0-9][a-z0-9-]{0,31}$
-  shows: Record<string, Record<string, Show>>;            // instance id → S_ member id → show
+  shows: Record<string, Record<string, Show>>;            // part id → S_ member id → show
 }
 export type ContentSource = AppSource | PageSource;
 /** An app item's run: a random key the run's name is worked out from (a run of this scene), or a run's name itself
@@ -50,7 +50,7 @@ export interface LiveApps {
   demo?: LayoutShow[];
 }
 /** One screen of the simulation layout. `item` says which item the entry was written for; it is not read. */
-export interface LayoutShow { instance: string; screen: string; app: string; item?: string; view: string }
+export interface LayoutShow { part: string; screen: string; app: string; item?: string; view: string }
 export interface LiveApp  { id: string; label: string; origin: string; list?: string; items: LiveItem[] }
 /** `runs`: a path on the app's origin that lists its loaded runs (`[{name, item, started, clock, state, watchers}]`), fetched
  *  by the browser for *Join*. */
@@ -266,7 +266,7 @@ export function validateContent(c: unknown, ctx: ContentContext): SceneContent {
   const shows: Record<string, Record<string, Show>> = {}, inShows = c.shows as Record<string, unknown>;
   for (const instance of Object.keys(inShows)) {
     const where = "content.shows." + instance, screens = inShows[instance];
-    if (!LIVE_PATTERNS.instance.test(instance)) throw refuse(where, "not an instance id");
+    if (!LIVE_PATTERNS.part.test(instance)) throw refuse(where, "not a part id");
     if (!plain(screens)) throw refuse(where, "must be an object of screen → show");
     for (const screen of Object.keys(screens)) {
       const at = where + "." + screen, show = screens[screen];

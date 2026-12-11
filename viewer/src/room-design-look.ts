@@ -20,8 +20,8 @@
 // red), so that the objects in it keep their own lines when it is outlined too. Two programs, built through the shader queue
 // (RoomOrbit.warmDesign).
 import * as THREE from "three";
-import { decisionState, designCounts, designLook, designObjects, designOf, designStatus, overdue, type DesignLook, type DesignScene, type DesignStatus, type WallGap } from "../../shared/room-design.ts";
-import { DESIGN, ROOM_OBJECT } from "../../shared/room-design-names.ts";
+import { decisionState, designCounts, designLook, designObjects, designOf, designStatus, overdue, type DesignLook, type DesignStatus, type WallGap } from "../../shared/room-design.ts";
+import { ROOM_OBJECT } from "../../shared/room-design-names.ts";
 import type { RoomRelease } from "../../shared/room.ts";
 import type { SceneView } from "../../shared/scene-view.ts";
 import type { DesignShown } from "./room-plan-renderer.ts";

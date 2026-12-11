@@ -317,7 +317,7 @@ export class PlacedAsset {
   lightLamps(on: boolean) { for (const l of this.lamps) l.visible = on; }
   /** Apply the scene's lighting to this placement. `shown`: the viewer's lighting view is on (lights cast light). */
   applyLighting(l: RoomLighting, shown: boolean) {
-    const own = l.instances?.[this.id], on = own?.on ?? l.lamps.on, level = own?.intensity ?? l.lamps.intensity;
+    const own = l.parts?.[this.id], on = own?.on ?? l.lamps.on, level = own?.intensity ?? l.lamps.intensity;
     const colour = own?.colour !== undefined ? own.colour : l.lamps.colour, tint = colour ? new THREE.Color(colour) : null;
     for (const light of this.lamps) {
       light.visible = shown && on && level > 0;

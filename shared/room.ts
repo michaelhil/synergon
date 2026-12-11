@@ -101,7 +101,7 @@ export interface RoomLighting {
   /** The assets' own lamps (a desk's downlights and light strip). colour replaces the lamps' colour when set. */
   lamps: { on: boolean; intensity: number; colour: string | null };
   /** Per placed asset: its lamps' on, intensity and colour, overriding `lamps`. */
-  instances?: Record<string, { on?: boolean; intensity?: number; colour?: string | null }>;
+  parts?: Record<string, { on?: boolean; intensity?: number; colour?: string | null }>;
 }
 export const DEFAULT_LIGHTING: RoomLighting = {
   ceiling: { on: true, countX: 3, countY: 2, height: null, intensity: 1, spread: 0.6, cct: 4000, colour: null },
@@ -113,7 +113,7 @@ export const LIGHTING_LIMITS = { count: [1, 8], intensity: [0, 3], spread: [0, 1
 export function effectiveLighting(scene: Pick<RoomScene, "lighting">): RoomLighting {
   const l = scene.lighting;
   return { ceiling: { ...DEFAULT_LIGHTING.ceiling, ...l?.ceiling }, screens: { ...DEFAULT_LIGHTING.screens, ...l?.screens },
-    lamps: { ...DEFAULT_LIGHTING.lamps, ...l?.lamps }, ...(l?.instances ? { instances: l.instances } : {}) };
+    lamps: { ...DEFAULT_LIGHTING.lamps, ...l?.lamps }, ...(l?.parts ? { parts: l.parts } : {}) };
 }
 export const ROOM_PEOPLE_MAX = 8;
 export interface RoomRef { part: string; member: string }

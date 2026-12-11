@@ -351,7 +351,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     due=undefined;
     const scene=shown;
     if (!scene || disposed) return;
-    const showMeasurement=!focused || measurement?.instances?.every(id=>id===focused);
+    const showMeasurement=!focused || measurement?.parts?.every(id=>id===focused);
     const data:Drawing={scene,releases,models,focused,selected,member,measurement:showMeasurement?measurement:null,hiddenParts,colours,lighting,layers,cabling,
       overlay:assess && !focused ? assess.plan : null, design:layers.has(DESIGN) && designCode ? designCode.designShown(scene,releases,designOutline,selected,designShaded) : null};
     showLegend();

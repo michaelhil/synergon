@@ -104,7 +104,7 @@ The homepage links to `/llms.txt`, the guide written for AI agents acting on the
 
 ## Place or adjust an asset remotely
 
-Start with the homepage's agent guide. An unfiltered scene discovery returns the room dimensions, current revision, placed instances with their positions and yaws, and the installed release IDs. Narrow discovery with `part` and `query` before editing.
+Start with the homepage's agent guide. An unfiltered scene discovery returns the room dimensions, current revision, the placed parts (`parts`) with their positions and yaws, and the installed release IDs. Narrow discovery with `part` and `query` before editing.
 
 | Intent | Command and arguments |
 |---|---|

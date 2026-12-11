@@ -23,7 +23,7 @@
 // Every change is one design.set command (shared/room-design.ts; one undoable edit of that object).
 import { h } from './dom.ts';
 import { action, icon, iconAction, store, stored } from './room-controls.ts';
-import { DESIGN, DESIGN_CYCLE, DESIGN_LIMITS, ROOM_OBJECT, decisionState, designCounts, designObjects, designOf, designStatus, overdue, settled,
+import { DESIGN_CYCLE, DESIGN_LIMITS, ROOM_OBJECT, decisionState, designCounts, designObjects, designOf, designStatus, overdue, settled,
   type Decision, type DecisionState, type DesignMark, type DesignObject, type DesignPrev, type DesignState, type DesignStatus } from '../../shared/room-design.ts';
 import type { RoomRelease } from "../../shared/room.ts";
 import type { SceneView } from "../../shared/scene-view.ts";

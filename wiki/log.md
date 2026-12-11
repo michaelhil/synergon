@@ -2778,3 +2778,15 @@ go; then `bun run deploy --stored --copy-removed`.
   Refusals renamed: `unknown_tray`, `unknown_connection`, `tray_in_use` ([remote commands](80-reference/remote-commands.md),
   [cabling layer](50-implementation/cabling-layer.md)).
 - The cabling edits now change the scene of parts directly; the conversion they went through is gone.
+
+## 2026-12-11 · Component library step 5: the bridge removed; answers say part (on the branch, not released)
+
+- **The conversion between the scene of parts and the old flat scene is gone** from everything but the project package
+  (`synergon-project/1`), which keeps its flat scenes until its next format. A new project's scene is written as the
+  template makes it, so a new demo project keeps its three workstations (before, it lost them).
+- **Answers say `part`:** `discover` lists `parts` (and its member rows `part`); the live-content answers (`screens`,
+  `assigned`, `skipped`, `cleared`, `waiting`, `from`/`to`) name the `part`; the refusal for an unknown asset is
+  `unknown_part`; a scene's own lamp settings are stored under `lighting.parts`
+  ([remote commands](80-reference/remote-commands.md), [live screen content](50-implementation/live-screen-content.md)).
+- The cabling page's demo example now gives what the code gives: 12.7 m in tray T1, 11.0 m straight under the raised
+  floor ([cabling layer](50-implementation/cabling-layer.md)).

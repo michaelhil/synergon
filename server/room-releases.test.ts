@@ -4,16 +4,16 @@
 // and refuses a name that is gone.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { viewOf } from "./test-stored.ts";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { open } from "../shared/components/src/index.ts";
 import { sceneReleases, type RoomCatalog } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
 import { currentBuilds, followDoc } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
 import { editionRelease, loadRoomLibrary } from "./room-library.ts";
-import { HISTORY_CLEARED, newRoom, parseRoom, recordOf, RoomError, roomCommand, storedRecord, type RoomRecord } from "./room-model.ts";
+import { HISTORY_CLEARED, newRoom, parseRoom, recordOf, RoomError, roomCommand, storedRecord } from "./room-model.ts";
 import { isPerson, type AssetPart, type PersonPart, type SceneConnection, type SceneDoc, type ScenePart } from "../shared/scene.ts";
 import { addEmbedded, dropEmbedded, memoryEditions, openEditions, pinNotice } from "./room-releases.ts";
 
@@ -244,6 +244,13 @@ describe("a store", () => {
   }
   /** A public health says no number that grows with the store: yes or no, but the round, the builds kept and the stop. */
   const noCount = (seen: unknown[]) => seen.every(x => x === undefined || typeof x === "boolean" || Object.entries(x as object).every(([k, v]) => typeof v === "boolean" || ["round", "kept", "stopped"].includes(k)));
+  test("a new project's demo scene is newRoom's scene of parts, its three workstations kept (REVIEW-E4 I-1)", async () => {
+    const s = await installation(), workstations = (id: string) => Object.keys(s.stored(id).record.scene.parts).filter(k => k.startsWith("workstation-"));
+    const created = (await s.post("projects/command", { id: "project.create", args: { name: "Demo study", template: "demo" } })).scene as string;
+    const demo = (await s.post("projects/command", { id: "demo.open", args: {} })).scene as string;
+    for (const id of [s.scene, created, demo]) expect(workstations(id)).toEqual(["workstation-a", "workstation-b", "workstation-s"]);
+    s.api.close();
+  }, 120_000);
   test("the public health says yes or no through a round, of a scene that opens read-only and of one it cannot read", async () => {
     const s = await installation();
     const d = s.stored(s.scene);

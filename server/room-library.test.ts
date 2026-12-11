@@ -90,17 +90,17 @@ test("scoped discovery reports the posed direction and footprint of just the cho
     record=reply.record;return reply.result as any;
   }
   const summary=call("discover",{});
-  expect(summary.instances[0].placement).toEqual({x:2.65,y:3.6,yaw:90});
-  expect(summary.instances[0].footprintRoom).toBeUndefined();
+  expect(summary.parts[0].placement).toEqual({x:2.65,y:3.6,yaw:90});
+  expect(summary.parts[0].footprintRoom).toBeUndefined();
   const query={part:"station-b",query:"J_seat_slide"};
-  const original=call("discover",query).instances[0];
+  const original=call("discover",query).parts[0];
   expect(original.frame).toContain("X forward");
   expect(original.footprintRoom).toHaveLength(4);
   expect(original.joints[0].axis).toEqual([1,0,0]);
   expect(original.joints[0].axisRoom[1]).toBeCloseTo(1,8);
   call("parts.move",{part:"station-b",yaw:35});
   call("pose.set",{part:"station-b",member:"J_seat_swivel",value:.17,allowAssumed:true});
-  const result=call("discover",query).instances[0], joint=result.joints[0];
+  const result=call("discover",query).parts[0], joint=result.joints[0];
   expect(result.footprintRoom).not.toEqual(original.footprintRoom);
   const endpoints={from:{part:"station-b",member:"floor"},to:{part:"station-b",member:"D_seat_front"}};
   const before=call("measure.distance",endpoints).to.point;
@@ -108,10 +108,10 @@ test("scoped discovery reports the posed direction and footprint of just the cho
   const after=call("measure.distance",endpoints).to.point;
   for(let k=0;k<3;k++) expect((after[k]-before[k])/.02).toBeCloseTo(joint.axisRoom[k],6);
   const edited=call("discover",query);
-  expect(edited.instances[0].joints[0].value).toBe(.02);
+  expect(edited.parts[0].joints[0].value).toBe(.02);
   expect(edited.version).toBe(record.doc.version);
-  expect(call("discover",{part:"station-b",query:"C_seat_pan"}).instances[0].joints.map((j:any)=>j.id)).toContain("J_seat_slide");
-  expect(call("discover",{part:"station-a",query:"J_seat_slide"}).instances[0].joints[0].value).toBe(0);
+  expect(call("discover",{part:"station-b",query:"C_seat_pan"}).parts[0].joints.map((j:any)=>j.id)).toContain("J_seat_slide");
+  expect(call("discover",{part:"station-a",query:"J_seat_slide"}).parts[0].joints[0].value).toBe(0);
 });
 
 test("the operator desk is a desk in the library and the demo room: placed clear, measurable from its eye reference, not assessed", async () => {
@@ -149,7 +149,7 @@ test("the operator desk is a desk in the library and the demo room: placed clear
     const metres=call("measure.distance",{from:eye,to:{part:"desk-a",member}}).metres;
     expect(metres).toBeGreaterThan(.5); expect(metres).toBeLessThan(1.5);
   }
-  expect(call("discover",{part:"desk-a",query:"seated eye"}).instances[0].members.map((m:any)=>m.id)).toContain("D_eye_seated");
+  expect(call("discover",{part:"desk-a",query:"seated eye"}).parts[0].members.map((m:any)=>m.id)).toContain("D_eye_seated");
   // no operator of its own: nobody sits at it, its assumed height needs the caller's word, and the assessment says so
   expect(()=>call("person.set",{person:"operator-a",seat:"desk-a"})).toThrow("has no seat for a person");
   expect(()=>call("pose.set",{part:"desk-a",member:"J_desk_height",value:.01})).toThrow("allowAssumed");
@@ -257,7 +257,7 @@ function exemptLiterals(source: ts.SourceFile, exempt: { name: string; refs?: nu
 /** Where a file names an asset. In code: a string literal, a template's literal parts and a regular expression literal
  *  (TypeScript's own parser finds them), and a path assets/<name> anywhere, comments included; a name in a comment that is
  *  no path, or in an identifier, is not a use. In a JSON file: a quoted string (keys too), except the value of an
- *  "instance" key, an instance id (JSON has no comment to mark one with). In a TOML, CSS or HTML file: anywhere, bare keys,
+ *  "part" key, a part id (JSON has no comment to mark one with). In a TOML, CSS or HTML file: anywhere, bare keys,
  *  table headers, selectors and attributes included. In a .txt file, which is prose: a path assets/<name>. A name is seen
  *  whole or followed by -<digits> (an instance numbered after it), not as the start of a longer word. Exempt: the two
  *  constants of EXEMPT, when plain strings. A name made of pieces at run time is not seen here: the whole-library rename in
@@ -274,7 +274,7 @@ function namings(file: string, text: string, names: string[]): string[] {
     };
     visit(source);
   } else if (file.endsWith(".json")) for (const m of text.matchAll(/"(?:[^"\\\n]|\\.)*"/g)) {
-    if (!/"instance"\s*:\s*$/.test(text.slice(Math.max(0, m.index! - 40), m.index!))) literals.push({ at: m.index!, text: m[0] });
+    if (!/"part"\s*:\s*$/.test(text.slice(Math.max(0, m.index! - 40), m.index!))) literals.push({ at: m.index!, text: m[0] });
   } else if (!file.endsWith(".txt")) literals.push({ at: 0, text });
   const lineAt = (at: number) => text.slice(0, at).split("\n").length, out: string[] = [];
   for (const name of names) {
@@ -302,7 +302,7 @@ test("the name test sees a name in a string, a regular expression, a path and a 
   expect(namings("server/room-library.ts", `export const editions = [{ asset: "rig-b", version: "1" }] as const;\nfunction f() { const editions = [{ asset: "rig-b" }]; return editions; }`, names)).toEqual(["server/room-library.ts:1 names rig-b", "server/room-library.ts:2 names rig-b"]);
   expect(namings("server/room-library.ts", `function f() { const editions = [{ asset: "rig-b" }]; return editions; }`, names)).toEqual(["server/room-library.ts:1 names rig-b"]);
   expect(namings("server/room-library.ts", `export const editions = [{ asset: "rig-b", version: "1" }] as const;\nconst x = "rig-b";`, names)).toEqual(["server/room-library.ts:2 names rig-b"]);
-  expect(namings("b.json", `{"x": "rig-b@1", "y": "floor-boxes", "instance": "floor-box"}`, names)).toEqual(["b.json:1 names rig-b"]);
+  expect(namings("b.json", `{"x": "rig-b@1", "y": "floor-boxes", "part": "floor-box"}`, names)).toEqual(["b.json:1 names rig-b"]);
   expect(namings("c.txt", "Place the rig-b, built from assets/floor-box.", names)).toEqual(["c.txt:1 names floor-box"]);
   expect(namings("d.toml", "[rig-b]\nfloor-box = 1\nwall-display-badge = 2", names)).toEqual(["d.toml:2 names floor-box", "d.toml:1 names rig-b"]);
   expect(namings("e.css", ".x { }\n.rig-b .seat { }", names)).toEqual(["e.css:2 names rig-b"]);

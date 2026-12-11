@@ -189,7 +189,7 @@ export function createViewingCheck(o: ViewingOptions) {
     if (!f) { o.select(null, shown); return; }
     const line = sightLine(f, eye, r);
     // the 3D view draws the sight line itself, with the finding's geometry; the plan shows it as its measured line
-    o.select({ reply: r, finding: f, index: open!.index, eye, measurement: { points: line.room, instances: [f.key.subject.eye, f.key.subject.target.split("/")[0]!], label: line.label, planOnly: true } }, shown);
+    o.select({ reply: r, finding: f, index: open!.index, eye, measurement: { points: line.room, parts: [f.key.subject.eye, f.key.subject.target.split("/")[0]!], label: line.label, planOnly: true } }, shown);
   }
   /** A mark was chosen in the room: that finding opens (or stays open) with that eye picked. The keyboard's focus stays
    *  on the mark. */

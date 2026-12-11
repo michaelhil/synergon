@@ -120,7 +120,7 @@ Since 2026-12-05 **every scene opens with its built-in pictures**, a new demo in
 
 Start new and Join are one undoable edit each (`simulation.start`), with a note that offers *Undo*. **Placement:** the app's earlier source in the scene is replaced; a screen that showed this app keeps its view; the screens the **layout** names for this app get theirs where the scenario has that view; the scenario's other views are spread over the remaining free offered screens, asset by asset in scene order (largest first, then left to right), skipping screens the layout keeps for another app. Screens beyond the scenario's views keep their pictures; web pages, other apps' screens and hand-placed pages are left alone. *Stop* (`simulation.stop`) gives every screen of the app its built-in picture back. Joining uses the run's name directly (`run: {name}` in the scene), so two scenes, or two installations, watch one run. In the public site's shared example the section says simulations cannot be started there.
 
-**The layout** is `demo` in `server/live-apps.json` (entries `{instance, screen, app, item?, view}`), written for the demo control room; an entry for an asset a scene lacks is simply not used:
+**The layout** is `demo` in `server/live-apps.json` (entries `{part, screen, app, item?, view}`), written for the demo control room; an entry for an asset a scene lacks is simply not used:
 
 | Asset | Screen | View |
 |---|---|---|
@@ -162,7 +162,7 @@ The placement of the screens themselves uses the existing commands (`parts.add`,
 ```
 
 - `sources`: ids are made by the server (the item id, or `page`, `page-2`, … for pages). The same app item, or the same address, reuses its source and so its run. A page source is `{"kind": "page", "url", "label"}` with the address already turned into its player and checked.
-- `shows`: instance id → `S_` member id → `{source, view}`; `view` is required for an app source and absent for a page.
+- `shows`: part id → `S_` member id → `{source, view}`; `view` is required for an app source and absent for a page.
 - **Run name:** the first 26 characters of base32(SHA-256("live-surfaces/1\n" + live scene id + "\n" + key)). One-way, so it never reveals the scene's link. Leitbild's run id is `run-ext-<name>`. The key is 10 random characters, drawn when a source is created and on *Restart*. A joined run is stored by its name instead (`"run": {"name": "<26 characters>"}`), the same in every scene that joins it. Because the scene id is part of the name, a copied or imported scene runs its own copy of each item.
 - **Scenes store "app + item + view", never app addresses**, so one scene works locally and on the public site.
 - Lenient scene, strict commands: a malformed block only makes its screens wait; commands refuse unknown fields. An unknown source kind is kept and its screens wait.

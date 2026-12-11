@@ -180,8 +180,8 @@ function chosenSeats(scene: SceneView, all: Seat[], viewer: string | undefined):
   const found = [...new Set([...stations, ...people].flatMap(x => x.seat ? [x.seat] : []))];
   if (found.length === 1) return found;
   const ids = (list: Seat[]) => list.map(s => ({ id: s.instance.id }));
-  if (found.length > 1) throw refuse("ambiguous", "More than one seat matches the viewer.", "Name the station by its instance id.", ids(found));
-  throw refuse("unknown_viewer", "No station with a seat and no seated person matches the viewer.", "Use discover for the scene's instance ids, or state for its people.", ids(all));
+  if (found.length > 1) throw refuse("ambiguous", "More than one seat matches the viewer.", "Name the station by its part id.", ids(found));
+  throw refuse("unknown_viewer", "No station with a seat and no seated person matches the viewer.", "Use discover for the scene's part ids, or state for its people.", ids(all));
 }
 
 /** A screen as a target: its point is the posed S_ frame origin, never the middle of its mesh box (on a curved screen
@@ -217,15 +217,15 @@ function chosenPairs(scene: SceneView, catalog: RoomCatalog, perSeat: Pair[][], 
   // the whole of it as an instance (a label may hold a slash); else instance/screen, split at the last slash
   const whole = named(scene.assets, target), slash = whole.length ? -1 : target.lastIndexOf("/");
   const memberName = slash < 0 ? undefined : target.slice(slash + 1), instances = slash < 0 ? whole : named(scene.assets, target.slice(0, slash));
-  if (instances.length > 1) throw refuse("ambiguous", "More than one instance matches the target.", "Name the instance by its id.", instances.map(i => ({ id: i.id })));
-  if (!instances.length) throw refuse("unknown_target", "No instance matches the target.", "Use discover for the scene's instance ids. A target is an instance, or instance/S_ screen id.");
+  if (instances.length > 1) throw refuse("ambiguous", "More than one part matches the target.", "Name the part by its id.", instances.map(i => ({ id: i.id })));
+  if (!instances.length) throw refuse("unknown_target", "No part matches the target.", "Use discover for the scene's part ids. A target is a part, or part/S_ screen id.");
   const instance = instances[0]!;
   let member: string | undefined;
   if (memberName !== undefined) {
     const release = releaseOf(catalog, instance), screens = (catalog.surfaces?.(instance) ?? []).map(s => ({ id: s.screen, label: release?.members.find(m => m.id === s.screen)?.label ?? s.label }));
     const q = fold(memberName), hits = named(screens, memberName), loose = hits.length ? hits : screens.filter(s => fold(s.label).includes(q) || fold(s.id).includes(q));
-    if (loose.length > 1) throw refuse("ambiguous", "More than one screen of that instance matches the target.", "Name the screen by its S_ id.", loose.map(s => ({ id: instance.id + "/" + s.id })));
-    if (!loose.length) throw refuse("unknown_target", "No screen of that instance matches the target.", "Use discover with part for its S_ screen ids.", screens.map(s => ({ id: instance.id + "/" + s.id })));
+    if (loose.length > 1) throw refuse("ambiguous", "More than one screen of that part matches the target.", "Name the screen by its S_ id.", loose.map(s => ({ id: instance.id + "/" + s.id })));
+    if (!loose.length) throw refuse("unknown_target", "No screen of that part matches the target.", "Use discover with part for its S_ screen ids.", screens.map(s => ({ id: instance.id + "/" + s.id })));
     member = loose[0]!.id;
   }
   // a screen named itself is checked whatever it is; an instance named alone keeps the default choice of its screens

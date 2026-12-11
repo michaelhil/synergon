@@ -521,13 +521,16 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   /** A scene from the server. After a release of the server it can hold an asset this page's catalogue does not know yet. */
   async function receive(next: Snapshot) {
     // a lock entry whose release no build of the catalogue lists, or an asset whose build it does not know
-    if (next.version >= scene.version && (next.lock.some(p => !releases.some(r => r.releases?.includes(p.digest))) || viewFrom(next).assets.some(i => !byRelease.has(i.release)))) {
+    // the view is built once per snapshot: here for the check, and handed to accept unless the catalogue changed under it
+    let built = next.version > scene.version ? viewFrom(next) : undefined;
+    if (next.version >= scene.version && (next.lock.some(p => !releases.some(r => r.releases?.includes(p.digest))) || (built ?? viewFrom(next)).assets.some(i => !byRelease.has(i.release)))) {
       const { releases: now } = await request<{ releases: RoomRelease[] }>(API + '/catalog');
       releases.splice(0, releases.length, ...now);
       for (const r of now) byRelease.set(r.id, r);
       kept.clear();
+      built = undefined;
     }
-    accept(next);
+    accept(next, built);
   }
   function afterTyping(container:HTMLElement,refresh:()=>void) {
     const row=container.querySelector<HTMLElement>('[data-typing]');
@@ -536,7 +539,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     row.dataset.refreshPending="1";
     row.addEventListener("room-edit-end",()=>queueMicrotask(()=>{if(row.isConnected)refresh();}),{once:true});
   }
-  function accept({ undoable: can, ...next }: Snapshot) {
+  function accept({ undoable: can, ...next }: Snapshot, built?: SceneView) {
     if (next.id !== scene.id || next.version < scene.version) return;
     // at the same revision too: the first event of a stream says it for the scene the page opened with
     if (next.version === scene.version) updateUndo(can);
@@ -552,7 +555,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     if (JSON.stringify(next.lighting) !== JSON.stringify(scene.lighting)) queueMicrotask(lightingChanged);
     if (undoNoticeAt !== null && next.version > undoNoticeAt) { notice.hidden = true; undoNoticeAt = null; }
     cancelLayoutDrag?.();
-    doc = next; scene = viewFrom(next);
+    doc = next; scene = built ?? viewFrom(next);
     poseGesture?.accept(scene);
     if (selected && !current() && !selectedPerson()) { selected = null; member = ''; }
     if (member && !hasInspector(current(),member)) member='';
@@ -854,10 +857,10 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   }
   /** An asset's own lamps (for example a desk's downlights and light strip): on, brightness and colour of this asset only. */
   function lampControls(item: RoomInstance) {
-    const l = effectiveLighting(scene), own = l.instances?.[item.id] ?? {};
+    const l = effectiveLighting(scene), own = l.parts?.[item.id] ?? {};
     const on = own.on ?? l.lamps.on, level = own.intensity ?? l.lamps.intensity, colour = own.colour !== undefined ? own.colour : l.lamps.colour;
     const list = h('div', 'rm-slider-list', lightingSlider('level', 'Brightness', level, '', .05, 0, 3,
-      n => ({ part: item.id, lamps: { intensity: n } }), (n, x) => { x.instances = { ...x.instances, [item.id]: { ...x.instances?.[item.id], intensity: n } }; }, item.id + '/lamps'));
+      n => ({ part: item.id, lamps: { intensity: n } }), (n, x) => { x.parts = { ...x.parts, [item.id]: { ...x.parts?.[item.id], intensity: n } }; }, item.id + '/lamps'));
     return details(item.id + '/lamps', 'Lamps', [toggle('On', on, v => void lightingWrite({ part: item.id, lamps: { on: v } })), list,
       colourField('Colour', colour, tempColour(4000), v => void lightingWrite({ part: item.id, lamps: { colour: v } }))], on ? 'On' : 'Off');
   }
@@ -911,7 +914,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   const liveLines = new Set<() => void>();
   content.onChange(() => {
     const l = content.list();
-    const shape = l ? JSON.stringify([l.editable, l.apps.map(a => [a.id, a.items.map(i => [i.id, i.views.length])]), l.screens.map(x => x.instance + '/' + x.screen + ':' + x.offered)]) : '';
+    const shape = l ? JSON.stringify([l.editable, l.apps.map(a => [a.id, a.items.map(i => [i.id, i.views.length])]), l.screens.map(x => x.part + '/' + x.screen + ':' + x.offered)]) : '';
     if (shape !== listShape) {
       listShape = shape; afterTyping(scroll, renderPanel);
       for (const [frame, ref] of popouts) { const card = cardFor(ref.instance, ref.part, frame); if (card && !frame.querySelector('[data-typing]')) replaceComponentCard(frame, card); }
@@ -947,7 +950,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   }
   type Act = { label: string; run: () => void };
   type Worst = { line: string; act?: Act; also?: Act; detail?: string; live?: boolean };
-  const screenLabel = (instance: string, screen: string) => plainLabel(content.list()?.screens.find(x => x.instance === instance && x.screen === screen)?.label ?? screen);
+  const screenLabel = (instance: string, screen: string) => plainLabel(content.list()?.screens.find(x => x.part === instance && x.screen === screen)?.label ?? screen);
   const sourceLabel = (id: string) => { const src = sceneContent().sources[id]; return src?.kind === 'page' ? siteLabel(src.url) : src?.label ?? id; };
   /** A fresh run for an app source, with a notice whose Undo brings the earlier run back. */
   function restart(source: string) {
@@ -1014,7 +1017,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   const appItems = () => (content.list()?.apps ?? []).filter(a => a.items.length);
   function screensSection(item: RoomInstance) {
     const l = content.list();
-    const offered = l?.screens.filter(x => x.instance === item.id && x.offered) ?? [];
+    const offered = l?.screens.filter(x => x.part === item.id && x.offered) ?? [];
     if (!l || !offered.length) return null;
     const c = sceneContent(), shows = c.shows[item.id] ?? {};
     const shown = offered.filter(x => shows[x.screen]).map(x => screenKey(item.id, x.screen));
@@ -1050,9 +1053,9 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   /** An app item over all of an asset's screens; the notice offers Look (when they face away, it says so) and Undo. */
   function spread(item: RoomInstance, appId: string, itemId: string) {
     const label = content.list()?.apps.find(a => a.id === appId)?.items.find(i => i.id === itemId)?.label ?? itemId;
-    void contentWrite<{ assigned: { instance: string; screen: string }[] }>('content.show', { part: item.id, item: itemId, app: appId }).then(async r => {
+    void contentWrite<{ assigned: { part: string; screen: string }[] }>('content.show', { part: item.id, item: itemId, app: appId }).then(async r => {
       if (!r || !r.result.assigned.length) return;
-      const keys = r.result.assigned.map(a => screenKey(a.instance, a.screen)), n = keys.length;
+      const keys = r.result.assigned.map(a => screenKey(a.part, a.screen)), n = keys.length;
       // the frames are placed at the next renders: look then whether any of these screens can be seen
       for (let i = 0; i < 3; i++) await new Promise(f => requestAnimationFrame(f));
       const seen = keys.some(k => content.inView(k));
@@ -1063,7 +1066,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   /** The Shows, View, status and Use controls of one offered screen (its component card). `leave` closes a floating
    *  card once Use has begun, so the screen is not covered by it. */
   function screenControls(item: RoomInstance, part: string, leave?: () => void): HTMLElement | undefined {
-    const l = content.list(), place = l?.screens.find(x => x.instance === item.id && x.screen === part);
+    const l = content.list(), place = l?.screens.find(x => x.part === item.id && x.screen === part);
     if (!l || !place?.offered) return undefined;
     const c = sceneContent(), show = c.shows[item.id]?.[part], key = screenKey(item.id, part);
     const source = show ? c.sources[show.source] : undefined;
@@ -1119,7 +1122,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
         box.append(use);
       }
       // starting from one screen: offer the whole asset when the item has more views and the asset more screens
-      const others = l.screens.filter(x => x.instance === item.id && x.offered);
+      const others = l.screens.filter(x => x.part === item.id && x.offered);
       const views = source?.kind === 'app' ? l.apps.find(a => a.id === source.app)?.items.find(i => i.id === source.item)?.views.length ?? 0 : 0;
       if (source?.kind === 'app' && others.length > 1 && views > 1 && others.some(x => c.shows[item.id]?.[x.screen]?.source !== show.source))
         box.append(action('Spread over all ' + others.length + ' screens of ' + item.label, () => spread(item, source.app, source.item), undefined, 'rm-text-action rm-live-spread'));
@@ -1306,7 +1309,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
       if (token !== measurementToken || reply.version !== version) return;
       const { result } = reply;
       const value = output.querySelector('output')!; value.textContent = metres(result.metres); value.title = result.metres + ' m';
-      view.setMeasurement({ points: [result.from.point, result.to.point], instances:[result.from.part,result.to.part], label: metres(result.metres) });
+      view.setMeasurement({ points: [result.from.point, result.to.point], parts:[result.from.part,result.to.part], label: metres(result.metres) });
     }).catch(error => { if (token === measurementToken) output.querySelector('output')!.textContent = errorText(error); });
     return panel;
   }

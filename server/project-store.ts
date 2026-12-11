@@ -4,7 +4,6 @@ import { dirname, join, relative, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { PROJECT_FORMAT, type ProjectDependency, type ProjectDetail, type ProjectSnapshot, type ProjectSummary, type NamedVersion, type ReleaseFiles, type ReleaseMode, type SceneLocation, type WorkspaceSummary, type WorkspaceTree } from "../shared/project.ts";
 import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
-import type { Pin } from "../shared/components/src/index.ts";
 import { currentBuilds, followDoc } from "./room-builds.ts";
 import { dropEmbedded, pinNotice } from "./room-releases.ts";
 import { newRoom, parseRoom, recordOf, RoomError, sceneView, storedRecord, withDoc, type RoomRecord, type RoomTemplate } from "./room-model.ts";
@@ -513,7 +512,9 @@ export class ProjectStore {
       throw e;
     }
   }
-  private install(project:ProjectSnapshot, folder:string, deps:ProjectDependency[], copiedFrom?:string, workspace=DEFAULT_WORKSPACE, editions=this.catalog.editions) {
+  /** Installs a project: a package's flat scenes through the package converter, and `fresh` scenes of parts (a new
+   *  project's, newRoom's) as they are. */
+  private install(project:ProjectSnapshot, folder:string, deps:ProjectDependency[], copiedFrom?:string, workspace=DEFAULT_WORKSPACE, editions=this.catalog.editions, fresh:RoomRecord[]=[]) {
     return this.atDestination(folder,dest=>{
       const stage=mkdtempSync(join(this.dataDir,".project-stage-"));
       try {
@@ -524,6 +525,7 @@ export class ProjectStore {
           const live=randomUUID(), record=recordOf(docOf({...scene,id:live,version:0},editions),[],editions);
           this.writeScene(join(stage,"scenes",live+".json"),{portableId:scene.id,sourceRevision:scene.version},record,undefined,editions);
         }
+        for(const record of fresh) this.writeScene(join(stage,"scenes",record.doc.id+".json"),{portableId:randomUUID(),sourceRevision:0},record,undefined,editions);
         for(const v of project.versions) this.writeVersion(join(stage,"versions",v.id+".json"),v,docOf(v.scene,editions),editions);
         if(project.assessment!==undefined) write(join(stage,"assessment.json"),project.assessment);
         retainEmbedded(stage,deps);
@@ -539,10 +541,10 @@ export class ProjectStore {
   private createProject(workspace:string, title:string|undefined, sceneName:string|undefined, template:RoomTemplate, folder?:unknown, record?:unknown) {
     const used=[...this.index.values()].filter(p=>p.workspace===workspace).map(p=>p.name);
     const projectName=title===undefined?nextName("My project","Project",used):name(title);
-    // a new project is installed as a package's flat scene is (server/project-flat.ts), until piece K
-    const scene=packageSceneOf(newRoom(randomUUID(),name(sceneName??"Scene 1"),this.catalog,template).doc,this.catalog.editions);
-    const p:ProjectSnapshot={id:randomUUID(),name:projectName,markdown:markdown(record??("# "+projectName+"\n")),scenes:[scene],versions:[]};
-    this.install(p,folder===undefined?this.defaultFolder(projectName):safeFolder(folder),[],undefined,workspace);
+    // its scene is newRoom's scene of parts, written as it is (as project.scene writes one), never through the flat form
+    const scene=newRoom(randomUUID(),name(sceneName??"Scene 1"),this.catalog,template);
+    const p:ProjectSnapshot={id:randomUUID(),name:projectName,markdown:markdown(record??("# "+projectName+"\n")),scenes:[],versions:[]};
+    this.install(p,folder===undefined?this.defaultFolder(projectName):safeFolder(folder),[],undefined,workspace,this.catalog.editions,[scene]);
     this.refresh();
     // The live scene ID (the link that opens it) differs from the portable ID that a package carries.
     return {project:p.id,scene:this.project(p.id).workspaces[0]!};

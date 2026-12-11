@@ -2,8 +2,7 @@
 // (server/project-store.ts). A scene is the live layout: room, placed assets, optional seated operator, undo history.
 // An edit and its bounded undo history are written together in one synchronous step.
 import { createHash, getRandomValues } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync } from "node:fs";
 import { roomCommands } from "../shared/room-commands.ts";
 import { ROOM_SCHEMA, type RoomCatalog } from "../shared/room.ts";
 import { LIMITS } from "./limits.ts";
@@ -305,7 +304,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
   function report(id: string, data: unknown): Response {
     if (!projects.owns(id)) throw missing();
     if (!obj(data) || Object.keys(data).some(k => k !== "viewer" && k !== "screens") || typeof data.viewer !== "string" || !obj(data.screens))
-      return fail(400, "invalid_report", "Send {viewer, screens: {\"<instance>/<S_ id>\": {state, run?, view?}}}.");
+      return fail(400, "invalid_report", "Send {viewer, screens: {\"<part>/<S_ id>\": {state, run?, view?}}}.");
     const viewer = seen.get(id)?.get(data.viewer);
     if (!viewer) return fail(404, "no_viewer", "No open live stream has this viewer token.", "Open the scene's live stream and use the token of its viewer event.");
     const entries = Object.entries(data.screens);
@@ -313,8 +312,8 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     const reports: Record<string, SeenReport> = {};
     for (const [key, value] of entries) {
       const [instance, screen, extra] = key.split("/");
-      if (extra !== undefined || !LIVE_PATTERNS.instance.test(instance ?? "") || !LIVE_PATTERNS.screen.test(screen ?? ""))
-        return fail(400, "invalid_report", "A report key is <instance>/<S_ id>: " + key.slice(0, 100));
+      if (extra !== undefined || !LIVE_PATTERNS.part.test(instance ?? "") || !LIVE_PATTERNS.screen.test(screen ?? ""))
+        return fail(400, "invalid_report", "A report key is <part>/<S_ id>: " + key.slice(0, 100));
       if (!obj(value) || Object.keys(value).some(k => !["state", "run", "view"].includes(k)) || !SEEN_STATES.includes(value.state as never) ||
         (value.run !== undefined && (typeof value.run !== "string" || !LIVE_PATTERNS.run.test(value.run))) ||
         (value.view !== undefined && (typeof value.view !== "string" || !LIVE_PATTERNS.view.test(value.view))))

@@ -383,105 +383,105 @@
   ],
   "demo": [
     {
-      "instance": "desk-a",
+      "part": "desk-a",
       "screen": "S_big_screen_L",
       "app": "leitbild",
       "item": "offsite-power",
       "view": "map"
     },
     {
-      "instance": "desk-a",
+      "part": "desk-a",
       "screen": "S_big_screen_R",
       "app": "leitbild",
       "item": "offsite-power",
       "view": "dashboard"
     },
     {
-      "instance": "desk-a",
+      "part": "desk-a",
       "screen": "S_small_screen_1",
       "app": "leitbild",
       "item": "offsite-power",
       "view": "unit-1"
     },
     {
-      "instance": "desk-a",
+      "part": "desk-a",
       "screen": "S_small_screen_2",
       "app": "leitbild",
       "item": "offsite-power",
       "view": "unit-2"
     },
     {
-      "instance": "desk-a",
+      "part": "desk-a",
       "screen": "S_small_screen_3",
       "app": "leitbild",
       "item": "offsite-power",
       "view": "procedures-1"
     },
     {
-      "instance": "wall-display",
+      "part": "wall-display",
       "screen": "S_screen",
       "app": "leitbild",
       "item": "offsite-power",
       "view": "map"
     },
     {
-      "instance": "desk-b",
+      "part": "desk-b",
       "screen": "S_big_screen_L",
       "app": "leitbild",
       "item": "offsite-power",
       "view": "unit-2"
     },
     {
-      "instance": "desk-b",
+      "part": "desk-b",
       "screen": "S_big_screen_R",
       "app": "leitbild",
       "item": "offsite-power",
       "view": "grid"
     },
     {
-      "instance": "desk-b",
+      "part": "desk-b",
       "screen": "S_small_screen_1",
       "app": "leitbild",
       "item": "offsite-power",
       "view": "dashboard"
     },
     {
-      "instance": "desk-b",
+      "part": "desk-b",
       "screen": "S_small_screen_2",
       "app": "leitbild",
       "item": "offsite-power",
       "view": "unit-1"
     },
     {
-      "instance": "desk-b",
+      "part": "desk-b",
       "screen": "S_small_screen_3",
       "app": "leitbild",
       "item": "offsite-power",
       "view": "procedures-1"
     },
     {
-      "instance": "station-a",
+      "part": "station-a",
       "screen": "S_ts_screen",
       "app": "leitbild",
       "item": "offsite-power",
       "view": "procedures-1"
     },
     {
-      "instance": "station-b",
+      "part": "station-b",
       "screen": "S_ts_screen",
       "app": "leitbild",
       "item": "offsite-power",
       "view": "dashboard"
     },
     {
-      "instance": "station-a",
+      "part": "station-a",
       "screen": "S_mon_screen",
       "app": "fieldwork",
       "item": "quarry-yard",
       "view": "camera:EX-04"
     },
     {
-      "instance": "station-b",
+      "part": "station-b",
       "screen": "S_mon_screen",
       "app": "fieldwork",
       "item": "quarry-yard",

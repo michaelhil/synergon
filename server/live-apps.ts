@@ -105,13 +105,13 @@ export function checkLiveApps(x: unknown, isPublic: boolean): LiveApps {
   // may lack an asset or offer a screen differently; simulation.start uses an entry only where it fits.
   let demo: LayoutShow[] | undefined;
   if (x.demo !== undefined) {
-    if (!Array.isArray(x.demo)) throw new Error("live apps: demo must be a list of {instance, screen, app, item?, view}");
+    if (!Array.isArray(x.demo)) throw new Error("live apps: demo must be a list of {part, screen, app, item?, view}");
     demo = x.demo.map((e, n): LayoutShow => {
       const at = "live apps: demo[" + n + "]";
       if (!plain(e)) throw new Error(at + ": an object");
-      only(e, at, ["instance", "screen", "app", "view"], ["item"]);
+      only(e, at, ["part", "screen", "app", "view"], ["item"]);
       for (const k of Object.keys(e)) if (typeof e[k] !== "string" || !e[k]) throw new Error(at + "." + k + ": a non-empty string");
-      return { instance: e.instance as string, screen: e.screen as string, app: e.app as string, ...(e.item !== undefined ? { item: e.item as string } : {}), view: e.view as string };
+      return { part: e.part as string, screen: e.screen as string, app: e.app as string, ...(e.item !== undefined ? { item: e.item as string } : {}), view: e.view as string };
     });
   }
   return { format: "live-surfaces/1", apps, publicSites, ...(trustedSites ? { trustedSites } : {}), ...(demo ? { demo } : {}) };

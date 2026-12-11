@@ -30,7 +30,7 @@ const path = (d: string, cls: string) => element("path", { d, class: cls });
 const meter = (x: number) => Number(x.toFixed(3));
 
 export interface RoomMeasurement {
-  points: [RoomPoint, RoomPoint]; label: string; instances?:[string,string];
+  points: [RoomPoint, RoomPoint]; label: string; parts?:[string,string];
   /** drawn as a measurement in the plan only: the 3D view draws this line itself (a viewing-check finding's sight line) */
   planOnly?: boolean;
 }
@@ -222,9 +222,9 @@ export class RoomPlan {
 
   private layout() {
     if (!this.drawing) return;
-    const { room, assets: instances } = this.drawing.scene;
+    const { room, assets } = this.drawing.scene;
     let x0 = 0, y0 = 0, x1 = room.width, y1 = room.depth;
-    for (const i of instances) {
+    for (const i of assets) {
       // every asset, shown or not, so that switching a layer does not move the drawing
       const box = this.drawing.releases.find(r => r.id === i.release)?.footprint;
       if (!box) continue;
@@ -312,8 +312,8 @@ export class RoomPlan {
         label([mid[0],mid[1]+12], Math.round(roomArea(room)*100)/100 + " m²", "rv-area"));
     }
     const labels = element("g"), handles = element("g");
-    const instances = scene.assets.map(i => i.id === this.preview?.id ? this.preview : i);
-    for (const i of instances) {
+    const assets = scene.assets.map(i => i.id === this.preview?.id ? this.preview : i);
+    for (const i of assets) {
       const rel = releases.find(r => r.id === i.release);
       if (!rel || !shownRelease(rel, this.drawing.layers)) continue;
       const { min, max } = rel.footprint, [cx,cy] = P(i.x,i.y);

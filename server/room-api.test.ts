@@ -75,7 +75,7 @@ describe("room workspace", () => {
     const ambiguous = await ws.command("parts.move", { part: "station", x: 99 });
     expect(ambiguous.error.candidates.map((i: any) => i.id)).toEqual(["left", "right"]);
     const found = await ws.command("discover", { query: "monitor" });
-    expect(found.result.instances.map((i: any) => i.members.map((m: any) => [m.instance, m.id])))
+    expect(found.result.parts.map((i: any) => i.members.map((m: any) => [m.part, m.id])))
       .toEqual([[["left", "D_monitor"]], [["right", "D_monitor"]]]);
     expect((await ws.command("parts.swap", { part: "left", release: "not-installed" })).version).toBe(2);
   });
@@ -268,8 +268,8 @@ describe("room workspace", () => {
     expect((await ws.command("lighting.set", { ceiling: { height: 3.5 } })).error.code).toBe("invalid_args");
     await ws.command("parts.add", { part: "left", release: station.id });
     const own = await ws.command("lighting.set", { part: "left", lamps: { colour: "#00ff00", intensity: 2 } });
-    expect(own.result.lighting.instances.left).toEqual({ colour: "#00ff00", intensity: 2 });
-    expect((await ws.command("lighting.set", { part: "left", lamps: { colour: null, intensity: null } })).result.lighting.instances).toBeUndefined();
+    expect(own.result.lighting.parts.left).toEqual({ colour: "#00ff00", intensity: 2 });
+    expect((await ws.command("lighting.set", { part: "left", lamps: { colour: null, intensity: null } })).result.lighting.parts).toBeUndefined();
     expect((await ws.command("lighting.set", { part: "nobody", lamps: { on: false } })).ok).toBe(false);
     expect((await ws.command("undo", { version: set.recorded })).ok).toBe(false); // later lighting edits supersede it
     await ws.command("lighting.set", { ceiling: { height: 2.5 } });
@@ -281,7 +281,7 @@ describe("room workspace", () => {
     const live = await ws.command("lighting.set", { part: "left", lamps: { colour: "#ff0000" }, live: true });
     expect([live.ok, live.recorded, live.version]).toEqual([true, null, before.version]);
     const after = await ws.state();
-    expect([after.version, after.lighting?.instances?.left?.colour]).toEqual([before.version, "#ff0000"]);
+    expect([after.version, after.lighting?.parts?.left?.colour]).toEqual([before.version, "#ff0000"]);
     const burst = await Promise.all(Array.from({ length: 12 }, (_, n) => ws.command("lighting.set", { ceiling: { intensity: n / 10 }, live: true })));
     expect(burst.filter(r => !r.ok).map(r => r.error.code)).toContain("rate_limited");
   });

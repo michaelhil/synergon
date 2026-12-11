@@ -370,7 +370,7 @@ export function mountLiveContent(o: LiveContentOptions) {
   // uses too much memory and loads it again); this browser's switch goes off, and the status lines say why.
   if (liveGuard.tripped() && enabled) { enabled = false; liveStorage.setEnabled(false); offWhy = "closed"; }
   let usingKey: string | null = null, restoreCamera: ((ms?: number) => void) | undefined, hoveredKey: string | null = null;
-  let viewer: string | undefined, lastContent = "", lastInstances = "", listTimer: ReturnType<typeof setTimeout> | undefined;
+  let viewer: string | undefined, lastContent = "", lastPlaced = "", listTimer: ReturnType<typeof setTimeout> | undefined;
   let listEpoch = 0, hoverFrame = 0, swallow: number | null = null;
   const lastLooks = new Map<string, string>();
   /** the camera is moving (orbit, zoom, a glide): pages are told rate 0 until it is still again */
@@ -398,9 +398,9 @@ export function mountLiveContent(o: LiveContentOptions) {
   const listEvery = setInterval(() => void fetchList(), FRAMES.listEveryMs);
   function setScene(next: SceneView) {
     scene = next;
-    const content = JSON.stringify(next.content ?? null), instances = next.assets.map(i => i.id + ":" + i.release).join(",");
-    const changed = content !== lastContent || instances !== lastInstances;
-    lastContent = content; lastInstances = instances;
+    const content = JSON.stringify(next.content ?? null), placed = next.assets.map(i => i.id + ":" + i.release).join(",");
+    const changed = content !== lastContent || placed !== lastPlaced;
+    lastContent = content; lastPlaced = placed;
     if (changed) { clearTimeout(listTimer); listTimer = setTimeout(() => void fetchList(), list ? FRAMES.listDebounceMs : 0); }
     sync();
   }

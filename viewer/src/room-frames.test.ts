@@ -100,7 +100,7 @@ describe("the address check, as the viewer runs it before every load (§3.3)", (
 describe("resolving the scene's shows", () => {
   const app: LiveApp = { id: "fake", label: "Fake", origin: "http://localhost:43100", items: [{ id: "demo", label: "Demo item",
     page: "/app?run={run}&item={item}&view={view}", views: [{ id: "one", label: "One" }, { id: "map", label: "Map" }] }] };
-  const screen = (instance: string, s: string, offered = true) => ({ instance, screen: s, label: s, size: [1, .5] as [number, number], flat: true,
+  const screen = (part: string, s: string, offered = true) => ({ part, screen: s, label: s, size: [1, .5] as [number, number], flat: true,
     facing: "operator" as const, offered, shows: null, seen: [] });
   const list: ContentListResult = { version: 1, mode: "local", viewers: 1, apps: [app], publicSites: ["https://player.vimeo.com"],
     sources: [], screens: [screen("desk", "S_a"), screen("desk", "S_up", false), screen("wall", "S_screen")], waiting: [] };

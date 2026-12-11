@@ -9,7 +9,7 @@ import { sourceRunName } from "../../shared/run-name.ts";
 
 /** GET /api/scenes/<id>/content (§3.7). */
 export interface ContentListScreen {
-  instance: string; screen: string; label: string; size: [number, number]; flat: boolean;
+  part: string; screen: string; label: string; size: [number, number]; flat: boolean;
   facing: "up" | "operator"; offered: boolean; why?: string; shows: Show | null;
   seen: { viewer: string; state: SeenState; run?: string; view?: string; at: string }[];
 }
@@ -21,7 +21,7 @@ export interface ContentListResult {
   /** public sites whose pages load at once, without the click (absent from an older server) */
   trustedSites?: string[];
   sources: ContentListSource[]; screens: ContentListScreen[];
-  waiting: { instance: string; screen: string; source: string }[];
+  waiting: { part: string; screen: string; source: string }[];
 }
 
 /** "instance/S_member": one screen of one placed asset. */
@@ -70,7 +70,7 @@ export function readableDetail(text: string | undefined): string | undefined {
 export function resolveShows(content: SceneContent | undefined, sceneId: string, list: ContentListResult | null,
   self: string, typed: readonly string[]): ResolvedShow[] {
   if (!content || !list || typeof content.shows !== "object" || typeof content.sources !== "object") return [];
-  const offered = new Map(list.screens.map(s => [screenKey(s.instance, s.screen), s]));
+  const offered = new Map(list.screens.map(s => [screenKey(s.part, s.screen), s]));
   const out: ResolvedShow[] = [];
   for (const [instance, screens] of Object.entries(content.shows)) {
     if (!screens || typeof screens !== "object") continue;

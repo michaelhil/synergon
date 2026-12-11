@@ -22,7 +22,7 @@ import type { RoomPart } from "./scene.ts";
 import { clean, roomOutline, type OpeningSpan, type RoomWall, type ShapeOpening, type XY } from "./room-shape.ts";
 import type { JointValue } from "./pose.ts";
 import { adjWords } from "./words.ts";
-import { DESIGN, ROOM_OBJECT } from "./room-design-names.ts";
+import { ROOM_OBJECT } from "./room-design-names.ts";
 export { DESIGN, ROOM_OBJECT } from "./room-design-names.ts";
 
 /** What a decision was before its last state (one level, without its own `prev`). */

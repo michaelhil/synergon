@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRoomLibrary } from "./room-library.ts";
-import { newRoom, parseRoom, storedRecord, roomCommand, type RoomRecord } from "./room-model.ts";
+import { newRoom, parseRoom, roomCommand, type RoomRecord } from "./room-model.ts";
 import { viewOf } from "./test-stored.ts";
 import { SCENE_FORMAT } from "../shared/scene.ts";
 import { sceneShape } from "./project-package.ts";

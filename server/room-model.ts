@@ -9,11 +9,11 @@ import { ends, IDENTITY, relative } from "../shared/components/src/place.ts";
 import type { Pin } from "../shared/components/src/release.ts";
 import { lockBuild, lockOffers, sceneProblems } from "./scene-lock.ts";
 import { view, type SceneView, type ViewAsset } from "../shared/scene-view.ts";
-import { byFoldedId, cablingClash, cablingIn, trayClash, cablingPrior, foldedIds, held, idOfKey, insertAt, isCablingPrior, keyOf, lockChanged, lockChangeOf, own, priorOf, relock, removePart, restoreCabling, spotOf, tableOf, treePriors,
+import { byFoldedId, cablingClash, cablingIn, trayClash, cablingPrior, foldedIds, held, idOfKey, insertAt, isCablingPrior, keyOf, lockChanged, lockChangeOf, priorOf, relock, removePart, restoreCabling, spotOf, tableOf, treePriors,
   writePerson, type CablingPrior, type LockChange, type TreePrior } from "./scene-edit.ts";
 import { operatorFields,type OperatorPatch } from "../shared/room-person.ts";
 import { roomCommands } from "../shared/room-commands.ts";
-import { editionOf, hasRole, ROOM_PEOPLE_MAX, PERSON_ID, STANDING, SEATED, seatedAt, roomPoint, effectiveLighting, DEFAULT_LIGHTING, LIGHTING_LIMITS,
+import { editionOf, hasRole, ROOM_PEOPLE_MAX, STANDING, SEATED, seatedAt, roomPoint, effectiveLighting, DEFAULT_LIGHTING, LIGHTING_LIMITS,
   type RoomLighting, type RoomCatalog, type RoomEditions, type RoomDimensions, type RoomInstance, type RoomPerson, type RoomPoint, type RoomPort, type RoomRef, type RoomRelease,
   type RoomTarget, type SitAims, type StandAims, type StandHand, type StandPoints, type StandSpot } from "../shared/room.ts";
 import { sitAround, type SitSource } from "../shared/room-sit.ts";
@@ -451,7 +451,7 @@ function memberOf(r: RoomRelease, name: string, joints = false) {
   if (exact) return exact.id;
   const q = fold(name), hits = items.filter(m => fold(m.label).includes(q) || fold(m.id).includes(q));
   if (hits.length === 1) return hits[0].id;
-  if (hits.length > 1) throw new RoomError("ambiguous", "Several members match " + name + ".", "Choose the exact member ID within this instance.", hits);
+  if (hits.length > 1) throw new RoomError("ambiguous", "Several members match " + name + ".", "Choose the exact member ID within this part.", hits);
   throw new RoomError("unknown_member", "No " + (joints ? "joint" : "member") + " matches " + name + " on " + r.label + ".", "Use discover with part to list local IDs.");
 }
 
@@ -636,7 +636,7 @@ export function validateLighting(l: RoomLighting, roomHeight: number) {
     throw invalid("Ceiling lights: intensity 0–3, spread 0–1, cct 2200–8000 K, colour #rrggbb or null.");
   if (!l.screens || !bool(l.screens.on) || !within(l.screens.intensity, intensity)) throw invalid("Screens: on and intensity 0–3.");
   if (!l.lamps || !bool(l.lamps.on) || !within(l.lamps.intensity, intensity) || !colour(l.lamps.colour)) throw invalid("Lamps: on, intensity 0–3, colour #rrggbb or null.");
-  for (const o of Object.values(l.instances ?? {})) {
+  for (const o of Object.values(l.parts ?? {})) {
     if (!o || (o.on !== undefined && !bool(o.on)) || (o.intensity !== undefined && !within(o.intensity, intensity)) || (o.colour !== undefined && !colour(o.colour)))
       throw invalid("An asset's lamps: on, intensity 0–3, colour #rrggbb or null.");
   }
@@ -660,9 +660,9 @@ function distance(from: Located, to: Located) {
 function discover(scene: SceneView, c: RoomCatalog, args: { query?: string; part?: string }) {
   const q = fold(args.query ?? ""), matches = (...names: string[]) => names.some(s => fold(s).includes(q));
   const items = args.part ? [getAsset(scene, c, args.part)] : scene.assets;
-  const instances = items.flatMap(i => {
+  const parts = items.flatMap(i => {
     const r = releaseFor(c, i.release);
-    const selectedMembers = args.part || q ? members(r).filter(m => matches(m.id, m.label)).map(m => ({ ...m, instance: i.id })) : [];
+    const selectedMembers = args.part || q ? members(r).filter(m => matches(m.id, m.label)).map(m => ({ ...m, part: i.id })) : [];
     if (!args.part && q && !matches(i.id, i.label, r.asset, r.label, r.kind) && !selectedMembers.length) return [];
     const placement={x:i.x,y:i.y,yaw:i.yaw};
     const base={...describe(i),kind:r.kind,placement};
@@ -675,7 +675,7 @@ function discover(scene: SceneView, c: RoomCatalog, args: { query?: string; part
   });
   const releases=c.releases.filter(r=>!q || matches(r.id,r.asset,r.label,r.kind))
     .map(({id,asset,label,version,kind,variant,footprint})=>({id,asset,label,version,kind,variant,...(q || args.part ? {footprint} : {})}));
-  return {version:scene.version,...(!args.part ? {room:scene.room} : {}),instances,releases,commands:roomCommands.map(s=>s.id)};
+  return {version:scene.version,...(!args.part ? {room:scene.room} : {}),parts,releases,commands:roomCommands.map(s=>s.id)};
 }
 
 type AimTarget = string | { part: string; member: string } | { person: string };
@@ -1118,7 +1118,7 @@ function waitingShows(scene: SceneView, catalog: RoomCatalog, c: SceneContent) {
   return allShows(c).filter(({ instance, screen }) => {
     const i = scene.assets.find(x => x.id === instance), r = i && catalog.releases.find(x => x.id === i.release);
     return !r || !screenMembers(r).some(m => m.id === screen);
-  }).map(({ instance, screen, show }) => ({ instance, screen, source: show.source }));
+  }).map(({ instance, screen, show }) => ({ part: instance, screen, source: show.source }));
 }
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -1134,7 +1134,7 @@ function contentList(scene: SceneView, catalog: RoomCatalog, ctx: ContentCtx, in
   const uses = (id: string) => allShows(c).filter(s => s.show.source === id).length;
   const screens = items.flatMap(i => surfacesOf(catalog, i).map(s => {
     const why = screenWhy(s), show = c.shows[i.id]?.[s.screen], key = i.id + "/" + s.screen;
-    return { instance: i.id, screen: s.screen, label: s.label, size: s.size.map(round), flat: s.flat,
+    return { part: i.id, screen: s.screen, label: s.label, size: s.size.map(round), flat: s.flat,
       facing: s.facing[2] > LIVE.facingUpLimit ? "up" : "operator", offered: !why, ...(why ? { why } : {}),
       shows: show ? { source: show.source, ...(show.view !== undefined ? { view: show.view } : {}) } : null,
       seen: fresh.filter(v => v.reports[key]).map(v => ({ viewer: v.name, ...v.reports[key], at: new Date(v.at).toISOString().replace(/\.\d{3}Z$/, "Z") })) };
@@ -1145,7 +1145,7 @@ function contentList(scene: SceneView, catalog: RoomCatalog, ctx: ContentCtx, in
     if (s.kind === "page") return { id, kind: s.kind, url: s.url, label: s.label, screens: n };
     return { id, kind: String((s as { kind?: unknown }).kind), label: String((s as { label?: unknown }).label ?? id), screens: n };
   });
-  const waiting = waitingShows(scene, catalog, c).filter(w => only === undefined || w.instance === only);
+  const waiting = waitingShows(scene, catalog, c).filter(w => only === undefined || w.part === only);
   const { apps, publicSites, trustedSites = [] } = ctx.content.apps;
   return { version: scene.version, mode: ctx.content.mode, viewers: ctx.seen.size, editable: !ctx.publicExample,
     apps: apps.map(({ id, label, origin, items }) => ({ id, label, origin, items })), publicSites, trustedSites, sources, screens, waiting };
@@ -1198,13 +1198,13 @@ function contentEdit(draft: SceneDoc, v: SceneView, catalog: RoomCatalog, wire: 
         if (!c.sources[id]) throw unknownSource(id);
       }
       const source = c.sources[id];
-      const assigned: { instance: string; screen: string; view?: string; previous: Show | null }[] = [];
-      const skipped: { instance: string; screen: string; why: string }[] = [];
+      const assigned: { part: string; screen: string; view?: string; previous: Show | null }[] = [];
+      const skipped: { part: string; screen: string; why: string }[] = [];
       let unplaced: string[] = [];
       const put = (screen: string, view?: string) => {
         const shows = c.shows[i.id] ??= {}, previous = shows[screen] ?? null;
         shows[screen] = { source: id, ...(view !== undefined ? { view } : {}) };
-        assigned.push({ instance: i.id, screen, ...(view !== undefined ? { view } : {}), previous });
+        assigned.push({ part: i.id, screen, ...(view !== undefined ? { view } : {}), previous });
       };
       if (source.kind === "app") {
         const found = itemOf(ctx, source);
@@ -1218,7 +1218,7 @@ function contentEdit(draft: SceneDoc, v: SceneView, catalog: RoomCatalog, wire: 
         } else {
           const plan = distribute(screens, views, shownBy.filter(s => s.instance !== i.id).map(s => s.show.view!));
           for (const p of plan.assigned) put(p.screen, p.view);
-          skipped.push(...plan.skipped.map(s => ({ instance: i.id, ...s })));
+          skipped.push(...plan.skipped.map(s => ({ part: i.id, ...s })));
           unplaced = plan.unplaced;
         }
       } else if (source.kind === "page") {
@@ -1242,7 +1242,7 @@ function contentEdit(draft: SceneDoc, v: SceneView, catalog: RoomCatalog, wire: 
         if (show) shows[where.screen] = show; else delete shows[where.screen];
       };
       set(to, x); set(from, y); store(draft, c);
-      return { from: { instance: from.instance.id, screen: from.screen, shows: y ?? null }, to: { instance: to.instance.id, screen: to.screen, shows: x ?? null } };
+      return { from: { part: from.instance.id, screen: from.screen, shows: y ?? null }, to: { part: to.instance.id, screen: to.screen, shows: x ?? null } };
     }
     case "content.clear": {
       if (a.part === undefined && a.source === undefined) throw invalid(a.screen === undefined ? "Give part (and screen), or source." : "A screen needs its part.");
@@ -1258,8 +1258,8 @@ function contentEdit(draft: SceneDoc, v: SceneView, catalog: RoomCatalog, wire: 
       }
       if (a.source !== undefined && !c.sources[a.source]) throw unknownSource(a.source);
       const cleared = allShows(c).filter(s => (instance === undefined || s.instance === instance) && (screen === undefined || s.screen === screen) &&
-        (a.source === undefined || s.show.source === a.source)).map(({ instance, screen }) => ({ instance, screen }));
-      for (const s of cleared) delete c.shows[s.instance][s.screen];
+        (a.source === undefined || s.show.source === a.source)).map(({ instance, screen }) => ({ part: instance, screen }));
+      for (const s of cleared) delete c.shows[s.part][s.screen];
       const removedSources = pruneSources(c); store(draft, c);
       return { cleared, removedSources };
     }
@@ -1290,8 +1290,8 @@ function contentEdit(draft: SceneDoc, v: SceneView, catalog: RoomCatalog, wire: 
       if (a.app !== undefined && !ctx.content.apps.apps.some(x => x.id === a.app)) throw new RoomError("unknown_app", "This installation has no app " + a.app + ".", contentHint);
       const stopped = Object.keys(c.sources).filter(id => { const s = c.sources[id]; return s.kind === "app" && (a.app === undefined || s.app === a.app); });
       if (!stopped.length) throw new RoomError("nothing_to_stop", a.app === undefined ? "The scene runs no simulation." : "The scene runs no simulation of " + a.app + ".", contentHint);
-      const cleared = allShows(c).filter(s => stopped.includes(s.show.source)).map(({ instance, screen }) => ({ instance, screen }));
-      for (const s of cleared) delete c.shows[s.instance][s.screen];
+      const cleared = allShows(c).filter(s => stopped.includes(s.show.source)).map(({ instance, screen }) => ({ part: instance, screen }));
+      for (const s of cleared) delete c.shows[s.part][s.screen];
       for (const id of stopped) delete c.sources[id];
       store(draft, c);
       return { stopped, cleared };
@@ -1328,10 +1328,10 @@ function simulationStart(draft: SceneDoc, v: SceneView, catalog: RoomCatalog, c:
   const run: RunRef = a.join !== undefined ? { name: a.join } : { key: newKey() };
   c.sources[id] = { kind: "app", app: app.id, item: item.id, label: item.label, run };
   const views = item.views.map(v => v.id), has = (v: string | undefined): v is string => v !== undefined && views.includes(v);
-  const layout = new Map<string, { app: string; view: string }>((ctx.content.apps.demo ?? []).map(e => [e.instance + "/" + e.screen, e]));
-  const assigned: { instance: string; screen: string; view: string }[] = [], used = new Set<string>(), free = new Map<string, SurfaceInfo[]>();
+  const layout = new Map<string, { app: string; view: string }>((ctx.content.apps.demo ?? []).map(e => [e.part + "/" + e.screen, e]));
+  const assigned: { part: string; screen: string; view: string }[] = [], used = new Set<string>(), free = new Map<string, SurfaceInfo[]>();
   const put = (instance: string, screen: string, view: string) => {
-    (c.shows[instance] ??= {})[screen] = { source: id, view }; assigned.push({ instance, screen, view }); used.add(view);
+    (c.shows[instance] ??= {})[screen] = { source: id, view }; assigned.push({ part: instance, screen, view }); used.add(view);
   };
   // first the views the screens showed, then the layout's (which may show a view twice, as a desk and the wall), then the rest spread asset by asset
   const screens = v.assets.flatMap(i => orderScreens(surfacesOf(catalog, i)).map(s => ({ i, s, k: i.id + "/" + s.screen })))
@@ -1345,7 +1345,7 @@ function simulationStart(draft: SceneDoc, v: SceneView, catalog: RoomCatalog, c:
   }
   for (const [instance, screens] of free) for (const p of distribute(screens, views, used).assigned) put(instance, p.screen, p.view);
   store(draft, c);
-  const cleared = [...before.keys()].filter(k => !assigned.some(x => x.instance + "/" + x.screen === k)).map(k => { const [instance, screen] = k.split("/"); return { instance: instance!, screen: screen! }; });
+  const cleared = [...before.keys()].filter(k => !assigned.some(x => x.part + "/" + x.screen === k)).map(k => { const [part, screen] = k.split("/"); return { part: part!, screen: screen! }; });
   return { source: id, run: runIdOf(draft, ctx, c.sources[id]), name: runNameOf(draft, c.sources[id]), assigned, cleared };
 }
 
@@ -1754,11 +1754,11 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     const patch = wire.args as Patch, next = structuredClone(effectiveLighting(scene));
     Object.assign(next.ceiling, patch.ceiling ?? {}); Object.assign(next.screens, patch.screens ?? {});
     if (patch.part !== undefined) {
-      const item = getAsset(scene, catalog, patch.part), own = { ...next.instances?.[item.id] } as Record<string, unknown>;
+      const item = getAsset(scene, catalog, patch.part), own = { ...next.parts?.[item.id] } as Record<string, unknown>;
       for (const [k, v] of Object.entries(patch.lamps ?? {})) { if (v === null) delete own[k]; else own[k] = v; }
-      const instances = { ...next.instances };
-      if (Object.keys(own).length) instances[item.id] = own; else delete instances[item.id];
-      if (Object.keys(instances).length) next.instances = instances; else delete next.instances;
+      const parts = { ...next.parts };
+      if (Object.keys(own).length) parts[item.id] = own; else delete parts[item.id];
+      if (Object.keys(parts).length) next.parts = parts; else delete next.parts;
     } else if (patch.lamps) {
       if (patch.lamps.on === null || patch.lamps.intensity === null) throw invalid("Without part, lamps.on and lamps.intensity need values; only colour may be null.");
       Object.assign(next.lamps, patch.lamps);
@@ -1970,7 +1970,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     // A removed or swapped asset keeps its shows: they wait (and come back with Undo).
     if (wire.id === "parts.remove" || wire.id === "parts.swap") {
       const now = dv(), gone = new Set([id, ...((result as { removed?: string[] }).removed ?? [])]);
-      const waiting = waitingShows(now, catalog, readable(now)).filter(w => gone.has(w.instance)).map(({ instance, screen }) => ({ instance, screen }));
+      const waiting = waitingShows(now, catalog, readable(now)).filter(w => gone.has(w.part)).map(({ part, screen }) => ({ part, screen }));
       if (waiting.length) result = { ...(result as object), content: { waiting } };
       const cables = cablingView(now, catalog).waiting;
       if (cables.length) result = { ...(result as object), layer: { cabling: { waiting: cables } } };
@@ -1996,7 +1996,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     before = [priorOf(record.doc, key)];
     (spotOf(draft, i.id)!.part as AssetPart).pose = i.pose;
     validatePeople(dv(), catalog);
-    result = { instance: i };
+    result = { part: i };
   } else throw invalid("Unsupported edit");
   if (isDeepStrictEqual(record.doc, draft)) return reply(result);
   draft.version = record.doc.version + 1;

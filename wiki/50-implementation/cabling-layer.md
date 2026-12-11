@@ -121,8 +121,9 @@ command named in the guide and the Skill. Example, on the small room (template `
 `layer.list` → 24 cables, data tray 2 % and power tray 4 %
 full, one problem (W011, an HDMI cord of 9.1 m); `layer.set` with W011 as `video-hdbaset` → routed in the data tray,
 13.6 m, no problems. On the control-room demo: `layer.list` → 37 cables, six trays 0.4 % to 5.8 % full, one problem
-(W016, an HDMI cord of 8.5 m to the supervisor desk); `layer.set` with W016 as `video-hdbaset` → routed in a data tray,
-11.0 m, no problems (*tested* on the branch, 2026-12-01).
+(W016, an HDMI cord of 8.5 m to the supervisor desk); `layer.set` with W016 as `video-hdbaset` and `via: ["T1"]` →
+routed in T1, 12.7 m, no problems, as the agent guide says; without `via` it runs straight under the raised floor, 11.0 m
+(*tested* on the branch, 2026-12-11; the earlier "11.0 m in a data tray" mixed the two).
 
 ## Checks
 

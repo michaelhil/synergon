@@ -113,7 +113,7 @@ export function createAssessmentPanel({apiRoot,getScene,showMeasurement,stage,sh
   function selection() {
     const f=reply?.report.findings[picked];
     const current=!!reply && !reply.replayed && reply.report.revision===getScene().version;
-    if(active && !viewing.holds())showMeasurement(f?.points && current ? {points:f.points,...(f.roles.eye && f.roles.displayCentre ? {instances:[f.roles.eye.part,f.roles.displayCentre.part] as [string,string]} : {}),label:f.title+(f.nominal===null?"":" · "+metres(f.nominal))} : null);
+    if(active && !viewing.holds())showMeasurement(f?.points && current ? {points:f.points,...(f.roles.eye && f.roles.displayCentre ? {parts:[f.roles.eye.part,f.roles.displayCentre.part] as [string,string]} : {}),label:f.title+(f.nominal===null?"":" · "+metres(f.nominal))} : null);
   }
   function showFindings() {
     results.replaceChildren();if(!reply)return;

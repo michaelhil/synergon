@@ -18,7 +18,6 @@ import { readStored, viewOf } from "./test-stored.ts";
 import { FLOOR, isPerson, lockOrder, type AssetPart, type PersonPart, type SceneConnection, type SceneDoc } from "../shared/scene.ts";
 import type { SceneView, ViewAsset } from "../shared/scene-view.ts";
 import { newRoom, parseRoom, recordOf, sceneView, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
-import type { TreePrior } from "./scene-edit.ts";
 
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
 type Catalogue = Pick<Library, "catalog">;
