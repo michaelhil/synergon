@@ -2,7 +2,7 @@
 // lower limit (roomMinimum). Where they replace arithmetic of the release before step 5, they are compared with it.
 import { describe, expect, test } from "bun:test";
 import raw from "../assets/manikin/params/runtime-scene.toml";
-import { outlineOutside, openingSpan, resizeRoom, ROOM_RULES, roomMinimum, roomShape, ruleThickness, shapeProblems, shapeRuns, wallRuns, type XY } from "./room-shape.ts";
+import { outlineOutside, openingSpan, resizeRoom, ROOM_RULES, roomMinimum, roomShape, ruleThickness, shapeProblems, shapeRuns, wallRunOn, wallRuns, type XY } from "./room-shape.ts";
 import { stripRuntime } from "./runtime-params.ts";
 import { openingDecision } from "./room-design.ts";
 import type { OpeningPart, RoomPart } from "./scene.ts";
@@ -54,6 +54,25 @@ describe("roomShape", () => {
     expect(s.walls.map(w => [w.thickness, w.by])).toEqual([[0.2, "room"], [0.5, "wall"], [0.2, "room"], [0.2, "room"]]);
     const want = [[-0.2, -0.2], [8.5, -0.2], [8.5, 6.2], [-0.2, 6.2]];
     s.outer.forEach((p, k) => { expect(p[0]).toBeCloseTo(want[k]![0]!, 12); expect(p[1]).toBeCloseTo(want[k]![1]!, 12); });
+  });
+  test("each wall runs on to the mitred corner of its outer face; with one thickness, by today's t·tan(θ/2) bit for bit", () => {
+    // one thickness: the demo's outline and the box, as the 3D walls were drawn before step 5
+    for (const room of [box(), outlined()]) {
+      const s = roomShape(room), n = s.walls.length, t = ruleThickness(room);
+      const turn = (a: XY, b: XY) => Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]);
+      s.walls.forEach((w, i) => expect(wallRunOn(s.walls, i)).toEqual([Math.max(0, t * Math.tan(turn(s.walls[(i + n - 1) % n]!.along, w.along) / 2)), Math.max(0, t * Math.tan(turn(w.along, s.walls[(i + 1) % n]!.along) / 2))]));
+    }
+    // each wall its own thickness: the outer face's ends are the outline's mitred corners (where the run-on is not 0)
+    const r = outlined();
+    [0.1, 0.3, 0.15, 0.05, 0.2, 0.25, 0.12, 0.4].forEach((thickness, k) => { r.parts[`wall-${k}`] = { kind: "wall", thickness }; });
+    const s = roomShape(r), n = s.walls.length;
+    s.walls.forEach((w, i) => {
+      const [before, after] = wallRunOn(s.walls, i), face = (along: number): XY => [w.a[0] + w.along[0] * along - w.inward[0] * w.thickness, w.a[1] + w.along[1] * along - w.inward[1] * w.thickness];
+      for (const [run, at, corner] of [[before, -before, s.outer[i]!], [after, w.length + after, s.outer[(i + 1) % n]!]] as const) {
+        if (!(run > 0)) continue;
+        const p = face(at); expect(p[0]).toBeCloseTo(corner[0], 12); expect(p[1]).toBeCloseTo(corner[1], 12);
+      }
+    });
   });
   test("set heights and sills, and a door as wide as double_door drawn with two leaves", () => {
     const r = box();

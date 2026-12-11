@@ -202,6 +202,16 @@ export function roomShape(room: RoomPart, rules: RoomRules = ROOM_RULES): RoomSh
   }
   return { walls, openings, outer: outlineOutside(room, walls.map(w => w.thickness)) };
 }
+/** How far a wall runs on past its first and its second corner so that its outer face meets each neighbour's (the mitred
+ *  corner of RoomShape.outer): with the turn θ at the corner and the thicknesses t (this wall) and u (the neighbour),
+ *  t·tan(θ/2) + (u − t)/sin θ along the wall; none at a corner that turns inward. Neighbours of equal thickness give
+ *  t·tan(θ/2) exactly, the arithmetic one thickness for every wall has always been drawn with. */
+export function wallRunOn(walls: readonly ShapeWall[], index: number): [number, number] {
+  const n = walls.length, w = walls[index]!, prev = walls[(index + n - 1) % n]!, next = walls[(index + 1) % n]!, t = w.thickness;
+  const turn = (a: RoomWall, b: RoomWall) => Math.atan2(a.along[0] * b.along[1] - a.along[1] * b.along[0], a.along[0] * b.along[0] + a.along[1] * b.along[1]);
+  const runOn = (theta: number, u: number) => Math.max(0, t * Math.tan(theta / 2) + (u === t ? 0 : (u - t) / Math.sin(theta)));
+  return [runOn(turn(prev, w), prev.thickness), runOn(turn(w, next), next.thickness)];
+}
 /** The stretches of a wall between its openings, as from…to along it. */
 export function shapeRuns(shape: Pick<RoomShape, "openings">, wall: Pick<RoomWall, "index" | "length">, rules: RoomRules = ROOM_RULES): [number, number][] {
   return runsBetween(shape.openings.filter(o => o.wall.index === wall.index), wall.length, rules.fit_tolerance);

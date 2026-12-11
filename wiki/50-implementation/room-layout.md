@@ -41,6 +41,14 @@ wall is cut away while the camera is on its outer side, as before for four walls
 Ceiling lights that would hang over a cut-off corner of the box are left out. The door's lintel is at most 2.4 m up
 (before: 82 % of the room height; nothing changes for rooms up to 2.9 m high).
 
+**Wall thickness, heights and sills (step 5).** Each wall is drawn with its own thickness: its own value, else the room's
+one value, else the rule `min(0.10 m, 0.018 × the shorter side of the box)`. The slab's outer outline takes one offset per
+wall, each corner where two walls' outer faces meet, and each wall runs on to that corner (`wallRunOn` in
+`shared/room-shape.ts`); with one thickness for every wall the drawing is the one before step 5, number for number. Each
+door and window is drawn with its own height and sill, by the rule while none is set (`[room]` in
+`assets/manikin/params/runtime-scene.toml`, the records of these rules with their evidence); a window's frame is a share
+of its own wall's thickness.
+
 **In the room panel** a room with an outline reads, for example, "8 walls · width and depth are the outline's box and
 scale it". **Walls, doors and windows** sets every wall's thickness at once and lists each wall that has openings: its own thickness and each door and window (from its wall's left end seen from inside, width, height and, for a window, sill). Thickness, height and sill read "by rule" until set and go back to the rule with one button. **Add door** and **Add window** put a new one on the chosen wall, in the middle of its longest free stretch, as wide as a new room's; any opening can be removed but the last door. **The outline's
 corners cannot be dragged or typed in the panel yet**: an outline is set with `room.set`, by an agent or on the command

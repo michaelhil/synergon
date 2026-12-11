@@ -14,7 +14,7 @@ const CEILING_CANDELA = LIGHTING.ceiling.candela;
 const DAY = LIGHTING.daylight, LIT = LIGHTING.lighting_view;
 /** The most real light sources a ceiling grid uses; a denser grid is approximated (see buildCeiling). */
 const MAX_CEILING_LIGHTS = 12;
-import { insideRoom, outlineOutside, roomChords, ROOM_RULES, shapeRuns, type RoomWall } from "../../shared/room-shape.ts";
+import { insideRoom, outlineOutside, roomChords, ROOM_RULES, shapeRuns, wallRunOn, type RoomWall } from "../../shared/room-shape.ts";
 import type { SceneView } from "../../shared/scene-view.ts";
 import { roomPoint, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
 import type { CameraPreset, OrbitCamera, RoomViewLink } from "./room-camera-state.ts";
@@ -990,7 +990,7 @@ export class RoomOrbit {
     const {width:w, depth:d, height:h} = r;
     const longest = Math.max(w,d,h);
     // Each wall's thickness, and each opening's sill and head, are the scene's or by the rule (roomShape, runtime-scene.toml [room]).
-    const R = ROOM_RULES, walls = v.walls, n = walls.length;
+    const R = ROOM_RULES, walls = v.walls;
     const base = 0xd5d6ce, plaster=0xb8c1bd, trim=0x899b96;
     // the floor slab under the room and its walls: the outline grown by each wall's thickness, the corners mitred
     const shape = new THREE.Shape(outlineOutside(r, walls.map(w => w.thickness)).map(([x,y]) => new THREE.Vector2(x,y)));
@@ -1011,12 +1011,8 @@ export class RoomOrbit {
       const g = new THREE.Group();
       g.position.copy(world([wall.a[0], wall.a[1], 0])); g.rotation.y = Math.atan2(wall.along[1], wall.along[0]);
       this.wallGroups.push({ wall, group: g }); this.room.add(g);
-      // the outer corners are closed by running each wall on to where its outer face meets its neighbour's: with the turn θ
-      // at a corner and thicknesses t (this wall) and u (the neighbour), t·tan(θ/2) + (u − t)/sin θ along the wall
-      const t = wall.thickness, turn = (a: RoomWall, b: RoomWall) => Math.atan2(a.along[0] * b.along[1] - a.along[1] * b.along[0], a.along[0] * b.along[0] + a.along[1] * b.along[1]);
-      const runOn = (theta: number, u: number) => Math.max(0, t * Math.tan(theta / 2) + (u === t ? 0 : (u - t) / Math.sin(theta)));
-      const prev = walls[(wall.index + n - 1) % n]!, next = walls[(wall.index + 1) % n]!;
-      const before = runOn(turn(prev, wall), prev.thickness), after = runOn(turn(wall, next), next.thickness);
+      // the outer corners are closed by running each wall on to where its outer face meets its neighbour's (wallRunOn)
+      const t = wall.thickness, [before, after] = wallRunOn(walls, wall.index);
       for (const [from, to] of shapeRuns(v, wall)) part(g, from < R.fit_tolerance ? -before : from, to > wall.length - R.fit_tolerance ? wall.length + after : to, 0, h, plaster, 0, t);
       for (const o of v.openings) {
         if (o.wall.index !== wall.index) continue;

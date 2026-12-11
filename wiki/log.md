@@ -2816,3 +2816,9 @@ go; then `bun run deploy --stored --copy-removed`.
   each door and window with its place from the wall's left end seen from inside, its width, height and sill; what is not
   set reads "by rule", with a way back to the rule; **Add door** and **Add window** on a chosen wall; any opening can be
   removed but the last door ([room layout](50-implementation/room-layout.md)).
+
+## 2026-12-11 · Component library step 5: each wall its own thickness in 3D (on the branch, not released)
+
+- The 3D view draws each wall with its own thickness (its own, else the room's, else the rule), the corners mitred
+  where two walls' outer faces meet; with one thickness for every wall the picture is the one before, number for number.
+  Each door and window takes its own height and sill ([room layout](50-implementation/room-layout.md)).
