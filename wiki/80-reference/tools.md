@@ -2,7 +2,7 @@
 title: Tool reference
 tldr: Every command of the project (build, check, render, serve, rig, dist, wiki, deploy; the deploy tests; the setup script; the independent model reader) with its options, outputs and typical run time, plus the asset renderer's options, the build folders and where every output goes.
 status: living
-updated: 2026-12-01
+updated: 2026-12-11
 tags: [reference, tools, commands, viewer, agents]
 ---
 
@@ -39,7 +39,7 @@ fit together is in [the pipeline](../40-method/pipeline.md).
 | `bun run build` | parameters + spec + component code → model file and description file | `--only <group>[,<group>]` builds only those groups' meshes (the frame tree stays complete); `--build <name>`; `--asset <id>` (default `rig-b`); `--out <dir>`; `--quiet`; `--no-timeline` | `assets/rig-b/params/*.toml`, `spec/rig.toml`, `src/*.ts` → `assets/rig-b/build/rig-b.glb` and `rig-b.manifest.json` | full 0.19 s (0.12–0.32 and one of 0.79; 42 runs); `--only` 0.12 s (0.09–0.38, 62 runs); a failing build stops in 0.03–0.21 s naming the component and the reason |
 | `bun run check` | full build, then every check; exit code 1 if one fails | `--fast` skips the checks that need the browser and `dist/`; `--build <name>`; `--asset <id>`; `--no-wait` (end with code 75 instead of waiting for another check on this Mac) | build → `dist/`, printed `ok` / `warn` / `FAIL` lines and a receipt in `work/check-receipts/` ([the gate](../40-method/checks.md#the-gate-around-the-checks-2026-12-02)) | 2026-12-02: about 9 min; `--fast` about 3.5 min (2026-11-23: 4.2 s and 2.1 s) |
 | `bun run render` | drives the asset renderer headless and writes images | `--set <set>[,<set>]` (below; default `sheet`); `--only <group or id>[,…]`; `--fit <group or id>[,…]`; `--cam <photo>[,…]`; `--pose J_x:val,…`; `--mode ids\|class`; `--out <dir>`; `--build <name>`; `--viewer <dir>`; `--photos <dir>` (use masked photos) | current build → PNG or JPEG files (see "Where outputs go") | per set, below; browser start 0.38 s (0.26–2.47, 144 runs) |
-| `bun run serve` | the local installation: homepage, scene editor, project pages and the scene API over one folder of projects | `--port <n>` (default 4173); `--data <dir>` (default `work/room-layout`); `--empty-library` | — | starts in about 3 s |
+| `bun run serve` | the local installation: homepage, scene editor, project pages and the scene API over one folder of projects | `--port <n>` (default 4173); `--data <dir>` (default `work/synergon-data`; the store is its `scene-1`); `--empty-library` | — | starts in about 3 s |
 | `bun tools/serve.ts` | the asset renderer's server, by hand: one built asset on a plain stage to turn round; also `/private/` and `/work/` for local work, to this machine's own host names only | `--port <n>` (default 4173); `--build <name>`; `--asset <id>`; `--viewer <dir>` | — | starts in 0.2 s |
 | `bun run rig` | runs one command on a scene and prints the JSON reply | `<command> '<json>'`; `--scene <link or id>`; `--server <url>` | — | under a second |
 | `bun run dist` | assembles the self-contained deployable folder and verifies it | `--out <dir>` (default `dist`); `--no-verify` | → `dist/index.html`, the page's scripts and styles, `server/`, `asset/rig-b.glb`, `asset/rig-b.manifest.json`, `wiki/`, `version.json`; then served from the site root and loaded in headless Chromium: every request must succeed, no console error | 0.5 s (0.03–0.80, 6 runs, before the wiki was included); 1.3 s with the wiki (1 successful run: 124 files, 17.0 MB) |
@@ -137,7 +137,7 @@ one agent's file can still stop another agent's build (it happened; see
 | Anything containing photo pixels (matched outlines, blends, side-by-sides from the originals) | `private/renders/matched/` | never |
 | Masked photo comparisons and model images for the wiki | `wiki/img/matched/`, `wiki/img/model/` | yes |
 | Deployable folder (with `server/server.js`, the server bundled into one file, never served) | `dist/` | no |
-| The projects of `bun run serve` | `work/room-layout/` (`--data <dir>` elsewhere) | no |
+| The projects of `bun run serve` | `work/synergon-data/scene-1/` (`--data <dir>` elsewhere; `work/room-layout/`, the store before rooms were made of parts, is never opened) | no |
 | Timeline of tool runs | `work/timeline.jsonl` | no |
 | Wiki site | `dist/wiki/` | no |
 
