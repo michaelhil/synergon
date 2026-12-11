@@ -89,7 +89,7 @@ export class ShaderQueue {
   /** The room stands in the first look, or that is fading. */
   get early() { return this.standing || !!this.veil; }
   get missing() { return !!this.out || !!this.bodies || this.standing || !!this.veil; }
-  /** The room's instances some part of which the last drawing left out. */
+  /** The room's assets some part of which the last drawing left out. */
   readonly absent = new Set<string>();
 
   /** The first look's program and the one of the room's shadows, asked for before the scene has arrived. Resolves when they are there:

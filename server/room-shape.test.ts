@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { insideRoom, openingProblem, openingSpan, outlineOutside, outlineProblem, roomArea, roomChords, roomOutline, roomWalls, scaleOutline, wallRuns, type XY } from "../shared/room-shape.ts";
 import { doorClearance } from "../shared/room-geometry.ts";
-import type { RoomDimensions, RoomInstance, RoomRelease } from "../shared/room.ts";
+import type { RoomDimensions, AssetPlace, RoomRelease } from "../shared/room.ts";
 
 const rect: RoomDimensions = { width: 8, depth: 6, height: 2.8, door: { offset: 1, width: 1.2 }, window: { offset: 0.65, width: 2 } };
 // the control room's outline: eight walls, the door in the middle of the rear wall
@@ -78,7 +78,7 @@ describe("the doorway's clearance on any wall", () => {
   const release = { id: "box@1#x", footprint: { min: [-0.5, -0.5], max: [0.5, 0.5] } } as unknown as RoomRelease;
   // the room's door and one box standing at x, y
   const scene = (room: RoomDimensions, x: number, y: number) => ({ door: openingSpan(room, "door")!,
-    assets: [{ id: "a", label: "A", release: release.id, x, y, yaw: 0, pose: {} }] as RoomInstance[] });
+    assets: [{ id: "a", label: "A", release: release.id, x, y, yaw: 0, pose: {} }] as AssetPlace[] });
   test("on a rectangle's south wall it is what it always was", () => {
     const s = scene(rect, 1.6, 2), c = doorClearance(s.door, s.assets, s.assets[0]!, [release]);
     expect(c.metres).toBeCloseTo(1.5, 9); expect(c.opening.metres).toBeCloseTo(1.2, 9);

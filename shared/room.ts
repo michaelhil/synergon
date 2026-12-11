@@ -30,7 +30,8 @@ export interface RoomDimensions {
   /** The room's outline when it is not the rectangle: its corners [x, y] counter-clockwise (shared/room-shape.ts). */
   outline?: [number, number][];
 }
-export interface RoomInstance {
+/** A placed asset in room coordinates: its part id, label, release, position, yaw and joint pose. */
+export interface AssetPlace {
   id: string;
   label: string;
   release: string;
@@ -45,7 +46,7 @@ export interface StandAims { look?: RoomTarget; left_hand?: StandHand; right_han
 export interface StandPoints { look?: RoomPoint; left?: RoomPoint; right?: RoomPoint }
 /** A person standing on the room floor at x, y (east, north metres) facing heading (degrees, the yaw sense: 0 east, 90 north).
  *  release: the installed station release whose person package draws and measures this person (a dependency like an
- *  instance's release). */
+ *  asset's release). */
 export interface StandSpot { x: number; y: number; heading: number; release: string; aims?: StandAims }
 /** A hand of a person seated in a plain chair: on its armrest pad, in the lap, resting palm down on a member of a placed
  *  asset (a desk's keyboard or worktop), or pointing at or touching one. Without an aim it rests on the desk the chair stands
@@ -56,18 +57,18 @@ export interface SitAims { look?: RoomTarget; left_hand?: SitHand; right_hand?: 
  *  release whose person package draws and measures this person, as a standing person's. Its aims name members of other
  *  placed assets (and, for the gaze, people); the chair binding gets them resolved to points (shared/room-sit.ts). */
 export interface SitSpot { release: string; aims?: SitAims }
-/** One person of a scene: seated at a station (seat: its instance id; state.aims are that station's member ids), seated in
- *  a plain chair (seat: the chair's instance id, and sit), or standing (stand; state.posture "standing"). Exactly one of
+/** One person of a scene: seated at a station (seat: its part id; state.aims are that station's member ids), seated in
+ *  a plain chair (seat: the chair's part id, and sit), or standing (stand; state.posture "standing"). Exactly one of
  *  seat and stand; sit exactly when the seat is a chair. */
 export interface RoomPerson { id: string; label: string; seat?: string; sit?: SitSpot; stand?: StandSpot; state: PersonState }
 export const STANDING = "standing";
 /** The posture of a person seated in a plain chair. */
 export const SEATED = "seated";
-/** The viewer's selection of a standing person (as an instance id in its selection callbacks): this prefix and the id. */
+/** The viewer's selection of a standing person (as a part id in its selection callbacks): this prefix and the id. */
 export const PERSON_SELECTION = "@person/";
 export const PERSON_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 /** The person seated at a station, if any. */
-export const seatedAt = (scene: Pick<RoomScene, "people">, instance: string) => scene.people.find(p => p.seat === instance);
+export const seatedAt = (scene: { people: readonly RoomPerson[] }, part: string) => scene.people.find(p => p.seat === part);
 /** The exact builds a scene depends on: its assets', and those whose person packages draw its standing people and its
  *  people on chairs. */
 export function sceneReleases(assets: readonly { release: string }[], people: readonly RoomPerson[] = []): string[] {
@@ -79,7 +80,7 @@ export interface RoomScene {
   name: string;
   version: number;
   room: RoomDimensions;
-  instances: RoomInstance[];
+  instances: AssetPlace[];
   /** The people in the scene, seated at stations or standing on the floor (at most ROOM_PEOPLE_MAX). */
   people: RoomPerson[];
   /** The scene's artificial lighting; absent means DEFAULT_LIGHTING. Changed with lighting.set (people, agents, simulations). */
@@ -110,7 +111,7 @@ export const DEFAULT_LIGHTING: RoomLighting = {
 };
 export const LIGHTING_LIMITS = { count: [1, 8], intensity: [0, 3], spread: [0, 1], cct: [2200, 8000], height: 1.5 } as const;
 /** The scene's lighting with every field present. */
-export function effectiveLighting(scene: Pick<RoomScene, "lighting">): RoomLighting {
+export function effectiveLighting(scene: { lighting?: RoomLighting }): RoomLighting {
   const l = scene.lighting;
   return { ceiling: { ...DEFAULT_LIGHTING.ceiling, ...l?.ceiling }, screens: { ...DEFAULT_LIGHTING.screens, ...l?.screens },
     lamps: { ...DEFAULT_LIGHTING.lamps, ...l?.lamps }, ...(l?.parts ? { parts: l.parts } : {}) };
@@ -209,35 +210,35 @@ export interface RoomCatalog {
   transfer?: ProjectTransfer;
   releases: RoomRelease[];
   /** Positions in the posed asset frame measured from its declared floor anchor. */
-  point(instance: RoomInstance, member: string): RoomPoint;
-  jointAxesInRoom?(instance: RoomInstance, joints: RoomJoint[]): Record<string,RoomPoint>;
-  /** The person packages of a release that has them (a station's): `instance` needs only its release. */
-  configureOperator?(instance:Pick<RoomInstance,"release">, prior:PersonState, patch:OperatorPatch):PersonState;
-  operatorOptions?(instance:Pick<RoomInstance,"release">, state:PersonState):OperatorOptions;
-  defaultPerson?(instance: Pick<RoomInstance,"release">): PersonState;
+  point(asset: AssetPlace, member: string): RoomPoint;
+  jointAxesInRoom?(asset: AssetPlace, joints: RoomJoint[]): Record<string,RoomPoint>;
+  /** The person packages of a release that has them (a station's): `asset` needs only its release. */
+  configureOperator?(asset:Pick<AssetPlace,"release">, prior:PersonState, patch:OperatorPatch):PersonState;
+  operatorOptions?(asset:Pick<AssetPlace,"release">, state:PersonState):OperatorOptions;
+  defaultPerson?(asset: Pick<AssetPlace,"release">): PersonState;
   /** The seated person's eyes' midpoint in the posed asset frame (from its floor anchor). */
-  eye?(instance: RoomInstance, state: PersonState): RoomPoint;
+  eye?(asset: AssetPlace, state: PersonState): RoomPoint;
   /** The eyes' midpoint of a person seated in a plain chair, in the posed asset frame of the chair (from its floor anchor).
    *  release: the release whose person packages measure the person; around: the scene around the chair, resolved
    *  (shared/room-sit.ts sitAround). */
-  chairEye?(chair: RoomInstance, release: string, state: PersonState, around: ChairAround): RoomPoint;
+  chairEye?(chair: AssetPlace, release: string, state: PersonState, around: ChairAround): RoomPoint;
   /** The numbers of person.report (shared/person-report.ts) for a person seated at a station, in a task chair or standing. */
-  stationReport?(instance: RoomInstance, state: PersonState): StationReport;
-  chairSeat?(chair: RoomInstance, release: string, state: PersonState, around: ChairAround): ChairSeat;
+  stationReport?(asset: AssetPlace, state: PersonState): StationReport;
+  chairSeat?(chair: AssetPlace, release: string, state: PersonState, around: ChairAround): ChairSeat;
   standReport?(spot: StandSpot, state: PersonState, targets: StandPoints): StandReport;
   /** A release's description file and node tree, and its floor anchor (shared/room-sit.ts reads posed frames from them). */
-  asset?(instance: Pick<RoomInstance, "release">): { manifest: Manifest; nodes: KNode[]; anchor: RoomPoint; roles?: readonly string[] } | undefined;
+  asset?(placed: Pick<AssetPlace, "release">): { manifest: Manifest; nodes: KNode[]; anchor: RoomPoint; roles?: readonly string[] } | undefined;
   /** A standing person's eyes' midpoint in the room, its look and pointing targets given as room points. */
   standEye?(spot: StandSpot, state: PersonState, targets: StandPoints): RoomPoint;
   /** The release's S_ screens with their posed size, flatness and facing (live screen content). */
-  surfaces?(instance: RoomInstance): SurfaceInfo[];
+  surfaces?(asset: AssetPlace): SurfaceInfo[];
   /** A member's posed frame axes (its x, y and z) as unit vectors in the room frame. A screen's sheet lies in its y–z
    *  plane and faces −x. */
-  axes?(instance: RoomInstance, member: string): [RoomPoint, RoomPoint, RoomPoint];
+  axes?(asset: AssetPlace, member: string): [RoomPoint, RoomPoint, RoomPoint];
   /** A survey measure of a person's body from its package's shape model (for example eyeheightsitting, millimetres). */
-  bodyMeasure?(instance: Pick<RoomInstance,"release">, state: PersonState, measure: string): number | undefined;
+  bodyMeasure?(asset: Pick<AssetPlace,"release">, state: PersonState, measure: string): number | undefined;
   /** A parameter record of the release's description file: its class, unit and stated range (null: none stated). */
-  parameter?(instance: Pick<RoomInstance,"release">, key: string): { class: string; unit: string; range: number | null } | undefined;
+  parameter?(asset: Pick<AssetPlace,"release">, key: string): { class: string; unit: string; range: number | null } | undefined;
 }
 
 /** A vector of a placed asset's frame in the room: the package's placement arithmetic (compose), turned by yaw. A zero comes
@@ -246,6 +247,6 @@ export function roomVector(yaw:number, local:RoomPoint): RoomPoint {
   return compose({ pos: [0, 0, 0], turn: yaw }, { pos: local }).pos as RoomPoint;
 }
 /** A point of a placed asset's frame in the room: the package's compose, bit for bit the formula before step 5. */
-export function roomPoint(instance: Pick<RoomInstance, "x" | "y" | "yaw">, local: RoomPoint): RoomPoint {
-  return compose({ pos: [instance.x, instance.y, 0], turn: instance.yaw }, { pos: local }).pos as RoomPoint;
+export function roomPoint(asset: Pick<AssetPlace, "x" | "y" | "yaw">, local: RoomPoint): RoomPoint {
+  return compose({ pos: [asset.x, asset.y, 0], turn: asset.yaw }, { pos: local }).pos as RoomPoint;
 }

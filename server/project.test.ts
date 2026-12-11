@@ -353,8 +353,8 @@ test("offline copy replays a saved operator assessment and preserves its indepen
   });
   await source.run("save", { project: p.id, scene: scene.id, name: "Seated operator" });
   for (const p of (await source.room(scene.id, "state", {})).placed.people) await source.room(scene.id, "person.remove", { person: p.id });
-  for (const instance of ["station-a", "station-b", "display-a", "wall-display"])
-    await source.room(scene.id, "parts.remove", { part: instance });
+  for (const part of ["station-a", "station-b", "display-a", "wall-display"])
+    await source.room(scene.id, "parts.remove", { part });
   const pkg = await source.run("export", { project: p.id });
   const receiver = installation("assessed-after", createRoomLibrary({ roles }));
   const received = (await receiver.run("import", { package: pkg })).project;

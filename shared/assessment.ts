@@ -60,14 +60,14 @@ export function bindScene(scene:SceneView,catalog:RoomCatalog):Binding[] {
   // (a person in a task chair is not such a reader: this measurement solves the operating posture of a station's seat)
   const first = scene.people.find(p=>p.seat!==undefined && !p.sit), eye = first ? {part:first.seat!,member:"eye"} : null;
   const bindings:Binding[] = [];
-  for (const instance of scene.assets) {
-    const release = catalog.releases.find(r=>r.id===instance.release);
+  for (const asset of scene.assets) {
+    const release = catalog.releases.find(r=>r.id===asset.release);
     const member = release && displayCentre(release);
     if (!member) continue;
-    const roles:Record<string,RoomRef> = {displayCentre:{part:instance.id,member}};
-    const own = scene.people.find(p=>p.seat===instance.id);
-    if (own) roles.eye={part:instance.id,member:"eye"}; else if (eye) roles.eye=eye;
-    bindings.push({id:"reading/"+instance.id,measure:"eye-display",roles});
+    const roles:Record<string,RoomRef> = {displayCentre:{part:asset.id,member}};
+    const own = scene.people.find(p=>p.seat===asset.id);
+    if (own) roles.eye={part:asset.id,member:"eye"}; else if (eye) roles.eye=eye;
+    bindings.push({id:"reading/"+asset.id,measure:"eye-display",roles});
   }
   if (!bindings.length) bindings.push({id:"reading/unbound",measure:"eye-display",roles:eye?{eye}:{}});
   bindings.push({id:"door/threshold",measure:"door-opening",roles:{threshold:{part:"room",member:"door.threshold"}}});

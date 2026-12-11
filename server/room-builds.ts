@@ -20,10 +20,10 @@ import { AIM_LIMBS, AIM_TARGETS } from "../shared/person-aims.ts";
 import { limitViolation, type JointValue } from "../shared/pose.ts";
 import { portOf } from "../shared/room-cabling.ts";
 import { contentShapeOk } from "../shared/room-content.ts";
-import { editionOf, SEATED, STANDING, type RoomCatalog, type RoomInstance, type RoomPerson, type RoomRelease } from "../shared/room.ts";
+import { editionOf, SEATED, STANDING, type RoomCatalog, type AssetPlace, type RoomPerson, type RoomRelease } from "../shared/room.ts";
 import { isAsset, isPerson, lockOrder, plain, type SceneDoc, type ScenePart } from "../shared/scene.ts";
 import { view } from "../shared/scene-view.ts";
-import { draftView, HISTORY_CLEARED, recordOf, ROOM_HISTORY, RoomError, validateInstance, validatePeople, type RoomRecord } from "./room-model.ts";
+import { draftView, HISTORY_CLEARED, recordOf, ROOM_HISTORY, RoomError, validateAsset, validatePeople, type RoomRecord } from "./room-model.ts";
 import { lockBuild } from "./scene-lock.ts";
 import { spotOf } from "./scene-edit.ts";
 
@@ -119,8 +119,8 @@ function heldNames(doc: SceneDoc): Map<string, { kind: Named; name: string }[]> 
 const renamedBy = (renames: Map<string, Renames>): Rename => (part, kind, name) => renames.get(part)?.[kind].get(name) ?? name;
 
 /** Joint settings on the new build: one it lacks or takes in another form refuses the follow; a value beyond a limit is set to it. */
-function fitPose(pose: RoomInstance["pose"], release: RoomRelease, what: string, count: Counts): RoomInstance["pose"] {
-  const out: RoomInstance["pose"] = {};
+function fitPose(pose: AssetPlace["pose"], release: RoomRelease, what: string, count: Counts): AssetPlace["pose"] {
+  const out: AssetPlace["pose"] = {};
   for (const [id, value] of Object.entries(pose)) {
     const j = release.joints.find(x => x.id === id);
     if (!j) throw stays(what + ": the current build has no " + id);
@@ -137,7 +137,7 @@ function fitPose(pose: RoomInstance["pose"], release: RoomRelease, what: string,
 /** One placed asset followed: on its new build, its pose under the new names and limits. `own`: what heldFollow found of the
  *  other names the scene holds of it (how many are renamed, which are gone); the follow is asked here for the adjustments
  *  only. The same object when it stays. Throws `stays` with what is gone. */
-function followInstance(i: RoomInstance, catalog: RoomCatalog, pins: Pin[], own: { renamed: number; gone: string[] } | undefined, count: Counts): RoomInstance {
+function followAsset(i: AssetPlace, catalog: RoomCatalog, pins: Pin[], own: { renamed: number; gone: string[] } | undefined, count: Counts): AssetPlace {
   const step = stepOf(i.release, catalog, pins);
   if (!step) throw stays(i.id + ": " + editionOf(i.release) + " is not shipped any more");
   if (!step.from) throw stays(i.id + ": no release of " + i.release + " is recorded here");
@@ -146,7 +146,7 @@ function followInstance(i: RoomInstance, catalog: RoomCatalog, pins: Pin[], own:
   const f = follow(step.from, step.to, { values }), refused = [...own?.gone ?? [], ...f.refused];
   if (refused.length) throw stays(i.id + ": " + refused.slice(0, 5).join(", "));
   count.renamed += (own?.renamed ?? 0) + f.counts.renamed;
-  const now = (n: string) => f.renamed["property:" + n] ?? n, pose: RoomInstance["pose"] = {};
+  const now = (n: string) => f.renamed["property:" + n] ?? n, pose: AssetPlace["pose"] = {};
   for (const [id, v] of Object.entries(i.pose)) {
     if (!Array.isArray(v)) { pose[now(id)] = v; continue; }
     const parts = BALL.map(b => now(id + "." + b)), joint = parts[0]!.slice(0, -".roll".length);
@@ -197,7 +197,7 @@ export function followDoc(doc: SceneDoc, catalog: RoomCatalog): { doc: SceneDoc;
   const held = heldFollow(doc, catalog);
   const count = zero(), find: Find = pin => catalog.releases.find(r => r.id === pin), editions = catalog.editions, pins = doc.lock, buildOf = lockBuild(editions);
   const v = view(doc, buildOf);
-  const steps = v.assets.map(a => followInstance(a, catalog, pins, held.own.get(a.id), count)), renames = held.renames;
+  const steps = v.assets.map(a => followAsset(a, catalog, pins, held.own.get(a.id), count)), renames = held.renames;
   // the lock: each entry on the release its edition ships now, kept when its build and its release stay
   const lock = pins.map(p => {
     const build = buildOf(p), step = build && stepOf(build, catalog, pins);
@@ -232,7 +232,7 @@ export function followDoc(doc: SceneDoc, catalog: RoomCatalog): { doc: SceneDoc;
   }
   // The rules every edit is held to. The people are not solved here: one solve takes up to a second on a cold server, and the
   // current packages are the ones every other person is drawn from.
-  try { const f = draftView(d, editions); for (const i of f.assets) validateInstance(f, catalog, i); validatePeople(f, catalog); }
+  try { const f = draftView(d, editions); for (const i of f.assets) validateAsset(f, catalog, i); validatePeople(f, catalog); }
   catch (e) { throw stays(e instanceof Error ? e.message : String(e)); }
   return { doc: d, counts: count, ids };
 }

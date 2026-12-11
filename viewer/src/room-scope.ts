@@ -4,7 +4,7 @@ import type { SceneView } from "../../shared/scene-view.ts";
 import { h } from "./dom.ts";
 import { action, iconAction, icon } from "./room-controls.ts";
 
-export function roomScope(open:(instance:string | null)=>Promise<void>) {
+export function roomScope(open:(part:string | null)=>Promise<void>) {
   const name=h("span",null,"Whole scene");
   const heading=h("h2","rm-view-title",name,icon("chevron"));
   const summary=h("summary","rm-scope-trigger",heading);

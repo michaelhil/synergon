@@ -1,4 +1,4 @@
-import { seatedAt, type RoomInstance, type RoomPerson, type RoomRelease, type RoomTarget } from "../../shared/room.ts";
+import { seatedAt, type AssetPlace, type RoomPerson, type RoomRelease, type RoomTarget } from "../../shared/room.ts";
 import type { SceneView } from "../../shared/scene-view.ts";
 import type { OperatorOptions } from "../../shared/room-person.ts";
 import type { SliderSpec } from "./room-slider.ts";
@@ -29,7 +29,7 @@ function choices(c:Context,who:Record<string,string>,sex:string,style:string) {
 }
 const asChoices=(values:string[])=>values.map(value=>({value,label:value}));
 /** The Seated operator section of a station's card: the person seated there, or a button that seats one. */
-export function roomOperatorControls(c:Context&{item:RoomInstance;release:RoomRelease}) {
+export function roomOperatorControls(c:Context&{item:AssetPlace;release:RoomRelease}) {
   const {item,scene,write,details}=c,person=seatedAt(scene,item.id);
   if(!person) {
     // a station seats its operator; a plain chair seats a person drawn from an installed station's person package

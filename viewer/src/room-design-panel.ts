@@ -33,7 +33,7 @@ export interface DesignPanelHost {
   /** The whole scene (every object, whatever layers are shown). */
   scene(): SceneView;
   releases(): readonly RoomRelease[];
-  /** The object picked now: an instance id, ROOM_OBJECT (nothing, or the room) or null (a person). */
+  /** The object picked now: a part id, ROOM_OBJECT (nothing, or the room) or null (a person). */
   picked(): string | null;
   /** The one asset the views show (null: the whole scene). */
   focused(): string | null;

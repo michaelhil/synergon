@@ -57,7 +57,7 @@ afterEach(() => {
 });
 
 describe("room workspace", () => {
-  test("first-run example, empty creation, exact pins, ordinary names and instance-qualified discovery", async () => {
+  test("first-run example, empty creation, exact pins, ordinary names and part-qualified discovery", async () => {
     const app = setup(), ws = await app.create();
     const index = await (await app.get("workspaces")).json() as any;
     expect(index.workspaces.map((w: any) => w.name)).toEqual(["My workspace", "New layout"]);
@@ -71,7 +71,7 @@ describe("room workspace", () => {
     expect((await ws.view()).assets).toEqual([]);
     expect((await ws.command("parts.add", { release: station.asset })).error.code).toBe("missing_release");
     expect((await ws.command("parts.add", { part: "left", release: station.id, pose: { J_missing: .3 } })).error.code).toBe("unknown_member");
-    for (const instance of ["left", "right"]) expect((await ws.command("parts.add", { part: instance, release: station.id })).ok).toBe(true);
+    for (const part of ["left", "right"]) expect((await ws.command("parts.add", { part, release: station.id })).ok).toBe(true);
     const ambiguous = await ws.command("parts.move", { part: "station", x: 99 });
     expect(ambiguous.error.candidates.map((i: any) => i.id)).toEqual(["left", "right"]);
     const found = await ws.command("discover", { query: "monitor" });
@@ -151,7 +151,7 @@ describe("room workspace", () => {
 
   test("component edits, resets and undo stay scoped across reloads", async () => {
     const app=setup(), ws=await app.create();
-    for (const instance of ["left","right"]) await ws.command("parts.add",{part: instance,release:station.id});
+    for (const part of ["left","right"]) await ws.command("parts.add",{part,release:station.id});
     const first=await ws.command("pose.apply",{part:"left",values:{J_slide:0.2}});
     const second=await ws.command("pose.apply",{part:"right",values:{J_slide:0.7}});
     expect(second.version).toBe(first.version+1);
@@ -198,7 +198,7 @@ describe("room workspace", () => {
     await again.cancel();
   });
 
-  test("failed dependencies during undo and concurrent same-instance writes leave a consistent revision", async () => {
+  test("failed dependencies during undo and concurrent same-part writes leave a consistent revision", async () => {
     const ws = await setup().create();
     const added = await ws.command("parts.add", { part: "desk", release: station.id });
     await ws.command("person.add", { person: "p", seat: "desk", aims: { look: "D_monitor" } });

@@ -7,11 +7,11 @@ import { join } from "node:path";
 import { ASSESS } from "../shared/assess/params.ts";
 import { eyeAtHeight, eyeSlope, limitingHeight, NAMED_EYES, normalShare, postured, shareBelow, type SolvedBody } from "../shared/assess/people.ts";
 import { bodyOf, readPackage } from "../shared/person-model.ts";
-import { roomPoint, type RoomCatalog, type RoomInstance, type RoomPoint } from "../shared/room.ts";
+import { roomPoint, type RoomCatalog, type AssetPlace, type RoomPoint } from "../shared/room.ts";
 import { loadRoomLibrary } from "./room-library.ts";
 
 const ROOT = join(import.meta.dir, "..");
-let catalog: RoomCatalog, station: RoomInstance;
+let catalog: RoomCatalog, station: AssetPlace;
 beforeAll(async () => {
   const dir = mkdtempSync(join(tmpdir(), "synergon-assess-people-"));
   catalog = (await loadRoomLibrary(join(dir, "build"))).catalog;

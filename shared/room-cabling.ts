@@ -13,7 +13,7 @@
 // Numbers: assets/manikin/params/runtime-cabling.toml. The cable types' words (name, system, installed or cord) are below.
 import raw from "../assets/manikin/params/runtime-cabling.toml";
 import { stripRuntime } from "./runtime-params.ts";
-import type { RoomInstance, RoomPoint, RoomPort, RoomRelease } from "./room.ts";
+import type { AssetPlace, RoomPoint, RoomPort, RoomRelease } from "./room.ts";
 import { PART_ID, type RoomPart, type SceneConnection, type TrayPart } from "./scene.ts";
 import { socket } from "./components/src/place.ts";
 
@@ -121,9 +121,9 @@ export function cablingErrors(block: unknown): string[] {
 // ---- what the derivation needs from the scene and the library ----------------------------------------------------
 export interface CablingWorld {
   /** The release of a placed asset (undefined: the asset is not in the scene or its release is not installed). */
-  release(instance: string): RoomRelease | undefined;
+  release(part: string): RoomRelease | undefined;
   /** A member of a placed asset in room coordinates (posed). */
-  point(instance: string, member: string): RoomPoint;
+  point(part: string, member: string): RoomPoint;
 }
 export const systemOf = (cls: string) => cls.split(".")[0]!;
 export const connectorOf = (cls: string) => cls.split(".").slice(1).join(".");
@@ -207,7 +207,7 @@ export interface CablingView {
 }
 
 /** What the cabling reads of a scene (its view): the placed assets, the room's raised floor, the trays and the connections. */
-export interface CablingScene { assets: readonly RoomInstance[]; room: Pick<RoomPart, "raised_floor">; trays: Record<string, TrayPart>; connections: Record<string, SceneConnection> }
+export interface CablingScene { assets: readonly AssetPlace[]; room: Pick<RoomPart, "raised_floor">; trays: Record<string, TrayPart>; connections: Record<string, SceneConnection> }
 /** Why a connection waits, from the package's check of its ends against the parts' locked releases (ends()): the end that
  *  fails, the finding's code and its words. */
 export type CablingWait = { side: "a" | "b"; code: string; text: string };
@@ -347,15 +347,15 @@ function powerLoads(_scene: CablingScene, world: CablingWorld, cables: Connectio
     const a = c.a.part + "/" + c.a.port, b = c.b.part + "/" + c.b.port;
     return a === key && byKey.get(a)?.dir === "out" ? [b] : b === key && byKey.get(b)?.dir === "out" ? [a] : [];
   });
-  const instanceLoad = (instance: string, seen: Set<string>): number => {
-    if (seen.has(instance)) return 0;
-    seen.add(instance);
-    const own = world.release(instance)?.ports?.filter(p => p.dir === "in" && systemOf(p.class) === "power").reduce((s, p) => s + (p.load ?? 0), 0) ?? 0;
-    const fed = [...byKey.values()].filter(r => r.part === instance && r.dir === "out" && systemOf(r.class) === "power")
-      .reduce((s, r) => s + downstream(r.part + "/" + r.name).reduce((t, k) => t + instanceLoad(k.split("/")[0]!, seen), 0), 0);
+  const partLoad = (part: string, seen: Set<string>): number => {
+    if (seen.has(part)) return 0;
+    seen.add(part);
+    const own = world.release(part)?.ports?.filter(p => p.dir === "in" && systemOf(p.class) === "power").reduce((s, p) => s + (p.load ?? 0), 0) ?? 0;
+    const fed = [...byKey.values()].filter(r => r.part === part && r.dir === "out" && systemOf(r.class) === "power")
+      .reduce((s, r) => s + downstream(r.part + "/" + r.name).reduce((t, k) => t + partLoad(k.split("/")[0]!, seen), 0), 0);
     return own + fed;
   };
-  return (key: string) => downstream(key).reduce((s, k) => s + instanceLoad(k.split("/")[0]!, new Set([key.split("/")[0]!])), 0);
+  return (key: string) => downstream(key).reduce((s, k) => s + partLoad(k.split("/")[0]!, new Set([key.split("/")[0]!])), 0);
 }
 
 // ---- planning: which port a new cable goes to ---------------------------------------------------------------------------
@@ -380,7 +380,7 @@ export function nextCableId(connections: Record<string, SceneConnection>, taken:
  *  asset's), optionally only on `to`. A device's ports get cords; an equipment's feed and its outlets in use get installed
  *  cables to other equipment of another kind (a floor box to the board and the rack). Returns the new connections (ids made
  *  here; a the source, b the consumer) and what was skipped, with why. The connections given are not changed. */
-export function planConnections(assets: readonly RoomInstance[], world: CablingWorld, connections: Record<string, SceneConnection>, from: string, to?: string) {
+export function planConnections(assets: readonly AssetPlace[], world: CablingWorld, connections: Record<string, SceneConnection>, from: string, to?: string) {
   const draft: Record<string, SceneConnection> = { ...connections };
   const made: Record<string, SceneConnection> = {}, skipped: { port: string; why: string }[] = [];
   const own = world.release(from), isEquipment = (id: string) => !!world.release(id)?.layer;

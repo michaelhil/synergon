@@ -12,7 +12,7 @@ import { formProblems } from "../shared/scene-rules.ts";
 import { view, type SceneView } from "../shared/scene-view.ts";
 import { lockBuild } from "./scene-lock.ts";
 import { fields as requireFields } from "./project-package.ts";
-import { RoomError,validateInstance,type RoomWire } from "./room-model.ts";
+import { RoomError,validateAsset,type RoomWire } from "./room-model.ts";
 
 const defaultsPath=resolve(import.meta.dir,"../wiki/85-standards/workstation-screening.md");
 const object=(v:unknown):v is Record<string,unknown>=>!!v && typeof v==="object" && !Array.isArray(v);
@@ -142,7 +142,7 @@ export function verifyAssessmentReplay(data:unknown,catalog:RoomCatalog):void {
   const attachment=data as AssessmentAttachment;
   for(const run of attachment.runs) {
     const scene=readRun(run.inputs.scene,catalog);
-    for(const asset of scene.assets) validateInstance(scene,catalog,asset);
+    for(const asset of scene.assets) validateAsset(scene,catalog,asset);
     ensure(same(run.inputs.bindings,bindScene(scene,catalog)),"Saved bindings differ from their pinned geometry.");
     verifyRun(run,catalog);
   }

@@ -122,7 +122,7 @@ test("a station that also states seat is never a furnished room's chair", () => 
 });
 
 describe("the whole library under names the code has never seen", () => {
-  test("the furnished rooms come out the same: every instance, every person, every report number and the viewing check", () => {
+  test("the furnished rooms come out the same: every part, every person, every report number and the viewing check", () => {
     const realRoles = assetRoles(), roles: Roles = {}, pins = new Map<string, string>();
     const lib = createRoomLibrary({ roles });
     library.catalog.releases.filter(r => !r.retained).forEach((release, i) => {

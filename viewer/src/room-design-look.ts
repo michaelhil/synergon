@@ -158,7 +158,7 @@ export type ShownGap = WallGap & { was?: number };
 let last: { from: unknown[]; statuses: Shown; gaps: Map<string, readonly ShownGap[]> } | undefined;
 /** The room's look on its walls: only what needs attention (deficient, changed, assigned); never on the floor. */
 const wallLook = (look: DesignLook | null): DesignLook | null => look === "deficient" || look === "changed" ? look : look === "waiting" || look === "waiting-partly" ? "waiting" : null;
-/** Each object's status (instances by id, and the room) and the placements' gaps, worked out again only when what they depend
+/** Each object's status (parts by id, and the room) and the placements' gaps, worked out again only when what they depend
  *  on is another (a simulation's lighting, a selection or a measurement keep them; a drag's step makes them anew, which is a
  *  few dozen numbers formatted). */
 function designNow(scene: SceneView, releases: readonly RoomRelease[]) {

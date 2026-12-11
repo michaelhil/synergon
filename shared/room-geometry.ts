@@ -1,4 +1,4 @@
-import { roomPoint, type RoomInstance, type RoomRelease } from "./room.ts";
+import { roomPoint, type AssetPlace, type RoomRelease } from "./room.ts";
 import { clean, type OpeningSpan, type XY } from "./room-shape.ts";
 
 export interface DoorGap { metres: number; edges: [string, string]; points: [XY, XY] }
@@ -9,11 +9,11 @@ const SIDES = ["min-y", "max-x", "max-y", "min-x"];
 const side = (p: Footprint, i: number) => p.id + "/footprint." + SIDES[i];
 const EPS = 1e-10;
 
-export function footprint(instance: RoomInstance, release: RoomRelease): Footprint {
+export function footprint(asset: AssetPlace, release: RoomRelease): Footprint {
   const { min, max } = release.footprint;
   const local: XY[] = [[min[0], min[1]], [max[0], min[1]], [max[0], max[1]], [min[0], max[1]]];
-  return { id: instance.id, vertices: local.map(([x, y]) => {
-    const world = roomPoint(instance, [x, y, 0]);
+  return { id: asset.id, vertices: local.map(([x, y]) => {
+    const world = roomPoint(asset, [x, y, 0]);
     return [world[0], world[1]];
   }) };
 }
@@ -65,7 +65,7 @@ function gap(p: Footprint, lo: number, hi: number, hit?: Intersection): DoorGap 
  * The first point of the approach is always on the threshold. Equal-width openings use the one nearer the wall's start
  * (the western one on a rectangle's south wall). Worked in the doorway's own frame (x along its wall from the wall's
  * first point, y into the room), so the door may be on any wall of the room's outline; points come back in room metres. */
-export function doorClearance(door: OpeningSpan, assets: readonly RoomInstance[], instance: RoomInstance, releases: RoomRelease[]): DoorClearance {
+export function doorClearance(door: OpeningSpan, assets: readonly AssetPlace[], asset: AssetPlace, releases: RoomRelease[]): DoorClearance {
   const span = door, { wall } = span, lo = span.from, hi = span.to;
   // a wall running east from the room's origin (a rectangle's south wall) is already the doorway's frame
   const plain = wall.along[0] > 1 - 1e-12 && !wall.a[0] && !wall.a[1];
@@ -79,8 +79,8 @@ export function doorClearance(door: OpeningSpan, assets: readonly RoomInstance[]
     const f = footprint(item, release);
     return plain ? f : { id: f.id, vertices: f.vertices.map(toDoor) };
   });
-  const selected = footprints.find(p => p.id === instance.id);
-  if (!selected) throw new Error("Missing instance " + instance.id);
+  const selected = footprints.find(p => p.id === asset.id);
+  if (!selected) throw new Error("Missing part " + asset.id);
   const blocks = footprints.map(p => across(p, lo, hi)).filter((b): b is Intersection => b !== null)
     .sort((a, b) => a.start - b.start || b.end - a.end || a.id.localeCompare(b.id));
   let start = lo, left = jambs[0];

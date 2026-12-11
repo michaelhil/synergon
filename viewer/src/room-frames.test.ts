@@ -120,7 +120,7 @@ describe("resolving the scene's shows", () => {
     expect(a.viewLabel).toBe("Map");
     expect(a.run).toBe(runName(sceneId, "abcdefghij"));
     expect(shows.some(s => s.key === "desk/S_up")).toBe(false);
-    expect(shows.some(s => s.instance === "old")).toBe(false);
+    expect(shows.some(s => s.part === "old")).toBe(false);
   });
   test("a page keeps its stored address; an app not set up here is not allowed", () => {
     expect(shows.find(s => s.key === "wall/S_screen")!.href).toBe("https://player.vimeo.com/video/1?autoplay=1&muted=1&loop=1");

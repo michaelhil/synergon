@@ -87,7 +87,7 @@ test("a record with a content entry and an entry of a newer release: content und
   const scene: SceneDoc = { ...newRoom("7a2d3b4f-6c8e-4dab-9f10-2b3c4d5e6f70", "Reader", catalog).doc, version: 3, content: blockB }, r = catalog.editions.of(display.id)!;
   scene.parts.display = { is: r.id, label: "Display", at: { pos: [1, 1, 0], turn: 0, frame: FLOOR }, pose: {} };
   scene.lock = [{ id: r.id, digest: r.digest }];
-  const instances = [{ id: "display", label: "Display", release: display.id, x: 1, y: 1, yaw: 0, pose: {} }];
+  const assets = [{ id: "display", label: "Display", release: display.id, x: 1, y: 1, yaw: 0, pose: {} }];
   const ghost = { id: "ghost", label: "Ghost", release: display.id, x: 0, y: 0, yaw: 0, pose: {} };
   const record = parseRoom(storedRecord(recordOf(scene, [
     { version: 1, command: "content.set", key: "content", before: null },
@@ -97,12 +97,12 @@ test("a record with a content entry and an entry of a newer release: content und
   expect(record.doc.content).toEqual(blockB);
   const state = roomCommand(record, catalog, { id: "state" }).result as { undoable: number[] };
   expect(state.undoable).toEqual([2]);
-  // the newer release's entry is refused, by version and never by default; nothing is spliced into the instances
+  // the newer release's entry is refused, by version and never by default; nothing is spliced into the assets
   expect(() => roomCommand(record, catalog, { id: "undo", args: { version: 3 } })).toThrow(expect.objectContaining({ code: "undo_unavailable" }));
   const undone = roomCommand(record, catalog, { id: "undo" });
   expect(undone.result).toEqual({ undone: 2 });
   expect(undone.record.doc.content).toEqual(blockA);
-  expect(placed(undone.record)).toEqual(instances);
+  expect(placed(undone.record)).toEqual(assets);
   expect(undone.record.history.at(-1)).toMatchObject({ key: "content", undoes: 2, before: blockB });
   // the next undo is the earlier content edit, as for lighting; the newer release's entry is still not offered
   expect((roomCommand(undone.record, catalog, { id: "state" }).result as { undoable: number[] }).undoable).toEqual([1]);
@@ -111,7 +111,7 @@ test("a record with a content entry and an entry of a newer release: content und
   const first = parseRoom(storedRecord(recordOf({ ...scene, version: 1 }, [{ version: 1, command: "content.set", key: "content", before: null }] as RoomRecord["history"])).text, catalog.editions);
   const cleared = roomCommand(first, catalog, { id: "undo" }).record;
   expect("content" in cleared.doc).toBe(false);
-  expect(placed(cleared)).toEqual(instances);
+  expect(placed(cleared)).toEqual(assets);
   // the stored record survives another parse, unknown entry included
   expect(parseRoom(storedRecord(undone.record).text, catalog.editions).history.map(e => e.key)).toEqual(["content", "content", "future", "content"]);
   // a content entry whose before is not an object or null is a damaged history

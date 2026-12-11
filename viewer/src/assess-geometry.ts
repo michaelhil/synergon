@@ -29,7 +29,7 @@ export type Names = Pick<CheckReply, "handles" | "seats">;
 const PLACED = "placed:";
 /** An eye's name as the reply's text has it: "women-p5", and for the person seated in the scene the server's handle
  *  ("placed person 2"), never the id in `placed:<person id>`. The handle is looked up by the id it stands for, whatever
- *  its words are. An instance may carry the same id as a person: its handle is then of a kind (the handle without its
+ *  its words are. A part may carry the same id as a person: its handle is then of a kind (the handle without its
  *  number) that also names things that are no seated person, and is passed over. */
 export function eyeName(eye: CheckValue["eye"], names: Names): string {
   if (!eye.startsWith(PLACED)) return eye;

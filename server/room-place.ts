@@ -2,11 +2,11 @@
 // word, agents review M-11), and an asset added without a position goes to a free place instead of the corner (0, 0).
 import { footprint } from "../shared/room-geometry.ts";
 import { insideRoom, roomOutline, type XY } from "../shared/room-shape.ts";
-import type { RoomCatalog, RoomInstance, RoomRelease } from "../shared/room.ts";
+import type { RoomCatalog, AssetPlace, RoomRelease } from "../shared/room.ts";
 import type { RoomPart } from "../shared/scene.ts";
 import { doorOf, windowOf, type SceneView } from "../shared/scene-view.ts";
 
-const plan = (p: { x: number; y: number; yaw: number }, release: RoomRelease): XY[] => footprint(p as RoomInstance, release).vertices;
+const plan = (p: { x: number; y: number; yaw: number }, release: RoomRelease): XY[] => footprint(p as AssetPlace, release).vertices;
 const edges = (p: XY[]) => p.map((a, i) => [a, p[(i + 1) % p.length]!] as const);
 const cross = (a: XY, b: XY, c: XY) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 /** Is a point in a convex outline (either turning sense)? */

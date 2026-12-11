@@ -79,7 +79,7 @@ export function createViewingCheck(o: ViewingOptions) {
   function unknown(sentence: string) { reply = null; lines = []; shut(false); show(); tell(); status.textContent = sentence; }
 
   const current = () => !!reply && reply.sceneVersion === o.getScene().version;
-  const named = (ref: string) => { const [instance, member] = ref.split("/"); return (reply?.labels[instance!] ?? instance!) + (member ? " · " + member : ""); };
+  const named = (ref: string) => { const [part, member] = ref.split("/"); return (reply?.labels[part!] ?? part!) + (member ? " · " + member : ""); };
 
   async function check() {
     if (busy) return;

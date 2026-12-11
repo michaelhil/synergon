@@ -6,7 +6,7 @@ import { Family, decoders, warmLoaders } from "./person/family.ts";
 import { rigBinding, rigViewFromNodes } from "./person/rig-binding.ts";
 import { chairBinding, type ChairAround } from "./person/chair-binding.ts";
 import { section } from "./person/params.ts";
-import type { RoomInstance, RoomPerson, RoomPoint, RoomRelease, StandPoints } from "../../shared/room.ts";
+import type { AssetPlace, RoomPerson, RoomPoint, RoomRelease, StandPoints } from "../../shared/room.ts";
 import { Stander, roomToPackage, packageToRoom } from "./person/standing.ts";
 import { Box3, CanvasTexture, Color, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, Vector3 } from "three";
 import type { PlacedAsset } from "./room-assets-renderer.ts";
@@ -151,7 +151,7 @@ export class RoomAvatar {
   eyes: RoomPoint | null = null;
   report: unknown = null;
 
-  async seat(station: PlacedAsset, instance: RoomInstance, person: RoomPerson, current: () => boolean) {
+  async seat(station: PlacedAsset, asset: AssetPlace, person: RoomPerson, current: () => boolean) {
     const av = await this.dress(station.release, person, current);
     await this.sink;
     if (!av || !current()) return;
@@ -171,7 +171,7 @@ export class RoomAvatar {
       const a=station.release.anchor;
       av.holder.position.set(a[0],a[2],-(a[1]+station.release.footprint.min[1]-.45));
       av.holder.rotation.set(0,Math.PI/2,0);
-      av.holder.userData.roomOperator=instance.id;
+      av.holder.userData.roomOperator=asset.id;
       station.modelFrame.add(av.holder); av.holder.visible=true;av.update(0);
       station.holder.updateWorldMatrix(true,true);
       this.eyes=null;
@@ -181,14 +181,14 @@ export class RoomAvatar {
     op.time=timing.still_time; op.on=true;
     if (av.holder.parent!==station.modelFrame) station.modelFrame.add(av.holder);
     av.holder.visible=true;
-    this.bindPose(av,station,instance,person);
+    this.bindPose(av,station,asset,person);
     const e=av.anchor("eye_midpoint");
     this.eyes=e ? [e.x,-e.z,e.y] as RoomPoint : null;
   }
   /** A person seated in a plain chair (person.sit): the chair binding (person/chair-binding.ts, the same the server
    *  measures) with the scene around the chair resolved by the room view (shared/room-sit.ts). `release`: the release whose
    *  person package draws the person. */
-  async sit(chair: PlacedAsset, instance: RoomInstance, person: RoomPerson, release: RoomRelease, around: ChairAround, current: () => boolean) {
+  async sit(chair: PlacedAsset, asset: AssetPlace, person: RoomPerson, release: RoomRelease, around: ChairAround, current: () => boolean) {
     const av = await this.dress(release, person, current);
     await this.sink;
     if (!av || !current()) return;
@@ -201,15 +201,15 @@ export class RoomAvatar {
     op.time = timing.still_time; op.on = true;
     if (av.holder.parent !== chair.modelFrame) chair.modelFrame.add(av.holder);
     av.holder.visible = true;
-    this.bindChair(av, chair, instance, around);
+    this.bindChair(av, chair, asset, around);
     const e = av.anchor("eye_midpoint");
     this.eyes = e ? [e.x, -e.z, e.y] as RoomPoint : null;
   }
   /** The same while a joint of the chair is being dragged (its swivel, height or recline); `dragged`: a step of the drag
    *  (false: the drag rests, or is over and the joint is back as saved). */
-  previewSit(chair: PlacedAsset, instance: RoomInstance, around: ChairAround, dragged = false) {
+  previewSit(chair: PlacedAsset, asset: AssetPlace, around: ChairAround, dragged = false) {
     const av = this.avatar;
-    if (av?.binding && av.holder.parent === chair.modelFrame) { this.hold(); this.keepingSink(av, dragged, () => this.bindChair(av, chair, instance, around)); }
+    if (av?.binding && av.holder.parent === chair.modelFrame) { this.hold(); this.keepingSink(av, dragged, () => this.bindChair(av, chair, asset, around)); }
   }
   /** A step of a drag keeps the map of how deep the body sinks into the seat (contact.ts): drawing it again makes the page wait
    *  for the graphics chip (78 to 114 ms a step, measured 2026-12-02). Every other pose draws it again, also the one a drag gets
@@ -218,35 +218,35 @@ export class RoomAvatar {
     av.contact.keepSink = keep;
     try { pose(); } finally { av.contact.keepSink = false; }
   }
-  private bindChair(av: Avatar, chair: PlacedAsset, instance: RoomInstance, around: ChairAround) {
+  private bindChair(av: Avatar, chair: PlacedAsset, asset: AssetPlace, around: ChairAround) {
     const op = av.state("operator");
     if (!op._op || op._key !== av.restKey()) av.update(0);
-    const binding = chairBinding({ op: op._op, manifest: av.manifest, measures: av.measures, controls: av.shape, weights: av.weights }, rigViewFromNodes(chair.asset.manifest, chair.asset.nodes, instance.pose), around);
+    const binding = chairBinding({ op: op._op, manifest: av.manifest, measures: av.measures, controls: av.shape, weights: av.weights }, rigViewFromNodes(chair.asset.manifest, chair.asset.nodes, asset.pose), around);
     av.binding = binding; this.report = binding.report;
     const [x, y, z] = binding.place.origin;
     av.holder.position.set(x, z, -y);
     av.holder.rotation.set(0, Math.PI / 2 + binding.place.yawDeg * Math.PI / 180, 0);
-    av.holder.userData.roomOperator = instance.id;
+    av.holder.userData.roomOperator = asset.id;
     chair.holder.updateWorldMatrix(true, true);
     av.update(0);
     if (av.state("operator")._bound !== av.binding) av.update(0);
   }
-  previewPose(station:PlacedAsset,instance:RoomInstance,person:RoomPerson,dragged=false) {
+  previewPose(station:PlacedAsset,asset:AssetPlace,person:RoomPerson,dragged=false) {
     const av=this.avatar;
     if (av?.binding && av.holder.parent===station.modelFrame && person.state.posture==="operating") {
-      this.hold(); this.keepingSink(av,dragged,()=>this.bindPose(av,station,instance,person));
+      this.hold(); this.keepingSink(av,dragged,()=>this.bindPose(av,station,asset,person));
     }
   }
-  private bindPose(av:Avatar,station:PlacedAsset,instance:RoomInstance,person:RoomPerson) {
+  private bindPose(av:Avatar,station:PlacedAsset,asset:AssetPlace,person:RoomPerson) {
     const op=av.state("operator");
     if (!op._op || op._key !== av.restKey()) av.update(0);
-    const rig = rigViewFromNodes(station.asset.manifest,station.asset.nodes,instance.pose);
+    const rig = rigViewFromNodes(station.asset.manifest,station.asset.nodes,asset.pose);
     const binding = rigBinding({ op:op._op, manifest:av.manifest, measures:av.measures, controls:av.shape, weights:av.weights },rig,person.state.aims);
     av.binding=binding;
     const [x,y,z] = binding.place.origin;
     av.holder.position.set(x,z,-y);
     av.holder.rotation.set(0,Math.PI/2+binding.place.yawDeg*Math.PI/180,0);
-    av.holder.userData.roomOperator=instance.id;
+    av.holder.userData.roomOperator=asset.id;
     station.holder.updateWorldMatrix(true,true);
     av.update(0);
     if (av.state("operator")._bound !== av.binding) av.update(0);

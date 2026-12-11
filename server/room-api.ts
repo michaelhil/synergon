@@ -311,15 +311,15 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     const shows = projects.read(id).doc.content;
     const reports: Record<string, SeenReport> = {};
     for (const [key, value] of entries) {
-      const [instance, screen, extra] = key.split("/");
-      if (extra !== undefined || !LIVE_PATTERNS.part.test(instance ?? "") || !LIVE_PATTERNS.screen.test(screen ?? ""))
+      const [part, screen, extra] = key.split("/");
+      if (extra !== undefined || !LIVE_PATTERNS.part.test(part ?? "") || !LIVE_PATTERNS.screen.test(screen ?? ""))
         return fail(400, "invalid_report", "A report key is <part>/<S_ id>: " + key.slice(0, 100));
       if (!obj(value) || Object.keys(value).some(k => !["state", "run", "view"].includes(k)) || !SEEN_STATES.includes(value.state as never) ||
         (value.run !== undefined && (typeof value.run !== "string" || !LIVE_PATTERNS.run.test(value.run))) ||
         (value.view !== undefined && (typeof value.view !== "string" || !LIVE_PATTERNS.view.test(value.view))))
         return fail(400, "invalid_report", "A screen's report is {state, run?, view?} with state one of " + SEEN_STATES.join(", ") + ".");
       // A screen the scene no longer shows anything on (the report crossed an edit) is dropped, not refused.
-      const stored = (shows as { shows?: Record<string, Record<string, unknown>> } | undefined)?.shows?.[instance!];
+      const stored = (shows as { shows?: Record<string, Record<string, unknown>> } | undefined)?.shows?.[part!];
       if (!obj(stored) || !obj(stored[screen!])) continue;
       reports[key] = { state: value.state as SeenReport["state"], ...(value.run !== undefined ? { run: value.run as string } : {}), ...(value.view !== undefined ? { view: value.view as string } : {}) };
     }

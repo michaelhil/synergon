@@ -4,7 +4,7 @@ import { doorOf, windowOf } from "../../shared/scene-view.ts";
 /** From this clear width a doorway is drawn with two leaves (metres; a drawing convention, as the door's swing is):
  *  runtime-scene.toml [room] double_door. */
 export const DOUBLE_DOOR = ROOM_RULES.double_door;
-import { PERSON_SELECTION, roomPoint, seatedAt, type RoomInstance, type RoomPerson, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
+import { PERSON_SELECTION, roomPoint, seatedAt, type AssetPlace, type RoomPerson, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
 import type { SceneView } from "../../shared/scene-view.ts";
 import type { PlanCamera } from "./room-camera-state.ts";
 import type { PlacedAsset } from "./room-assets-renderer.ts";
@@ -34,21 +34,21 @@ export interface RoomMeasurement {
   /** drawn as a measurement in the plan only: the 3D view draws this line itself (a viewing-check finding's sight line) */
   planOnly?: boolean;
 }
-export type RoomPlacement = Pick<RoomInstance, "x" | "y" | "yaw">;
+export type RoomPlacement = Pick<AssetPlace, "x" | "y" | "yaw">;
 export interface RoomViewCallbacks {
-  onFocusChange?(instance:string|null, mode:"plan"|"3d", selected:string|null, member?:string):void;
-  onSelect(instanceId: string | null, memberId?: string, additional?: boolean): void;
+  onFocusChange?(part:string|null, mode:"plan"|"3d", selected:string|null, member?:string):void;
+  onSelect(partId: string | null, memberId?: string, additional?: boolean): void;
   /** An asset dragged to a new place or turned. Without it (a page for viewing only) a drag on an asset pans the plan. */
-  onPlace?(instanceId: string, placement: RoomPlacement): void;
+  onPlace?(partId: string, placement: RoomPlacement): void;
   /** A standing person dragged to a new spot on the floor (east, north metres). Without it a drag on a person pans the plan. */
   onPersonPlace?(personId: string, spot: { x: number; y: number }): void;
-  onAdjust?(instanceId:string,values:Record<string,JointValue>,version:number):void;
+  onAdjust?(partId:string,values:Record<string,JointValue>,version:number):void;
   onError?(message: string): void;
   /** Work in progress for the central progress card (null when done). */
   onBusy?(key: string, message: string | null): void;
 }
 export type Lighting = "day" | "lamps";
-/** Design mode (room-design-look.ts): each object's status, how many of its decisions are not settled and its look (instance
+/** Design mode (room-design-look.ts): each object's status, how many of its decisions are not settled and its look (part
  *  ids and ROOM_OBJECT), the objects outlined, and the placement gaps of the object picked. */
 export interface DesignShown { statuses: ReadonlyMap<string, { status: DesignStatus; left: number; look: DesignLook | null; late: boolean }>; outlined: ReadonlySet<string>; gaps: readonly (WallGap & { was?: number })[] }
 export interface Drawing {
@@ -67,7 +67,7 @@ export interface Drawing {
   /** Design mode, while it is on. */
   design?: DesignShown | null;
 }
-type Gesture = { pointer: number; start: Point; local: Point; pan: Point; moved: boolean; rotate: boolean; object?: RoomInstance; member?: string; person?: RoomPerson };
+type Gesture = { pointer: number; start: Point; local: Point; pan: Point; moved: boolean; rotate: boolean; object?: AssetPlace; member?: string; person?: RoomPerson };
 
 let diagramIndex = 0;
 export class RoomPlan {
@@ -81,7 +81,7 @@ export class RoomPlan {
   private zoom = 1;
   private pan: Point = [0, 0];
   private gesture: Gesture | null = null;
-  private preview: RoomInstance | null = null;
+  private preview: AssetPlace | null = null;
   private personPreview: { id: string; x: number; y: number } | null = null;
 
   constructor(host: HTMLElement, private callbacks: RoomViewCallbacks) {
@@ -98,7 +98,7 @@ export class RoomPlan {
     const object = this.gesture?.object;
     if (object) {
       const fresh = drawing.scene.assets.find(i => i.id === object.id);
-      if (!fresh || ["release", "x", "y", "yaw"].some(k => fresh[k as keyof RoomInstance] !== object[k as keyof RoomInstance])) this.cancel();
+      if (!fresh || ["release", "x", "y", "yaw"].some(k => fresh[k as keyof AssetPlace] !== object[k as keyof AssetPlace])) this.cancel();
     }
     this.drawing = drawing;
     this.paint();

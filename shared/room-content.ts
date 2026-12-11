@@ -62,7 +62,7 @@ export const SEEN_STATES: readonly SeenState[] = ["starting", "showing", "waitin
   "awaiting_click", "not_allowed", "off"];
 export interface SeenReport { state: SeenState; run?: string; view?: string }   // run ^[A-Za-z0-9_-]{1,64}$
 
-export interface SurfaceInfo {                            // from RoomCatalog.surfaces(instance)
+export interface SurfaceInfo {                            // from RoomCatalog.surfaces(asset)
   screen: string; label: string; size: [number, number];  // metres, width × height of the sheet
   flat: boolean; facing: [number, number, number];        // room frame unit normal (east, north, up)
   centre: [number, number, number];                       // asset frame, posed
@@ -225,8 +225,8 @@ function label(x: unknown, where: string): string {
 /**
  * Strict (commands, content.set): the block as it will be stored, or a `Refusal` (`{ code: "invalid_content",
  * message, hint }`, which the server turns into a RoomError). Keys are kept as given; page addresses are stored as
- * `embeddable` + `frameAddress` made them; instance maps without shows are dropped. Whether the instances and
- * screens exist is the caller's business (shows of missing instances wait).
+ * `embeddable` + `frameAddress` made them; part maps without shows are dropped. Whether the parts and
+ * screens exist is the caller's business (shows of missing parts wait).
  */
 export function validateContent(c: unknown, ctx: ContentContext): SceneContent {
   if (!plain(c)) throw refuse("content", "must be an object with sources and shows");
@@ -264,9 +264,9 @@ export function validateContent(c: unknown, ctx: ContentContext): SceneContent {
     } else throw refuse(where, "kind must be \"app\" or \"page\"");
   }
   const shows: Record<string, Record<string, Show>> = {}, inShows = c.shows as Record<string, unknown>;
-  for (const instance of Object.keys(inShows)) {
-    const where = "content.shows." + instance, screens = inShows[instance];
-    if (!LIVE_PATTERNS.part.test(instance)) throw refuse(where, "not a part id");
+  for (const part of Object.keys(inShows)) {
+    const where = "content.shows." + part, screens = inShows[part];
+    if (!LIVE_PATTERNS.part.test(part)) throw refuse(where, "not a part id");
     if (!plain(screens)) throw refuse(where, "must be an object of screen → show");
     for (const screen of Object.keys(screens)) {
       const at = where + "." + screen, show = screens[screen];
@@ -279,10 +279,10 @@ export function validateContent(c: unknown, ctx: ContentContext): SceneContent {
         if (typeof show.view !== "string" || !LIVE_PATTERNS.view.test(show.view)) throw refuse(at, "an app source needs a view");
         const item = ctx.apps.apps.find((a) => a.id === source.app)!.items.find((i) => i.id === source.item)!;
         if (!item.views.some((v) => v.id === show.view)) throw refuse(at, "no view " + JSON.stringify(show.view) + " in " + item.label);
-        (shows[instance] ??= {})[screen] = { source: show.source as string, view: show.view };
+        (shows[part] ??= {})[screen] = { source: show.source as string, view: show.view };
       } else {
         if (show.view !== undefined) throw refuse(at, "a page source takes no view");
-        (shows[instance] ??= {})[screen] = { source: show.source as string };
+        (shows[part] ??= {})[screen] = { source: show.source as string };
       }
     }
   }
@@ -321,7 +321,7 @@ export function orderScreens(screens: SurfaceInfo[]): SurfaceInfo[] {
 
 /**
  * An app item's views over one asset's screens (§3.6 Distribution). `views` are the item's view ids in list order;
- * `shownElsewhere` the view ids this item shows on other instances' screens. Pure.
+ * `shownElsewhere` the view ids this item shows on other parts' screens. Pure.
  */
 export function distribute(screens: SurfaceInfo[], views: string[], shownElsewhere: Iterable<string>): Distribution {
   const elsewhere = new Set(shownElsewhere), seen = new Set<string>();

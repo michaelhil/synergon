@@ -53,8 +53,8 @@ const finding = (r: CheckReply, seat: string, target: string, check: string): Fi
 };
 /** A finding's seat and target as the sentences name them: by the reply's handles. */
 const handle = (r: CheckReply, word: string, id: string): string => Object.entries(r.handles).find(([h, of]) => of === id && h.startsWith(word + " "))![0];
-const said = (r: CheckReply, f: Finding) => { const [instance, member] = f.key.subject.target.split("/");
-  return { seat: handle(r, "seat", f.key.subject.eye), target: handle(r, f.use.target === "own display" ? "seat" : "display", instance!) + "/" + member }; };
+const said = (r: CheckReply, f: Finding) => { const [part, member] = f.key.subject.target.split("/");
+  return { seat: handle(r, "seat", f.key.subject.eye), target: handle(r, f.use.target === "own display" ? "seat" : "display", part!) + "/" + member }; };
 const value = (f: Finding, eye: string, posture: string): CheckValue => f.values.find(v => v.eye === eye && v.posture === posture)!;
 const numbers = (f: Finding) => f.values.map(v => v.value);
 /** Numbers as shown, to one unit of their last digit: another processor may round a last digit the other way. */

@@ -17,7 +17,7 @@ import { quatRotate } from "../shared/math.ts";
 import { KINDS, roomVector, type RoomCarried, type RoomEditions } from "../shared/room.ts";
 import { worldFrames } from "../shared/kinematics.ts";
 import { bodyOf, ergonomics, readPackage, type PersonPackage } from "../shared/person-model.ts";
-import type { RoomCatalog, RoomInstance, RoomPoint, RoomPort, RoomRelease, StandPoints, StandSpot } from "../shared/room.ts";
+import type { RoomCatalog, AssetPlace, RoomPoint, RoomPort, RoomRelease, StandPoints, StandSpot } from "../shared/room.ts";
 import type { PersonState } from "../shared/person-state.ts";
 import { LIVE, type SurfaceInfo } from "../shared/room-content.ts";
 import { oneLine } from "../shared/room-cabling.ts";
@@ -161,80 +161,80 @@ function prepareSource(pin:string, payload:Payload, at:string, known:Roles) {
 type Source = ReturnType<typeof prepareSource>;
 
 function makeCatalog(sources:Map<string,Source>, editions:RoomEditions): RoomCatalog {
-  const resolve = (instance:Pick<RoomInstance,"release">) => {
-    const s = sources.get(instance.release);
-    if (!s) throw new Error("Install the pinned release " + instance.release);
+  const resolve = (asset:Pick<AssetPlace,"release">) => {
+    const s = sources.get(asset.release);
+    if (!s) throw new Error("Install the pinned release " + asset.release);
     return s;
   };
   const stood = (spot:StandSpot,state:PersonState,targets:StandPoints) => {
     const local = (p?:RoomPoint) => p ? roomToPackage(p,spot) : null;
     return standing(resolve({release:spot.release}).info,state,{look:local(targets.look),point:{l:local(targets.left),r:local(targets.right)}});
   };
-  return {editions,releases:[...sources.values()].map(s=>s.release), point(instance,member) {
-    const {info,release} = resolve(instance), frame = worldFrames(info.nodes,instance.pose)[member];
-    if (!frame) throw new Error("Unknown member " + member + " on " + instance.id);
+  return {editions,releases:[...sources.values()].map(s=>s.release), point(asset,member) {
+    const {info,release} = resolve(asset), frame = worldFrames(info.nodes,asset.pose)[member];
+    if (!frame) throw new Error("Unknown member " + member + " on " + asset.id);
     return relative(frame.t,release.anchor);
-  },jointAxesInRoom(instance,joints) {
-    const frames=worldFrames(resolve(instance).info.nodes,instance.pose);
+  },jointAxesInRoom(asset,joints) {
+    const frames=worldFrames(resolve(asset).info.nodes,asset.pose);
     const axes:Record<string,RoomPoint>={};
     for (const joint of joints) {
       const axis=joint.axis, frame=frames[joint.id];
       if (axis?.length===3 && frame)
-        axes[joint.id]=roomVector(instance.yaw,quatRotate(frame.q,[axis[0],axis[1],axis[2]]));
+        axes[joint.id]=roomVector(asset.yaw,quatRotate(frame.q,[axis[0],axis[1],axis[2]]));
     }
     return axes;
-  },configureOperator(instance,state,patch) {
-    return configureOperator(resolve(instance).info,state,patch);
-  },operatorOptions(instance,state) {
-    return operatorOptions(resolve(instance).info,state);
-  },defaultPerson(instance) {
-    const people = resolve(instance).info.people;
+  },configureOperator(asset,state,patch) {
+    return configureOperator(resolve(asset).info,state,patch);
+  },operatorOptions(asset,state) {
+    return operatorOptions(resolve(asset).info,state);
+  },defaultPerson(asset) {
+    const people = resolve(asset).info.people;
     if (!people) throw new Error("This release has no seat");
     return structuredClone(people.defaultPerson);
-  },eye(instance,state) {
-    const {info,release} = resolve(instance);
-    return relative(seated(info,state,instance.pose).eyes.mid,release.anchor);
+  },eye(asset,state) {
+    const {info,release} = resolve(asset);
+    return relative(seated(info,state,asset.pose).eyes.mid,release.anchor);
   },chairEye(chair,releaseId,state,around) {
     const {info,release} = resolve(chair);
     return relative(seatedOnChair(resolve({release:releaseId}).info,info,state,chair.pose,around).eyes.mid,release.anchor);
-  },stationReport(instance,state) {
-    const {info} = resolve(instance), s = seated(info,state,instance.pose);
-    return {numbers:ergonomics(s,info,instance.pose),pose:s.pose,package:packageOf(info.people!,state).id,baked_person:s.body.fitId};
+  },stationReport(asset,state) {
+    const {info} = resolve(asset), s = seated(info,state,asset.pose);
+    return {numbers:ergonomics(s,info,asset.pose),pose:s.pose,package:packageOf(info.people!,state).id,baked_person:s.body.fitId};
   },chairSeat(chair,releaseId,state,around) {
     const {info} = resolve({release:releaseId}), s = seatedOnChair(info,resolve(chair).info,state,chair.pose,around);
     return {report:s.binding.report,aims:modelAimReport(s.op,s.binding.place),pose:s.pose,package:packageOf(info.people!,state).id,baked_person:s.body.fitId};
-  },asset(instance) {
-    const s = sources.get(instance.release);
+  },asset(placed) {
+    const s = sources.get(placed.release);
     return s && {manifest:s.info.manifest,nodes:s.info.nodes,anchor:s.release.anchor,roles:s.release.roles};
   },standEye(spot,state,targets) {
     return packageToRoom(stood(spot,state,targets).eyes.mid,spot);
   },standReport(spot,state,targets) {
     const r = stood(spot,state,targets);
     return {above_floor_m:Math.round(r.eyes.mid[1]*1e4)/1e4,report:r.report,pose:"standing: the package's relaxed stand, turned toward its targets",package:packageOf(resolve({release:spot.release}).info.people!,state).id};
-  },surfaces(instance) {
+  },surfaces(asset) {
     // A screen's sheet lies in its node's y–z plane and faces −x: size is [y, z] of the mesh's local extent, flat when
     // its x extent is under LIVE.flatDepth. facing is in the room frame, centre in the posed asset frame.
-    const {info,release,screens} = resolve(instance), frames = worldFrames(info.nodes,instance.pose);
+    const {info,release,screens} = resolve(asset), frames = worldFrames(info.nodes,asset.pose);
     const labels = new Map(release.members.map(m=>[m.id,m.label]));
     return screens.flatMap(({id,min,max}): SurfaceInfo[] => {
       const frame = frames[id];
       if (!frame) return [];
       const extent = max.map((v,k)=>v-min[k]), middle = max.map((v,k)=>(v+min[k])/2) as RoomPoint;
-      const offset = quatRotate(frame.q,middle), facing = roomVector(instance.yaw,quatRotate(frame.q,[-1,0,0]));
+      const offset = quatRotate(frame.q,middle), facing = roomVector(asset.yaw,quatRotate(frame.q,[-1,0,0]));
       return [{ screen:id, label:(labels.get(id) ?? id).replace(/\s*:\s*lit area$/i,""), size:[extent[1],extent[2]],
         flat:extent[0] < LIVE.flatDepth, facing, centre:relative(frame.t.map((v,k)=>v+offset[k]),release.anchor) }];
     });
-  },axes(instance,member) {
-    const frame = worldFrames(resolve(instance).info.nodes,instance.pose)[member];
-    if (!frame) throw new Error("Unknown member " + member + " on " + instance.id);
-    return [[1,0,0],[0,1,0],[0,0,1]].map(v=>roomVector(instance.yaw,quatRotate(frame.q,v as RoomPoint))) as [RoomPoint,RoomPoint,RoomPoint];
-  },bodyMeasure(instance,state,measure) {
-    const people = resolve(instance).info.people;
+  },axes(asset,member) {
+    const frame = worldFrames(resolve(asset).info.nodes,asset.pose)[member];
+    if (!frame) throw new Error("Unknown member " + member + " on " + asset.id);
+    return [[1,0,0],[0,1,0],[0,0,1]].map(v=>roomVector(asset.yaw,quatRotate(frame.q,v as RoomPoint))) as [RoomPoint,RoomPoint,RoomPoint];
+  },bodyMeasure(asset,state,measure) {
+    const people = resolve(asset).info.people;
     if (!people) return undefined;
     const pkg = packageOf(people,state), value = bodyOf(pkg,state.body).measures[measure];
     return Number.isFinite(value) ? value : undefined;
-  },parameter(instance,key) {
-    const record = resolve(instance).info.manifest.parameters?.[key];
+  },parameter(asset,key) {
+    const record = resolve(asset).info.manifest.parameters?.[key];
     if (!record || typeof record.class !== "string") return undefined;
     return { class:record.class, unit:String(record.unit ?? ""), range:typeof record.range === "number" && Number.isFinite(record.range) ? record.range : null };
   }};

@@ -12,12 +12,12 @@
 // never loses them; and each state keeps the one it replaced (`prev`, one level), so that a note or an owner written over is
 // not lost either. A decision reopened is stored as "open" for what it keeps.
 //
-// Stored (the scene's design block, read leniently): { "<object id>": { "<decision id>": DesignState } }, the object id an instance
+// Stored (the scene's design block, read leniently): { "<object id>": { "<decision id>": DesignState } }, the object id a part
 // id or "room". Unchecked decisions are not stored. A confirmation and a deficiency keep the value the decision had when
 // they were given (and its basis, when that is more than the value shown): when it is different now (the desk was moved, the
 // wall changed), the decision counts as unchecked again and says what it was. Values are formatted here, once, with fixed
 // decimals, so that the rounding is the tolerance and the server and the viewer agree.
-import { editionOf, roomPoint, type RoomInstance, type RoomJoint, type RoomRelease } from "./room.ts";
+import { editionOf, roomPoint, type AssetPlace, type RoomJoint, type RoomRelease } from "./room.ts";
 import type { RoomPart } from "./scene.ts";
 import { clean, roomOutline, type OpeningSpan, type RoomWall, type ShapeOpening, type XY } from "./room-shape.ts";
 import type { JointValue } from "./pose.ts";
@@ -100,7 +100,7 @@ export function wallGaps(corners: readonly XY[], walls: readonly RoomWall[]): Wa
   return (second ? [first, second] : [first]).map(({ along: _, ...g }) => g);
 }
 
-function placement(i: RoomInstance, r: RoomRelease, walls: readonly RoomWall[]): Decision {
+function placement(i: AssetPlace, r: RoomRelease, walls: readonly RoomWall[]): Decision {
   const { min, max } = r.footprint;
   const corners = ([[min[0], min[1]], [max[0], min[1]], [max[0], max[1]], [min[0], max[1]]] as XY[]).map(([x, y]) => { const p = roomPoint(i, [x, y, 0]); return [p[0], p[1]] as XY; });
   const gaps = wallGaps(corners, walls);
@@ -122,7 +122,7 @@ export function openingDecision(o: ShapeOpening): Decision {
 /** What design mode reads of a scene: the room, its walls and openings, and the placed assets (a scene's view). */
 export interface DesignScene {
   room: Pick<RoomPart, "width" | "depth" | "height" | "outline" | "raised_floor">;
-  walls: readonly RoomWall[]; openings: readonly (OpeningSpan & { kind: "door" | "window" })[]; assets: readonly RoomInstance[];
+  walls: readonly RoomWall[]; openings: readonly (OpeningSpan & { kind: "door" | "window" })[]; assets: readonly AssetPlace[];
 }
 /** Every object of the scene (each placed asset whose build is known, and the room) with its decisions. */
 export function designObjects(scene: DesignScene, releases: readonly RoomRelease[]): DesignObject[] {

@@ -359,7 +359,7 @@ if (import.meta.main) {
           const outline = join(priv, `${cam}_outline.png`); await v.shot({ ...common, cam, overlay: "outline" }, outline, w, h); files.push(outline);
           const blend = join(priv, "tiles", `${cam}_blend.png`); await v.shot({ ...common, cam, overlay: "blend" }, blend, w, h);
           const side = join(priv, `${cam}_side.png`);
-          await v.sheet({ title: `${manifest.title} against ${cam}${info.rig && info.rig !== "B" ? ` (photo shows Rig ${info.rig}, another instance: compare shapes, not layout)` : ""}`, sub: "Photo · render from the solved camera · component outlines on the photo · 50 % blend", cols: 4, tileWidth: Math.round(w * 0.75), tiles: [{ src: "/" + info.image, label: "photo" }, { src: v.urlOf(render), label: "render" }, { src: v.urlOf(outline), label: "outlines" }, { src: v.urlOf(blend), label: "blend" }], footer }, side);
+          await v.sheet({ title: `${manifest.title} against ${cam}${info.rig && info.rig !== "B" ? ` (photo shows Rig ${info.rig}, another unit: compare shapes, not layout)` : ""}`, sub: "Photo · render from the solved camera · component outlines on the photo · 50 % blend", cols: 4, tileWidth: Math.round(w * 0.75), tiles: [{ src: "/" + info.image, label: "photo" }, { src: v.urlOf(render), label: "render" }, { src: v.urlOf(outline), label: "outlines" }, { src: v.urlOf(blend), label: "blend" }], footer }, side);
           files.push(side);
         }
       } else if (set === "focus") {

@@ -1,6 +1,6 @@
 // The viewing check (scene command assessment.check): reads the scene and answers; stores nothing, is never an edit.
 //
-// Without arguments: every occupied seat (a seat is its station's instance id) against its main display, the largest
+// Without arguments: every occupied seat (a seat is its station's part id) against its main display, the largest
 // by area of its own station's S_ screens that live screen content offers ("own display"; the same rule,
 // shared/room-content.ts screenWhy, which leaves out screens facing up; ties go by member id), and every S_ screen of
 // every placed release of kind display ("group-view display"), for every built-in check whose target kind matches.
@@ -29,7 +29,7 @@ import type { Also, CheckInfo, CheckReply, CheckValue, EyeId, EyeRef, Finding, L
 import { check as fits } from "../shared/schema.ts";
 import type { PersonState } from "../shared/person-state.ts";
 import { screenWhy, type SurfaceInfo } from "../shared/room-content.ts";
-import { roomPoint, roomVector, seatedAt, type RoomCatalog, type RoomInstance, type RoomPerson, type RoomRelease } from "../shared/room.ts";
+import { roomPoint, roomVector, seatedAt, type RoomCatalog, type AssetPlace, type RoomPerson, type RoomRelease } from "../shared/room.ts";
 import type { SceneView } from "../shared/scene-view.ts";
 import { assessmentPin } from "./assessment.ts";
 import { RoomError, type RoomWire } from "./room-model.ts";
@@ -124,14 +124,14 @@ interface Handles { seat(id: string): string; display(id: string): string; desk(
 function handlesOf(scene: SceneView, catalog: RoomCatalog): Handles {
   const used: Record<string, string> = {};
   const numbered = (word: string, ids: string[]) => (id: string) => { const handle = word + " " + (ids.indexOf(id) + 1); used[handle] = id; return handle; };
-  const instances = (keep: (r: RoomRelease) => unknown) => scene.assets.filter(i => { const r = releaseOf(catalog, i); return !!r && !!keep(r); }).map(i => i.id);
-  return { used, seat: numbered("seat", instances(r => r.seat)), display: numbered("display", instances(r => r.kind === "display")), desk: numbered("desk", instances(r => r.kind === "desk")),
+  const parts = (keep: (r: RoomRelease) => unknown) => scene.assets.filter(i => { const r = releaseOf(catalog, i); return !!r && !!keep(r); }).map(i => i.id);
+  return { used, seat: numbered("seat", parts(r => r.seat)), display: numbered("display", parts(r => r.kind === "display")), desk: numbered("desk", parts(r => r.kind === "desk")),
     person: numbered("placed person", scene.people.filter(p => p.seat !== undefined).map(p => p.id)) };
 }
 const PLACED = "placed:";
 const sayEye = (h: Handles, r: EyeRef) => r.posture === "as placed" ? h.person(r.eye.slice(PLACED.length)) : r.eye + " " + r.posture;
-/** A screen by its instance's handle and the catalogue's own name of the screen: seat 1/S_mon_screen. */
-const sayPair = (h: Handles, p: Pair) => (p.kind !== "own display" ? h.display(p.instance.id) : p.release.seat ? h.seat(p.instance.id) : h.desk(p.instance.id)) + "/" + p.member;
+/** A screen by its part's handle and the catalogue's own name of the screen: seat 1/S_mon_screen. */
+const sayPair = (h: Handles, p: Pair) => (p.kind !== "own display" ? h.display(p.asset.id) : p.release.seat ? h.seat(p.asset.id) : h.desk(p.asset.id)) + "/" + p.member;
 const percent = (share: number) => Math.round(share * 100) + " %";
 const plural = (n: number, one: string, many: string) => n + " " + (n === 1 ? one : many);
 
@@ -140,9 +140,9 @@ const plural = (n: number, one: string, many: string) => n + " " + (n === 1 ? on
  *  own displays are the screens of the desk it stands at (`desk`, shared/room-sit.ts deskOf), since they are the own
  *  screens of whoever sits there; `people` is the release whose person packages solve the eyes (the station's own; for a
  *  chair its person's, else the scene's or the library's first). */
-interface Seat { instance: RoomInstance; release: RoomRelease; person: RoomPerson | undefined; people: string | undefined; desk?: RoomInstance }
+interface Seat { asset: AssetPlace; release: RoomRelease; person: RoomPerson | undefined; people: string | undefined; desk?: AssetPlace }
 const sitSource = (catalog: RoomCatalog): SitSource => ({ asset: i => catalog.asset?.(i) });
-interface Pair { key: string; kind: TargetKind; instance: RoomInstance; release: RoomRelease; member: string; target: Target;
+interface Pair { key: string; kind: TargetKind; asset: AssetPlace; release: RoomRelease; member: string; target: Target;
   /** main: the seat's main display, or a placed display: paired by default. other: another offered screen of the
    *  station; panel: an own screen the live-content rule does not offer (it faces up). Both only when named as target. */
   choice: "main" | "other" | "panel" }
@@ -160,91 +160,91 @@ function named<T extends { id: string; label: string }>(items: T[], name: string
   const q = fold(name);
   return items.filter(i => fold(i.label) === q || fold(i.id) === q);
 }
-const releaseOf = (catalog: RoomCatalog, i: RoomInstance) => catalog.releases.find(r => r.id === i.release);
+const releaseOf = (catalog: RoomCatalog, i: AssetPlace) => catalog.releases.find(r => r.id === i.release);
 const refuse = (code: string, message: string, hint: string, candidates?: unknown[]) => new RoomError(code, message, hint, candidates);
 
 function seatsOf(scene: SceneView, catalog: RoomCatalog): Seat[] {
   const first = scene.assets.map(i => releaseOf(catalog, i)).find(r => r?.people)?.id ?? catalog.releases.find(r => r.people && !r.retained)?.id;
-  return scene.assets.flatMap((instance): Seat[] => {
-    const release = releaseOf(catalog, instance), person = seatedAt(scene, instance.id);
+  return scene.assets.flatMap((asset): Seat[] => {
+    const release = releaseOf(catalog, asset), person = seatedAt(scene, asset.id);
     if (!release?.seat) return [];
-    if (release.people) return [{ instance, release, person, people: release.id }];
-    const desk = catalog.asset ? deskOf(scene.assets, sitSource(catalog), instance) : undefined;
-    return [{ instance, release, person, people: person?.sit?.release ?? first, ...(desk ? { desk } : {}) }];
+    if (release.people) return [{ asset, release, person, people: release.id }];
+    const desk = catalog.asset ? deskOf(scene.assets, sitSource(catalog), asset) : undefined;
+    return [{ asset, release, person, people: person?.sit?.release ?? first, ...(desk ? { desk } : {}) }];
   });
 }
 function chosenSeats(scene: SceneView, all: Seat[], viewer: string | undefined): Seat[] {
   if (viewer === undefined) return all.filter(s => s.person);
-  const stations = named(all.map(s => ({ id: s.instance.id, label: s.instance.label, seat: s })), viewer);
-  const people = named(scene.people.filter(p => p.seat !== undefined).map(p => ({ id: p.id, label: p.label, seat: all.find(s => s.instance.id === p.seat) })), viewer);
+  const stations = named(all.map(s => ({ id: s.asset.id, label: s.asset.label, seat: s })), viewer);
+  const people = named(scene.people.filter(p => p.seat !== undefined).map(p => ({ id: p.id, label: p.label, seat: all.find(s => s.asset.id === p.seat) })), viewer);
   const found = [...new Set([...stations, ...people].flatMap(x => x.seat ? [x.seat] : []))];
   if (found.length === 1) return found;
-  const ids = (list: Seat[]) => list.map(s => ({ id: s.instance.id }));
+  const ids = (list: Seat[]) => list.map(s => ({ id: s.asset.id }));
   if (found.length > 1) throw refuse("ambiguous", "More than one seat matches the viewer.", "Name the station by its part id.", ids(found));
   throw refuse("unknown_viewer", "No station with a seat and no seated person matches the viewer.", "Use discover for the scene's part ids, or state for its people.", ids(all));
 }
 
 /** A screen as a target: its point is the posed S_ frame origin, never the middle of its mesh box (on a curved screen
  *  the box's middle is in front of the glass); size, flatness and facing from the catalogue's surfaces. */
-export function screenTarget(catalog: RoomCatalog, instance: RoomInstance, surface: SurfaceInfo): Target {
-  const at = roomPoint(instance, catalog.point(instance, surface.screen)), axes = catalog.axes?.(instance, surface.screen);
+export function screenTarget(catalog: RoomCatalog, asset: AssetPlace, surface: SurfaceInfo): Target {
+  const at = roomPoint(asset, catalog.point(asset, surface.screen)), axes = catalog.axes?.(asset, surface.screen);
   const normal: V3 = axes ? [-axes[0][0], -axes[0][1], -axes[0][2]] : surface.facing, h = Math.hypot(normal[0], normal[1]);
   // without the member's axes: a sheet with its width horizontal
   const across: V3 | undefined = axes ? axes[1] : h > 1e-9 ? [normal[1] / h, -normal[0] / h, 0] : undefined;
   const up: V3 | undefined = axes ? axes[2] : across ? [across[1] * normal[2] - across[2] * normal[1], across[2] * normal[0] - across[0] * normal[2], across[0] * normal[1] - across[1] * normal[0]] : undefined;
   // a curved screen's side edges come toward the viewer by twice the box middle's offset from the glass
-  const bow = surface.flat ? 0 : Math.max(0, 2 * dot(sub(roomPoint(instance, surface.centre), at), normal));
+  const bow = surface.flat ? 0 : Math.max(0, 2 * dot(sub(roomPoint(asset, surface.centre), at), normal));
   return { point: at, normal, ...(across ? { across } : {}), ...(up ? { up } : {}), size: surface.size, bow, flat: surface.flat };
 }
 function pairsOf(scene: SceneView, catalog: RoomCatalog, h: Handles, seat: Seat, missing: NotAssessed[]): Pair[] {
-  const screens = (instance: RoomInstance, release: RoomRelease, kind: TargetKind): Pair[] => {
+  const screens = (asset: AssetPlace, release: RoomRelease, kind: TargetKind): Pair[] => {
     const area = (s: SurfaceInfo) => s.size[0] * s.size[1];
-    const list = (catalog.surfaces?.(instance) ?? []).slice().sort((a, b) => area(b) - area(a) || (a.screen < b.screen ? -1 : 1));
-    if (!list.length && kind === "group-view display" && !missing.some(m => m.what === h.display(instance.id))) missing.push({ what: h.display(instance.id), why: WHY.noScreen });
+    const list = (catalog.surfaces?.(asset) ?? []).slice().sort((a, b) => area(b) - area(a) || (a.screen < b.screen ? -1 : 1));
+    if (!list.length && kind === "group-view display" && !missing.some(m => m.what === h.display(asset.id))) missing.push({ what: h.display(asset.id), why: WHY.noScreen });
     // the list is by area, largest first, then by member id: the first screen the content rule offers is the main display
     const main = kind === "own display" ? list.find(s => screenWhy(s) === null) : undefined;
-    return list.map(s => ({ key: instance.id + "/" + s.screen, kind, instance, release, member: s.screen, target: screenTarget(catalog, instance, s),
+    return list.map(s => ({ key: asset.id + "/" + s.screen, kind, asset, release, member: s.screen, target: screenTarget(catalog, asset, s),
       choice: kind !== "own display" || s === main ? "main" : screenWhy(s) === null ? "other" : "panel" }));
   };
   const displays = scene.assets.flatMap(i => { const r = releaseOf(catalog, i); return r?.kind === "display" ? screens(i, r, "group-view display") : []; });
   // a station's own screens; a chair's: the screens of the desk it stands at
   const deskRelease = seat.desk && releaseOf(catalog, seat.desk);
-  const own = seat.release.people ? screens(seat.instance, seat.release, "own display") : seat.desk && deskRelease ? screens(seat.desk, deskRelease, "own display") : [];
+  const own = seat.release.people ? screens(seat.asset, seat.release, "own display") : seat.desk && deskRelease ? screens(seat.desk, deskRelease, "own display") : [];
   return [...own, ...displays];
 }
-/** The pairs a target argument keeps: an instance, or instance/screen. */
+/** The pairs a target argument keeps: a part, or part/screen. */
 function chosenPairs(scene: SceneView, catalog: RoomCatalog, perSeat: Pair[][], target: string): Pair[][] {
-  // the whole of it as an instance (a label may hold a slash); else instance/screen, split at the last slash
+  // the whole of it as a part (a label may hold a slash); else part/screen, split at the last slash
   const whole = named(scene.assets, target), slash = whole.length ? -1 : target.lastIndexOf("/");
-  const memberName = slash < 0 ? undefined : target.slice(slash + 1), instances = slash < 0 ? whole : named(scene.assets, target.slice(0, slash));
-  if (instances.length > 1) throw refuse("ambiguous", "More than one part matches the target.", "Name the part by its id.", instances.map(i => ({ id: i.id })));
-  if (!instances.length) throw refuse("unknown_target", "No part matches the target.", "Use discover for the scene's part ids. A target is a part, or part/S_ screen id.");
-  const instance = instances[0]!;
+  const memberName = slash < 0 ? undefined : target.slice(slash + 1), assets = slash < 0 ? whole : named(scene.assets, target.slice(0, slash));
+  if (assets.length > 1) throw refuse("ambiguous", "More than one part matches the target.", "Name the part by its id.", assets.map(i => ({ id: i.id })));
+  if (!assets.length) throw refuse("unknown_target", "No part matches the target.", "Use discover for the scene's part ids. A target is a part, or part/S_ screen id.");
+  const asset = assets[0]!;
   let member: string | undefined;
   if (memberName !== undefined) {
-    const release = releaseOf(catalog, instance), screens = (catalog.surfaces?.(instance) ?? []).map(s => ({ id: s.screen, label: release?.members.find(m => m.id === s.screen)?.label ?? s.label }));
+    const release = releaseOf(catalog, asset), screens = (catalog.surfaces?.(asset) ?? []).map(s => ({ id: s.screen, label: release?.members.find(m => m.id === s.screen)?.label ?? s.label }));
     const q = fold(memberName), hits = named(screens, memberName), loose = hits.length ? hits : screens.filter(s => fold(s.label).includes(q) || fold(s.id).includes(q));
-    if (loose.length > 1) throw refuse("ambiguous", "More than one screen of that part matches the target.", "Name the screen by its S_ id.", loose.map(s => ({ id: instance.id + "/" + s.id })));
-    if (!loose.length) throw refuse("unknown_target", "No screen of that part matches the target.", "Use discover with part for its S_ screen ids.", screens.map(s => ({ id: instance.id + "/" + s.id })));
+    if (loose.length > 1) throw refuse("ambiguous", "More than one screen of that part matches the target.", "Name the screen by its S_ id.", loose.map(s => ({ id: asset.id + "/" + s.id })));
+    if (!loose.length) throw refuse("unknown_target", "No screen of that part matches the target.", "Use discover with part for its S_ screen ids.", screens.map(s => ({ id: asset.id + "/" + s.id })));
     member = loose[0]!.id;
   }
-  // a screen named itself is checked whatever it is; an instance named alone keeps the default choice of its screens
-  const kept = perSeat.map(pairs => pairs.filter(p => p.instance.id === instance.id && (member === undefined ? p.choice === "main" : p.member === member)));
+  // a screen named itself is checked whatever it is; a part named alone keeps the default choice of its screens
+  const kept = perSeat.map(pairs => pairs.filter(p => p.asset.id === asset.id && (member === undefined ? p.choice === "main" : p.member === member)));
   if (!kept.some(p => p.length)) throw refuse("not_applicable", "No built-in check applies to that target from the chosen seats.", "Targets are the screens of a seat's own station and the screens of placed displays.");
   return kept;
 }
 
 /** The checked eyes of one seat: the named eyes upright and relaxed, and the person as placed. */
 function solveSeat(scene: SceneView, catalog: RoomCatalog, h: Handles, seat: Seat): SeatSolve {
-  const { instance, person } = seat, missing: NotAssessed[] = [], out: SeatSolve = { eyes: [], lines: {}, missing };
+  const { asset, person } = seat, missing: NotAssessed[] = [], out: SeatSolve = { eyes: [], lines: {}, missing };
   const chair = !seat.release.people, packages = { release: seat.people ?? "" };
   // a station: the operating solve on its own seat; a chair: the chair binding with the scene around it resolved
   // (the person as placed looks where it is told to; the named eyes look level, straight ahead, so that a nod toward a
   // screen below is not counted into the upright and relaxed eyes)
-  const around = chair && catalog.asset ? sitAround(scene.assets, sitSource(catalog), instance, person?.sit?.aims) : {};
-  const level = chair && catalog.asset ? (() => { const a = sitAround(scene.assets, sitSource(catalog), instance); return a.desk ? { ...a, desk: { ...a.desk, screens: [] } } : a; })() : {};
-  const eyeOf = (state: PersonState, placed = false): V3 => roomPoint(instance, chair ? catalog.chairEye!(instance, packages.release, state, placed ? around : level) : catalog.eye!(instance, state));
-  if (!seat.people || (chair ? !catalog.chairEye : !catalog.eye) || !catalog.configureOperator || !catalog.defaultPerson || !catalog.bodyMeasure) { missing.push({ what: h.seat(instance.id), why: WHY.noPeople }); return out; }
+  const around = chair && catalog.asset ? sitAround(scene.assets, sitSource(catalog), asset, person?.sit?.aims) : {};
+  const level = chair && catalog.asset ? (() => { const a = sitAround(scene.assets, sitSource(catalog), asset); return a.desk ? { ...a, desk: { ...a.desk, screens: [] } } : a; })() : {};
+  const eyeOf = (state: PersonState, placed = false): V3 => roomPoint(asset, chair ? catalog.chairEye!(asset, packages.release, state, placed ? around : level) : catalog.eye!(asset, state));
+  if (!seat.people || (chair ? !catalog.chairEye : !catalog.eye) || !catalog.configureOperator || !catalog.defaultPerson || !catalog.bodyMeasure) { missing.push({ what: h.seat(asset.id), why: WHY.noPeople }); return out; }
   try {
     const base = catalog.defaultPerson(packages);
     for (const which of NAMED_EYES) {
@@ -258,11 +258,11 @@ function solveSeat(scene: SceneView, catalog: RoomCatalog, h: Handles, seat: Sea
       const upright = eyeAtHeight(near, slope, which.mm);
       for (const posture of POSTURES) out.eyes.push({ ref: { eye: which.id, posture }, at: postured(upright, posture), mm: which.mm });
     }
-  } catch { out.eyes = []; out.lines = {}; missing.push({ what: h.seat(instance.id), why: WHY.solve }); }
+  } catch { out.eyes = []; out.lines = {}; missing.push({ what: h.seat(asset.id), why: WHY.solve }); }
   if (person) {
     const id: EyeId = `${PLACED}${person.id}`, who = h.person(person.id);
     if (!chair && person.state.posture !== "operating") missing.push({ what: who, why: WHY.posture });
-    else try { out.eyes.push({ ref: { eye: id, posture: "as placed" }, at: eyeOf(person.state, true), mm: catalog.bodyMeasure(seat.people ? { release: seat.people } : instance, person.state, EYE_MEASURE) ?? null }); }
+    else try { out.eyes.push({ ref: { eye: id, posture: "as placed" }, at: eyeOf(person.state, true), mm: catalog.bodyMeasure(seat.people ? { release: seat.people } : asset, person.state, EYE_MEASURE) ?? null }); }
     catch { missing.push({ what: who, why: WHY.solve }); }
   }
   return out;
@@ -270,10 +270,10 @@ function solveSeat(scene: SceneView, catalog: RoomCatalog, h: Handles, seat: Sea
 
 /** What the words of a pair rest on: the records that locate both ends, when the asset states ranges for them. */
 function restsOn(catalog: RoomCatalog, seat: Seat, pair: Pair): Finding["rests"] {
-  if (pair.instance.id !== seat.instance.id) return { basis: "layout values", records: [], rangeMm: null };
+  if (pair.asset.id !== seat.asset.id) return { basis: "layout values", records: [], rangeMm: null };
   const table = locatedBy(seat.release), keys = table?.eye && table[pair.member] ? [...table[pair.member]!, ...table.eye] : null;
   const records = (keys ?? []).map(key => {
-    const p = catalog.parameter?.(seat.instance, key);
+    const p = catalog.parameter?.(seat.asset, key);
     return p && p.unit === "m" && p.range !== null && p.range > 0 && p.class !== "invented" ? { asset: seat.release.asset, key, class: p.class, rangeMm: p.range * 1000 } : null;
   });
   if (!keys || records.some(r => !r)) return { basis: "no stated range", records: [], rangeMm: null };
@@ -287,7 +287,7 @@ interface Made { finding: Finding; block: string[]; rank: number; worst: number;
   target: string }
 function makeFinding(catalog: RoomCatalog, h: Handles, check: Check, chosen: { variant: CheckVariant; chosenBy: ChosenBy }, seat: Seat, solve: SeatSolve, pair: Pair): Made | string {
   const kind = check.measure, info = MEASURE_INFO[kind], unit = unitOf(kind), signed = SIGNED.includes(kind);
-  const axis = roomVector(seat.instance.yaw, [1, 0, 0]);
+  const axis = roomVector(seat.asset.yaw, [1, 0, 0]);
   const measured: Measured[] = [];
   for (const eye of solve.eyes) { const m = measure(kind, { eye: eye.at, target: pair.target, axis }); if (typeof m === "string") return m; measured.push(m); }
   if (!measured.length) return "no eye could be solved at this seat";
@@ -332,11 +332,11 @@ function makeFinding(catalog: RoomCatalog, h: Handles, check: Check, chosen: { v
     return { name: v.name, limit: v.limits.limit, word: s.word, outside: refs(s.outside), worstMarginMm: s.worstMargin === null ? null : mm(s.worstMargin) };
   });
   const first = measured[0]!, role = pair.kind !== "own display" ? undefined : pair.choice === "main" ? "main display" as const : "named screen" as const;
-  const atDesk = pair.kind === "own display" && pair.instance.id !== seat.instance.id;      // a chair's own display: a screen of the desk it stands at
+  const atDesk = pair.kind === "own display" && pair.asset.id !== seat.asset.id;      // a chair's own display: a screen of the desk it stands at
   const direction: V3 | null = kind === "elevation" ? [-first.reference[0], -first.reference[1], 0] : kind === "plan-angle" ? axis : kind === "normal-angle" ? first.reference : null;
   const source = check.edition.replace(/\s*\(\d{4}\)$/, "") + " guideline " + check.clause + " (\"" + check.strength + "\"): review guidance, not a requirement";
   const finding: Finding = {
-    key: { check: check.id, subject: { eye: seat.instance.id, target: pair.key } },
+    key: { check: check.id, subject: { eye: seat.asset.id, target: pair.key } },
     word: summary.word, far: summary.far, outside: refs(summary.outside), tooClose: refs(summary.tooClose),
     preferredBy: summary.preferred ? { met: refs(summary.preferred), tooClose: refs(summary.preferredClose ?? []) } : null,
     variant: { name: chosen.variant.name, chosenBy: chosen.chosenBy, others: others.map(({ name, word, outside, worstMarginMm }) => ({ name, word, outside, worstMarginMm })) },
@@ -355,7 +355,7 @@ function makeFinding(catalog: RoomCatalog, h: Handles, check: Check, chosen: { v
   const list = (index: number[]) => index.map(v).join(", ");
   const all = checkValues.map((_, n) => n), rest = all.filter(n => !summary.outside.includes(n) && !summary.tooClose.includes(n));
   const block: string[] = [];
-  block.push(h.seat(seat.instance.id) + " → " + target + " · " + MEASURE_WORDS[kind] + " · draft check, not accepted by a person: " + check.id + " (" + source + "; read in " + check.edition_read + (check.criterion ? "; " + check.criterion : "") + ").");
+  block.push(h.seat(seat.asset.id) + " → " + target + " · " + MEASURE_WORDS[kind] + " · draft check, not accepted by a person: " + check.id + " (" + source + "; read in " + check.edition_read + (check.criterion ? "; " + check.criterion : "") + ").");
   const parts: string[] = [];
   if (summary.outside.length) parts.push("outside in the model for " + list(summary.outside));
   if (summary.tooClose.length) parts.push("too close to call in this model for " + list(summary.tooClose));
@@ -428,13 +428,13 @@ function compute(scene: SceneView, catalog: RoomCatalog, plan: Plan, fingerprint
   plan.seats.forEach((seat, n) => {
     const solve = plan.solve(seat);
     missing.push(...solve.missing);
-    seats.push({ seat: seat.instance.id, person: seat.person?.id ?? null, eyes: solve.eyes.map(e => ({ ...e.ref, at: point(e.at), sittingEyeHeightMm: e.mm === null ? null : roundTo(e.mm, R.length) })) });
+    seats.push({ seat: seat.asset.id, person: seat.person?.id ?? null, eyes: solve.eyes.map(e => ({ ...e.ref, at: point(e.at), sittingEyeHeightMm: e.mm === null ? null : roundTo(e.mm, R.length) })) });
     if (!solve.eyes.length) return;
     for (const pair of plan.pairs[n]!) for (const check of plan.checks) {
       if (check.target !== pair.kind) continue;
       const chosen = chooseVariant(check, plan.seatCount, plan.variant(check))!;
       const result = makeFinding(catalog, h, check, chosen, seat, solve, pair);
-      if (typeof result === "string") missing.push({ what: h.seat(seat.instance.id) + " → " + sayPair(h, pair) + " · " + check.id, why: "could not be measured: " + result });
+      if (typeof result === "string") missing.push({ what: h.seat(seat.asset.id) + " → " + sayPair(h, pair) + " · " + check.id, why: "could not be measured: " + result });
       else made.push(result);
     }
   });
@@ -443,10 +443,10 @@ function compute(scene: SceneView, catalog: RoomCatalog, plan: Plan, fingerprint
   const lines: string[] = [];
   for (const m of order.filter(m => m.rank < 3)) { m.finding.lines = [lines.length, m.block.length]; lines.push(...m.block); }
   for (const seat of plan.seats) {
-    const far = order.filter(m => m.rank === 3 && m.finding.key.subject.eye === seat.instance.id);
+    const far = order.filter(m => m.rank === 3 && m.finding.key.subject.eye === seat.asset.id);
     if (!far.length) continue;
     for (const m of far) m.finding.lines = [lines.length, 1];
-    lines.push(h.seat(seat.instance.id) + ": " + plural(far.length, "draft check, not accepted by a person, far inside its limits", "draft checks, not accepted by a person, far inside their limits") + " (every checked eye further from the nearest limit than " + ASSESS.far_inside.range_multiple + " times the model range, or " + ASSESS.far_inside.without_range + " mm where the model states none): "
+    lines.push(h.seat(seat.asset.id) + ": " + plural(far.length, "draft check, not accepted by a person, far inside its limits", "draft checks, not accepted by a person, far inside their limits") + " (every checked eye further from the nearest limit than " + ASSESS.far_inside.range_multiple + " times the model range, or " + ASSESS.far_inside.without_range + " mm where the model states none): "
       + far.map(m => m.target + " " + m.finding.key.check).join("; ") + "."
       // a condition only a person can answer is said here too, once
       + [...new Set(far.flatMap(m => m.finding.use.condition ? [m.finding.use.condition] : []))].map(c => " Condition \"" + c + "\": assumed by the assessor.").join(""));
@@ -472,7 +472,7 @@ function compute(scene: SceneView, catalog: RoomCatalog, plan: Plan, fingerprint
   const releases: Record<string, string> = {};
   for (const i of scene.assets) if (findings.some(f => f.key.subject.eye === i.id || f.key.subject.target.startsWith(i.id + "/"))) releases[i.id] = i.release;
   // the handles the sentences used, and those of every seat and seated person in `seats`, in their own order
-  for (const seat of plan.seats) { h.seat(seat.instance.id); if (seat.person) h.person(seat.person.id); }
+  for (const seat of plan.seats) { h.seat(seat.asset.id); if (seat.person) h.person(seat.person.id); }
   const handles = Object.fromEntries(Object.entries(h.used).sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true })));
   return { schema: SCHEMA, findings, checks: Object.fromEntries(used.map(c => [c.id, checkInfo(c)])), releases, counts, notAssessed, method: text, seats, fingerprint, handles, lines };
 }
@@ -515,19 +515,19 @@ export function createViewingCheck(options: ViewingCheckOptions = {}) {
     const every = seats.map(seat => pairsOf(scene, catalog, handles, seat, missing));
     const pairs = args.target !== undefined ? chosenPairs(scene, catalog, every, args.target) : every.map(list => list.filter(p => p.choice === "main"));
     // own screens the default left out, unless this call names one of them: said once per seat, and once for the panels
-    const asked = new Set(pairs.flat().map(p => p.instance.id));
-    const left = (n: number, choice: Pair["choice"]) => every[n]!.filter(p => p.choice === choice && !pairs[n]!.includes(p) && (args.target === undefined || asked.has(p.instance.id))).map(p => sayPair(handles, p));
+    const asked = new Set(pairs.flat().map(p => p.asset.id));
+    const left = (n: number, choice: Pair["choice"]) => every[n]!.filter(p => p.choice === choice && !pairs[n]!.includes(p) && (args.target === undefined || asked.has(p.asset.id))).map(p => sayPair(handles, p));
     seats.forEach((seat, n) => { const others = left(n, "other"); if (others.length) missing.push(seat.release.people ? { what: "Other screens of this station: " + others.join(", "), why: WHY.others } : { what: "Other screens of the desk this chair stands at: " + others.join(", "), why: WHY.deskOthers }); });
     const panels = [...new Set(seats.flatMap((_, n) => left(n, "panel")))];
     if (panels.length) missing.push({ what: "Control panels and screens facing up: " + panels.join(", "), why: WHY.panels });
     // the number of seats a shared display is paired with: every occupied seat of the scene, and the ones asked about
-    const seatCount = new Set([...all.filter(s => s.person), ...seats].map(s => s.instance.id)).size;
+    const seatCount = new Set([...all.filter(s => s.person), ...seats].map(s => s.asset.id)).size;
     const caps = ASSESS.caps;
     if (options.publicMode && (seats.length > caps.seats || pairs.some(p => p.length > caps.targets_per_seat)))
       throw refuse("public_limit", "This call would check more than " + caps.seats + " seats, or more than " + caps.targets_per_seat + " targets for one seat.", "Name one viewer and one target, or run it on a local installation.");
 
     const fingerprint = assessmentPin({ schema: SCHEMA, scene: content(scene), checks: selected, numbers: ASSESS, located: locatedTables(catalog),
-      plan: { seats: seats.map(s => s.instance.id), pairs: pairs.map(p => p.map(x => x.key)), variants: selected.map(c => variant(c) ?? null), seatCount } });
+      plan: { seats: seats.map(s => s.asset.id), pairs: pairs.map(p => p.map(x => x.key)), variants: selected.map(c => variant(c) ?? null), seatCount } });
     // the solved eyes depend on the scene alone, not on the checks, the variant or the target asked for: they are kept
     // per scene and seat, so only a seat not yet solved for this scene plans solves
     const sceneKey = assessmentPin({ scene: content(scene), numbers: ASSESS });
@@ -536,7 +536,7 @@ export function createViewingCheck(options: ViewingCheckOptions = {}) {
     let core = memo.get(fingerprint);
     if (core) { memo.delete(fingerprint); memo.set(fingerprint, core); }
     else {
-      const solves = seats.filter(s => !eyes?.has(s.instance.id)).length * SOLVES_PER_SEAT;
+      const solves = seats.filter(s => !eyes?.has(s.asset.id)).length * SOLVES_PER_SEAT;
       if (options.publicMode && solves) {
         const now = options.now?.() ?? Date.now(), sum = (list: typeof planned) => list.reduce((n, p) => n + p.solves, 0);
         while (planned.length && planned[0]!.at <= now - 60_000) planned.shift();
@@ -545,7 +545,7 @@ export function createViewingCheck(options: ViewingCheckOptions = {}) {
         planned.push({ at: now, solves, visitor });
       }
       if (!eyes) { solved.set(sceneKey, eyes = new Map()); while (solved.size > caps.memo_entries) solved.delete(solved.keys().next().value!); }
-      const held = eyes, solve = (seat: Seat) => held.get(seat.instance.id) ?? held.set(seat.instance.id, solveSeat(scene, catalog, handles, seat)).get(seat.instance.id)!;
+      const held = eyes, solve = (seat: Seat) => held.get(seat.asset.id) ?? held.set(seat.asset.id, solveSeat(scene, catalog, handles, seat)).get(seat.asset.id)!;
       core = compute(scene, catalog, { handles, solve, seats, pairs, checks: selected, variant, seatCount, missing }, fingerprint);
       memo.set(fingerprint, core);
       while (memo.size > caps.memo_entries) memo.delete(memo.keys().next().value!);

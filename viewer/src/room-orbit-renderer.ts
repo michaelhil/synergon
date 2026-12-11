@@ -582,21 +582,21 @@ export class RoomOrbit {
     this.renderer.domElement.style.cursor="";
     if (this.renderer.domElement.hasPointerCapture(grab.pointer)) this.renderer.domElement.releasePointerCapture(grab.pointer);
     this.invalidate();
-    if (Object.keys(values).length) this.callbacks.onAdjust?.(plan.instance,values,plan.version);
+    if (Object.keys(values).length) this.callbacks.onAdjust?.(plan.part,values,plan.version);
     return grab.moved;
   }
   show(on: boolean) { if(!on)this.finishGrab(false); this.visible = on; this.host.hidden = !on; if (on) this.invalidate(); }
   /** Draw this from now on. A change of `look` is taken as one of the scene when it shows or hides an object after all. */
   update(d: Drawing, change: Change = "scene") {
     let cast = change !== "look";
-    if (this.grab && (d.scene.version!==this.grab.plan.version || d.selected!==this.grab.plan.instance || d.member!==this.grab.plan.member)) {
+    if (this.grab && (d.scene.version!==this.grab.plan.version || d.selected!==this.grab.plan.part || d.member!==this.grab.plan.member)) {
       this.down=undefined;this.finishGrab(false,d.scene);
     }
     const previous=this.drawing;
     const scopeChanged=(previous?.focused??null)!==(d.focused??null);
-    const instance=d.scene.assets.find(i=>i.id===d.focused);
-    const priorInstance=previous?.scene.assets.find(i=>i.id===d.focused);
-    const releaseChanged=!!priorInstance && priorInstance.release!==instance?.release;
+    const asset=d.scene.assets.find(i=>i.id===d.focused);
+    const priorAsset=previous?.scene.assets.find(i=>i.id===d.focused);
+    const releaseChanged=!!priorAsset && priorAsset.release!==asset?.release;
     this.drawing = d;
     if (scopeChanged) cast = true;
     this.room.visible = !d.focused;
@@ -649,8 +649,8 @@ export class RoomOrbit {
     if (d.measurement && !d.measurement.planOnly) this.overlay.add(line(d.measurement.points.map(world),0x13705f));
     const modelReady=!!(d.focused && d.models.has(d.focused));
     if (first || scopeChanged || releaseChanged || (this.awaitingFocusedModel && modelReady)) this.fit();
-    else if(instance && priorInstance && (instance.x!==priorInstance.x || instance.y!==priorInstance.y)) {
-      const delta=world([instance.x-priorInstance.x,instance.y-priorInstance.y,0]);
+    else if(asset && priorAsset && (asset.x!==priorAsset.x || asset.y!==priorAsset.y)) {
+      const delta=world([asset.x-priorAsset.x,asset.y-priorAsset.y,0]);
       this.camera.position.add(delta);this.controls.target.add(delta);this.controls.update();
     }
     this.awaitingFocusedModel=!!d.focused && !modelReady && (scopeChanged || releaseChanged || this.awaitingFocusedModel);
@@ -946,7 +946,7 @@ export class RoomOrbit {
    *  after the view. The meshes are gathered again only when the objects outlined or their models are others, never for a move. */
   private silhouettes: Silhouettes | undefined;
   private get outlining() { return !!this.silhouettes?.any && !!this.drawing?.design; }
-  /** The meshes outlined, by object: an instance's while its model (holder) is the same, the room's until it is built again. */
+  /** The meshes outlined, by object: an asset's while its model (holder) is the same, the room's until it is built again. */
   private outlined = new Map<string, { of: object; meshes: THREE.Mesh[] }>();
   /** Another object each time the room is built. */
   private roomKey = {};

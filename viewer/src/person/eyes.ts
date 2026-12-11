@@ -100,7 +100,7 @@ export class EyeModel {
 
 // ---------------------------------------------------------------------------------------------------------- plug-in
 interface Inst { model: EyeModel; sides: any[]; lift: any[]; headJoints: { bone: any; w: number }[]; lastTime: number | undefined; seed: number; mode: string; out: any; [k: string]: any }
-const instances = new WeakMap<object, Inst | null>();
+const setups = new WeakMap<object, Inst | null>();
 
 function setup(ctx: FrameContext): Inst | null {
   const E = ctx.manifest?.eyes, T = ctx.THREE; if (!E?.sides) return null;
@@ -155,7 +155,7 @@ function bulgeAt(E: any, angDeg: number) { const h = E.bulge?.h; if (!h) return 
 
 function late(ctx: FrameContext) {
   const st = ctx.state, T = ctx.THREE; if (st.on === false) return;
-  let inst = instances.get(ctx.root); if (inst === undefined) { inst = setup(ctx); instances.set(ctx.root, inst); }
+  let inst = setups.get(ctx.root); if (inst === undefined) { inst = setup(ctx); setups.set(ctx.root, inst); }
   if (!inst) return;                                                    // no eyeballs in this package or style: do nothing
   const E = ctx.manifest.eyes, m = inst.model, p = m.p, q = new T.Quaternion(), q2 = new T.Quaternion(), v = new T.Vector3(), X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0);
   const mode: EyeMode = st.mode ?? (ctx.seated ? "screen" : "portrait"), seed = st.seed ?? 1;

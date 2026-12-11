@@ -1,19 +1,19 @@
 // The view of a scene: its derived read model, never stored, written or sent as input. Every reader takes it; only writers,
 // the drag, the nested object list and the panel walk the tree. Built on the package's tree() (each part's place in the
-// room) and the room's shape (shared/room-shape.ts). It keeps the shapes readers had before step 5: an asset as a
-// RoomInstance in room coordinates, with the build its lock entry resolves to; a person seated (seat), in a chair (sit) or
-// standing (stand).
+// room) and the room's shape (shared/room-shape.ts). It keeps the shapes readers had before step 5: an asset as an
+// AssetPlace (a placed asset in room coordinates), with the build its lock entry resolves to; a person seated (seat), in
+// a chair (sit) or standing (stand).
 import type { Pin } from "./components/src/release.ts";
 import type { Tree } from "./components/src/place.ts";
-import { editionOf, type RoomInstance, type RoomPerson, type RoomLighting, type RoomRelease } from "./room.ts";
+import { editionOf, type AssetPlace, type RoomPerson, type RoomLighting, type RoomRelease } from "./room.ts";
 import type { SceneContent } from "./room-content.ts";
 import { isAsset, isPerson, room, sceneTree, type RoomPart, type ScenePart, type SceneConnection, type SceneDoc, type TrayPart } from "./scene.ts";
 import { outlineProblem, roomShape, type ShapeOpening, type ShapeWall } from "./room-shape.ts";
 
 /** A placed asset as readers take it: room x, y and the unwrapped yaw (degrees), the build pin (`release`) its lock entry
- *  resolves to, and where it sits in the tree. When this installation cannot resolve the entry, `release` is the release
- *  id itself ("desk@1"), which no build has: readers treat it as an unknown build. */
-export interface ViewAsset extends RoomInstance { parent?: string; path: string[] }
+ *  resolves to (an AssetPlace), and where it sits in the tree. When this installation cannot resolve the entry,
+ *  `release` is the release id itself ("desk@1"), which no build has: readers treat it as an unknown build. */
+export interface ViewAsset extends AssetPlace { parent?: string; path: string[] }
 export interface SceneView {
   id: string; name: string; version: number;
   /** The scene's lock, as stored (what its `is` and `drawn_by` names stand for). */
@@ -41,7 +41,7 @@ export const catalogBuilds = (releases: readonly RoomRelease[]): Builds => pin =
     ?? releases.find(r => editionOf(r.id) === pin.id && !r.retained))?.id;
 
 /** A view with one asset in another place or pose (a drag's step, never stored): its list and `byId` both hold the new one. */
-export function withAsset(v: SceneView, a: RoomInstance): SceneView {
+export function withAsset(v: SceneView, a: AssetPlace): SceneView {
   const assets = v.assets.map(x => x.id === a.id ? { ...x, ...a } : x);
   return { ...v, assets, byId: new Map(assets.map(x => [x.id, x])) };
 }

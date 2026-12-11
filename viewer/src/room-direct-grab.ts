@@ -7,9 +7,9 @@ import { projectedGrab, type GrabAxis, type GrabJoint } from "./direct-grab.ts";
 import type { Drawing } from "./room-plan-renderer.ts";
 
 export function roomDirectGrab(d:Drawing,hit:Intersection<Mesh>,camera:Camera,width:number,height:number) {
-  const instance=d.scene.assets.find(i=>i.id===d.selected);
-  const model=instance && d.models.get(instance.id);
-  if (!model || !instance || !d.member || hit.object.userData.roomInstance!==model.id) return null;
+  const asset=d.scene.assets.find(i=>i.id===d.selected);
+  const model=asset && d.models.get(asset.id);
+  if (!model || !asset || !d.member || hit.object.userData.roomInstance!==model.id) return null;
   const member=model.release.members.find(m=>m.id===d.member);
   if (!member?.controls?.length) return null;
   const allowed=new Set(member.controls),chain:GrabJoint<GrabAxis>[]=[];
@@ -22,7 +22,7 @@ export function roomDirectGrab(d:Drawing,hit:Intersection<Mesh>,camera:Camera,wi
     if (!allowed.has(id) || !rest) continue;
     const joint=model.asset.manifest.joints.find(j=>j.id===id),control=model.release.joints.find(j=>j.id===id);
     if (!joint || !control || (control.locked && !control.assumed)) continue;
-    const initial=instance.pose[id] ?? joint.neutral,node=ancestor;
+    const initial=asset.pose[id] ?? joint.neutral,node=ancestor;
     const state={initial,value:initial,neutral:joint.neutral,show(v:JointValue) {
       const trs=poseFromRest(rest,joint,v);
       node.position.fromArray(trs.t);node.quaternion.fromArray(trs.q);
@@ -47,7 +47,7 @@ export function roomDirectGrab(d:Drawing,hit:Intersection<Mesh>,camera:Camera,wi
   if (!plan) return null;
   let axes:GrabAxis[]|undefined;
   return {
-    instance:instance.id,member:member.id,version:d.scene.version,
+    part:asset.id,member:member.id,version:d.scene.version,
     move(dx:number,dy:number,x:number,y:number) {axes??=plan.choose(dx,dy);plan.follow(axes,x,y);},
     changes() {
       const changed:Record<string,JointValue>={};
@@ -58,7 +58,7 @@ export function roomDirectGrab(d:Drawing,hit:Intersection<Mesh>,camera:Camera,wi
       return changed;
     },
     restore(scene=d.scene) {
-      const item=scene.assets.find(i=>i.id===instance.id && i.release===instance.release);
+      const item=scene.assets.find(i=>i.id===asset.id && i.release===asset.release);
       if (item) for (const [id,state] of states) state.show(item.pose[id] ?? state.neutral);
     },
   };

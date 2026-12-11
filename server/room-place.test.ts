@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { footprint } from "../shared/room-geometry.ts";
 import { insideRoom } from "../shared/room-shape.ts";
-import type { RoomCatalog, RoomInstance, RoomRelease } from "../shared/room.ts";
+import type { RoomCatalog, AssetPlace, RoomRelease } from "../shared/room.ts";
 import { doorOf } from "../shared/scene-view.ts";
 import { loadRoomLibrary } from "./room-library.ts";
 import { newRoom, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
@@ -19,8 +19,8 @@ const run = (r: RoomRecord, id: string, args: object) => roomCommand(r, catalog,
 const refusal = (f: () => unknown) => { try { f(); } catch (e) { if (e instanceof RoomError) return e; throw e; } throw new Error("accepted"); };
 const demo = (template: "demo" | "small" | "empty" = "demo") => newRoom("00000000-0000-4000-8000-0000000000d1", "T", catalog, template);
 const v = (r: RoomRecord) => viewOf(r, catalog);
-const inside = (r: RoomRecord, i: RoomInstance) => footprint(i, catalog.releases.find(x => x.id === i.release)!).vertices.every(([x, y]) => insideRoom(v(r).room, x, y, 1e-6));
-const boxes = (r: RoomRecord, i: RoomInstance) => footprint(i, catalog.releases.find(x => x.id === i.release)!).vertices;
+const inside = (r: RoomRecord, i: AssetPlace) => footprint(i, catalog.releases.find(x => x.id === i.release)!).vertices.every(([x, y]) => insideRoom(v(r).room, x, y, 1e-6));
+const boxes = (r: RoomRecord, i: AssetPlace) => footprint(i, catalog.releases.find(x => x.id === i.release)!).vertices;
 /** Do two footprints overlap? By points on a fine grid of the first: independent of the code under test. */
 function overlap(a: [number, number][], b: [number, number][]) {
   const within = ([x, y]: [number, number], s: [number, number][]) => { const c = s.map((p, i) => { const q = s[(i + 1) % s.length]!; return (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]); }); return c.every(v => v > 1e-9) || c.every(v => v < -1e-9); };
@@ -62,7 +62,7 @@ describe("moving and adding by numbers", () => {
 describe("adding without a place", () => {
   test("every asset of the library finds a free place in the furnished demo, inside the room and over nothing", () => {
     for (const release of catalog.releases.filter(r => !r.retained && r.asset !== "video-wall")) {
-      const r = demo(), added = run(r, "parts.add", { release: release.id }), item = (added.result as { part: RoomInstance }).part;
+      const r = demo(), added = run(r, "parts.add", { release: release.id }), item = (added.result as { part: AssetPlace }).part;
       expect([release.asset, inside(added.record, item)]).toEqual([release.asset, true]);
       for (const other of v(r).assets) expect([release.asset, other.id, overlap(boxes(r, item), boxes(r, other))]).toEqual([release.asset, other.id, false]);
     }
@@ -81,12 +81,12 @@ describe("adding without a place", () => {
     for (let n = 0; n < 40; n++) try { r = run(r, "parts.add", { release: pick("task-chair").id, part: "chair-" + n }).record; } catch { break; }
     const door = doorOf(v(r))!, before = ([x, y]: [number, number]): [number, number] => [x + door.wall.inward[0] * 0.9, y + door.wall.inward[1] * 0.9];
     for (const i of v(r).assets) expect(overlap(boxes(r, i), [door.a, door.b, before(door.b), before(door.a)])).toBe(false);
-    const fixed = (run(demo(), "parts.add", { release: pick("task-chair").id, x: 2.5, yaw: 30 }).result as { part: RoomInstance }).part;
+    const fixed = (run(demo(), "parts.add", { release: pick("task-chair").id, x: 2.5, yaw: 30 }).result as { part: AssetPlace }).part;
     expect([fixed.x, fixed.yaw]).toEqual([2.5, 30]);
   });
   test("a display that hangs on a wall goes to a wall, its back to it, clear of the door and the window", () => {
     const r = demo("empty"), wall = catalog.releases.find(x => x.asset === "wall-display" && !x.retained)!, place = freePlace(v(r), catalog, wall, {})!;
-    const added = run(r, "parts.add", { release: wall.id }), item = (added.result as { part: RoomInstance }).part;
+    const added = run(r, "parts.add", { release: wall.id }), item = (added.result as { part: AssetPlace }).part;
     expect(item).toMatchObject(place);
     const corners = boxes(r, item), { width, depth } = v(r).room;
     const onWall = Math.min(...corners.flatMap(([x, y]) => [Math.abs(x), Math.abs(y), Math.abs(width - x), Math.abs(depth - y)]));

@@ -11,7 +11,7 @@ import {
 } from "../shared/project.ts";
 import { ROOM_SCHEMA, ROOM_PEOPLE_MAX, PERSON_ID, sceneReleases, type RoomCatalog, type RoomLighting, type RoomScene } from "../shared/room.ts";
 import { contentShapeOk } from "../shared/room-content.ts";
-import { validateInstance, validatePeople, validateLighting } from "./room-model.ts";
+import { validateAsset, validatePeople, validateLighting } from "./room-model.ts";
 import { cablingOf, checkFlatScene } from "./project-flat.ts";
 import { cleanName, isId } from "./names.ts";
 
@@ -332,7 +332,7 @@ export function resolvePackage(
   try {
     const prepared = entries.length ? catalog.transfer!.prepare(entries) : { catalog, commit: (): { pin: string; why: string }[] => [] };
     for (const scene of [...project.scenes, ...project.versions.map((v) => v.scene)]) {
-      for (const item of scene.instances) validateInstance(scene, prepared.catalog, item);
+      for (const item of scene.instances) validateAsset(scene, prepared.catalog, item);
       validatePeople({ room: scene.room, assets: scene.instances, people: scene.people }, prepared.catalog);
       for (const p of scene.people) {
         const host = p.seat !== undefined ? scene.instances.find((i) => i.id === p.seat)! : null;

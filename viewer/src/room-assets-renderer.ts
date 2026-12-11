@@ -5,7 +5,7 @@ import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUnifo
 import { nodesFromGlb, type KNode } from "../../shared/kinematics.ts";
 import type { Manifest } from "../../shared/manifest.ts";
 import { poseFromRest, type JointValue, type Trs } from "../../shared/pose.ts";
-import type { RoomInstance, RoomLighting, RoomRelease } from "../../shared/room.ts";
+import type { AssetPlace, RoomLighting, RoomRelease } from "../../shared/room.ts";
 import { LIGHTING } from "./room-lighting-params.ts";
 import { patchLightChunks } from "./light-chunks.ts";
 import { LeanPictures, dropImage } from "./lean-pictures.ts";
@@ -219,7 +219,7 @@ export class PlacedAsset {
     }
   }
 
-  apply(i: RoomInstance,project=true) {
+  apply(i: AssetPlace,project=true) {
     this.holder.position.set(i.x, 0, -i.y);
     this.holder.rotation.y = THREE.MathUtils.degToRad(i.yaw);
     const nextPose = JSON.stringify(i.pose);

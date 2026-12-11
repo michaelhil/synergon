@@ -315,7 +315,7 @@ export interface ContentApi {
 }
 
 interface Entry {
-  key: string; instance: string; screen: string; show: ResolvedShow;
+  key: string; part: string; screen: string; show: ResolvedShow;
   /** the frame, while the show loads or shows */
   el?: HTMLIFrameElement; status?: ScreenStatus; gate?: MessageGate; href?: string;
   /** no frame: why */
@@ -344,7 +344,7 @@ export interface LiveContentOptions {
   stage: HTMLElement;
   /** the scene's API root (/api/scenes/<id>); without it nothing is fetched or reported */
   api?: string;
-  model(instance: string): PlacedAsset | undefined;
+  model(part: string): PlacedAsset | undefined;
   mode(): "plan" | "3d";
   lighting(): "day" | "lamps";
 }
@@ -407,7 +407,7 @@ export function mountLiveContent(o: LiveContentOptions) {
 
   // ---- frames
   function sheet(entry: Entry) {
-    const mesh = o.model(entry.instance)?.screenMesh(entry.screen);
+    const mesh = o.model(entry.part)?.screenMesh(entry.screen);
     if (!mesh) return null;
     return { mesh, ...shapeOf(mesh.geometry) };
   }
@@ -500,7 +500,7 @@ export function mountLiveContent(o: LiveContentOptions) {
   function applyLooks() {
     for (const entry of entries.values()) {
       const l = look(entry), key = lookKey(entry, l);
-      const model = o.model(entry.instance);
+      const model = o.model(entry.part);
       if (!model) continue;
       model.setScreenLook(entry.screen, l);
       // what a sheet draws changes no shadow (the sheet is the same): the shadow maps stay
@@ -530,12 +530,12 @@ export function mountLiveContent(o: LiveContentOptions) {
     }
     for (const [key, entry] of entries) if (!wanted.has(key)) {
       dropFrame(entry); entry.plate?.texture.dispose(); entries.delete(key);
-      o.model(entry.instance)?.setScreenLook(entry.screen, "builtin"); lastLooks.delete(key);
+      o.model(entry.part)?.setScreenLook(entry.screen, "builtin"); lastLooks.delete(key);
     }
     for (const show of shows) {
       let entry = entries.get(show.key);
       if (!entry) {
-        entry = { key: show.key, instance: show.instance, screen: show.screen, show, W: LIVE.layoutWidth, H: 720, oversize: false, loads: 0, ...NO_FRAME };
+        entry = { key: show.key, part: show.part, screen: show.screen, show, W: LIVE.layoutWidth, H: 720, oversize: false, loads: 0, ...NO_FRAME };
         entries.set(show.key, entry);
       }
       const previous = entry.show; entry.show = show;
@@ -699,7 +699,7 @@ export function mountLiveContent(o: LiveContentOptions) {
       if (oversize !== entry.oversize) { entry.oversize = oversize; looksChanged = true; }
       entry.matrix = visible ? homography(entry.W, entry.H, points) : null;
       if (entry.matrix) {
-        const level = lamps ? Math.max(0, o.model(entry.instance)?.screenLevel ?? 1) : 1;
+        const level = lamps ? Math.max(0, o.model(entry.part)?.screenLevel ?? 1) : 1;
         // Keep this filter. Taking it off gained nothing in Chromium (two investigations, 2026-12-03 and -04), and in
         // Firefox's engine (headless Zen, 2026-12-04) the orbiting demo fell from 54 to 22 frames a second without it:
         // the pages' text was drawn again on every frame (34 ms a frame). See timeline-and-performance.md in the wiki.
@@ -950,11 +950,11 @@ export function mountLiveContent(o: LiveContentOptions) {
       const swapped: Entry[] = [];
       for (const entry of entries.values()) {
         if (look(entry) !== "hole") continue;
-        o.model(entry.instance)?.setScreenLook(entry.screen, plateFor(entry, { title: entry.show.label + (entry.show.viewLabel ? " · " + entry.show.viewLabel : ""), line: "" }));
+        o.model(entry.part)?.setScreenLook(entry.screen, plateFor(entry, { title: entry.show.label + (entry.show.viewLabel ? " · " + entry.show.viewLabel : ""), line: "" }));
         swapped.push(entry);
       }
       orbit?.renderNow();
-      return () => { for (const entry of swapped) o.model(entry.instance)?.setScreenLook(entry.screen, look(entry)); lastLooks.clear(); applyLooks(); orbit?.invalidateLook(); };
+      return () => { for (const entry of swapped) o.model(entry.part)?.setScreenLook(entry.screen, look(entry)); lastLooks.clear(); applyLooks(); orbit?.invalidateLook(); };
     },
     /** Test hook: per screen, its state and how often its frame loaded. */
     debug: () => Object.fromEntries([...entries.values()].map(e => [e.key, { state: stateOf(e), loads: e.loads, framed: !!e.el,

@@ -12,7 +12,7 @@ import { packageSceneOf } from "./project-flat.ts";
 import { createViewingCheck } from "./assess.ts";
 import { footprint } from "../shared/room-geometry.ts";
 import { insideRoom, roomWalls } from "../shared/room-shape.ts";
-import type { RoomCatalog, RoomInstance } from "../shared/room.ts";
+import type { RoomCatalog, AssetPlace } from "../shared/room.ts";
 import { deskOf, sitAround } from "../shared/room-sit.ts";
 import { doorOf, windowOf } from "../shared/scene-view.ts";
 import type { AssetPart, WorkstationPart } from "../shared/scene.ts";
@@ -30,9 +30,9 @@ function run(record: RoomRecord, id: string, args: object = {}) {
   return { record: r.record, result: r.result as any };
 }
 const refused = (record: RoomRecord, id: string, args: object) => { try { roomCommand(record, catalog, { id, args }); } catch (e) { if (e instanceof RoomError) return e.code + ": " + e.message; throw e; } return "accepted"; };
-const release = (i: RoomInstance) => catalog.releases.find(r => r.id === i.release)!;
-const corners = (i: RoomInstance) => footprint(i, release(i)).vertices;
-const centre = (i: RoomInstance) => { const v = corners(i); return [v.reduce((s, p) => s + p[0], 0) / 4, v.reduce((s, p) => s + p[1], 0) / 4] as [number, number]; };
+const release = (i: AssetPlace) => catalog.releases.find(r => r.id === i.release)!;
+const corners = (i: AssetPlace) => footprint(i, release(i)).vertices;
+const centre = (i: AssetPlace) => { const v = corners(i); return [v.reduce((s, p) => s + p[0], 0) / 4, v.reduce((s, p) => s + p[1], 0) / 4] as [number, number]; };
 /** the hour of the clock a point stands at, seen from the supervisor desk facing north (12 o'clock) */
 const hour = (from: [number, number], to: [number, number]) => ((Math.atan2(to[0] - from[0], to[1] - from[1]) * 6 / Math.PI) + 12) % 12;
 
@@ -115,7 +115,7 @@ describe("the demo: a control room", () => {
     expect(run(demo(), "person.measure", { person: "supervisor", to: { part: "wall-display", member: "S_screen" } }).result.metres).toBeCloseTo(7.6, 1);
   });
   test("the three people on chairs sit as the chair binding reports: hands at the keyboard, forearms on the worktop, feet on the floor, nothing to say", () => {
-    const v = view(demo()), src = { asset: (i: RoomInstance) => catalog.asset!(i) };
+    const v = view(demo()), src = { asset: (i: AssetPlace) => catalog.asset!(i) };
     for (const [id, desk, eyeUp] of [["supervisor", "supervisor-desk", 1.33], ["operator-c", "desk-b", 1.17], ["operator-d", "desk-a", 1.27]] as const) {
       const p = v.people.find(q => q.id === id)!, chair = v.byId.get(p.seat!)!;
       const around = sitAround(v.assets, src, chair, p.sit!.aims), r = catalog.chairSeat!(chair, p.sit!.release, p.state, around).report as any;
@@ -177,7 +177,7 @@ describe("the demo: a control room", () => {
     expect(call("person.options", { person: added.id }).postures).toEqual(["seated"]);
     expect(call("person.options", { seat: "chair-s" }).postures).toEqual(["seated"]);
     expect(refused(record, "person.options", { seat: "desk-a" })).toMatch(/has no seat for a person/);
-    // aims: the gaze at a member of another instance or at a person; a hand on the armrest, in the lap, on or toward a member
+    // aims: the gaze at a member of another part or at a person; a hand on the armrest, in the lap, on or toward a member
     const aimed = call("person.set", { person: added.id, aims: { look: { person: "supervisor" }, left_hand: { mode: "lap" }, right_hand: { mode: "point", target: { part: "desk-a", member: "S_small_screen_2" } } } }).person;
     expect(aimed.sit.aims).toEqual({ look: { person: "supervisor" }, left_hand: { mode: "lap" }, right_hand: { mode: "point", target: { part: "desk-a", member: "S_small_screen_2" } } });
     expect(aimed.state.aims).toBeUndefined();

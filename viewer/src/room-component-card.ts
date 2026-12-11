@@ -1,11 +1,11 @@
-// An inspector always carries an instance ID as well as its selected member.
+// An inspector always carries a part id as well as its selected member.
 // The same card is used in the sidebar and in movable comparison windows.
 import { adjWords, type AdjWord } from "../../shared/words.ts";
 import { h } from "./dom.ts";
 import { action, iconAction } from "./room-controls.ts";
 import { sliderRow, wireDrag, type BeginSlider } from "./room-slider.ts";
 import type { JointValue } from "../../shared/pose.ts";
-import type { RoomInstance, RoomJoint, RoomRelease } from "../../shared/room.ts";
+import type { AssetPlace, RoomJoint, RoomRelease } from "../../shared/room.ts";
 
 export type ComponentEdit = (joint:RoomJoint,value:JointValue|null) => Promise<boolean>;
 type PoseValues=Record<string,JointValue>;
@@ -13,14 +13,14 @@ export type BeginPoseGesture=(card:HTMLElement,joints:RoomJoint[],reset:()=>void
   update:(values:PoseValues)=>void;commit:(values:PoseValues)=>void;cancel:()=>void;
 };
 interface CardOptions {
-  item:RoomInstance; release:RoomRelease; part:string;
+  item:AssetPlace; release:RoomRelease; part:string;
   beginGesture:BeginPoseGesture;
   apply:(values:Record<string,JointValue|null>)=>Promise<boolean>; dock?:()=>void; edit:ComponentEdit; close:()=>void; pop?:()=>void; placement:()=>void;
   /** A live screen's Shows, View, status and Use (room-app.ts), for an S_ member offered for live content. */
   screen?:HTMLElement;
 }
 
-export function componentPanel(title:string,item:RoomInstance,part:string,close:()=>void,pop?:()=>void,dock?:()=>void) {
+export function componentPanel(title:string,item:AssetPlace,part:string,close:()=>void,pop?:()=>void,dock?:()=>void) {
   const card = h("section","rm-component-card");
   card.setAttribute("aria-label",title+" controls for "+item.label);
   card.dataset.component = part; card.dataset.instance = item.id;
@@ -118,7 +118,7 @@ export function replaceComponentCard(container:HTMLElement,card:HTMLElement) {
 }
 
 type PadAxis = {joint:RoomJoint; word:AdjWord};
-function directionPad(x:PadAxis,y:PadAxis,item:RoomInstance,apply:CardOptions["apply"],card:HTMLElement,begin:BeginPoseGesture) {
+function directionPad(x:PadAxis,y:PadAxis,item:AssetPlace,apply:CardOptions["apply"],card:HTMLElement,begin:BeginPoseGesture) {
   const axes=[x,y], title=x.word.padLabel ?? "Adjust direction";
   const thumb=h("i"), pad=h("div","rm-direction-pad",thumb);
   pad.tabIndex=0; pad.setAttribute("role","group"); pad.setAttribute("aria-label",title);

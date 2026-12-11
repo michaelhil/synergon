@@ -328,7 +328,7 @@ async function checkScope(page: Page, browser: Browser, base: string, path: stri
   await clickControl(page, inspector + ' [aria-label="Focus on Station B"]');
   await isolated(page);
   const focused = await copyCamera(page);
-  assert.equal(focused.focused, "station-b", "The shared focused view must identify its instance");
+  assert.equal(focused.focused, "station-b", "The shared focused view must identify its asset");
   assert(
     await page.evaluate("!document.querySelector('.rv-stage').classList.contains('rv-no-labels')"),
     "Isolating an asset disabled labels",

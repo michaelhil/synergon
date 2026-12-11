@@ -24,12 +24,12 @@ export interface ContentListResult {
   waiting: { part: string; screen: string; source: string }[];
 }
 
-/** "instance/S_member": one screen of one placed asset. */
-export const screenKey = (instance: string, screen: string) => instance + "/" + screen;
+/** "part/S_member": one screen of one placed asset. */
+export const screenKey = (part: string, screen: string) => part + "/" + screen;
 
 /** One show, resolved to the address its frame loads (or why it may not load here). */
 export interface ResolvedShow {
-  key: string; instance: string; screen: string; source: string; kind: "app" | "page";
+  key: string; part: string; screen: string; source: string; kind: "app" | "page";
   /** the item's or the site's label */
   label: string; view?: string; viewLabel?: string;
   /** set when the address passed frameAddress */
@@ -72,14 +72,14 @@ export function resolveShows(content: SceneContent | undefined, sceneId: string,
   if (!content || !list || typeof content.shows !== "object" || typeof content.sources !== "object") return [];
   const offered = new Map(list.screens.map(s => [screenKey(s.part, s.screen), s]));
   const out: ResolvedShow[] = [];
-  for (const [instance, screens] of Object.entries(content.shows)) {
+  for (const [part, screens] of Object.entries(content.shows)) {
     if (!screens || typeof screens !== "object") continue;
     for (const [screen, show] of Object.entries(screens)) {
-      const key = screenKey(instance, screen), place = offered.get(key);
+      const key = screenKey(part, screen), place = offered.get(key);
       if (!place?.offered || !show || typeof show.source !== "string") continue;
       const source = content.sources[show.source];
       if (!source || typeof source !== "object") continue;
-      const base = { key, instance, screen, source: show.source };
+      const base = { key, part, screen, source: show.source };
       const policy = { mode: list.mode, self, apps: list.apps, publicSites: list.publicSites };
       if (source.kind === "app") {
         const app = list.apps.find(a => a.id === source.app), item = app?.items.find(i => i.id === source.item);

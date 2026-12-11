@@ -10,7 +10,7 @@ import { releaseInventory, servedAt } from "./room-installed.ts";
 import { loadRoomLibrary } from "./room-library.ts";
 import { newRoom, parseRoom, recordOf, RoomError, roomCommand, storedRecord, type RoomRecord } from "./room-model.ts";
 import { releaseDigest, type Release } from "../shared/components/src/index.ts";
-import { editionOf, type RoomInstance } from "../shared/room.ts";
+import { editionOf, type AssetPlace } from "../shared/room.ts";
 import { aimModes } from "../shared/person-aims.ts";
 import type { AssetPart, WorkstationPart } from "../shared/scene.ts";
 import runtimeScene from "../assets/manikin/params/runtime-scene.toml";
@@ -36,7 +36,7 @@ const lockIds = (r: RoomRecord) => r.doc.lock.map(p => p.id);
 describe("a workstation: a desk and its seat as one part", () => {
   test("the seat stands its setback behind the desk's front edge, facing the desk; one entry with three keys; one undo removes it", () => {
     const r0 = empty(), made = run(r0, "workstation.add", { x: 4, y: 3, yaw: 90 }), r = made.record;
-    const { id } = made.result.workstation, [desk, seat] = made.result.parts as RoomInstance[];
+    const { id } = made.result.workstation, [desk, seat] = made.result.parts as AssetPlace[];
     expect(id).toBe("workstation-1");
     const ws = r.doc.parts[id] as WorkstationPart;
     expect([ws.kind, Object.keys(ws.parts)]).toEqual(["workstation", [desk.id, seat.id]]);
@@ -224,7 +224,7 @@ describe("undo never replaces a part that has since taken the same id (REVIEW-D 
     const stood = r.doc.version;
     r = run(r, "parts.remove", { part: "workstation-1" }).record;
     const removed = r.doc.version, again = run(r, "workstation.add", { x: 6, y: 1, yaw: 180 });
-    expect([again.result.workstation.id, again.result.parts.map((p: RoomInstance) => p.id)]).toEqual(["workstation-2", ["workstation-2-desk", "workstation-2-seat"]]);
+    expect([again.result.workstation.id, again.result.parts.map((p: AssetPlace) => p.id)]).toEqual(["workstation-2", ["workstation-2-desk", "workstation-2-seat"]]);
     const e = refusal(() => run(again.record, "undo", { version: stood }));
     expect([e.code, e.message]).toEqual(["parent_gone", "Undo version " + removed + " (parts.remove workstation-1), which removed workstation-1-seat, first."]);
   });
@@ -316,7 +316,7 @@ describe("the REVIEW-D-2 fixes", () => {
   });
   test("a workstation's id may use the id rule's whole length: its assets' ids keep their suffix (m-f)", () => {
     const id = "w" + "x".repeat(79), out = run(empty(), "workstation.add", { part: id, x: 3, y: 3 });
-    expect(out.result.parts.map((p: RoomInstance) => [p.id.length, p.id.slice(-5)])).toEqual([[80, "-desk"], [80, "-seat"]]);
+    expect(out.result.parts.map((p: AssetPlace) => [p.id.length, p.id.slice(-5)])).toEqual([[80, "-desk"], [80, "-seat"]]);
   });
 });
 
@@ -351,7 +351,7 @@ describe("the REVIEW-D-COMPLETE-2 fixes", () => {
     r = run(run(r, "person.add", { person: "p", stand }).record, "person.set", { person: "p", aims: { look: { part: "workstation-1-desk", member: screen } } }).record;
     r = forgotten(run(r, "parts.remove", { part: "workstation-1" }).record);
     const made = run(r, "workstation.add", { x: 3, y: 3 });
-    expect([made.result.workstation.id, ...made.result.parts.map((p: RoomInstance) => p.id), look(made.record, "p")])
+    expect([made.result.workstation.id, ...made.result.parts.map((p: AssetPlace) => p.id), look(made.record, "p")])
       .toEqual(["workstation-1", "workstation-1-desk-1", "workstation-1-seat", { part: "workstation-1-desk", member: screen }]);
   });
 });

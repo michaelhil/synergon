@@ -15,7 +15,7 @@ import { DEFAULT_WORKSPACE } from "./project-store.ts";
 import { LiveReader } from "./test-support.ts";
 import { roomToolList } from "../shared/room-commands.ts";
 import { describeChange, refreshed } from "../tools/live-apps.ts";
-import type { RoomInstance } from "../shared/room.ts";
+import type { AssetPlace } from "../shared/room.ts";
 import { Refusal } from "../shared/schema.ts";
 import {
   appPage, appRunId, distribute, embeddable, frameAddress, LIVE, orderScreens, screenWhy, validateContent,
@@ -210,7 +210,7 @@ describe("validateContent", () => {
     }
     throw new Error("accepted: " + JSON.stringify(c));
   };
-  test("a valid block: keys kept, the clip stored as its player, empty instance maps dropped", () => {
+  test("a valid block: keys kept, the clip stored as its player, empty part maps dropped", () => {
     const out = validateContent(good(), ctx);
     expect(out.sources["process-one"]).toEqual(good().sources["process-one"] as never);
     expect(out.sources.page).toEqual({ kind: "page", url: embeddable("https://youtu.be/dQw4w9WgXcQ"), label: "A clip" });
@@ -248,7 +248,7 @@ describe("validateContent", () => {
     ["an unknown show field", mutate((c) => { c.shows["desk-a"].S_small_screen_1.zoom = 2; }), "unknown field zoom"],
     ["a screen that is not S_", mutate((c) => { c.shows["desk-a"].C_frame = { source: "page" }; }), "screen id"],
     ["a part id with a slash", mutate((c) => { c.shows["desk/a"] = {}; }), "part id"],
-    ["an instance map that is a list", mutate((c) => { c.shows["desk-a"] = []; }), "content.shows.desk-a"],
+    ["a part map that is a list", mutate((c) => { c.shows["desk-a"] = []; }), "content.shows.desk-a"],
     ["more than 64 KB", mutate((c) => { c.sources.page.label = "x".repeat(LIVE.maxContentBytes); }), "bytes"],
   ];
   for (const [name, c, part] of bad) test("refused: " + name, () => expect(refusal(c)).toContain(part));
@@ -414,7 +414,7 @@ const keyOf = (d: ReturnType<typeof demo>, source: string) => (d.content!.source
 describe("surfaces of the installed releases", () => {
   const surfaces = (asset: string, pose = {}) => {
     const r = lib.catalog.releases.find(x => x.asset === asset && !x.retained)!;
-    const i: RoomInstance = { id: "x", label: "x", release: r.id, x: 0, y: 0, yaw: 0, pose };
+    const i: AssetPlace = { id: "x", label: "x", release: r.id, x: 0, y: 0, yaw: 0, pose };
     return Object.fromEntries(lib.catalog.surfaces!(i).map(s => [s.screen, s]));
   };
   test("desk, rig and displays: size, flatness and facing from the geometry", () => {
@@ -507,7 +507,7 @@ describe("content.show", () => {
   test("an asset with no offered screen is refused as a whole", () => {
     const d = demo(), rig = lib.catalog.releases.find(r => r.asset === "rig-b")!;
     // A catalog whose rig screens all face up: nothing to offer.
-    const catalog = { ...lib.catalog, surfaces: (i: RoomInstance) => lib.catalog.surfaces!(i).map(s => ({ ...s, facing: [0, 0, 1] as [number, number, number] })) };
+    const catalog = { ...lib.catalog, surfaces: (i: AssetPlace) => lib.catalog.surfaces!(i).map(s => ({ ...s, facing: [0, 0, 1] as [number, number, number] })) };
     expect(() => roomCommand(d.record, catalog, { id: "content.show", args: { part: "station-a", item: "process-one" } }, 0, ctxOf())).toThrow(/no screen that can show content/);
     expect(rig.id).toBeTruthy();
   });
@@ -530,7 +530,7 @@ describe("content.move, content.clear, content.restart", () => {
     expect(d.content!.shows["desk-a"].S_big_screen_L).toEqual({ source: "process-one", view: "dashboard" });
   });
 
-  test("clear by screen, by instance, by source and of a removed instance; unused sources go", () => {
+  test("clear by screen, by part, by source and of a removed part; unused sources go", () => {
     const d = demo();
     d.run("content.show", { part: "desk-a", item: "process-one" });
     d.run("content.show", { part: "wall-display", url: "https://example.org/wall" });
@@ -570,7 +570,7 @@ describe("content.set", () => {
     sources: { "process-one": { kind: "app", app: "fixture-app", item: "process-one", label: "Process one", run: { key } } },
     shows: { "desk-a": { S_big_screen_L: { source: "process-one", view: "map" } }, "gone-desk": { S_screen: { source: "process-one", view: "grid" } } },
   });
-  test("needs expectedVersion; a stale version is refused; keys are kept; missing instances wait", () => {
+  test("needs expectedVersion; a stale version is refused; keys are kept; missing parts wait", () => {
     const d = demo();
     expect(d.refused("content.set", { content: block() })).toMatchObject({ code: "invalid_args", message: "content.set needs expectedVersion" });
     const r = d.run("content.set", { content: block() }, 0);
@@ -598,7 +598,7 @@ describe("content.set", () => {
   });
 });
 
-describe("instances and waiting shows", () => {
+describe("parts and waiting shows", () => {
   test("removing the desk keeps its shows and reports them waiting; undo revives them", () => {
     const d = demo();
     d.run("content.show", { part: "desk-a", item: "process-one" });

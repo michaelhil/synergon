@@ -208,7 +208,7 @@ test("an eye of the person seated in the scene is named by the reply's handle, l
   // whatever the handle's words are
   const other = { seats: reply.seats, handles: Object.fromEntries(Object.entries(reply.handles).map(([handle, id]) => [handle.replace("placed person", "Sitzende"), id])) };
   expect(eyeName("placed:operator-b", other)).toBe("Sitzende 2");
-  // an instance that carries the person's id: the person's handle is still the one taken
+  // a part that carries the person's id: the person's handle is still the one taken
   const same = { seats: reply.seats.map(s => s.seat === "station-b" ? { ...s, seat: "operator-b" } : s), handles: Object.fromEntries(Object.entries(reply.handles).map(([handle, id]) => [handle, id === "station-b" ? "operator-b" : id])) };
   expect(Object.entries(same.handles).filter(([, id]) => id === "operator-b").length).toBe(2);
   expect(eyeName("placed:operator-b", same)).toBe("placed person 2");

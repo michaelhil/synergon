@@ -419,7 +419,7 @@ export function figureMarks(reply: Pick<CheckReply, "checks" | "handles" | "labe
     if (row > 0 && x0 === 0) block.push(line([0, y], [W, y], "as-rule"));
     block.push(text([x0 + 8, y + 10.5], head.toUpperCase(), "as-cell-head"), text([x0 + 8, y + 23], cut(value, w - 14), cls));
   };
-  const named = (ref: string) => { const [instance, member] = ref.split("/"); return (reply.labels[instance!] ?? instance!) + (member ? " · " + member : ""); };
+  const named = (ref: string) => { const [part, member] = ref.split("/"); return (reply.labels[part!] ?? part!) + (member ? " · " + member : ""); };
   const modelEyes = [...new Set(f.values.filter(v => v.posture !== "as placed").map(v => v.eye))], placed = [...new Set(f.values.filter(v => v.posture === "as placed").map(v => eyeName(v.eye, reply)))];
   const who = [modelEyes.length ? modelEyes.join(", ") + " (" + POSTURES.filter(p => f.values.some(v => v.posture === p && p !== "as placed")).join(", ") + ")" : "", placed.join(", ")].filter(Boolean).join("; ");
   cell(0, 0, 330, "Viewing check (model only)", check?.title ?? f.key.check, "as-cell as-strong");

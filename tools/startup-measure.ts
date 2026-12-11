@@ -10,7 +10,7 @@
 // Milestones, all observable on any installation (nothing in the page has to cooperate):
 //   ttfb       navigation responseStart                    script   the room app started (body.room-app)
 //   shell      the editor shell (scene, catalog, meta in)  frame3d  the first WebGL draw in the 3D view
-//   assets     every instance's label drawn in the 3D view (each label is drawn after its model in a full render)
+//   assets     every asset's label drawn in the 3D view (each label is drawn after its model in a full render)
 //   lighting   the lighting view switched on (.rv-dim: its shaders are built)
 //   operator   the operator seated and shown (data-seated-host)
 //   full       the operator with its whole textures (data-operator-detail="full"; the same as operator on a page that
@@ -156,7 +156,7 @@ async function run(cdp: Cdp, label: string, trace?: string) {
   for (;;) {
     m = await evaluate(`(() => { const m = window.__m; if (!m) return null; const s = document.querySelector('.rv-stage');
       const p = document.querySelector('.rv-progress'); return { ...m, nav: performance.getEntriesByType('navigation')[0]?.toJSON(), click: Number(localStorage.getItem('__click') || 0),
-      url: location.href, instances: window.__inst ?? null, cardHidden: !p || p.hidden, frames: document.querySelectorAll('iframe[data-key]').length }; })()`).catch(() => null);
+      url: location.href, inst: window.__inst ?? null, cardHidden: !p || p.hidden, frames: document.querySelectorAll('iframe[data-key]').length }; })()`).catch(() => null);
     if (m?.t.operator && (!m.detail || m.t.full) && m.t.look && m.cardHidden && m.tags.length) {
       const shows = Object.values(m.shows) as any[], want = NOSCREENS ? 0 : SCREENS >= 0 ? SCREENS : m.frames;
       if (shows.filter(s => s.showing).length >= want && m.frames >= want) { await sleep(500); break; }

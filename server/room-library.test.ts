@@ -224,8 +224,8 @@ function generalCode(root: string): string[] {
   return [...walk("server"), ...walk("shared"), ...walk("viewer"), ...[...shipped(root)].filter(f => f.startsWith("tools/")).sort()];
 }
 /** The two places in general code that may spell an asset's name, each one top-level constant of plain strings, declared
- *  once in its file: the editions table, and the furnished rooms' fixed instance ids that are spelled like an asset. The
- *  instance ids may be read in one place only (`refs`), the line that names them, so they cannot serve a lookup. */
+ *  once in its file: the editions table, and the furnished rooms' fixed part ids that are spelled like an asset. The
+ *  part ids may be read in one place only (`refs`), the line that names them, so they cannot serve a lookup. */
 const EXEMPT: Record<string, { name: string; refs?: number }> = { "server/room-library.ts": { name: "editions" }, "server/room-model.ts": { name: "INSTANCE_IDS", refs: 1 } };
 /** The string literals of an exempt constant, when it is only plain strings (an object of them, or an array of such
  *  objects, `as const`); anything else in it, a call or a comparison, leaves it unexempt and so reported. */
@@ -259,7 +259,7 @@ function exemptLiterals(source: ts.SourceFile, exempt: { name: string; refs?: nu
  *  no path, or in an identifier, is not a use. In a JSON file: a quoted string (keys too), except the value of an
  *  "part" key, a part id (JSON has no comment to mark one with). In a TOML, CSS or HTML file: anywhere, bare keys,
  *  table headers, selectors and attributes included. In a .txt file, which is prose: a path assets/<name>. A name is seen
- *  whole or followed by -<digits> (an instance numbered after it), not as the start of a longer word. Exempt: the two
+ *  whole or followed by -<digits> (a part numbered after it), not as the start of a longer word. Exempt: the two
  *  constants of EXEMPT, when plain strings. A name made of pieces at run time is not seen here: the whole-library rename in
  *  server/unseen-edition.test.ts is the guard against that. */
 function namings(file: string, text: string, names: string[]): string[] {
@@ -294,7 +294,7 @@ test("the name test sees a name in a string, a regular expression, a path and a 
     `const INSTANCE_IDS = { wall: "wall-display" } as const;`,                     // 5: not the exempt file
   ].join("\n");
   expect(namings("a.ts", code, names)).toEqual(["a.ts:1 names floor-box", "a.ts:3 names floor-box", "a.ts:4 names rig-b", "a.ts:2 names rig-b", "a.ts:5 names wall-display"]);
-  // the exempt constant only when it is plain strings, top-level, declared once, and (the instance ids) read only once
+  // the exempt constant only when it is plain strings, top-level, declared once, and (the part ids) read only once
   const ids = `const INSTANCE_IDS = { wall: "wall-display" } as const;\nconst { wall: WALL } = INSTANCE_IDS;`;
   expect(namings("server/room-model.ts", ids, names)).toEqual([]);
   expect(namings("server/room-model.ts", `const INSTANCE_IDS = { wall: pick("wall-display") } as const;\nconst { wall: WALL } = INSTANCE_IDS;`, names)).toEqual(["server/room-model.ts:1 names wall-display"]);
