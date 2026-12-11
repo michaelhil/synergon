@@ -2,16 +2,16 @@
 // exports, imports, compares and replays its assessments, although no command of this release writes `content`.
 // Records with `content` are made by hand here, as a later release would write them.
 import { testEditions } from "./test-editions.ts";
-import { recordFrom, viewOf } from "./test-stored.ts";
+import { viewOf } from "./test-stored.ts";
 import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NO_EDITIONS, type RoomCatalog, type RoomRelease, type RoomScene } from "../shared/room.ts";
+import { NO_EDITIONS, type RoomCatalog, type RoomRelease } from "../shared/room.ts";
 import { contentShapeOk, LIVE, type SceneContent } from "../shared/room-content.ts";
-import type { SceneDoc } from "../shared/scene.ts";
+import { FLOOR, type SceneDoc } from "../shared/scene.ts";
 import { createRoomApi } from "./room-api.ts";
-import { flatOf, parseRoom, storedRecord, roomCommand, type RoomRecord } from "./room-model.ts";
+import { flatOf, newRoom, parseRoom, recordOf, storedRecord, roomCommand, type RoomRecord } from "./room-model.ts";
 import { sceneShape } from "./project-package.ts";
 
 function release(asset: string, member: string, station: boolean): RoomRelease {
@@ -82,15 +82,17 @@ async function litScene(at: ReturnType<typeof installation>) {
 }
 
 test("a record with a content entry and an entry of a newer release: content undoes, the other is never offered", () => {
-  const scene: RoomScene = { schema: "synergon-room/2", id: "7a2d3b4f-6c8e-4dab-9f10-2b3c4d5e6f70", name: "Reader", version: 3,
-    room: { width: 8, depth: 6, height: 2.8, door: { offset: 1, width: 1.2 }, window: { offset: 3, width: 2 } },
-    instances: [{ id: "display", label: "Display", release: display.id, x: 1, y: 1, yaw: 0, pose: {} }], people: [], content: blockB };
+  // an empty room with one display and content block B, at revision 3
+  const scene: SceneDoc = { ...newRoom("7a2d3b4f-6c8e-4dab-9f10-2b3c4d5e6f70", "Reader", catalog).doc, version: 3, content: blockB }, r = catalog.editions.of(display.id)!;
+  scene.parts.display = { is: r.id, label: "Display", at: { pos: [1, 1, 0], turn: 0, frame: FLOOR }, pose: {} };
+  scene.lock = [{ id: r.id, digest: r.digest }];
+  const instances = [{ id: "display", label: "Display", release: display.id, x: 1, y: 1, yaw: 0, pose: {} }];
   const ghost = { id: "ghost", label: "Ghost", release: display.id, x: 0, y: 0, yaw: 0, pose: {} };
-  const record = parseRoom(storedRecord(recordFrom({ scene, history: [
+  const record = parseRoom(storedRecord(recordOf(scene, [
     { version: 1, command: "content.set", key: "content", before: null },
     { version: 2, command: "content.set", key: "content", before: blockA },
     { version: 3, command: "future.set", key: "future", before: ghost, index: 0 },
-  ] }, catalog.editions)).text, catalog.editions);
+  ] as RoomRecord["history"])).text, catalog.editions);
   expect(record.doc.content).toEqual(blockB);
   const state = roomCommand(record, catalog, { id: "state" }).result as { undoable: number[] };
   expect(state.undoable).toEqual([2]);
@@ -99,20 +101,20 @@ test("a record with a content entry and an entry of a newer release: content und
   const undone = roomCommand(record, catalog, { id: "undo" });
   expect(undone.result).toEqual({ undone: 2 });
   expect(undone.record.doc.content).toEqual(blockA);
-  expect(placed(undone.record)).toEqual(scene.instances);
+  expect(placed(undone.record)).toEqual(instances);
   expect(undone.record.history.at(-1)).toMatchObject({ key: "content", undoes: 2, before: blockB });
   // the next undo is the earlier content edit, as for lighting; the newer release's entry is still not offered
   expect((roomCommand(undone.record, catalog, { id: "state" }).result as { undoable: number[] }).undoable).toEqual([1]);
   expect("content" in roomCommand(undone.record, catalog, { id: "undo" }).record.doc).toBe(false);
   // undoing the first entry (before null) removes the block
-  const first = parseRoom(storedRecord(recordFrom({ scene: { ...scene, version: 1 }, history: [{ version: 1, command: "content.set", key: "content", before: null }] }, catalog.editions)).text, catalog.editions);
+  const first = parseRoom(storedRecord(recordOf({ ...scene, version: 1 }, [{ version: 1, command: "content.set", key: "content", before: null }] as RoomRecord["history"])).text, catalog.editions);
   const cleared = roomCommand(first, catalog, { id: "undo" }).record;
   expect("content" in cleared.doc).toBe(false);
-  expect(placed(cleared)).toEqual(scene.instances);
+  expect(placed(cleared)).toEqual(instances);
   // the stored record survives another parse, unknown entry included
   expect(parseRoom(storedRecord(undone.record).text, catalog.editions).history.map(e => e.key)).toEqual(["content", "content", "future", "content"]);
   // a content entry whose before is not an object or null is a damaged history
-  expect(() => parseRoom(storedRecord(recordFrom({ scene: { ...scene, version: 1 }, history: [{ version: 1, command: "x", key: "content", before: [1] }] }, catalog.editions)).text, catalog.editions))
+  expect(() => parseRoom(storedRecord(recordOf({ ...scene, version: 1 }, [{ version: 1, command: "x", key: "content", before: [1] }] as unknown as RoomRecord["history"])).text, catalog.editions))
     .toThrow(expect.objectContaining({ code: "invalid_scene" }));
 });
 

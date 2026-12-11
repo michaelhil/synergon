@@ -3,18 +3,18 @@
 // following to a new release passes the names a scene and its undo history hold through the release's earlier names (was),
 // and refuses a name that is gone.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { followScene, recordFrom, viewOf } from "./test-stored.ts";
+import { viewOf } from "./test-stored.ts";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { open } from "../shared/components/src/index.ts";
-import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
+import { sceneReleases, type RoomCatalog } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
 import { currentBuilds, followDoc } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
 import { editionRelease, loadRoomLibrary } from "./room-library.ts";
-import { flatOf, HISTORY_CLEARED, newRoom, parseRoom, RoomError, roomCommand, storedRecord, type RoomRecord } from "./room-model.ts";
-import type { SceneDoc } from "../shared/scene.ts";
+import { HISTORY_CLEARED, newRoom, parseRoom, recordOf, RoomError, roomCommand, storedRecord, type RoomRecord } from "./room-model.ts";
+import { isPerson, type AssetPart, type PersonPart, type SceneConnection, type SceneDoc, type ScenePart } from "../shared/scene.ts";
 import { addEmbedded, dropEmbedded, memoryEditions, openEditions, pinNotice } from "./room-releases.ts";
 
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
@@ -23,8 +23,15 @@ let library: Library;
 beforeAll(async () => { library = await loadRoomLibrary(join(root, "lib", "build")); }, 120_000);
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 const shipped = (asset: string) => library.catalog.releases.find(r => r.asset === asset && r.version === "1" && !r.retained)!;
-/** The demo as a flat scene, for the tests that build on it by hand (TEMPORARY, the bridge). */
-const demo = () => flatOf(newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo").doc, library.catalog.editions);
+const demo = () => newRoom("00000000-0000-4000-8000-0000000000f1", "T", library.catalog, "demo");
+/** A part of a scene by its id, wherever it is placed in the tree. */
+const partAt = (parts: Record<string, ScenePart>, id: string): ScenePart | undefined => {
+  for (const [k, p] of Object.entries(parts)) {
+    if (k === id) return p;
+    const inner = (p as { parts?: Record<string, ScenePart> }).parts, found = inner && partAt(inner, id);
+    if (found) return found;
+  }
+};
 const refusal = (f: () => unknown) => { try { f(); } catch (e) { if (e instanceof RoomError) return e; throw e; } throw new Error("accepted"); };
 const under = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? under(join(d, e.name)) : [join(d, e.name)]);
 /** The files of a build of an edition, with another description: another build of it. */
@@ -132,38 +139,39 @@ describe("following to a new release", () => {
     return { catalog, pin, release, old };
   }
   /** The demo with the wall's lift set, a page on its screen, a person looking at it; its cables end at the wall's ports. */
-  function holding(): RoomScene {
-    const scene = demo(), wall = scene.instances.find(i => i.release.startsWith("video-wall@1#"))!;
-    wall.pose = { J_mount_height: 0.1 };
-    scene.content = { sources: { page: { kind: "page", url: "https://example.org/", label: "x" } }, shows: { [wall.id]: { S_screen: { source: "page" } } } };
-    scene.people.find(p => p.stand)!.stand!.aims = { look: { part: wall.id, member: "S_screen" } };
-    return scene;
+  function holding(): { scene: SceneDoc; wall: string } {
+    const room = demo(), wall = viewOf(room, library.catalog).assets.find(i => i.release.startsWith("video-wall@1#"))!.id, scene = structuredClone(room.doc);
+    (partAt(scene.parts, wall) as AssetPart).pose = { J_mount_height: 0.1 };
+    scene.content = { sources: { page: { kind: "page", url: "https://example.org/", label: "x" } }, shows: { [wall]: { S_screen: { source: "page" } } } };
+    // the first standing person (people stand at the root)
+    (Object.values(scene.parts).find(p => isPerson(p) && p.at !== undefined) as PersonPart).aims = { look: { part: wall, member: "S_screen" } };
+    return { scene, wall };
   }
-  type Ends = { links: Record<string, { from: { instance: string; port: string }; to: { instance: string; port: string } }> };
-  /** A flat scene followed on the tree: the follow of its scene of parts, and the flat scene it then gives. */
-  const ends = (cabling: unknown, wall: string) => Object.values((cabling as Ends).links).flatMap(l => [l.from, l.to]).filter(e => e.instance === wall).map(e => e.port).sort();
+  /** The ports of a part that a scene's cables end at. */
+  const ends = (connections: Record<string, SceneConnection> | undefined, wall: string) => Object.values(connections ?? {}).flatMap(c => [c.a, c.b]).filter(e => e.part === wall).map(e => e.port).sort();
   test("a rename through was is followed: the build, the adjustment, the screen, the look and the cables, each counted once", () => {
-    const { catalog, pin, release, old } = renamed(), scene = holding(), wall = scene.instances.find(i => i.release.startsWith("video-wall@1#"))!;
-    const f = followScene(scene, catalog);
-    const now = f.scene.instances.find(i => i.id === wall.id)!;
+    const { catalog, pin, release, old } = renamed(), { scene, wall } = holding(), before = structuredClone(scene);
+    const f = followDoc(scene, catalog), v = viewOf(f, catalog);
+    const now = v.byId.get(wall)!;
     expect([now.release, now.pose]).toEqual([pin, { J_lift: 0.1 }]);
-    expect(f.scene.content!.shows![wall.id]).toEqual({ S_display: { source: "page" } });
-    expect(f.scene.people.find(p => p.stand)!.stand!.aims!.look).toEqual({ part: wall.id, member: "S_display" });
-    expect([ends(scene.layers!.cabling, wall.id), ends(f.scene.layers!.cabling, wall.id)]).toEqual([["D_port_power", "D_port_video"], ["D_power_in", "D_video_in"]]);
+    expect(f.doc.content!.shows![wall]).toEqual({ S_display: { source: "page" } });
+    expect(v.people.find(p => p.stand)!.stand!.aims!.look).toEqual({ part: wall, member: "S_display" });
+    expect([ends(scene.connections, wall), ends(f.doc.connections, wall)]).toEqual([["D_port_power", "D_port_video"], ["D_power_in", "D_video_in"]]);
     expect(f.counts.renamed).toBe(4);   // the screen, the lift, the two ports
     expect(f.counts.moved).toBe(1);
     expect(f.doc.lock.find(p => p.id === "video-wall@1")).toEqual({ id: "video-wall@1", digest: release.digest });
     expect(f.doc.lock.some(p => p.digest === old.digest)).toBe(false);
     // the scene it came from is as it was, and following again changes nothing
-    expect(scene.instances.find(i => i.id === wall.id)!.pose).toEqual({ J_mount_height: 0.1 });
+    expect((partAt(scene.parts, wall) as AssetPart).pose).toEqual({ J_mount_height: 0.1 });
+    expect(scene).toEqual(before);
     expect(followDoc(f.doc, catalog).doc).toBe(f.doc);
     // the same for a stored record with its undo history (what a round writes): a second follow changes nothing
-    const once = currentBuilds(recordFrom({ scene }, catalog.editions), catalog), twice = currentBuilds(once.record, catalog);
+    const once = currentBuilds(recordOf(scene, [], catalog.editions), catalog), twice = currentBuilds(once.record, catalog);
     expect([once.record.doc.version, twice.record === once.record, twice.limited]).toEqual([scene.version + 1, true, 0]);
   });
   test("a name that is gone without an earlier name is refused, and the scene keeps its build", () => {
-    const { catalog } = renamed(false), scene = holding();
-    const e = refusal(() => followScene(scene, catalog));
+    const { catalog } = renamed(false), { scene } = holding();
+    const e = refusal(() => followDoc(scene, catalog));
     expect(e.code).toBe("stays");
     expect(e.message).toContain('video-wall@1 has no property "J_mount_height"');
     expect(e.message).toContain('video-wall@1 has no frame "S_screen"');

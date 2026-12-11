@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Manifest } from "../shared/manifest.ts";
-import { editionOf, sceneReleases, type RoomInstance, type RoomScene } from "../shared/room.ts";
+import { editionOf, sceneReleases } from "../shared/room.ts";
 import { createRoomApi } from "./room-api.ts";
 import { currentBuilds, followDoc } from "./room-builds.ts";
 import { releaseInventory, servedAt } from "./room-installed.ts";
@@ -14,10 +14,10 @@ import { assetRoles, loadRoomLibrary } from "./room-library.ts";
 import { openPublicRoomLibrary, releaseLibrary } from "./room-public-library.ts";
 import { addEmbedded, releasesFolder } from "./room-releases.ts";
 import { canonical, releaseDigest, type Release } from "../shared/components/src/index.ts";
-import { readStored, followScene, recordFrom, viewOf } from "./test-stored.ts";
-import type { SceneDoc } from "../shared/scene.ts";
+import { readStored, viewOf } from "./test-stored.ts";
+import { FLOOR, isPerson, lockOrder, type AssetPart, type PersonPart, type SceneConnection, type SceneDoc } from "../shared/scene.ts";
 import type { SceneView, ViewAsset } from "../shared/scene-view.ts";
-import { flatOf, newRoom, parseRoom, sceneView, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
+import { newRoom, parseRoom, recordOf, sceneView, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 import type { TreePrior } from "./scene-edit.ts";
 
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
@@ -41,15 +41,18 @@ function earlier(lib: Library, asset: string, change: (m: Manifest) => void, ver
   addEmbedded(lib.catalog.editions, [{ pin, release }]);
   return { pin, digest, payload, release };
 }
-const pinTo = (s: RoomScene, asset: string, pin: string): RoomScene => {
-  const p = (x: string) => x.startsWith(asset + "@1#") ? pin : x, c = structuredClone(s);
-  for (const i of c.instances) i.release = p(i.release);
-  for (const q of c.people) { if (q.stand) q.stand.release = p(q.stand.release); if (q.sit) q.sit.release = p(q.sit.release); }
+/** A scene of parts (a copy) with its edition's lock entry of a build's release in it: every asset and person of that
+ *  edition stands on the build. */
+const locked = (d: SceneDoc, pin: string): SceneDoc => {
+  const r = library.catalog.editions.of(pin)!, c = structuredClone(d);
+  c.lock = lockOrder([...c.lock.filter(e => e.id !== r.id), { id: r.id, digest: r.digest }]);
   return c;
 };
+/** A scene of parts (a copy) on the given builds of its editions. */
+const pinTo = (d: SceneDoc, ...pins: string[]) => pins.reduce(locked, d);
 const demo = () => newRoom("00000000-0000-4000-8000-0000000000e1", "T", library.catalog, "demo");
-/** The demo as a flat scene, for the scenes these tests build by hand (recordFrom, followScene). */
-const demoFlat = () => flatOf(demo().doc, library.catalog.editions);
+/** A record of a scene of parts built by hand, with no history. */
+const recordAt = (d: SceneDoc) => recordOf(d, [], library.catalog.editions);
 const view = (r: Pick<RoomRecord, "doc">) => viewOf(r, library.catalog);
 /** A scene of parts without its revision and its lock: what was placed, apart from the builds the lock pins. */
 const bareDoc = (d: SceneDoc) => ({ ...structuredClone(d), version: 0, lock: [] });
@@ -60,14 +63,13 @@ const flatAsset = ({ parent: _parent, path: _path, ...a }: ViewAsset) => a;
 const releasesIn = (v: SceneView) => sceneReleases(v.assets, v.people);
 /** A view's assets and people without their builds: where everything is, apart from the builds the lock pins. */
 const placedBare = (v: SceneView) => ({ assets: placed(v), people: structuredClone(v.people).map(p => { if (p.stand) p.stand.release = ""; if (p.sit) p.sit.release = ""; return p; }) });
-/** A flat scene followed on the tree: the follow of its scene of parts, and the flat scene it then gives. */
 const refusal = (f: () => unknown) => { try { f(); } catch (e) { if (e instanceof RoomError) return e; throw e; } throw new Error("accepted"); };
 
 describe("a scene on the current builds", () => {
   test("everything placed stays: placement, adjustments, people and their aims, cables; only the pins change, as one revision", () => {
     const rig = earlier(library, "rig-b", m => { m.title += " (earlier)"; }), desk = earlier(library, "operator-desk", m => { m.title += " (earlier)"; });
-    const was = pinTo(pinTo(demoFlat(), "rig-b", rig.pin), "operator-desk", desk.pin), before = structuredClone(was);
-    const start = recordFrom({ scene: was }, library.catalog.editions), startDoc = structuredClone(start.doc);
+    const was = pinTo(demo().doc, rig.pin, desk.pin), before = structuredClone(was);
+    const start = recordAt(was), startDoc = structuredClone(start.doc);
     const { record, limited } = currentBuilds(start, library.catalog);
     expect(limited).toBe(0);
     expect(was).toEqual(before);
@@ -84,40 +86,47 @@ describe("a scene on the current builds", () => {
     expect(currentBuilds(record, library.catalog).record).toBe(record);
     // a build that is lost already (a damaged archive: its release is known, its build did not load) does not lock its
     // scenes: they open again on the current one
-    const gone = earlier(library, "rig-b", m => { m.title += " (lost)"; }), doc = recordFrom({ scene: pinTo(demoFlat(), "rig-b", gone.pin) }, library.catalog.editions).doc;
+    const gone = earlier(library, "rig-b", m => { m.title += " (lost)"; }), doc = pinTo(demo().doc, gone.pin);
     const without = { ...library.catalog, releases: library.catalog.releases.filter(r => r.id !== gone.pin) };
-    const lost = followDoc(doc, without).doc, unpinned = recordFrom({ scene: demoFlat() }, library.catalog.editions);
+    const lost = followDoc(doc, without).doc, unpinned = demo();
     expect(bareDoc(lost)).toEqual(bareDoc(unpinned.doc));
     expect(releasesIn(view({ doc: lost }))).toEqual(releasesIn(view(unpinned)));
   });
   test("a value beyond the new limits is set to the limit and counted; what the new build lacks keeps the scene as it is", () => {
     const high = earlier(library, "operator-desk", m => { m.joints.find(j => j.id === "J_desk_height")!.upper = 0.9; });
-    const add = (pin: string, pose: RoomInstance["pose"]): RoomScene => ({ ...flatOf(newRoom("00000000-0000-4000-8000-0000000000e2", "T", library.catalog).doc, library.catalog.editions), instances: [{ id: "desk", label: "Desk", release: pin, x: 4, y: 3, yaw: 30, pose }] });
-    const upper = current(library, "operator-desk").joints.find(j => j.id === "J_desk_height")!.upper, moved = followScene(add(high.pin, { J_desk_height: 0.85 }), library.catalog);
+    /** An empty room with one desk on the given build. */
+    const add = (pin: string, pose: AssetPart["pose"]): SceneDoc => {
+      const d = newRoom("00000000-0000-4000-8000-0000000000e2", "T", library.catalog).doc;
+      d.parts.desk = { is: editionOf(pin), label: "Desk", at: { pos: [4, 3, 0], turn: 30, frame: FLOOR }, pose };
+      return pinTo(d, pin);
+    };
+    const upper = current(library, "operator-desk").joints.find(j => j.id === "J_desk_height")!.upper, moved = followDoc(add(high.pin, { J_desk_height: 0.85 }), library.catalog);
     expect([moved.counts.limited, flatAsset(view(moved).assets[0]!)]).toEqual([1, { id: "desk", label: "Desk", release: current(library, "operator-desk").id, x: 4, y: 3, yaw: 30, pose: { J_desk_height: upper } }]);
     const named = earlier(library, "operator-desk", m => { m.title += " (with another joint)"; });
-    expect(refusal(() => followScene(add(named.pin, { J_gone: 0.1 }), library.catalog)).message).toContain('desk: operator-desk@1 has no property "J_gone"');
+    expect(refusal(() => followDoc(add(named.pin, { J_gone: 0.1 }), library.catalog)).message).toContain('desk: operator-desk@1 has no property "J_gone"');
     // an edition this installation no longer ships (a lock entry that opens nothing here, of an edition with no current build)
-    const doc = recordFrom({ scene: add(named.pin, {}) }, library.catalog.editions).doc;
+    const doc = add(named.pin, {});
     doc.lock = [{ ...doc.lock[0]!, id: "old-desk@1" }]; (doc.parts.desk as { is: string }).is = "old-desk@1";
     expect(refusal(() => followDoc(doc, library.catalog)).message).toContain("not shipped any more");
   });
   test("a person's aim, a screen with content and a cable that would find nothing keep the scene as it is", () => {
     const wall = earlier(library, "video-wall", m => { m.surfaces.push({ ...m.surfaces[0]!, id: "S_second" }); m.title += " (two screens)"; });
     const rig = earlier(library, "rig-b", m => { const d = m.datums.find(d => d.port)!; m.datums.push({ ...structuredClone(d), id: "D_port_second" }); m.title += " (two ports)"; });
-    const scene = pinTo(pinTo(demoFlat(), "video-wall", wall.pin), "rig-b", rig.pin);
-    expect(followScene(scene, library.catalog).scene).not.toBe(scene);
-    const looking = structuredClone(scene); looking.people.find(p => p.stand)!.stand!.aims = { look: { part: "wall-display", member: "S_second" } };
-    expect(refusal(() => followScene(looking, library.catalog)).message).toContain('wall-display: video-wall@1 has no frame "S_second"');
-    const showing: RoomScene = { ...scene, content: { sources: { page: { kind: "page", url: "https://example.org/", label: "x" } }, shows: { "wall-display": { S_second: { source: "page" } } } } };
-    expect(refusal(() => followScene(showing, library.catalog)).message).toContain('wall-display: video-wall@1 has no frame "S_second"');
-    const cabled = structuredClone(scene), links = (cabled.layers!.cabling as { links: Record<string, { to: { instance: string; port: string } }> }).links;
-    Object.values(links).find(l => l.to.instance === "station-a")!.to.port = "D_port_second";
-    expect(refusal(() => followScene(cabled, library.catalog)).message).toContain('station-a: rig-b@1 has no port "D_port_second"');
+    const scene = pinTo(demo().doc, wall.pin, rig.pin);
+    expect(followDoc(scene, library.catalog).doc).not.toBe(scene);
+    // the first standing person (people stand at the root)
+    const looking = structuredClone(scene);
+    (Object.values(looking.parts).find(p => isPerson(p) && p.at !== undefined) as PersonPart).aims = { look: { part: "wall-display", member: "S_second" } };
+    expect(refusal(() => followDoc(looking, library.catalog)).message).toContain('wall-display: video-wall@1 has no frame "S_second"');
+    const showing: SceneDoc = { ...structuredClone(scene), content: { sources: { page: { kind: "page", url: "https://example.org/", label: "x" } }, shows: { "wall-display": { S_second: { source: "page" } } } } };
+    expect(refusal(() => followDoc(showing, library.catalog)).message).toContain('wall-display: video-wall@1 has no frame "S_second"');
+    const cabled = structuredClone(scene), connections: Record<string, SceneConnection> = cabled.connections!;
+    Object.values(connections).find(c => c.b.part === "station-a")!.b.port = "D_port_second";
+    expect(refusal(() => followDoc(cabled, library.catalog)).message).toContain('station-a: rig-b@1 has no port "D_port_second"');
   });
   test("a round to new builds clears the undo history: the stored text names no earlier build, and undo answers nothing to undo", () => {
     const rig = earlier(library, "rig-b", m => { m.title += " (a)"; });
-    let r: RoomRecord = recordFrom({ scene: pinTo(demoFlat(), "rig-b", rig.pin) }, library.catalog.editions);
+    let r: RoomRecord = recordAt(pinTo(demo().doc, rig.pin));
     const was = { ...library.catalog, releases: library.catalog.releases.map(x => ({ ...x, retained: x.id !== rig.pin && x.asset === "rig-b" ? true : undefined })) };
     const go = (id: string, args: object) => { r = roomCommand(r, was, { id, args }).record; };
     const joint = current(library, "rig-b").joints.find(j => j.type !== "ball" && !j.locked)!;
@@ -144,7 +153,7 @@ describe("a scene on the current builds", () => {
   });
   test("placing an asset by an older pin, also of a deleted build, gives the current build", () => {
     const pin = current(library, "task-chair").id, added = roomCommand(demo(), library.catalog, { id: "parts.add", args: { release: "task-chair@1#" + "0".repeat(64) } });
-    expect((added.result as { part: RoomInstance }).part.release).toBe(pin);
+    expect((added.result as { part: ViewAsset }).part.release).toBe(pin);
   });
 });
 
