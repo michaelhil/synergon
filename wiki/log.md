@@ -2977,3 +2977,11 @@ go; then `bun run deploy --stored --copy-removed`.
 - The statement log of 6 December, the data-model choice and the `records-reader` branch are closed
   ([D-83](20-decisions/decision-log.md#d-83)). Fieldwork's review closed the same day with its step 4 part 1 live
   (Fieldwork 4df5952); the rest of that review is dropped.
+
+## 2026-12-11 · Restore fix and room panel polish released (3922c62), seen on the public site
+
+- Release `20261211T130029Z-3922c62` on the owner's yes to the simplest-resolution plan: a restore brings back the whole
+  scene as saved, opening numbers close up, folded walls show their thickness, one layout for "Use the standard", release
+  tooltips, and the component package copied from Leitbild `dc09a75f7` (live in Leitbild as `a51c600c5`, with one value
+  for each plant kind and key). The health reads `ok`, the self-check done; the decision log shows D-83; the shared
+  example opened in a headless browser with no page error.
