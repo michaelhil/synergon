@@ -222,7 +222,8 @@ if (import.meta.main) {
         else if (health.format !== SCENE_FORMAT || health.format !== version.server!.format) errors.push(`server: health reports format ${health.format}, version.json says ${version.server!.format}`);
         else if (health.mode !== "local") errors.push(`server: health reports mode ${health.mode}, expected local`);
         else if (health.revision !== version.revision) errors.push(`server: health reports revision ${health.revision}, version.json says ${version.revision}`);
-        else if (health.data !== "scene-1" || health.oldData !== "kept" || health.oldFolder !== "absent") errors.push(`server: health reports the data folder ${health.data}, oldData ${health.oldData}, oldFolder ${health.oldFolder}; expected scene-1, kept, absent on a fresh data folder`);
+        // with --wipe rooms the server tries the wipe and refuses it here: a fresh folder outside a release layout has nothing to wipe
+        else if (health.data !== "scene-1" || health.oldData !== (wipe ? "refused" : "kept") || health.oldFolder !== "absent") errors.push(`server: health reports the data folder ${health.data}, oldData ${health.oldData}, oldFolder ${health.oldFolder}; expected scene-1, ${wipe ? "refused" : "kept"}, absent on a fresh data folder`);
         const commands: any = await (await fetch(`${origin}${base}api/commands`, { signal: AbortSignal.timeout(10000) })).json().catch(() => null);
         if (JSON.stringify((commands?.commands ?? []).map((c: any) => c.id).sort()) !== JSON.stringify([...version.server!.commands].sort())) errors.push("server: api/commands differs from version.json's server.commands");
         const wsList: any = await (await fetch(`${origin}${base}api/workspaces`, { signal: AbortSignal.timeout(10000) })).json().catch(() => null);
