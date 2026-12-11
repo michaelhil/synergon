@@ -2952,3 +2952,22 @@ go; then `bun run deploy --stored --copy-removed`.
   public check takes at most 6 seats, and the decision log shows D-82. The health reads `ok`, the old data `wiped`, the
   self-check done. Its first full check failed three tests while the machine was busy (two time-outs, a crashed test
   browser); each passed alone and a second full check passed.
+
+## 2026-12-11 · A restore brings back the whole scene; room panel polish; package copy (on branch restore-and-polish, not released)
+
+- **Restore, design decisions included:** restoring a named version wrote the version's scene but kept the design
+  decisions made since. Now the scene comes back exactly as saved, its decisions included; only its id and revision are
+  the live scene's (`server/project-store.ts`; the test in `server/project.test.ts` failed before:
+  [design mode](50-implementation/design-mode.md)).
+- **Room panel** (the designer's later items, [room layout](50-implementation/room-layout.md)): opening numbers close up
+  (a generated id is named by its place among its kind, so the only door left reads "Door 1"; + Door takes the next
+  number); a folded wall reads "Door 1 · 0.30 m"; a link back to a standard always follows its line on the left; an
+  object row's tooltip names its release as Add object does ("Video wall · v1").
+- **Rehearsal F12:** `person.report` with `what: "aims"` for a standing person gives the head's turn and the pointing arm;
+  the guide says so, and that a screening run's `sceneId` is the scene's portable id.
+- **Package copy:** `shared/components` is Leitbild's `packages/components` at `dc09a75f7` (n1 to n3, `HEX` exported);
+  `shared/scene-rules.ts` takes the lock digest's pattern from it.
+- Left for later: the object list folding (L1), a hint for a workstation dropped on standing people (L6), a fixed
+  standard door height (L4: no sourced value in `runtime-scene.toml`; the head is `door_head_share` up to
+  `door_head_max`, both invented), the one-pixel mitre spike (L-d), the Activity list's command ids (L-g). The scroll
+  jump after a drag (L-f) did not reproduce.
