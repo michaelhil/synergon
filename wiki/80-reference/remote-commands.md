@@ -58,7 +58,7 @@ POST /api/scenes/{scene}/command
 | `pose.set`, `pose.apply` | set one or several joints of a placed asset (absolute metres or radians; `allowAssumed` for an assumed range) |
 | `person.add`, `person.set`, `person.remove`, `person.options`, `person.measure` | several people per scene, each by its id: seated at a station, seated in a task chair ([a person seated in a task chair](../50-implementation/seated-in-a-chair.md)) or standing on the floor (`stand {x, y, heading}`), body, look and aims; a person's eyes to a target; see [several people](../50-implementation/several-people.md) |
 | `person.report` | what people see, reach and have room for, in words and numbers, each with what it is measured from; [below](#what-a-person-reaches-and-has-room-for) |
-| `measure.distance`, `measure.clearance` | distance between two named points; clearance at the door (`part`, and `door` by its id) |
+| `measure.distance`, `measure.clearance` | distance between two named points; clearance at a door (`part`; `door` by its id, else the nearest door, with `doors` listing each) |
 | `room.set`, `scene.reset` | room size and openings, and since 2026-12-01 an outline of any shape ([below](#rooms-of-any-outline)); empty the scene |
 | `lighting.set` | the scene's lighting: ceiling light grid, screens, the assets' lamps (per asset with `part`); see [lighting](../50-implementation/room-layout.md#lighting) |
 | `content.list`, `content.show`, `content.move`, `content.clear`, `content.restart`, `content.set` | what the screens show: an app's scenario views or a web page; [below](#live-screen-content) |
@@ -87,8 +87,9 @@ Live since 2026-12-01 ([scene editor](../50-implementation/room-layout.md#rooms-
 {"id":"room.set","args":{"outline":[[0,0],[9,0],[9,5],[7,7],[0,7]],"openings":{"door-1":{"wall":"wall-3","offset":2,"width":1.2},"window-1":null}}}
 ```
 
-- **Refused** as `invalid_args`, with the reason in the message: an outline listed clockwise, one that does not span its box, one that crosses itself, a wall shorter than 0.2 m, a wall the outline does not have, an opening that does not fit its wall, openings that overlap on one wall, a second door or window (`one_door`, `one_window`: a room holds one of each until the drawings read every opening), a person or part left outside the new outline.
-- `measure.clearance` works for a door on any wall. On a wall that runs east the jambs are `door/west-jamb` and `door/east-jamb`; on any other wall `door/first-jamb` and `door/second-jamb`.
+- **Refused** as `invalid_args`, with the reason in the message: an outline listed clockwise, one that does not span its box, one that crosses itself, a wall shorter than 0.2 m, a wall the outline does not have, an opening that does not fit its wall, openings that overlap on one wall, removing the last door (a room has at least one; any number of doors and windows), a person or part left outside the new outline.
+- `measure.clearance` works for a door on any wall, and for every door of the room: without `door` it measures each, answers with the nearest door's result (`door` names it) and lists every door's under `doors`. A door's edges are named by its id: `<door>/threshold`, and on a wall that runs east the jambs `<door>/west-jamb` and `<door>/east-jamb`, on any other wall `<door>/first-jamb` and `<door>/second-jamb`.
+- The assessment binds each door's threshold (`door/<door id>`, role `{part: <door id>, member: "threshold"}`); design has one decision per opening on the room, by its id.
 
 ## What a person reaches and has room for
 

@@ -1613,13 +1613,15 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     case "design.list": return reply(designList(scene, catalog, a.part));
     case "measure.distance": return reply(distance(located(scene, catalog, a.from), located(scene, catalog, a.to)));
     case "measure.clearance": {
-      // the room's one door until several doors are read everywhere (piece F)
-      const door = roomShape(roomOf(record.doc)).openings.find(o => o.kind === "door")!;
-      if (a.door !== undefined && a.door !== door.id) throw new RoomError("unknown_door", "The room has no door " + a.door + "; its door is " + door.id + ".", "Name the door by its id, or leave door out.");
+      // to the named door; without one, to every door, the nearest door's result first (DESIGN-v6 section 5)
+      const doors = scene.openings.filter(o => o.kind === "door"), named = a.door === undefined ? doors : doors.filter(o => o.id === a.door);
+      if (!named.length) throw new RoomError("unknown_door", "The room has no door " + a.door + "; its doors are " + doors.map(o => o.id).join(", ") + ".", "Name a door by its id, or leave door out.");
       const s = partNamed(record.doc, scene, catalog, a.part);
       notWorkstation(s.part, s.id, "measure");
       onlyParts(s.part, s.id, wire.id);
-      return reply({ ...doorClearance(door, scene.assets, getAsset(scene, catalog, s.id), catalog.releases), door: door.id });
+      const asset = getAsset(scene, catalog, s.id), each = named.map(door => ({ door: door.id, ...doorClearance(door, scene.assets, asset, catalog.releases) }));
+      const nearest = each.reduce((best, c) => c.metres < best.metres ? c : best);
+      return reply(a.door === undefined ? { ...nearest, doors: each } : nearest);
     }
     case "person.options": {
       // for a person (its package), for a station's seat, or for the library's first station with people
@@ -1771,10 +1773,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     key = "room"; guard(record, wire.expectedVersion, [key]);
     const resized = resizeRoom(roomOf(draft), wire.args as RoomPatch);
     if ("problem" in resized) throw invalid(resized.problem);
-    // b1 (REVIEW-BC-2): until the drawings, clearance and the assessment read every opening (pieces E and F)
     const openings = roomShape(resized.room).openings;
-    for (const kind of ["door", "window"] as const) if (openings.filter(o => o.kind === kind).length > 1)
-      throw new RoomError("one_" + kind, "A room holds one door and one window until the drawings read every opening.", "Change the room's " + kind + " (room.set {\"openings\": {\"<its id>\": {…}}}) instead of adding another.");
     before = structuredClone(roomOf(record.doc));
     // a new door or window takes no id the history names as another kind (REVIEW-D-2 I-C)
     const had = new Set(openingsOf(before as RoomPart)), named = historyIds(record), live = foldedIds(record.doc);

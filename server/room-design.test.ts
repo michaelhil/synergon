@@ -49,7 +49,7 @@ describe("which decisions", () => {
     expect(first.decisions.slice(0, 2).map((d: any) => d.id)).toEqual(["model", "placement"]);
     expect(first.decisions[1].value).toMatch(/^\d+\.\d\d m to the [a-z-]+ wall · (\d+\.\d\d m to the [a-z-]+ wall · )?turned \d+°$/);
     const room = list.objects.at(-1);
-    expect(room.decisions.map((d: any) => d.id)).toEqual(expect.arrayContaining(["floor", "ceiling", "door"]));
+    expect(room.decisions.map((d: any) => d.id)).toEqual(expect.arrayContaining(["floor", "ceiling", "door-1"]));
     expect(room.decisions.find((d: any) => d.id === "ceiling").value).toBe(view(r).room.height.toFixed(2) + " m");
   });
   test("adjustments set up before use are decisions, by section; controls (joysticks, pedals) and locked joints are not", () => {
@@ -265,7 +265,7 @@ describe("storage, transfer and agents", () => {
   });
   test("a project transfer keeps the design layer", () => {
     let r = demo();
-    r = run(r, "design.set", { object: "room", decisions: ["door"], to: "delegated", owner: "Architect" }).record;
+    r = run(r, "design.set", { object: "room", decisions: ["door-1"], to: "delegated", owner: "Architect" }).record;
     // a project transfers its scenes flat (project-store.ts source), the design block in its layers
     const flat = packageSceneOf(r.doc, catalog.editions);
     expect(flat.layers?.design).toEqual(r.doc.design);

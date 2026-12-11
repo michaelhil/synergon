@@ -1,7 +1,7 @@
-import { doorClearance } from "./room-geometry.ts";
+import { doorClearance, doorJambs } from "./room-geometry.ts";
 import { roomPoint, type RoomCatalog, type RoomPoint, type RoomRef, type RoomRelease } from "./room.ts";
 import type { SceneDoc } from "./scene.ts";
-import { doorOf, view, type SceneView } from "./scene-view.ts";
+import { view, type SceneView } from "./scene-view.ts";
 
 export const EVALUATOR = "synergon-screening/1";
 export const WIKI = "/wiki/85-standards/workstation-screening.html";
@@ -70,7 +70,8 @@ export function bindScene(scene:SceneView,catalog:RoomCatalog):Binding[] {
     bindings.push({id:"reading/"+asset.id,measure:"eye-display",roles});
   }
   if (!bindings.length) bindings.push({id:"reading/unbound",measure:"eye-display",roles:eye?{eye}:{}});
-  bindings.push({id:"door/threshold",measure:"door-opening",roles:{threshold:{part:"room",member:"door.threshold"}}});
+  // one binding per door, in walk order: its threshold (DESIGN-v6 section 5)
+  for (const door of scene.openings) if (door.kind==="door") bindings.push({id:"door/"+door.id,measure:"door-opening",roles:{threshold:{part:door.id,member:"threshold"}}});
   bindings.push({id:"observation/glare",measure:"observation",roles:{}});
   return bindings;
 }
@@ -94,15 +95,16 @@ function applicability(rule:Rule,settings:Settings):[Status,string]|null {
   return unknown.length ? ["open","Confirm "+unknown.join(" and ")+"."] : null;
 }
 
-function measureDoor(scene:SceneView,catalog:RoomCatalog) {
-  const first = scene.assets[0], span = doorOf(scene);
-  if (!span) return "The room has no door to measure.";
+/** The door a binding's threshold names, if the room has it. */
+const doorNamed = (scene:SceneView,ref:RoomRef|undefined) => ref?.member==="threshold" ? scene.openings.find(o=>o.kind==="door" && o.id===ref.part) : undefined;
+function measureDoor(scene:SceneView,catalog:RoomCatalog,roles:Binding["roles"]) {
+  const first = scene.assets[0], span = doorNamed(scene,roles.threshold);
+  if (!span) return "The room has no door "+roles.threshold?.part+" to measure.";
   if (first) {
     const {opening} = doorClearance(span,scene.assets,first,catalog.releases);
     return {nominal:opening.metres,points:opening.points.map(([x,y])=>[x,y,0]) as [RoomPoint,RoomPoint],edges:opening.edges};
   }
-  const eastward = span.wall.along[0] > 1-1e-9;
-  return {nominal:span.width,points:[[...span.a,0],[...span.b,0]] as [RoomPoint,RoomPoint],edges:eastward?["door/west-jamb","door/east-jamb"]:["door/first-jamb","door/second-jamb"]};
+  return {nominal:span.width,points:[[...span.a,0],[...span.b,0]] as [RoomPoint,RoomPoint],edges:doorJambs(span)};
 }
 function measureDisplay(scene:SceneView,catalog:RoomCatalog,roles:Binding["roles"]) {
   const host = roles.eye ? scene.byId.get(roles.eye.part) : undefined, target = roles.displayCentre ? scene.byId.get(roles.displayCentre.part) : undefined;
@@ -135,10 +137,10 @@ export function evaluateFinding(rule:Rule,binding:Binding,inputs:RunInputs,catal
   }
   const missing=rule.roles.filter(role=>!Object.hasOwn(binding.roles,role));
   if (missing.length) { finding.reason="Missing role: "+missing.join(", ")+"."; return finding; }
-  if (rule.measure==="door-opening" && (binding.roles.threshold.part!=="room" || binding.roles.threshold.member!=="door.threshold")) {
-    finding.reason="Bind the threshold of this room."; return finding;
+  if (rule.measure==="door-opening" && !doorNamed(scene,binding.roles.threshold)) {
+    finding.reason="Bind the threshold of a door of this room."; return finding;
   }
-  const geometry=rule.measure==="door-opening" ? measureDoor(scene,catalog) : measureDisplay(scene,catalog,binding.roles);
+  const geometry=rule.measure==="door-opening" ? measureDoor(scene,catalog,binding.roles) : measureDisplay(scene,catalog,binding.roles);
   if (typeof geometry==="string") { finding.reason=geometry; return finding; }
   Object.assign(finding,geometry);
   // The customer's requirement explicitly describes the mathematical drawing. Public checks require

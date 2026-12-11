@@ -19,7 +19,7 @@
 // decimals, so that the rounding is the tolerance and the server and the viewer agree.
 import { editionOf, roomPoint, type AssetPlace, type RoomJoint, type RoomRelease } from "./room.ts";
 import type { RoomPart } from "./scene.ts";
-import { clean, roomOutline, type OpeningSpan, type RoomWall, type ShapeOpening, type XY } from "./room-shape.ts";
+import { clean, openingLabel, roomOutline, type RoomWall, type ShapeOpening, type XY } from "./room-shape.ts";
 import type { JointValue } from "./pose.ts";
 import { adjWords } from "./words.ts";
 import { ROOM_OBJECT } from "./room-design-names.ts";
@@ -116,13 +116,13 @@ function placement(i: AssetPlace, r: RoomRelease, walls: readonly RoomWall[]): D
  *  the opening's far end (the stored offset runs from the wall's first corner, its right end seen from inside). */
 export function openingDecision(o: ShapeOpening): Decision {
   const end = (p: XY) => p[0].toFixed(2) + ", " + p[1].toFixed(2);
-  return { id: o.id, label: o.label ?? o.id, value: m(o.width) + " wide, wall " + o.wall.index + ", " + m(Math.max(0, clean(o.wall.length - o.to))) + " from its left end (seen from inside)", basis: end(o.a) + " – " + end(o.b) };
+  return { id: o.id, label: openingLabel(o), value: m(o.width) + " wide, wall " + o.wall.index + ", " + m(Math.max(0, clean(o.wall.length - o.to))) + " from its left end (seen from inside)", basis: end(o.a) + " – " + end(o.b) };
 }
 
 /** What design mode reads of a scene: the room, its walls and openings, and the placed assets (a scene's view). */
 export interface DesignScene {
   room: Pick<RoomPart, "width" | "depth" | "height" | "outline" | "raised_floor">;
-  walls: readonly RoomWall[]; openings: readonly (OpeningSpan & { kind: "door" | "window" })[]; assets: readonly AssetPlace[];
+  walls: readonly RoomWall[]; openings: readonly ShapeOpening[]; assets: readonly AssetPlace[];
 }
 /** Every object of the scene (each placed asset whose build is known, and the room) with its decisions. */
 export function designObjects(scene: DesignScene, releases: readonly RoomRelease[]): DesignObject[] {
@@ -156,11 +156,8 @@ export function designObjects(scene: DesignScene, releases: readonly RoomRelease
       ...(room.outline ? { basis: outline.map(([x, y]) => x.toFixed(2) + " " + y.toFixed(2)).join(", ") } : {}) },
     { id: "ceiling", label: "Ceiling height", value: m(room.height) },
   ];
-  for (const key of ["door", "window"] as const) {
-    // the room's first door and first window (several of each with piece F)
-    const span = scene.openings.find(o => o.kind === key);
-    if (span) decisions.push({ id: key, label: key === "door" ? "Door" : "Window", value: m(span.to - span.from) + " wide, " + span.wall.name + " wall, " + m(span.from) + " from its corner" });
-  }
+  // each door and window, by its id, in walk order
+  for (const o of scene.openings) decisions.push(openingDecision(o));
   const floor = room.raised_floor?.void;
   if (typeof floor === "number" && Number.isFinite(floor)) decisions.push({ id: "raised-floor", label: "Raised floor", value: m(floor) + " void" });
   objects.push({ id: ROOM_OBJECT, label: "Room", kind: "room", decisions });

@@ -10,6 +10,8 @@ import { viewOf } from "./test-stored.ts";
 import { sceneShape } from "./project-package.ts";
 import { packageSceneOf } from "./project-flat.ts";
 import { createViewingCheck } from "./assess.ts";
+import { freePlace } from "./room-place.ts";
+import { bindScene } from "../shared/assessment.ts";
 import { footprint } from "../shared/room-geometry.ts";
 import { insideRoom, roomWalls } from "../shared/room-shape.ts";
 import type { RoomCatalog, AssetPlace } from "../shared/room.ts";
@@ -257,10 +259,57 @@ describe("room.set with an outline", () => {
     expect(refused(empty, "room.set", { outline: [[1, 0], [9, 0], [9, 7], [1, 7]] })).toMatch(/span the room's box/);
     expect(refused(empty, "room.set", { outline: [[0, 0], [9, 0], [9, 7], [0, 7]], openings: { "door-1": { wall: "wall-7", offset: 0, width: 1 } } })).toMatch(/wall-7/);
     expect(refused(empty, "room.set", { openings: { "door-1": { offset: 1, width: 1.2 }, "window-1": { wall: "wall-0", offset: 1.5, width: 2 } } })).toMatch(/overlap/);
-    // one door and one window until the drawings read every opening (b1)
-    expect(refused(empty, "room.set", { openings: { "door-2": { kind: "door", wall: "wall-1", offset: 1, width: 1 } } })).toMatch(/one_door: A room holds one door and one window until the drawings read every opening/);
-    expect(refused(empty, "room.set", { openings: { "window-2": { kind: "window", wall: "wall-1", offset: 1, width: 1 } } })).toMatch(/one_window/);
     // a person left outside a new outline
     expect(refused(demo(), "room.set", { outline: [[0, 0], [13.2, 0], [13.2, 12.2], [6, 12.2], [6, 6], [0, 6]], openings: { "door-1": { wall: "wall-0" } } })).toMatch(/outside the room/);
+  });
+});
+
+describe("several doors and windows (piece F)", () => {
+  // the empty room (8 × 6 m): door-1 on the south wall from 1 to 2.2 m, window-1 on the north wall; a second door on the
+  // east wall (wall-1, y 4 to 5) and a second window on the west wall (wall-3)
+  const twoDoors = () => run(newRoom("00000000-0000-4000-8000-0000000000f1", "Two doors", catalog), "room.set", { openings: {
+    "door-2": { kind: "door", wall: "wall-1", offset: 4, width: 1 }, "window-2": { kind: "window", wall: "wall-3", offset: 2, width: 1.5 } } }).record;
+  test("a room holds any number of doors and windows; each is read in walk order, and the last door still refuses to go", () => {
+    const r = twoDoors(), v = view(r);
+    expect(v.openings.map(o => [o.id, o.kind, o.wall.id])).toEqual([["door-1", "door", "wall-0"], ["door-2", "door", "wall-1"], ["window-1", "window", "wall-2"], ["window-2", "window", "wall-3"]]);
+    const one = run(r, "room.set", { openings: { "door-1": null } }).record;
+    expect(refused(one, "room.set", { openings: { "door-2": null } })).toMatch(/at least one door/);
+    expect(view(run(r, "undo").record).openings.map(o => o.id)).toEqual(["door-1", "window-1"]);
+  });
+  test("measure.clearance: to a named door, or to every door with the nearest door's answer, door naming it and doors listing each", () => {
+    let r = twoDoors();
+    const desk = catalog.releases.find(x => x.asset === "operator-desk" && !x.retained)!;
+    r = run(r, "parts.add", { part: "desk", release: desk.id, x: 6.5, y: 4.5, yaw: 0 }).record;
+    const all = run(r, "measure.clearance", { part: "desk" }).result;
+    expect(all.door).toBe("door-2");
+    expect(all.doors.map((d: any) => d.door)).toEqual(["door-1", "door-2"]);
+    expect(all.metres).toBe(Math.min(...all.doors.map((d: any) => d.metres)));
+    expect(all.opening.edges.every((e: string) => /^(door-2\/|desk\/)/.test(e))).toBe(true);
+    const first = run(r, "measure.clearance", { part: "desk", door: "door-1" }).result;
+    expect([first.door, first.doors, first.metres]).toEqual(["door-1", undefined, all.doors[0].metres]);
+    expect(first.edges[0]).toBe("door-1/threshold");
+    expect(refused(r, "measure.clearance", { part: "desk", door: "window-1" })).toMatch(/unknown_door: The room has no door window-1; its doors are door-1, door-2/);
+  });
+  test("auto-placement keeps clear of every door's approach; a wall display avoids every opening", () => {
+    const r = twoDoors(), v = view(r), desk = catalog.releases.find(x => x.asset === "operator-desk" && !x.retained)!;
+    // a desk asked for at the second door's height on the east wall goes elsewhere along that line
+    const spot = freePlace(v, catalog, desk, { y: 4.5 })!, shape = footprint({ id: "d", label: "", release: desk.id, ...spot, pose: {} }, desk).vertices;
+    expect(shape.some(([x, y]) => x > 8 - 0.9 && y > 4 && y < 5)).toBe(false);
+    const wall = catalog.releases.find(x => x.asset === "wall-display" && !x.retained)!, hung = freePlace(v, catalog, wall, {})!;
+    const placed = footprint({ id: "w", label: "", release: wall.id, ...hung, pose: {} }, wall).vertices;
+    for (const o of v.openings) {
+      const along = placed.map(([x, y]) => (x - o.wall.a[0]) * o.wall.along[0] + (y - o.wall.a[1]) * o.wall.along[1]);
+      const off = placed.map(([x, y]) => (x - o.wall.a[0]) * o.wall.inward[0] + (y - o.wall.a[1]) * o.wall.inward[1]);
+      if (Math.min(...off) < 0.05) expect(Math.min(...along) >= o.to || Math.max(...along) <= o.from).toBe(true);
+    }
+  });
+  test("the assessment binds each door's threshold; design has one decision per opening, by its id", () => {
+    const r = twoDoors(), v = view(r);
+    const doors = bindScene(v, catalog).filter(b => b.measure === "door-opening");
+    expect(doors).toEqual([{ id: "door/door-1", measure: "door-opening", roles: { threshold: { part: "door-1", member: "threshold" } } },
+      { id: "door/door-2", measure: "door-opening", roles: { threshold: { part: "door-2", member: "threshold" } } }]);
+    const room = run(r, "design.list", { part: "room" }).result.objects.at(-1);
+    expect(room.decisions.map((d: any) => [d.id, d.label])).toEqual([["floor", "Floor"], ["ceiling", "Ceiling height"], ["door-1", "Door 1"], ["door-2", "Door 2"], ["window-1", "Window 1"], ["window-2", "Window 2"]]);
+    expect(room.decisions.find((d: any) => d.id === "door-2").value).toBe("1.00 m wide, wall 1, 1.00 m from its left end (seen from inside)");
   });
 });

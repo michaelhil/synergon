@@ -174,6 +174,9 @@ export interface ShapeOpening extends OpeningSpan {
 }
 export interface RoomShape { walls: ShapeWall[]; openings: ShapeOpening[]; /** The outline grown by each wall's thickness. */ outer: XY[] }
 
+/** What an opening is called where people read it: its label, else its id, with a generated id ("door-2") read as words
+ *  ("Door 2"). */
+export const openingLabel = (o: { id: string; label?: string }) => o.label ?? o.id.replace(/^(door|window)-(\d+)$/, (_, k: string, n: string) => k[0]!.toUpperCase() + k.slice(1) + " " + n);
 /** Rounded to the nanometre (as shared/room-geometry.ts rounds): what a measured offset is stored as. */
 export const clean = (n: number) => Math.round(n * 1e9) / 1e9;
 /** The rule's thickness of a room's walls. */

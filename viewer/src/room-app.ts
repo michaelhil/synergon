@@ -16,7 +16,7 @@ import { effectiveLighting, hasRole, PERSON_SELECTION, ROOM_PEOPLE_MAX, seatedAt
 import { catalogBuilds, doorOf, view as viewOf, windowOf, type SceneView } from "../../shared/scene-view.ts";
 import { room as roomOfDoc, type SceneDoc } from "../../shared/scene.ts";
 import { footprint } from '../../shared/room-geometry.ts';
-import { resizeRoom, roomMinimum, type RoomPatch } from '../../shared/room-shape.ts';
+import { openingLabel, resizeRoom, roomMinimum, type RoomPatch } from '../../shared/room-shape.ts';
 import { personControls, roomOperatorControls } from './room-operator-controls.ts';
 import { embeddable, frameAddress, type AppSource, type SceneContent } from '../../shared/room-content.ts';
 import { liveStorage, screenKey, siteLabel } from './room-content.ts';
@@ -1260,7 +1260,9 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   }
   function describeEdge(edge: string) {
     const [id, side] = edge.split('/');
-    if (id === 'door') return 'Door ' + (side ?? '').replaceAll('-', ' ');
+    // a door's threshold and jambs, named by the door: "Door west jamb" while the room has one door, else "Door 2 west jamb"
+    const door = scene.openings.find(o => o.kind === 'door' && o.id === id);
+    if (door) return (scene.openings.filter(o => o.kind === 'door').length === 1 ? 'Door' : openingLabel(door)) + ' ' + (side ?? '').replaceAll('-', ' ');
     const item = scene.assets.find(i => i.id === id);
     return (item?.label ?? id) + ' · ' + (side ?? '').replaceAll('.', ' ').replaceAll('-', ' ');
   }

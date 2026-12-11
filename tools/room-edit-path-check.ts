@@ -180,7 +180,7 @@ try {
   const designEdits: [string, object][] = [
     ["the station's placement confirmed", { object: "station-a", decisions: ["placement"], to: "confirmed" }],
     ["its model assigned", { object: "station-a", decisions: ["model"], to: "delegated", owner: "Vendor", due: "2027-01-15", note: "Check the base" }],
-    ["the room's door assigned", { object: "room", decisions: ["door"], to: "delegated", owner: "Architect" }],
+    ["the room's door assigned", { object: "room", decisions: ["door-1"], to: "delegated", owner: "Architect" }],
     ["its model deficient, keeping its owner", { object: "station-a", decisions: ["model"], to: "deficient", note: "Too old" }],
     ["its model assigned again, to the owner it kept", { object: "station-a", decisions: ["model"], to: "delegated" }],
     ["the station reopened", { object: "station-a", to: "open" }],

@@ -1,5 +1,7 @@
 import { roomPoint, type AssetPlace, type RoomRelease } from "./room.ts";
-import { clean, type OpeningSpan, type XY } from "./room-shape.ts";
+import { clean, type RoomWall, type XY } from "./room-shape.ts";
+/** A doorway: its id, its wall, and from…to along the wall from its first corner (a ShapeOpening is one). */
+type Doorway = { id: string; wall: RoomWall; from: number; to: number };
 
 export interface DoorGap { metres: number; edges: [string, string]; points: [XY, XY] }
 export interface DoorClearance extends DoorGap { opening: DoorGap & { blockers: string[] } }
@@ -43,8 +45,8 @@ function closest(point: XY, a: XY, b: XY): XY {
   return [a[0] + t * dx, a[1] + t * dy];
 }
 
-function gap(p: Footprint, lo: number, hi: number, hit?: Intersection): DoorGap {
-  const threshold = "door/threshold", a: XY = [lo, 0], b: XY = [hi, 0];
+function gap(p: Footprint, lo: number, hi: number, threshold: string, hit?: Intersection): DoorGap {
+  const a: XY = [lo, 0], b: XY = [hi, 0];
   if (hit) return { metres: 0, edges: [threshold, hit.left], points: [[hit.start, 0], [hit.start, 0]] };
   let best: DoorGap = { metres: Infinity, edges: [threshold, ""], points: [a, a] };
   function candidate(door: XY, object: XY, edge: string) {
@@ -64,12 +66,14 @@ function gap(p: Footprint, lo: number, hi: number, hit?: Intersection): DoorGap 
 /** Shortest plan distance to the selected footprint; longest continuous clear width at the doorway.
  * The first point of the approach is always on the threshold. Equal-width openings use the one nearer the wall's start
  * (the western one on a rectangle's south wall). Worked in the doorway's own frame (x along its wall from the wall's
- * first point, y into the room), so the door may be on any wall of the room's outline; points come back in room metres. */
-export function doorClearance(door: OpeningSpan, assets: readonly AssetPlace[], asset: AssetPlace, releases: RoomRelease[]): DoorClearance {
-  const span = door, { wall } = span, lo = span.from, hi = span.to;
+ * first point, y into the room), so the door may be on any wall of the room's outline; points come back in room metres.
+ * The door's edges are named by its id: <door>/threshold, and its jambs <door>/west-jamb and <door>/east-jamb on a wall
+ * that runs east, <door>/first-jamb and <door>/second-jamb on any other. */
+export function doorClearance(door: Doorway, assets: readonly AssetPlace[], asset: AssetPlace, releases: RoomRelease[]): DoorClearance {
+  const { wall } = door, lo = door.from, hi = door.to;
   // a wall running east from the room's origin (a rectangle's south wall) is already the doorway's frame
   const plain = wall.along[0] > 1 - 1e-12 && !wall.a[0] && !wall.a[1];
-  const jambs = wall.along[0] > 1 - 1e-9 ? ["door/west-jamb", "door/east-jamb"] : ["door/first-jamb", "door/second-jamb"];
+  const jambs = doorJambs(door);
   const toDoor = ([x, y]: XY): XY => [(x - wall.a[0]) * wall.along[0] + (y - wall.a[1]) * wall.along[1], (x - wall.a[0]) * wall.inward[0] + (y - wall.a[1]) * wall.inward[1]];
   const toRoom = ([u, v]: XY): XY => [clean(wall.a[0] + wall.along[0] * u + wall.inward[0] * v), clean(wall.a[1] + wall.along[1] * u + wall.inward[1] * v)];
   const back = <T extends DoorGap>(g: T): T => plain ? g : { ...g, points: [toRoom(g.points[0]), toRoom(g.points[1])] };
@@ -93,5 +97,8 @@ export function doorClearance(door: OpeningSpan, assets: readonly AssetPlace[], 
     if (block.end > start) { start = block.end; left = block.right; }
   }
   consider(hi, jambs[1]);
-  return { ...back(gap(selected, lo, hi, blocks.find(b => b.id === selected.id))), opening: back({ ...opening, blockers: blocks.map(b => b.id) }) };
+  return { ...back(gap(selected, lo, hi, door.id + "/threshold", blocks.find(b => b.id === selected.id))), opening: back({ ...opening, blockers: blocks.map(b => b.id) }) };
 }
+/** A door's two jambs by name, as from…to along its wall: west and east on a wall that runs east, first and second on any other. */
+export const doorJambs = (door: Pick<Doorway, "id" | "wall">): [string, string] =>
+  door.wall.along[0] > 1 - 1e-9 ? [door.id + "/west-jamb", door.id + "/east-jamb"] : [door.id + "/first-jamb", door.id + "/second-jamb"];

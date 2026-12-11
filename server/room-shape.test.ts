@@ -76,8 +76,8 @@ describe("a room with an outline", () => {
 
 describe("the doorway's clearance on any wall", () => {
   const release = { id: "box@1#x", footprint: { min: [-0.5, -0.5], max: [0.5, 0.5] } } as unknown as RoomRelease;
-  // the room's door and one box standing at x, y
-  const scene = (room: RoomDimensions, x: number, y: number) => ({ door: openingSpan(room, "door")!,
+  // the room's door (its id "door": its edges are door/threshold and its jambs) and one box standing at x, y
+  const scene = (room: RoomDimensions, x: number, y: number) => ({ door: { id: "door", ...openingSpan(room, "door")! },
     assets: [{ id: "a", label: "A", release: release.id, x, y, yaw: 0, pose: {} }] as AssetPlace[] });
   test("on a rectangle's south wall it is what it always was", () => {
     const s = scene(rect, 1.6, 2), c = doorClearance(s.door, s.assets, s.assets[0]!, [release]);

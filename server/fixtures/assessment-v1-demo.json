@@ -9,9 +9,9 @@
  },
  "runs": [
   {
-   "id": "b02fb80e-6689-4892-afd6-448d1423ebb7",
+   "id": "1bc64a86-ec5b-459b-b6e7-8170e953c360",
    "name": "Golden fixture",
-   "savedAt": "2026-12-10T22:50:22.516Z",
+   "savedAt": "2026-12-11T01:05:42.796Z",
    "inputs": {
     "scene": {
      "format": "synergon-scene/1",
@@ -836,12 +836,12 @@
       }
      },
      {
-      "id": "door/threshold",
+      "id": "door/door-1",
       "measure": "door-opening",
       "roles": {
        "threshold": {
-        "part": "room",
-        "member": "door.threshold"
+        "part": "door-1",
+        "member": "threshold"
        }
       }
      },
@@ -877,7 +877,7 @@
       "source": "Fixture: tape survey B"
      },
      {
-      "binding": "door/threshold",
+      "binding": "door/door-1",
       "basis": "independent",
       "radius": 0.01,
       "source": "Fixture: door survey"
@@ -902,8 +902,8 @@
      "wall-display@2#3ad212215d7fd384b3a6b393d820eb3bedb427d0a87f2f225ce9c6f3550dff04"
     ],
     "rulePin": "8660d5cc6a23bf43a171e53edee88002adf357f0a85726339a3718093a6f9757",
-    "bindingPin": "ae76b0671e911d1c1b255ae3d1e49581e9c273fd7f6f98c8a5f7f99bc4e83b21",
-    "inputsPin": "d0c99ea55ea95e79034018ddf147c855ffd7eaadd4bf2e94c808d92545ee9c34",
+    "bindingPin": "75ca1fbd26747a576122ba3f08f517709cfe590c119f844e5caa35503fe0a673",
+    "inputsPin": "9c070fadca476ab7c65f9bcd8684590016bbe8c9b8a5e68ddb677027eca5e336",
     "findings": [
      {
       "criterion": "osha.display-distance",
@@ -1082,7 +1082,7 @@
      {
       "criterion": "osha.exit-access-width",
       "title": "Exit access at the threshold",
-      "binding": "door/threshold",
+      "binding": "door/door-1",
       "status": "within limit",
       "reason": "The entire interval is inside the criterion limits.",
       "citation": "/wiki/85-standards/workstation-screening.html#exit-access-at-the-threshold",
@@ -1092,8 +1092,8 @@
       "interpretation": "One cross-section of exit access. Confirm effective clearance and measurement uncertainty on site.",
       "roles": {
        "threshold": {
-        "part": "room",
-        "member": "door.threshold"
+        "part": "door-1",
+        "member": "threshold"
        }
       },
       "nominal": 1.2000000000000002,
@@ -1117,8 +1117,8 @@
        ]
       ],
       "edges": [
-       "door/west-jamb",
-       "door/east-jamb"
+       "door-1/west-jamb",
+       "door-1/east-jamb"
       ],
       "uncertainty": "Fixture: door survey (independent)"
      },
@@ -1151,7 +1151,7 @@
      "Operator desk: viewing distances and reach at the desk (no operator at the desk)"
     ]
    },
-   "digest": "122c14123b61dab052015c10d5241612bb4311304878b305c0bba477611158cc"
+   "digest": "8171482e3b36230f78f2857281dbae806b8222015a970594e145bcefd46ed4a0"
   }
  ]
 }

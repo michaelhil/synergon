@@ -12,7 +12,9 @@
 // parts, 2026-12-10) when the saved run's stored shape changed, after a probe showed that the new evaluator gives the
 // earlier fixture's (2026-12-01) report on the same scene: every finding, the binding pin and the rest bit-equal, only
 // the builds and the inputs pin different. Written again by piece E4b (2026-12-10: a stored target and a binding's role
-// are {part, member}): the earlier fixture with that one word renamed, every finding the same; only the pins differ.
+// are {part, member}): the earlier fixture with that one word renamed, every finding the same; only the pins differ. Written
+// again by piece F (2026-12-11: one binding per door, door/<its id>, its threshold {part: <door id>, member: "threshold"},
+// its jambs named by the door): only those names and the pins differ, every number the same.
 // Two cases:
 //   - the library built here has those builds (the machine releases are made on): the replay is exact;
 //   - always, and the only test where the library has other builds (another processor's arithmetic, or an asset
@@ -39,7 +41,7 @@ const EVIDENCE: Evidence[] = [
   { binding: "reading/station-b", basis: "standard-default", radius: null, source: "Fixture: taken from the criterion" },
   { binding: "reading/display-a", basis: "unbounded", radius: null, source: "Fixture: not surveyed" },
   { binding: "reading/wall-display", basis: "independent", radius: 0.05, source: "Fixture: tape survey B" },
-  { binding: "door/threshold", basis: "independent", radius: 0.01, source: "Fixture: door survey" },
+  { binding: "door/door-1", basis: "independent", radius: 0.01, source: "Fixture: door survey" },
 ];
 const OBSERVATION = "Fixture: north window reflected in the wall display at noon.";
 

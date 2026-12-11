@@ -14,9 +14,8 @@ const CEILING_CANDELA = LIGHTING.ceiling.candela;
 const DAY = LIGHTING.daylight, LIT = LIGHTING.lighting_view;
 /** The most real light sources a ceiling grid uses; a denser grid is approximated (see buildCeiling). */
 const MAX_CEILING_LIGHTS = 12;
-import { insideRoom, outlineOutside, roomChords, ROOM_RULES, ruleThickness, shapeRuns, type RoomWall } from "../../shared/room-shape.ts";
-import { doorOf, windowOf, type SceneView } from "../../shared/scene-view.ts";
-import { DOUBLE_DOOR } from "./room-plan-renderer.ts";
+import { insideRoom, outlineOutside, roomChords, ROOM_RULES, shapeRuns, type RoomWall } from "../../shared/room-shape.ts";
+import type { SceneView } from "../../shared/scene-view.ts";
 import { roomPoint, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
 import type { CameraPreset, OrbitCamera, RoomViewLink } from "./room-camera-state.ts";
 import type { Drawing, RoomViewCallbacks } from "./room-plan-renderer.ts";
@@ -990,11 +989,11 @@ export class RoomOrbit {
     clearObjects(this.room); this.wallGroups.length = 0; this.roomBuilt = true; this.roomKey = {};
     const {width:w, depth:d, height:h} = r;
     const longest = Math.max(w,d,h);
-    // Openings have plan dimensions only. Heights below are cutaway drawing conventions (runtime-scene.toml [room]).
-    const R = ROOM_RULES, t = ruleThickness(r), sill = h * R.window_sill_share, head = h * R.window_head_share, doorHead = Math.min(h * R.door_head_share, R.door_head_max);
+    // Each wall's thickness, and each opening's sill and head, are the scene's or by the rule (roomShape, runtime-scene.toml [room]).
+    const R = ROOM_RULES, walls = v.walls, n = walls.length;
     const base = 0xd5d6ce, plaster=0xb8c1bd, trim=0x899b96;
-    // the floor slab under the room and its walls: the outline grown by the wall thickness
-    const shape = new THREE.Shape(outlineOutside(r, t).map(([x,y]) => new THREE.Vector2(x,y)));
+    // the floor slab under the room and its walls: the outline grown by each wall's thickness, the corners mitred
+    const shape = new THREE.Shape(outlineOutside(r, walls.map(w => w.thickness)).map(([x,y]) => new THREE.Vector2(x,y)));
     const slab = this.floorSlab = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: .075, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: base, roughness: .91 }));
     slab.rotation.x = -Math.PI / 2; slab.position.y = -.075; slab.receiveShadow = true; this.room.add(slab);
     {
@@ -1003,8 +1002,7 @@ export class RoomOrbit {
       glass.visible = false; this.room.add(glass);
     }
     // Each wall is built in its own frame: x along the wall from its first corner, y up, z outward through its thickness.
-    const walls = v.walls, n = walls.length, win = windowOf(v), door = doorOf(v)!;
-    const part = (g: THREE.Group, x0: number, x1: number, y0: number, y1: number, color: number, z0 = 0, z1 = t) => {
+    const part = (g: THREE.Group, x0: number, x1: number, y0: number, y1: number, color: number, z0: number, z1: number) => {
       if (x1 - x0 <= 0 || y1 - y0 <= 0 || z1 - z0 <= 0) return;
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), new THREE.MeshStandardMaterial({ color, roughness: .91 }));
       mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); mesh.receiveShadow = true; g.add(mesh);
@@ -1013,30 +1011,39 @@ export class RoomOrbit {
       const g = new THREE.Group();
       g.position.copy(world([wall.a[0], wall.a[1], 0])); g.rotation.y = Math.atan2(wall.along[1], wall.along[0]);
       this.wallGroups.push({ wall, group: g }); this.room.add(g);
-      // the outer corners are closed by running each wall on to where its outer face meets its neighbour's
-      const turn = (a: RoomWall, b: RoomWall) => Math.atan2(a.along[0] * b.along[1] - a.along[1] * b.along[0], a.along[0] * b.along[0] + a.along[1] * b.along[1]);
-      const before = Math.max(0, t * Math.tan(turn(walls[(wall.index + n - 1) % n], wall) / 2)), after = Math.max(0, t * Math.tan(turn(wall, walls[(wall.index + 1) % n]) / 2));
-      for (const [from, to] of shapeRuns(v, wall)) part(g, from < R.fit_tolerance ? -before : from, to > wall.length - R.fit_tolerance ? wall.length + after : to, 0, h, plaster);
-      if (win?.wall.index === wall.index) {
-        const a = win.from, b = win.to, sash = t * R.window_sash_share;
-        part(g, a, b, 0, sill, plaster); part(g, a, b, head, h, plaster);
-        for (const y of [sill, head - sash]) part(g, a, b, y, y + sash, trim);
-        for (const x of [a, (a + b) / 2 - sash / 2, b - sash]) part(g, x, x + sash, sill, head, trim);
+      // the outer corners are closed by running each wall on to where its outer face meets its neighbour's: with the turn θ
+      // at a corner and thicknesses t (this wall) and u (the neighbour), t·tan(θ/2) + (u − t)/sin θ along the wall
+      const t = wall.thickness, turn = (a: RoomWall, b: RoomWall) => Math.atan2(a.along[0] * b.along[1] - a.along[1] * b.along[0], a.along[0] * b.along[0] + a.along[1] * b.along[1]);
+      const runOn = (theta: number, u: number) => Math.max(0, t * Math.tan(theta / 2) + (u === t ? 0 : (u - t) / Math.sin(theta)));
+      const prev = walls[(wall.index + n - 1) % n]!, next = walls[(wall.index + 1) % n]!;
+      const before = runOn(turn(prev, wall), prev.thickness), after = runOn(turn(wall, next), next.thickness);
+      for (const [from, to] of shapeRuns(v, wall)) part(g, from < R.fit_tolerance ? -before : from, to > wall.length - R.fit_tolerance ? wall.length + after : to, 0, h, plaster, 0, t);
+      for (const o of v.openings) {
+        if (o.wall.index !== wall.index) continue;
+        const a = o.from, b = o.to;
+        if (o.kind === "door") { part(g, a, b, o.head, h, plaster, 0, t); continue; }
+        // a window: the wall below its sill and above its head, its frame and sash bars as wide as a share of its wall's thickness
+        const sill = o.sill, head = o.head, sash = t * R.window_sash_share;
+        part(g, a, b, 0, sill, plaster, 0, t); part(g, a, b, head, h, plaster, 0, t);
+        for (const y of [sill, head - sash]) part(g, a, b, y, y + sash, trim, 0, t);
+        for (const x of [a, (a + b) / 2 - sash / 2, b - sash]) part(g, x, x + sash, sill, head, trim, 0, t);
         const glass = new THREE.Mesh(new THREE.PlaneGeometry(b - a, head - sill), new THREE.MeshStandardMaterial({color:0x99bcb4,transparent:true,opacity:.27,roughness:.3,side:THREE.DoubleSide,depthWrite:false}));
         glass.position.set((a + b) / 2, (sill + head) / 2, t / 2); g.add(glass);
       }
-      if (door.wall.index === wall.index) part(g, door.from, door.to, doorHead, h, plaster);
     }
-    // the floor's edge, open at the doorway, and the door's swing
+    // the floor's edge, open at each doorway, and each door's swing (two leaves for a door as wide as double_door)
     const edge = (wall: RoomWall, s: number, z: number, inwardBy = 0) => world([wall.a[0] + wall.along[0] * s + wall.inward[0] * inwardBy, wall.a[1] + wall.along[1] * s + wall.inward[1] * inwardBy, z]);
-    for (const wall of walls) for (const [from, to] of shapeRuns({ openings: v.openings.filter(o => o.kind === "door") }, wall)) this.room.add(line([edge(wall, from, .006), edge(wall, to, .006)], 0x728176));
-    const swing = (hinge: number, radius: number, sense: 1 | -1) => {
-      const arc: THREE.Vector3[] = [];
-      for (let i=0;i<=32;i++) { const angle=i*Math.PI/64; arc.push(edge(door.wall, hinge + sense * radius * Math.cos(angle), .007, radius * Math.sin(angle))); }
-      this.room.add(line(arc,0x9aaa99),line([edge(door.wall, hinge, .008),arc[arc.length-1]],0x627965));
-    };
-    const clear = door.to - door.from;
-    if (clear >= DOUBLE_DOOR) { swing(door.from, clear / 2, 1); swing(door.to, clear / 2, -1); } else swing(door.from, clear, 1);
+    const doors = v.openings.filter(o => o.kind === "door");
+    for (const wall of walls) for (const [from, to] of shapeRuns({ openings: doors }, wall)) this.room.add(line([edge(wall, from, .006), edge(wall, to, .006)], 0x728176));
+    for (const door of doors) {
+      const swing = (hinge: number, radius: number, sense: 1 | -1) => {
+        const arc: THREE.Vector3[] = [];
+        for (let i=0;i<=32;i++) { const angle=i*Math.PI/64; arc.push(edge(door.wall, hinge + sense * radius * Math.cos(angle), .007, radius * Math.sin(angle))); }
+        this.room.add(line(arc,0x9aaa99),line([edge(door.wall, hinge, .008),arc[arc.length-1]],0x627965));
+      };
+      const clear = door.to - door.from;
+      if (door.leaves === 2) { swing(door.from, clear / 2, 1); swing(door.to, clear / 2, -1); } else swing(door.from, clear, 1);
+    }
     const step = Math.max(1,Math.ceil(longest/30));
     const grid=new THREE.Group();grid.name="room-grid";grid.visible=this.gridVisible;this.room.add(grid);
     for (let x=step;x<w;x+=step) for (const [a,b] of roomChords(r, x)) grid.add(line([world([x,a,.002]),world([x,b,.002])],0xbec7bc));

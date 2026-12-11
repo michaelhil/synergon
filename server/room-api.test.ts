@@ -310,7 +310,7 @@ describe("room workspace", () => {
     const gap = await measure();
     expect(gap.opening.metres).toBeCloseTo(.9); expect(gap.opening.points[0][0]).toBeCloseTo(1.3);
     expect(gap.metres).toBe(0); expect(gap.opening.blockers).toEqual(["display"]);
-    expect(gap.opening.edges).toEqual(["display/footprint.max-x", "door/east-jamb"]);
+    expect(gap.opening.edges).toEqual(["display/footprint.max-x", "door-1/east-jamb"]);
     await ws.command("parts.add", { part: "other", release: display.id, x: 2.2, y: 0, yaw: 90 });
     expect((await measure()).opening.metres).toBeCloseTo(.65);
     await ws.command("undo", { version: blocked.recorded });

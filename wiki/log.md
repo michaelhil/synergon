@@ -2790,3 +2790,15 @@ go; then `bun run deploy --stored --copy-removed`.
   ([remote commands](80-reference/remote-commands.md), [live screen content](50-implementation/live-screen-content.md)).
 - The cabling page's demo example now gives what the code gives: 12.7 m in tray T1, 11.0 m straight under the raised
   floor ([cabling layer](50-implementation/cabling-layer.md)).
+
+## 2026-12-11 · Component library step 5: several doors and windows (on the branch, not released)
+
+- **A room holds any number of doors and windows** (at least one door). The refusals `one_door` and `one_window` are
+  gone. Both drawings draw every opening, each with its own height and sill, and a door as wide as `double_door` with two
+  leaves.
+- **Every reader of "the door" reads each door:** `measure.clearance` measures every door and answers with the nearest
+  (`door` names it, `doors` lists each), or one door with `door`; a door's edges are named by its id
+  (`door-1/threshold`, `door-1/west-jamb`); auto-placement keeps clear of every door's approach, and a wall display of
+  every opening; the screening binds each door's threshold (`door/<door id>`); design has one decision per opening, by
+  its id ([remote commands](80-reference/remote-commands.md), [room layout](50-implementation/room-layout.md)).
+- The saved screening fixture was written again for the new binding names; every number is the same.

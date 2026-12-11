@@ -58,8 +58,10 @@ one wall, and a change that would leave a standing person outside the new outlin
 ```
 
 **Door clearance** (`measure.clearance`, the plan's "to door" and "clear opening" lines, the door-opening screening
-criterion) works on any wall: it is computed in the doorway's own frame. On a wall that runs east the door's jambs are
-still named `door/west-jamb` and `door/east-jamb`; on any other wall they are `door/first-jamb` and `door/second-jamb`.
+criterion) works on any wall: it is computed in the doorway's own frame. A room may have several doors (step 5): each is
+measured, the nearest answers, and the screening binds each door's threshold. A door's edges are named by its id: on a
+wall that runs east its jambs are `<door>/west-jamb` and `<door>/east-jamb`; on any other wall `<door>/first-jamb` and
+`<door>/second-jamb`.
 
 A project file with an outline or with `window: null` cannot be read by an older Synergon, which refuses room fields it
 does not know. *Judgment*: acceptable; the same holds for every earlier addition to the scene.

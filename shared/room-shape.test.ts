@@ -189,7 +189,7 @@ describe("an opening's design decision", () => {
   test("its words from the wall's left end seen from inside, as the panel shows it; its basis its room ends: a resize that leaves it in place changes nothing", () => {
     const before = roomShape(box()).openings[1]!, after = roomShape(ok(resizeRoom(box(), { width: 9.3 })).room).openings[1]!;
     // the north wall runs east to west; seen from inside, its left end is the west corner, 3 m from the window
-    expect(openingDecision(before)).toEqual({ id: "window-1", label: "window-1", value: "2.00 m wide, wall 2, 3.00 m from its left end (seen from inside)", basis: "5.00, 6.00 – 3.00, 6.00" });
+    expect(openingDecision(before)).toEqual({ id: "window-1", label: "Window 1", value: "2.00 m wide, wall 2, 3.00 m from its left end (seen from inside)", basis: "5.00, 6.00 – 3.00, 6.00" });
     expect(openingDecision(after)).toEqual(openingDecision(before));
   });  test("an opening flush at its wall's far end is 0.00 m from that end, never -0.00", () => {
     // a window on the octagon's east wall, flush at its far end: its length less its end is a float's breadth below 0 (-4e-16)

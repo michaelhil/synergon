@@ -1,9 +1,5 @@
 // A dimensioned, north-up floor drawing in CSS pixels. Its geometry is in room metres.
-import { roomArea, roomOutline, ROOM_RULES, shapeRuns, type OpeningSpan } from "../../shared/room-shape.ts";
-import { doorOf, windowOf } from "../../shared/scene-view.ts";
-/** From this clear width a doorway is drawn with two leaves (metres; a drawing convention, as the door's swing is):
- *  runtime-scene.toml [room] double_door. */
-export const DOUBLE_DOOR = ROOM_RULES.double_door;
+import { openingLabel, roomArea, roomOutline, shapeRuns, type OpeningSpan } from "../../shared/room-shape.ts";
 import { PERSON_SELECTION, roomPoint, seatedAt, type AssetPlace, type RoomPerson, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
 import type { SceneView } from "../../shared/scene-view.ts";
 import type { PlanCamera } from "./room-camera-state.ts";
@@ -285,22 +281,25 @@ export class RoomPlan {
       const [x, y] = P((span.a[0] + span.b[0]) / 2, (span.a[1] + span.b[1]) / 2);
       return [x - span.wall.inward[0] * by, y + span.wall.inward[1] * by];
     };
-    const win = windowOf(scene), door = doorOf(scene)!;
-    if (win) {
+    // each window, then each door; the name is "Window" and "Door" while the room has one of a kind, else the opening's own
+    const single = (kind: string) => scene.openings.filter(o => o.kind === kind).length === 1;
+    for (const win of scene.openings) {
+      if (win.kind !== "window") continue;
       const ww = (win.to - win.from) * s, g = onWall(win);
       g.append(element("rect", { x: 0, y: -3, width: ww, height: 6, class: "rv-window" }),
         line([0,0], [ww,0], "rv-window-mid"), line([ww/2,-3], [ww/2,3], "rv-window-mid"));
       content.append(g);
-      if (ww > 60) content.append(label(outside(win, -15), "Window", "rv-feature"));
+      if (ww > 60) content.append(label(outside(win, -15), single("window") ? "Window" : openingLabel(win), "rv-feature"));
     }
-    {
-      const dw = (door.to - door.from) * s, g = onWall(door), double = door.to - door.from >= DOUBLE_DOOR, r = double ? dw / 2 : dw;
-      // one leaf hinged at the first end; a wide doorway has two leaves meeting in the middle
+    for (const door of scene.openings) {
+      if (door.kind !== "door") continue;
+      const dw = (door.to - door.from) * s, g = onWall(door), double = door.leaves === 2, r = double ? dw / 2 : dw;
+      // one leaf hinged at the first end; a wide doorway (double_door) has two leaves meeting in the middle
       g.append(path(`M ${r} 0 A ${r} ${r} 0 0 0 0 ${-r}`, "rv-swing"), line([0,0], [0,-r], "rv-leaf"), line([0,0], [dw,0], "rv-threshold"));
       if (double) g.append(path(`M ${r} 0 A ${r} ${r} 0 0 1 ${dw} ${-r}`, "rv-swing"), line([dw,0], [dw,-r], "rv-leaf"));
       content.append(g);
       if (dw > 22) {
-        const entry = label(outside(door, 19), "Door", "rv-feature");
+        const entry = label(outside(door, 19), single("door") ? "Door" : openingLabel(door), "rv-feature");
         entry.append(element("title", {}, door.wall.name.replace(/^./, c => c.toUpperCase()) + " doorway · " + format(door.to - door.from))); content.append(entry);
       }
     }
