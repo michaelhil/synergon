@@ -2926,3 +2926,12 @@ go; then `bun run deploy --stored --copy-removed`.
   self-check is done; the homepage and the shared example's nested object list and room were seen in a headless browser
   with no page error. The shared library's placement is on Leitbild's main (`a13694335`).
 - The old `rooms` folder is kept (`oldData: kept`) until the owner's separate yes to `bun run deploy --wipe-old-data`.
+
+## 2026-12-11 · Old room data wiped on the public server (421d14d)
+
+- On the owner's word ("wipe all old data"), release `20261211T072327Z-421d14d` ran with `--wipe-old-data`. The health now
+  reads `oldData: wiped`, `oldFolder: absent`, store `scene-1`, self-check done. That removed every scene saved before
+  step 5, demo or not, and step 4's `copy-before-releases`.
+- Two test gaps showed only on a wipe build and were fixed first, each released on its own because a wipe deploys only the
+  live commit: the release self-test now expects the wipe refused on its fresh test folder (9256b6d), and the switch-back
+  test's stand-in releases drop the wipe flag (421d14d).
