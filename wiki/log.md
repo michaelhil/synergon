@@ -2918,3 +2918,11 @@ go; then `bun run deploy --stored --copy-removed`.
   the parts' labels, the walls' and openings' names; no agent's instruction), and the parting warning ends "…, so
   <person> no longer sits at it". The swing test adds a hexagon with a double door; a workstation test places every desk
   and seat pair the library offers ([room layout](50-implementation/room-layout.md)).
+
+## 2026-12-11 · Component library step 5 released (05f15b0), seen on the public site
+
+- Rooms made of parts ([D-81](20-decisions/decision-log.md#d-81)) are live: release `20261211T055827Z-05f15b0`, on the
+  owner's "Yes, release step 5". The health reads `synergon-scene/1`, store `scene-1`, every stored scene opens, the
+  self-check is done; the homepage and the shared example's nested object list and room were seen in a headless browser
+  with no page error. The shared library's placement is on Leitbild's main (`a13694335`).
+- The old `rooms` folder is kept (`oldData: kept`) until the owner's separate yes to `bun run deploy --wipe-old-data`.
