@@ -4,7 +4,8 @@
 import { createHash, getRandomValues } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { roomCommands } from "../shared/room-commands.ts";
-import { ROOM_SCHEMA, type RoomCatalog } from "../shared/room.ts";
+import type { RoomCatalog } from "../shared/room.ts";
+import { SCENE_FORMAT } from "../shared/scene.ts";
 import { LIMITS } from "./limits.ts";
 import { NameError, isId } from "./names.ts";
 import { RateWindow } from "./http-guards.ts";
@@ -339,7 +340,7 @@ export function createRoomApi({ dataDir, catalog, publicMode = false, standardsP
     const url = new URL(req.url), path = url.pathname.replace(/\/$/, "");
     try {
       if (req.headers.has("origin") && req.headers.get("origin") !== url.origin) return fail(403, "origin", "Cross-origin room request refused.");
-      if (path === "/api/health") return json({ ok: true, format: ROOM_SCHEMA, mode: publicMode ? "public" : "local", public: publicMode, store: health() });
+      if (path === "/api/health") return json({ ok: true, format: SCENE_FORMAT, mode: publicMode ? "public" : "local", public: publicMode, store: health() });
       if (path === "/api/catalog") return req.method === "GET" ? json({ releases: servedReleases(catalog) }) : method();
       if (path === "/api/commands") return req.method === "GET" ? json({ commands: roomCommands }) : method();
       if (req.method === "POST" && !path.endsWith("/mcp") && req.headers.get("x-synergon") !== "1") return fail(403, "header", "Supply the X-Synergon: 1 header.");

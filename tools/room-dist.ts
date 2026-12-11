@@ -8,7 +8,7 @@ import { loadChecks } from "../server/assess.ts";
 import { assetRoles, loadRoomLibrary } from "../server/room-library.ts";
 import { releaseLibrary } from "../server/room-public-library.ts";
 import { frameSrcMeta } from "../server/live-apps.ts";
-import { ROOM_SCHEMA } from "../shared/room.ts";
+import { SCENE_FORMAT } from "../shared/scene.ts";
 import { room as roomPart } from "../shared/scene.ts";
 import { runtimeParams } from "./bundle.ts";
 import { demoFiles } from "./demo-files.ts";
@@ -85,7 +85,7 @@ export async function buildRoomRelease(out: string, revision?: string) {
     const demo = demoFiles(catalog, files).map(url => url.replace(/^\/library\//, "/api/library/"));      // where the public server has them
     if (demo.length < 60) throw new Error("the homepage's list of the demo's files has only " + demo.length + " entries");
     writeFileSync(join(out, "home", "demo-files.json"), JSON.stringify(demo));
-    return { format: ROOM_SCHEMA, releases: pins };
+    return { format: SCENE_FORMAT, releases: pins };
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 

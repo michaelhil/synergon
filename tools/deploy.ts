@@ -65,7 +65,7 @@ import { ROOT, timeline } from "./timeline.ts";
 import { sourceRevision } from "./version.ts";
 import { lintWiki, formatFinding } from "./wiki.ts";
 import { distDigest, failedChecks, receiptRefusal, receiptsFor, workingTree } from "./gate.ts";
-import { ROOM_SCHEMA } from "../shared/room.ts";
+import { SCENE_FORMAT } from "../shared/scene.ts";
 import { frameSrcMeta } from "../server/live-apps.ts";
 
 interface Config { host: string; remoteRoot: string; publicUrl: string }
@@ -261,7 +261,7 @@ async function serverHealth(u: string, revision: string, healthMs: number): Prom
   }
 }
 /** The format of the scene API whose routes sceneChecks reads. */
-export const ROOM_FORMAT = ROOM_SCHEMA;
+export const ROOM_FORMAT = SCENE_FORMAT;
 /** How long the stored data's check may take: it is asked every second until the server says it is done. The server opens every
  *  stored scene and named version once, 20 ms apart (LIMITS.selfCheckPauseMs): 112 scenes take about 3 s, so this ceiling is
  *  for some 20 000 of them. */

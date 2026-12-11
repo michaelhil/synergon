@@ -17,7 +17,7 @@ import { buildWiki, lintWiki } from "./wiki.ts";
 import { buildRoomRelease, verifyDisposableRoom } from "./room-dist.ts";
 import { currentVersion } from "./version.ts";
 import { readScene } from "./scene-read.ts";
-import { ROOM_SCHEMA } from "../shared/room.ts";
+import { SCENE_FORMAT } from "../shared/scene.ts";
 
 const TYPES: Record<string, string> = { ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".glb": "model/gltf-binary", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml", ".gif": "image/gif", ".webp": "image/webp", ".wasm": "application/wasm", ".ktx2": "image/ktx2", ".bin": "application/octet-stream" };
 
@@ -211,7 +211,7 @@ if (import.meta.main) {
         const probe = { headers: { "x-synergon-probe": "1" } };
         const h = await fetch(`${origin}${base}api/health`, { signal: AbortSignal.timeout(10000) }), health: any = h.ok ? await h.json() : null;
         if (!health?.ok) errors.push(`server: ${base}api/health answered HTTP ${h.status}${health ? " without ok: true" : ""}`);
-        else if (health.format !== ROOM_SCHEMA || health.format !== version.server!.format) errors.push(`server: health reports format ${health.format}, version.json says ${version.server!.format}`);
+        else if (health.format !== SCENE_FORMAT || health.format !== version.server!.format) errors.push(`server: health reports format ${health.format}, version.json says ${version.server!.format}`);
         else if (health.mode !== "local") errors.push(`server: health reports mode ${health.mode}, expected local`);
         else if (health.revision !== version.revision) errors.push(`server: health reports revision ${health.revision}, version.json says ${version.revision}`);
         const wsList: any = await (await fetch(`${origin}${base}api/workspaces`, { signal: AbortSignal.timeout(10000) })).json().catch(() => null);
