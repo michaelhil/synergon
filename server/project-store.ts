@@ -648,11 +648,9 @@ export class ProjectStore {
       const doc=version.scene, refused=pinNotice(doc.lock,this.catalog.editions,this.has)??this.notice(stored);
       if(refused) throw new ProjectError("read_only",refused,"Restore it on an installation that has those releases.",409);
       const next=stored.record.doc.version+1;
-      // design mode's decisions are today's, not the version's: they stay (a confirmation whose value the version changes
-      // reads as changed)
-      const {design:_,...rest}=doc, design=stored.record.doc.design;
-      // its history is the restore's own entry: an undo then says why there is nothing before it
-      const record=restoredRecord({...rest,...(design!==undefined?{design}:{}),id:stored.record.doc.id,version:next},{id:version.id,name:version.name,at:new Date().toISOString()});
+      // the whole scene exactly as saved, design decisions included; its history is the restore's own entry: an undo then
+      // says why there is nothing before it
+      const record=restoredRecord({...doc,id:stored.record.doc.id,version:next},{id:version.id,name:version.name,at:new Date().toISOString()});
       this.publish(this.writeScene(join(p.dir,"scenes",record.doc.id+".json"),{portableId:stored.portableId,sourceRevision:next},record));
     } else if(command==="project.export") {
       return this.withSnapshot(p,(s,pins)=>makePackage(s,pins,this.catalog,(a.defaultMode??"embed") as ReleaseMode,(a.modes??{}) as Record<string,ReleaseMode>));

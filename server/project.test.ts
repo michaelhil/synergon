@@ -230,17 +230,22 @@ test("project and workspace handles keep their owner after a folder is replaced 
   expect((await app.run("open", { project: a.id })).markdown).toBe("First record");
 });
 
-test("restoring a named version keeps today's design decisions", async () => {
+test("restoring a named version brings back the whole scene as saved, design decisions included", async () => {
   const app = installation("design-restore", library);
   const project: ProjectDetail = await app.run("create", { name: "Design", sceneName: "North" });
   const scene = project.scenes[0].id;
   await app.room(scene, "parts.add", { part: "left", release: one, x: 1, y: 1 });
+  await app.room(scene, "design.set", { object: "left", decisions: ["model"], to: "deficient", by: "Ana" });
   const saved = await app.run("save", { project: project.id, scene, name: "Before" });
-  await app.room(scene, "design.set", { object: "left", decisions: ["model"], to: "confirmed", by: "Ana" });
+  // decisions made after the save: one changed, and one on another object
+  await app.room(scene, "design.set", { object: "left", decisions: ["model"], to: "confirmed", by: "Ben" });
+  await app.room(scene, "design.set", { object: "room", to: "na", by: "Ben" });
   const { scene: now } = await app.room(scene, "state");
   await app.run("restore", { project: project.id, version: saved.versions[0].id, expectedVersion: now.version });
   const list = await app.room(scene, "design.list", { part: "left" });
-  expect(list.objects[0].decisions.find((d: any) => d.id === "model")).toMatchObject({ s: "confirmed", by: "Ana" });
+  expect(list.objects[0].decisions.find((d: any) => d.id === "model")).toMatchObject({ s: "deficient", by: "Ana" });
+  // nothing differs from the saved version, design decisions included
+  expect((await app.run("compare", { project: project.id, version: saved.versions[0].id })).changes).toEqual([]);
 });
 
 test("after a restore, undo says it has nothing to undo since the restore of that version (F8 of the step 5 rehearsal)", async () => {
