@@ -390,7 +390,7 @@ test("export, then import into a new installation: the demo and the small room c
   const demo = p.scenes[0]!.id;
   const small = (await src.run("scene", { project: p.id, name: "Small room", template: "small" })).scenes.find((s: { name: string }) => s.name === "Small room").id;
   // design and lighting beside what the demo brings: workstations, people, trays and cables
-  await src.room(demo, "design.set", { object: "room", decisions: ["door"], to: "delegated", owner: "Architect" });
+  await src.room(demo, "design.set", { object: "room", decisions: ["floor"], to: "delegated", owner: "Architect" });
   await src.room(demo, "lighting.set", { ceiling: { countX: 4 } });
   const stored = async (app: typeof src, ws: string) => (await app.room(ws, "state")).scene as SceneDoc;
   const before = { demo: await stored(src, demo), small: await stored(src, small) };
