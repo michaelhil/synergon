@@ -172,12 +172,14 @@ try {
   await wait(page, "!document.querySelector('.rm-notice').hidden", 20_000);
   const warned = await page.evaluate("document.querySelector('.rm-notice').innerText") as string;
   assert(/^Chair, desk A is no longer at Operator desk A, so Operator D no longer sits at the desk\.\s*Undo/.test(warned) && !/workstation-|chair-a|desk-a|Move /.test(warned), "the warning in words, with Undo: " + JSON.stringify(warned));
+  await wait(page, `document.querySelector('.rm-version')?.textContent === 'Revision ${alone.doc.version}'`, 20_000);
   // N1: the switch decides what a plain drag moves; Option (Alt) reverses it for one drag; the outline shows what moves
   const pressAt = async (id: string) => await page.evaluate(`(() => { const r = document.querySelector('.rv-plan [data-instance="${id}"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`) as { x: number; y: number };
   const outline = () => page.evaluate("({ group: document.querySelectorAll('.rv-plan .rv-group-bounds').length, own: document.querySelectorAll('.rv-plan .rv-selected-bounds').length })") as Promise<{ group: number; own: number }>;
   const halfDrag = async (id: string, alt: boolean) => { const p = await pressAt(id), m = alt ? 1 : 0; await mouse(page, "mousePressed", p.x, p.y, 1, m); for (let k = 1; k <= 8; k++) { await mouse(page, "mouseMoved", p.x + 3 * k, p.y, 1, m); await Bun.sleep(16); } return { p, m }; };
   const release = async ({ p, m }: { p: { x: number; y: number }; m: number }) => { await mouse(page, "mouseReleased", p.x + 24, p.y, 0, m); };
-  const until = async (moved: (v: any) => boolean, what: string) => { for (let n = 0; ; n++) { const now = await read(); if (moved(now.view)) return now; assert(n < 100, what); await Bun.sleep(100); } };
+  // an edit seen by the server, then by the page (a scene that arrives during the next drag would end that drag)
+  const until = async (moved: (v: any) => boolean, what: string) => { for (let n = 0; ; n++) { const now = await read(); if (moved(now.view)) { await wait(page, `document.querySelector('.rm-version')?.textContent === 'Revision ${now.doc.version}'`, 20_000); return now; } assert(n < 100, what); await Bun.sleep(100); } };
   await page.evaluate("[...document.querySelectorAll('.rm-object-row')].find(b => b.textContent.trim().startsWith('Chair, desk A'))?.click()");
   await wait(page, "[...document.querySelectorAll('.rm-segment')].some(b => b.textContent.trim() === 'The chair alone')", 20_000);
   const whole = await page.evaluate("({ card: document.querySelector('.rm-moves').innerText, help: document.querySelector('.rm-view-help').innerText })") as { card: string; help: string };
