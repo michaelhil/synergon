@@ -406,6 +406,39 @@ describe("a round of housekeeping", () => {
     expect(await s.api().tidy()).toMatchObject({ moved: 2, stay: 0, kept: 0, done: true });
     s.close();
   }, 120_000);
+  test("an imported project's embedded edition is kept by a round and a restart while only its release digest is named, and goes when nothing names it (DESIGN-v6 section 7, renewEmbedded)", async () => {
+    const s = await installation(false, true); s.age(s.scene);
+    const pack = await s.project("project.export", { project: s.made.project });
+    const dep = pack.dependencies.find((d: { pin: string }) => d.pin === s.rig.pin);
+    expect([dep.mode, dep.digest]).toEqual(["embed", s.rig.release.digest]);
+    await s.project("project.rename", { project: s.made.project, name: "Changed since" });
+    const got = await s.project("project.import", { package: pack, separateCopy: true });
+    expect(got.status).toBe("copied");
+    const copy = got.project.scenes[0].id as string, embedded = s.under(join(s.dir, "projects")).find(f => f.endsWith("embedded.json"))!;
+    // the copy cannot move: an adjustment the current build lacks keeps it on the embedded build
+    const d = JSON.parse(readFileSync(s.file(copy), "utf8")); d.record.scene.parts["station-a"].pose.J_gone = 0.1; writeFileSync(s.file(copy), JSON.stringify(d));
+    // the copy's files name the release by its digest (its lock), never the build by its pin
+    const folder = dirname(dirname(s.file(copy))), texts = () => s.under(folder).filter(f => !f.endsWith("embedded.json")).map(f => readFileSync(f, "utf8"));
+    expect([texts().some(t => t.includes(s.rig.release.digest)), texts().some(t => t.includes(s.rig.pin))]).toEqual([true, false]);
+    const entry = () => existsSync(embedded) ? (JSON.parse(readFileSync(embedded, "utf8")) as { pin: string; digest: string }[]).map(e => [e.pin, e.digest]) : [];
+    expect(entry()).toContainEqual([s.rig.pin, s.rig.release.digest]);
+    expect(await s.api().tidy()).toMatchObject({ moved: 1, stay: 1, kept: 1, done: true });
+    expect(entry()).toContainEqual([s.rig.pin, s.rig.release.digest]);
+    s.restart();
+    expect((await s.get("scenes/" + copy + "/meta")).readOnly).toBeUndefined();
+    expect(releasesIn(await s.viewAt(copy))).toContain(s.rig.pin);
+    expect(await s.api().tidy()).toMatchObject({ moved: 0, stay: 1, kept: 1, done: true });
+    expect(entry()).toContainEqual([s.rig.pin, s.rig.release.digest]);
+    // once the copy can move, nothing names the release: its entry goes with its files, and the build with it; the
+    // entries of the current builds, which the copy still names, stay
+    delete d.record.scene.parts["station-a"].pose.J_gone; writeFileSync(s.file(copy), JSON.stringify(d));
+    const others = entry().filter(([pin]) => pin !== s.rig.pin);
+    expect(others.length).toBeGreaterThan(0);
+    expect(await s.api().tidy()).toMatchObject({ moved: 1, stay: 0, deleted: 1, kept: 0, done: true });
+    expect(entry()).toEqual(others);
+    expect(s.archived(s.rig.digest)).toBe(false);
+    s.close();
+  }, 120_000);
   test("a scene that cannot move keeps its build and is counted, its neighbours move", async () => {
     const s = await installation(), second = (await s.project("project.scene", { project: s.made.project, template: "demo" })).scene as string;
     s.age(second); const scene = s.age(s.scene);

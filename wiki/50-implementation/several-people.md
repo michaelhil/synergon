@@ -1,8 +1,8 @@
 ---
 title: Several people in a scene
-tldr: A scene holds several people, each seated at a station, seated in a task chair or standing on the floor with aims (look at, point at), addressed by id in the person.* commands, undone one by one and carried in saved and exported scenes (format synergon-room/2; older scenes migrate). The small room (the demo until 2026-12-01) starts with four; the control-room demo has seven.
+tldr: A scene holds several people, each seated at a station, seated in a task chair or standing on the floor with aims (look at, point at), addressed by id in the person.* commands, undone one by one and carried in saved and exported scenes (since component library step 5 as person parts of the scene of parts). The small room (the demo until 2026-12-01) starts with four; the control-room demo has seven.
 status: draft
-updated: 2026-12-03
+updated: 2026-12-11
 tags: [manikin, viewer, commands, scene-format, performance]
 ---
 
@@ -54,16 +54,16 @@ tags: [manikin, viewer, commands, scene-format, performance]
   target is `{part, member}` (an `S_` screen means its centre) or `{person}` (that person's eyes in its pose without
   aims). An aim at an asset or person the scene no longer has waits (the person looks ahead, the hand rests) and comes back
   with Undo, as a removed asset's screen content does.
-- **One format.** Only `synergon-room/2` is read, from storage, named versions and project files. (Component library
-  step 5, on its branch: stored scenes and named versions are scenes of parts, `synergon-scene/1`; project packages
-  keep `synergon-room/2` until their next format.) Scenes of format /1 (one
+- **One format.** Only `synergon-room/2` was read, from storage, named versions and project files. (Component library
+  step 5, on its branch: stored scenes, named versions and project packages, `synergon-project/2`, hold scenes of parts,
+  `synergon-scene/1`; a package of `synergon-project/1` is refused, [portable projects](portable-projects.md).) Scenes of format /1 (one
   `person`) were converted on every way in until 2026-12-02, and the stored ones were written as /2 by that day's housekeeping;
   an exported project file with such a scene needs a release before that day.
 - **Honest refusal.** An installation from before several people refuses a /2 scene: a stored one as `unsupported_format`,
-  an imported one as `newer_format` (the field `people` is one it does not know). The project file format stays
-  `synergon-project/1`; the scenes inside carry their own schema.
-- A standing person's `release` is a dependency of the scene like an instance's: exports embed or link it
-  (`sceneReleases`), restore checks it.
+  an imported one as `newer_format` (the field `people` is one it does not know). The project file format stayed
+  `synergon-project/1` then; step 5 makes it `synergon-project/2`.
+- The release that draws a standing person (or one in a task chair) is a dependency of the scene like an asset's: it is
+  in the scene's lock (`drawn_by`), so exports embed or link it and restore checks it.
 
 ## Commands
 

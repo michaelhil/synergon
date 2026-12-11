@@ -7,8 +7,7 @@ import { join } from "node:path";
 import { loadRoomLibrary } from "./room-library.ts";
 import { cablingView, newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 import { viewOf } from "./test-stored.ts";
-import { sceneShape } from "./project-package.ts";
-import { packageSceneOf } from "./project-flat.ts";
+import { packageScene } from "./project-package.ts";
 import { roomToolList } from "../shared/room-commands.ts";
 import type { RoomCatalog } from "../shared/room.ts";
 import type { TrayPart } from "../shared/scene.ts";
@@ -165,10 +164,15 @@ describe("storage, transfer and agents", () => {
     stored.scene.parts[tray].points = "broken";
     expect(() => parseRoom(JSON.stringify(stored), catalog.editions)).toThrow(expect.objectContaining({ code: "invalid_scene", message: expect.stringContaining(tray + ": points are 2 to") }));
   });
-  test("a project transfer keeps the layers block and refuses a malformed one", () => {
-    const scene = packageSceneOf(demo().doc, catalog.editions);   // a project's scene travels flat (server/project-flat.ts)
-    expect(sceneShape(structuredClone(scene)).layers).toEqual(scene.layers);
-    expect(() => sceneShape({ ...structuredClone(scene), layers: { cabling: { links: 3 } } })).toThrow(/layers/);
+  test("a project transfer keeps the cabling (raised floor, trays, connections) and refuses a malformed tray", () => {
+    const doc = demo().doc, carried = packageScene(structuredClone(doc));   // a project's scene travels as its scene of parts
+    const trays = (d: typeof doc) => Object.entries(d.parts).filter(([, p]) => (p as TrayPart).kind === "tray");
+    expect(trays(doc).length).toBeGreaterThan(0);
+    expect(Object.keys(doc.connections ?? {}).length).toBeGreaterThan(0);
+    expect([(carried.parts.room as { raised_floor?: unknown }).raised_floor, trays(carried), carried.connections]).toEqual([(doc.parts.room as { raised_floor?: unknown }).raised_floor, trays(doc), doc.connections]);
+    const bad = structuredClone(doc), [tray] = trays(bad)[0]!;
+    (bad.parts[tray] as TrayPart).points = "broken" as unknown as TrayPart["points"];
+    expect(() => packageScene(bad)).toThrow(tray + ": points are 2 to");
   });
   test("the MCP tool list has the layer commands, edits with expectedVersion", () => {
     const tools = roomToolList();
