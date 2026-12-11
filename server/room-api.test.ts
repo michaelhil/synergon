@@ -339,7 +339,7 @@ describe("link.for: one address for a workspace, project or scene", () => {
     const made = await (await post("projects/command", { id: "workspace.create", args: { name: "Partners" } })).json() as { workspace: string; project: string; scene: string };
     const link = (id: string) => post("projects/command", { id: "link.for", args: { id } });
     const scene = await (await link(made.scene)).json() as any;
-    expect(scene).toMatchObject({ kind: "scene", url: "http://localhost/open/" + made.scene, opens: { scene: { id: made.scene }, project: { id: made.project }, workspace: { id: made.workspace, name: "Partners" } } });
+    expect(scene).toMatchObject({ kind: "scene", url: "http://localhost/workspaces/" + made.scene, opens: { scene: { id: made.scene }, project: { id: made.project }, workspace: { id: made.workspace, name: "Partners" } } });
     const newer = (await (await post("projects/command", { id: "project.scene", args: { project: made.project, name: "Option B", template: "empty" } })).json() as any).scene as string;
     const find = (d: string): string | undefined => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) { const r = find(p); if (r) return r; } else if (e.name === newer + ".json") return p; } };
     const stored = find(dir)!, later = new Date(Date.now() + 60_000);
@@ -347,7 +347,7 @@ describe("link.for: one address for a workspace, project or scene", () => {
     utimesSync(stored, later, later);
     for (const [id, kind] of [[made.project, "project"], [made.workspace, "workspace"]]) {
       const r = await (await link(id)).json() as any;
-      expect([r.kind, r.opens.scene.id, r.url]).toEqual([kind, newer, "http://localhost/open/" + id]);
+      expect([r.kind, r.opens.scene.id, r.url]).toEqual([kind, newer, "http://localhost/workspaces/" + id]);
     }
     expect((await link("11111111-1111-4111-8111-111111111111")).status).toBe(404);
   });

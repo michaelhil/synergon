@@ -22,7 +22,7 @@ export interface StoredScene { portableId: string; sourceRevision: number; recor
  *  way (a release's earlier names). `why`: of one that stays, why (the notice of a release that does not verify here, or
  *  what of it would be lost). */
 export interface Renewal { state: "same" | "moved" | "stays" | "unreadable" | "open"; limited: number; renamed?: number; why?: string }
-/** What an address /open/{id} resolves to (see ProjectStore.link). */
+/** What an address /workspaces/{id} of a workspace, project or scene resolves to (see ProjectStore.link). */
 export interface LinkTarget { kind:"workspace"|"project"|"scene"; id:string; name:string; path:string; opens:{scene:{id:string;name:string};project:{id:string;name:string};workspace:{id:string;name:string}} }
 interface Location extends ProjectSummary { copiedFrom?:string; dir: string; device: number; inode: number; workspaces: string[] }
 /** Projects written before workspaces existed belong to this one. */
@@ -285,7 +285,7 @@ export class ProjectStore {
     const w=p.workspace===DEMO_WORKSPACE?DEMO:this.workspaces().find(x=>x.id===p.workspace) ?? {id:p.workspace,name:"Workspace"};
     return {workspace:w,project:{id:p.id,name:p.name}};
   }
-  /** What an address `/open/{id}` opens: a scene opens itself; a project its most recently changed scene; a workspace its most
+  /** What an address `/workspaces/{id}` opens: a scene opens itself; a project its most recently changed scene; a workspace its most
    *  recently changed project's. "Changed" is the stored scene's file time; ties and unreadable times fall to the first by name. */
   link(key:unknown):LinkTarget {
     const key_=id(key);
@@ -295,10 +295,10 @@ export class ProjectStore {
       scenes.sort((a,b)=>b.at-a.at||byName(a,b));
       return scenes[0]&&{...scenes[0],project:p};
     };
-    const done=(kind:LinkTarget["kind"],name:string,found:ReturnType<typeof newest>):LinkTarget=>{
+    const done=(kind:LinkTarget["kind"],name:string,found:ReturnType<typeof newest>|null|undefined):LinkTarget=>{
       if(!found) throw missing("scene");
       const {workspace,project}=this.location(found.id);
-      return {kind,id:key_,name,path:"/open/"+key_,opens:{scene:{id:found.id,name:found.name},project,workspace}};
+      return {kind,id:key_,name,path:"/workspaces/"+key_,opens:{scene:{id:found.id,name:found.name},project,workspace}};
     };
     const owner=this.owner(key_), own=owner&&this.readable(owner,key_);
     if(owner) return done("scene",own?own.record.doc.name:"",own&&{id:key_,name:own.record.doc.name,at:0,project:owner});

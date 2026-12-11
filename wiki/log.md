@@ -2988,6 +2988,6 @@ go; then `bun run deploy --stored --copy-removed`.
 
 ## 2026-12-11 · One link for a workspace, project or scene
 
-- `/open/{id}` opens a scene, or the most recently changed scene of a project or workspace; "Copy link to this …" in each
-  breadcrumb menu; `link.for` and `bun run rig link <id>` for agents. The Caddy file gained `/open/*` (needs a deploy of
-  the site configuration as well as a release). See workspaces-projects-scenes.md, "Links".
+- `/workspaces/{id}` now takes a workspace or project id as well as a scene id, and opens the most recently changed scene;
+  "Copy link to this …" in each breadcrumb menu; `link.for` and `bun run rig link <id>` for agents. First built as `/open/{id}`,
+  changed to the existing address so that no web-server configuration changes (Caddy already serves `/workspaces/*`). See workspaces-projects-scenes.md, "Links".

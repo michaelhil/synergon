@@ -126,15 +126,15 @@ disk was left as it was. The addresses `/api/room`, `/workspaces/room` and links
 
 ## Links
 
-One address for any of the three: `/open/{id}`, where the id is a workspace, project or scene id, on the installation's own origin
-(local and public). The page asks the server (`link.for`, a read; also allowed on the public site) which scene it opens and goes
-there: a scene opens itself (as `/workspaces/{scene}` does, which keeps working); a project opens its most recently changed scene;
+One address for any of the three: `/workspaces/{id}`, where the id is a workspace, project or scene id, on the installation's own
+origin (local and public). A scene id opens that scene at once; for any other id the page asks the server (`link.for`, a read;
+also allowed on the public site) which scene it opens and goes there: a project opens its most recently changed scene;
 a workspace opens its most recently changed project's most recently changed scene ("changed" is the stored scene file's time; ties
 go to the first by name). An unknown id gets a plain page saying the link is not valid, with a link to the homepage. The
 breadcrumb then shows where the person is. Each breadcrumb menu has "Copy link to this workspace / project / scene" (it says "Link
 copied", or shows the address in a selectable field when the clipboard is refused); the demo workspace has none, as every browser
 has its own. For agents: `link.for {id}` returns `{url, kind, name, opens}`, and `bun run rig link <id> [--server URL]` prints it.
-The web server of an installation must serve the viewer page for `/open/*` (`deploy/synergon.caddy` and `tools/room-serve.ts` do).
+The web servers already serve the viewer page for every `/workspaces/*` address, so links need no server configuration.
 
 ## Deferred
 

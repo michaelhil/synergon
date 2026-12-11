@@ -1,5 +1,5 @@
 const project = /^\/projects(?:\/|$)/.test(location.pathname);
-if (project || location.pathname.startsWith("/workspaces") || location.pathname.startsWith("/open/")) {
+if (project || location.pathname.startsWith("/workspaces")) {
   for (const path of ["/room.css", "/room-view.css"]) {
     const link = document.createElement("link");
     link.rel = "stylesheet"; link.href = path; document.head.append(link);
