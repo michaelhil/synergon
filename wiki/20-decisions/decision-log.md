@@ -517,6 +517,10 @@ project's working files.
 - **Reason.** One page per screen covers every source with one mechanism, and laying a real page over the screen is the only route that lets people operate it directly. Keeping the configuration in the scene reuses everything scenes already have (undo, versions, transfer, live updates). A public server that cannot reach the apps, and need not, removes a whole class of failures.
 - **Alternatives.** Drawing pages into textures (pictures) first: no direct operation, deferred to step 2 for curved screens. `CSS3DRenderer`: no single frame can be raised above the canvas for *Use*. A separate configuration file: breaks when instance ids change and needs its own history and transfer. The scene version as the run epoch: depends on how every path numbers versions. Making the canvas transparent to input for *Use*: nearer objects would click through to hidden page controls.
 - **Consequences.** Release A (the reader) shipped first so a rollback can never make a scene unopenable (`version.json` `reads`). The shared example on the public site refuses content edits; demos and own workspaces allow them. Admin-only headers wait for the next admin run ([deployment](../50-implementation/deployment.md#next-admin-run)). Live content in the public demo is an open owner question.
+- **Note (step 5, 2026-12-11).** `version.json` `reads` and `writes` stay empty for step 5: its new store `scene-1` and
+  `store-facts.json` are folders the release before never opens, and step 5 never writes into `rooms`. So a failed step
+  5 deploy can always switch back. The old `rooms` folder is removed only after the owner has accepted the release, by
+  `bun run deploy --wipe-old-data` ([D-81](#d-81)).
 
 ### D-62 — Releases are made locally; GitHub runs quick checks only (2026-11-28)
 
@@ -547,7 +551,7 @@ project's working files.
 <a id="d-65"></a>
 ### D-65 — Rooms get an optional outline and openings on a named wall, instead of a new room format (2026-12-01)
 
-- **Decided by / status.** The coordinator (an AI agent), within the layout the owner approved on 2026-12-01 ("Approve, build it"); the layout itself, a room with "a more interestting geometry", is the owner's. In force; released 2026-12-01.
+- **Decided by / status.** The coordinator (an AI agent), within the layout the owner approved on 2026-12-01 ("Approve, build it"); the layout itself, a room with "a more interestting geometry", is the owner's. Released 2026-12-01; superseded by [D-81](#d-81) (rooms made of parts) from step 5's release.
 - **What.** A room keeps its box (`width`, `depth`, `height`) and may carry `outline`: its corners counter-clockwise, spanning the box. Walls are numbered in the outline's order. A door or window may carry `wall`, with its offset measured along that wall; `window` may be `null`. `room.set` takes all of it and refuses what cannot be a room, with the reason. The scene format stays `synergon-room/2`, and a rectangular room is stored exactly as before.
 - **Reason.** No stored scene and no test of a rectangular room changes, and nothing has to be migrated. Width and depth keep their meaning (the box), so the dimension lines, the room panel's two fields and scaling still work.
 - **Alternatives.** A new room format.
@@ -718,5 +722,32 @@ project's working files.
   - The read-only counts of step 0 are on [the programme page](../30-plan/component-library-plan.md#step-0-the-counts).
   - Received CAD and building files stay outside the programme.
   - Step 3 lifted Synergon's two step-3 freeze items (an asset named in general code; a kind decided from part names or
-    an asset's name). They are now a standing rule in `CLAUDE.md`, the first held by a test. Synergon's freeze keeps the
-    step-5 item.
+    an asset's name). They are now a standing rule in `CLAUDE.md`, the first held by a test. Step 5 lifted
+    Synergon's last freeze item, the flat `RoomScene.instances` list ([D-81](#d-81)).
+
+### D-81 — Rooms made of parts: one tree in the library's words, released once, old data wiped (2026-12-11)
+
+- **Decided by / status.** The owner, 2026-12-10: "Yes, option 1" (a full recast, no backward compatibility, old data
+  wiped on a separate yes), "Yes, approve" (34.5 to 50 agent-days, stop at 50) and "Yes, simplify" (undo history cleared
+  when a round moves a scene to new releases); "Yes, release step 5" on 2026-12-11. Supersedes [D-65](#d-65).
+- **What.**
+  - **A scene is one tree of parts** (`synergon-scene/1`): the room, its walls and their doors and windows, cable trays,
+    workstations holding a desk and a seat, assets, and people seated in their seat or standing. Beside the tree: the
+    connections, the lock of the releases it uses, and the lighting, content and design blocks.
+  - **Placement in the shared library's words:** `at {pos, turn, frame}` relative to the parent part, composed by the
+    library's `compose`; sockets and connection ends by `socket` and `ends`.
+  - **Absent numbers follow the rule:** a wall's thickness and an opening's height and sill are stored only when set; the
+    rules are records in `runtime-scene.toml [room]`. A new door or window is placed by one rule (the middle of the
+    longest free stretch, clear of corners, other openings and every door's swing) or refused with the reason.
+  - **Several doors and windows,** each with its own clearance, design decision and viewing-check binding.
+  - **The people order** is the tree's: seats in workstation order, then standing people. The screening reports the
+    person at the first seat in that order.
+  - **Undo** works on the tree. A housekeeping round that moves a scene to new releases clears its history, with a note.
+  - **Packages are `synergon-project/2`;** a `/1` package is refused.
+  - **The store is `scene-1`,** beside `store-facts.json`. The old `rooms` folder is wiped once, by
+    `bun run deploy --wipe-old-data` on the accepted release, under a strict lock, after its own yes.
+- **Reason.** One form for scenes, in both apps' words; no second system kept alive for old data in a sandbox.
+- **Alternatives.** A partial recast keeping the flat list (rejected: it would be redone later). Exact undo across
+  release changes (dropped as not worth its cost).
+- **Consequences.** Every command and reply says `part`, and the agent guide and Skills say so. Saved runs, versions and
+  scenes from before the release do not carry over.

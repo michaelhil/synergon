@@ -39,7 +39,7 @@ An expert team investigated both apps and about 75 industry formats (2026-12-08)
 | 2 | Synergon assets lifted into the library; `vendor` becomes `document` | Synergon | 3 to 5 | none |
 | 3 | Seat by role; no asset name left in general code | Synergon | 3 to 5 | none |
 | 4 | Frozen versions and the store | Synergon | 5 to 8 | every scene rewritten once |
-| 5 | Rooms made of parts | Synergon | 15 to 25 | scenes converted |
+| 5 | Rooms made of parts ([D-81](../20-decisions/decision-log.md#d-81)) | Synergon | 15 to 25 | old scenes wiped, on a separate yes |
 | 6 | Leitbild's hidden dispatch defaults removed | Leitbild | 1 to 3 | built-in exercises reseeded |
 | 7 | Plant components generated, with a record of every number the solver reads | Leitbild | 3 to 5 | none |
 | 8 | Plant and layout identity | Leitbild | 16 to 26 | stored plant runs stop restoring |

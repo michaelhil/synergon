@@ -33,9 +33,6 @@ bun run deploy --dry-run     # then `bun run deploy` (see wiki/50-implementation
   `component.toml`), never by its name, and never decides what a thing is from its part names; only the editions table in
   `server/room-library.ts` names assets, and `server/room-library.test.ts` fails on an asset name anywhere else (a fixed
   instance id spelled like an asset goes in `INSTANCE_IDS` in `server/room-model.ts`).
-- Component library freeze ([D-80](wiki/20-decisions/decision-log.md#d-80)). Until its step lands, no new work may
-  add a feature built on the flat `RoomScene.instances` list that rooms made of parts would need redone (step 5). A fix
-  to what is live may touch a frozen form if its commit says so. Each item is deleted when its step lands.
 - After finishing a piece of work: update the wiki pages it affects, append to `wiki/log.md`,
   run `bun run wiki library` (after a GLB or parameter change), `bun run wiki index`, `bun run wiki lint`
   and `bun run check`.
