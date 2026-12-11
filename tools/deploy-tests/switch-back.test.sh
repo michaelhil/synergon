@@ -34,6 +34,8 @@ release() {
     const v = JSON.parse(await Bun.file(process.argv[1]).text());
     v.revision = process.env.REV; v.dirty = false; v.short = "test " + process.env.REV;
     if (process.env.SRV !== "1") delete v.server;
+    // today'"'"'s form (the live release before rooms were made of parts): no command list, the flat format word
+    else if (JSON.parse(process.env.MORE).today) { delete v.server.commands; v.server.format = "synergon-room/2"; }
     Object.assign(v, JSON.parse(process.env.MORE));
     await Bun.write(process.argv[2], JSON.stringify(v, null, 1) + "\n");' "$DIST/version.json" "$d/version.json"
 }
@@ -62,7 +64,8 @@ const api = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
   if (path === "/api/workspaces/" + WS.id) return Response.json({ ...WS, projects: [{ id: PROJECT, name: "Control room", scenes: [{ id: SCENE, name: "Control room" }] }] });
   if (path === "/api/scenes/" + SCENE + "/meta") return Response.json({ id: SCENE, name: "Control room", version: 0, liveConnections: 0, workspace: WS, project: { id: PROJECT, name: "Control room" } });
   if (path === "/api/catalog") return Response.json({ releases: (live().server?.releases ?? []).map((r) => ({ ...r, modelUrl: "/api/library/" + r.digest + "/model.glb" })) });
-  if (path === "/api/commands") return Response.json({ commands: [{ id: "parts.move" }, { id: "assessment.run" }] });
+  // the commands of the live release: its version.json's list (a step 5 release), or today's form's (instances.move)
+  if (path === "/api/commands") return Response.json({ commands: (live().server?.commands ?? ["instances.move", "assessment.run"]).map((id) => ({ id })) });
   return new Response("no", { status: 404 });
 } });
 const s = serveFolder("$T/srv/synergon/current", "/", { api: "http://127.0.0.1:" + api.port });
@@ -88,9 +91,11 @@ deploy_new() { # <revision> <changes to version.json>: uploads a new release wit
   (cd "$REPO" && PATH="$T/bin:$PATH" SYNERGON_DIST_TEST_DIR="$T/new" bun "$T/publish.ts" --config "$T/test.config.json") >"$T/$NAME.log" 2>&1; echo $? >"$T/$NAME.rc"
 }
 start_from() { rm -rf "$T/srv/synergon/releases/"*; release 20261120T000000Z-1111111 1111111 "$1" "$2"; switch_to 20261120T000000Z-1111111; }
+# the release before: today's form (no command list in its version.json; its server serves instances.move)
+TODAY='"today": true, '
 
 echo "1. a good release: live, its receipt not uploaded, and the way back was asked before the switch"
-start_from 1 '{"reads": ["content", "layers"]}'
+start_from 1 "{$TODAY\"reads\": [\"content\", \"layers\"]}"
 release 20261101T000000Z-0000001 0000001 1; release 20261110T000000Z-0000002 0000002 1; mkdir "$T/srv/synergon/releases/not-a-release"
 NAME=good deploy_new 2222222 '{"built": "2026-12-02T10:00:00Z"}'
 expect "exit 0 and live" '[[ $(cat "$T/good.rc") == 0 && $(live) == 20261202T100000Z-2222222 ]]'
@@ -99,11 +104,12 @@ expect "the deploy receipt stays on this machine" '[[ -f "$T/new/deploy-receipt.
 expect "every other release folder is deleted, the one before it too, and nothing else" '[[ "$(ls "$T/srv/synergon/releases" | tr "\n" " ")" == "20261202T100000Z-2222222 not-a-release " ]]'
 expect "the receipt names them" '[[ $(grep -c "Z-000000[12]\|Z-1111111" "$T/new/deploy-receipt.json") -ge 3 ]]'
 
-echo "2. a release that fails, over one that reads all it may have written: switched back"
-start_from 1 '{"reads": ["content", "layers"]}'
+echo "2. a step 5 release that fails, over today's form: switched back, the commands checked by the target's own version.json"
+start_from 1 "{$TODAY\"reads\": [\"content\", \"layers\"]}"
 NAME=back deploy_new 3333333 '{"built": "2026-12-02T11:00:00Z", "broken": true, "reads": ["content", "layers", "scene-3"]}'
 expect "exit non-zero, the previous release live again" '[[ $(cat "$T/back.rc") != 0 && $(live) == 20261120T000000Z-1111111 ]]'
 expect "also when the failed release reads something new that it does not write yet (the reader ships first)" 'grep -q "switched back to .*1111111 (which passes its checks)" "$T/back.log"'
+expect "the release switched back to passes its command check without a list (instances.move)" 'grep -q "ok   server: public scene command catalogue" "$T/back.log" && [[ $(grep -c "ok   server: public scene command catalogue" "$T/back.log") -ge 1 ]]'
 expect "nothing is deleted after a failed deploy" '[[ $(ls "$T/srv/synergon/releases" | wc -l) -eq 2 ]]'
 
 echo "3. a release that fails and may have written what the previous one cannot read: NOT switched back"

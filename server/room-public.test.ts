@@ -194,7 +194,7 @@ describe("the library's files", () => {
   }, 60_000);
   test("opening many editions again and again leaves the server's memory bounded", async () => {
     const dir = data("editions"); let s = await start(dir); await s.stop();
-    const rig = pins.find(p => p.id.startsWith("rig-b@"))!, from = join(releaseLibrary(release), rig.digest), archive = join(dir, "rooms", "public-library-v1"), editions = [rig];
+    const rig = pins.find(p => p.id.startsWith("rig-b@"))!, from = join(releaseLibrary(release), rig.digest), archive = join(dir, "scene-1", "public-library-v1"), editions = [rig];
     const names = JSON.parse(readFileSync(join(from, "inventory.json"), "utf8")).map((f: { path: string }) => f.path) as string[];
     for (let k = 1; k <= 5; k++) {
       // a rebuilt rig as the archive has many of: one changed description, the same person files
@@ -220,7 +220,7 @@ describe("the library's files", () => {
 
 describe("damaged and newer files", () => {
   const pinFile = (id: string) => createHash("sha256").update(id).digest("hex") + ".json";
-  const clean = data("clean"), dir = data("harm"), archive = join(dir, "rooms", "public-library-v1"), projects = join(dir, "rooms", "projects");
+  const clean = data("clean"), dir = data("harm"), archive = join(dir, "scene-1", "public-library-v1"), projects = join(dir, "scene-1", "projects");
   let mine: { workspace: string; scene: string }, second = "";
   beforeAll(async () => {
     const s = await start(clean);

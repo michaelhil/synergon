@@ -9,8 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRoomLibrary } from "./room-library.ts";
 import { newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
-import { sceneShape } from "./project-package.ts";
-import { packageSceneOf } from "./project-flat.ts";
+import { packageScene } from "./project-package.ts";
 import { roomToolList } from "../shared/room-commands.ts";
 import { wallGaps } from "../shared/room-design.ts";
 import { roomWalls } from "../shared/room-shape.ts";
@@ -266,10 +265,11 @@ describe("storage, transfer and agents", () => {
   test("a project transfer keeps the design layer", () => {
     let r = demo();
     r = run(r, "design.set", { object: "room", decisions: ["door-1"], to: "delegated", owner: "Architect" }).record;
-    // a project transfers its scenes flat (project-store.ts source), the design block in its layers
-    const flat = packageSceneOf(r.doc, catalog.editions);
-    expect(flat.layers?.design).toEqual(r.doc.design);
-    expect(sceneShape(structuredClone(flat)).layers).toEqual(flat.layers);
+    // a project carries its scenes of parts, the design decisions in them
+    expect(r.doc.design).toBeDefined();
+    const carried = packageScene(structuredClone(r.doc));
+    expect(carried.design).toEqual(r.doc.design);
+    expect(carried).toEqual(r.doc);
   });
   test("the MCP tool list has design_list (a read) and design_set (an edit with expectedVersion)", () => {
     const tools = roomToolList();

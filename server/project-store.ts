@@ -3,15 +3,17 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, op
 import { dirname, join, relative, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { PROJECT_FORMAT, type ProjectDependency, type ProjectDetail, type ProjectSnapshot, type ProjectSummary, type NamedVersion, type ReleaseFiles, type ReleaseMode, type SceneLocation, type WorkspaceSummary, type WorkspaceTree } from "../shared/project.ts";
-import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.ts";
+import { sceneReleases, type RoomCatalog } from "../shared/room.ts";
+import type { Pin } from "../shared/components/src/release.ts";
 import { currentBuilds, followDoc } from "./room-builds.ts";
 import { dropEmbedded, pinNotice } from "./room-releases.ts";
 import { newRoom, parseRoom, recordOf, RoomError, sceneView, storedRecord, withDoc, type RoomRecord, type RoomTemplate } from "./room-model.ts";
-import { packageDocOf, packageSceneOf } from "./project-flat.ts";
-import type { SceneDoc } from "../shared/scene.ts";
+import { lockBuild } from "./scene-lock.ts";
+import { roomShape } from "../shared/room-shape.ts";
+import { ROOM, type RoomPart, type SceneDoc, type ScenePart } from "../shared/scene.ts";
 import { isId } from "./names.ts";
 import { LIMITS } from "./limits.ts";
-import { id, inspectPackage, invalid, makePackage, markdown, name, object, ProjectError, projectPins, resolvePackage } from "./project-package.ts";
+import { id, inspectPackage, invalid, makePackage, markdown, name, object, ProjectError, projectReleases, resolvePackage, runLocks } from "./project-package.ts";
 
 /** A scene's file: its record, whose scene of parts names the releases it stands on (its lock; step 4's pins beside the
  *  record went into the lock in step 5, D2). */
@@ -34,12 +36,8 @@ function nextName(first:string, stem:string, used:string[]) {
   if (!used.length) return first;
   for (let i=used.length+1;;i++) if (!used.includes(stem+" "+i)) return stem+" "+i;
 }
-type EmbeddedRelease = { pin: string; files: ReleaseFiles; release?: unknown };
-/** A package's flat scene as a scene of parts (server/project-flat.ts, until K's /2). */
-function docOf(scene:RoomScene, editions:RoomCatalog["editions"]):SceneDoc {
-  try { return packageDocOf(scene,editions); }
-  catch(e) { throw new RoomError("no_release",e instanceof Error?e.message:String(e),"Place assets of editions this installation has a release of."); }
-}
+/** An entry of a project's embedded.json: a build a package brought along, its release's digest and record. */
+type EmbeddedRelease = { pin: string; digest: string; files: ReleaseFiles; release: unknown };
 function sameFolder(p:Location) {
   const stat=lstatSync(p.dir,{throwIfNoEntry:false});
   return stat?.isDirectory() && stat.dev===p.device && stat.ino===p.inode;
@@ -69,12 +67,12 @@ function atom(file:string, content:string) {
 }
 const write = (file:string,v:unknown) => atom(file,JSON.stringify(v));
 function retainEmbedded(dir:string, dependencies:ProjectDependency[]) {
-  const embedded=dependencies.flatMap(d=>d.mode==="embed"?[{pin:d.pin,files:d.files,...(d.release!==undefined?{release:d.release}:{})}]:[]);
+  const embedded=dependencies.flatMap((d):EmbeddedRelease[]=>d.mode==="embed"?[{pin:d.pin,digest:d.digest,files:d.files,release:d.release}]:[]);
   if(!embedded.length) return false;
   const file=join(dir,"dependencies","embedded.json");
   const saved:EmbeddedRelease[]=existsSync(file)?JSON.parse(load(file)):[];
-  const pins=new Set(saved.map(d=>d.pin));
-  const additional=embedded.filter(d=>!pins.has(d.pin));
+  const releases=new Set(saved.map(d=>d.digest));
+  const additional=embedded.filter(d=>!releases.has(d.digest));
   if(!additional.length) return false;
   write(file,[...saved,...additional]);
   return true;
@@ -91,8 +89,8 @@ const fileIds = (dir:string) => {
 };
 /** A scene file's text around the record's own (storedRecord). */
 const storedText = ({portableId,sourceRevision}:Omit<StoredScene,"record">, record:string) => JSON.stringify({portableId,sourceRevision}).slice(0,-1)+",\"record\":"+record+"}";
-/** A stored scene as a synergon-project/1 package and compare take it, flat (server/project-flat.ts, until K's /2). */
-function source(s:StoredScene, editions:RoomCatalog["editions"]):RoomScene { return {...packageSceneOf(s.record.doc,editions), id:s.portableId,version:s.sourceRevision}; }
+/** A stored scene as a package and compare take it: its scene of parts under its portable id, at its source revision. */
+const portable = (s:StoredScene):SceneDoc => ({...s.record.doc,id:s.portableId,version:s.sourceRevision});
 const notInDemo = () => new ProjectError("not_here","The demo workspace holds only each browser's own demo scene.","Make a workspace with workspace.create and work there.",403);
 const missing = (what:string) => new ProjectError("not_found","Unknown " + what + ".","Open the project and choose one of its current IDs.",404);
 const conflict = (message:string,hint:string) => new ProjectError("conflict",message,hint,409);
@@ -326,14 +324,14 @@ export class ProjectStore {
     return read;
   }
   /** The one writer of a named version's file: {id, name, scene} in one atomic write, the scene a scene of parts
-   *  (synergon-scene/1) as a stored scene's is (step 5), checked as it is read. A package gets {id, name, scene} with the
-   *  flat scene (versions). */
+   *  (synergon-scene/1) under the scene's portable id at its source revision, checked as it is read. A package carries it
+   *  as it is (versions). */
   private writeVersion(file:string, v:{id:string;name:string}, doc:SceneDoc, editions=this.catalog.editions) {
     this.versionRecord({scene:doc},editions);
     write(file,{id:v.id,name:v.name,scene:doc});
   }
-  /** A named version's scene as a stored scene's is read (parseRoom: the form, its lock, the room's shape), with the flat
-   *  scene derived from it. Throws when it is not well formed. */
+  /** A named version's scene as a stored scene's is read (parseRoom: the form, its lock, the room's shape). Throws when it
+   *  is not well formed. */
   private versionRecord(raw:unknown, editions=this.catalog.editions):RoomRecord {
     if(!object(raw) || !object(raw.scene)) throw new RoomError("invalid_scene","The named version holds no scene.","Recover a complete copy of this version.");
     const version=(raw.scene as {version?:unknown}).version;
@@ -352,10 +350,9 @@ export class ProjectStore {
   /** For menus and lists: one unreadable scene must not hide its neighbours. A package or a comparison takes `scenes`, which
    *  refuses, so that nothing is left out of a copy in silence. */
   private readableScenes(p:Location) {return p.workspaces.flatMap(ws=>this.readable(p,ws)??[]);}
-  /** The named versions as a package carries them: {id, name, scene} with the flat scene (until K's /2), without the releases
-   *  they name. */
+  /** The named versions as a package carries them: {id, name, scene} with the scene of parts. */
   private versions(p:Location):NamedVersion[] {
-    return this.storedVersions(p).map(v=>({id:v.id,name:v.name,scene:packageSceneOf(v.record.doc,this.catalog.editions)}));
+    return this.storedVersions(p).map(v=>({id:v.id,name:v.name,scene:v.record.doc}));
   }
   private attachment(p:Location) {
     const path=join(p.dir,"assessment.json");
@@ -456,9 +453,8 @@ export class ProjectStore {
     if(existsSync(path)) {
       const entries:EmbeddedRelease[]=JSON.parse(load(path)), texts=["scenes","versions"].flatMap(sub=>fileIds(join(p.dir,sub)).map(f=>load(join(p.dir,sub,f+".json"))));
       if(existsSync(join(p.dir,"assessment.json"))) texts.push(load(join(p.dir,"assessment.json")));
-      // a scene of parts names a release by its digest (its lock), an older file the build by its pin
-      const digest=(e:EmbeddedRelease)=>{ const d=(e.release as {digest?:unknown}|undefined)?.digest; return typeof d==="string"&&d?d:undefined; };
-      const needed=entries.filter(e=>texts.some(t=>t.includes(e.pin) || (digest(e)!==undefined && t.includes(digest(e)!))));
+      // kept while its build pin or its release digest occurs (a scene of parts names a release by its digest, in its lock)
+      const needed=entries.filter(e=>texts.some(t=>t.includes(e.pin) || t.includes(e.digest)));
       if(needed.length!==entries.length) {
         for (const e of entries) if (!needed.includes(e)) dropEmbedded(this.catalog.editions,e.pin);
         if(needed.length) write(path,needed); else rmSync(path);
@@ -468,24 +464,27 @@ export class ProjectStore {
   }
   private snapshot(p:Location, editions=this.catalog.editions):ProjectSnapshot {
     const assessment=this.attachment(p);
-    return snapshotOrder({id:p.id,name:p.name,markdown:load(join(p.dir,"project.md")),scenes:this.scenes(p,editions).map(s=>source(s,editions)),versions:this.versions(p),...(assessment===undefined?{}:{assessment})});
+    return snapshotOrder({id:p.id,name:p.name,markdown:load(join(p.dir,"project.md")),scenes:this.scenes(p,editions).map(portable),versions:this.versions(p),...(assessment===undefined?{}:{assessment})});
   }
   private async assessmentValidator() { return (await import("./assessment.ts")).validateAssessmentAttachment; }
-  private async withSnapshot<T>(p:Location, run:(current:ProjectSnapshot,pins:string[])=>T):Promise<T> {
+  /** `runs`: the lock entries of the project's saved runs. */
+  private async withSnapshot<T>(p:Location, run:(current:ProjectSnapshot,runs:Pin[])=>T):Promise<T> {
     // An await may permit another editor to change the project. Read again inside the synchronous commit interval.
     const validator=await (existsSync(join(p.dir,"assessment.json")) ? this.assessmentValidator():undefined);
     p=this.project(p.id);
     const project=this.snapshot(p);
     if(project.assessment!==undefined && !validator) return this.withSnapshot(p,run);
-    const pins=project.assessment!==undefined ? validator!(project.assessment,project.scenes.map(s=>s.id)):[];
-    return run(project,pins);
+    if(project.assessment!==undefined) validator!(project.assessment,project.scenes.map(s=>s.id));
+    return run(project,runLocks(project.assessment));
   }
   private async detail(p:Location):Promise<ProjectDetail> {
-    return this.withSnapshot(p,(s,pins)=>({
+    const build=lockBuild(this.catalog.editions);
+    return this.withSnapshot(p,(s,runs)=>({
       id:p.id,name:s.name,folder:this.project(p.id).folder,workspace:p.workspace,markdown:s.markdown,
       scenes:this.readableScenes(this.project(p.id)).map(v=>({id:v.record.doc.id,portable:v.portableId,name:v.record.doc.name,revision:v.record.doc.version})),
       versions:s.versions.map(v=>({id:v.id,name:v.name,scene:v.scene.id,revision:v.scene.version})),
-      dependencies:projectPins(s,pins).map(pin=>({pin,redistributable:this.catalog.releases.some(r=>r.id===pin) && !!this.catalog.transfer?.describe(pin).redistributable})),
+      // the builds the releases it names stand for (as its scenes are drawn: lockBuild)
+      dependencies:[...new Set(projectReleases(s,runs).map(pin=>build(pin)??pin.id))].sort().map(pin=>({pin,redistributable:this.catalog.releases.some(r=>r.id===pin) && !!this.catalog.transfer?.describe(pin).redistributable})),
     }));
   }
   private defaultFolder(label:string) {
@@ -512,8 +511,8 @@ export class ProjectStore {
       throw e;
     }
   }
-  /** Installs a project: a package's flat scenes through the package converter, and `fresh` scenes of parts (a new
-   *  project's, newRoom's) as they are. */
+  /** Installs a project: a package's scenes of parts, each under a new live id at revision 0 (its portable id and source
+   *  revision beside it), and `fresh` records (a new project's, newRoom's) as they are. */
   private install(project:ProjectSnapshot, folder:string, deps:ProjectDependency[], copiedFrom?:string, workspace=DEFAULT_WORKSPACE, editions=this.catalog.editions, fresh:RoomRecord[]=[]) {
     return this.atDestination(folder,dest=>{
       const stage=mkdtempSync(join(this.dataDir,".project-stage-"));
@@ -522,11 +521,11 @@ export class ProjectStore {
         write(join(stage,"project.json"),{format:PROJECT_FORMAT,id:project.id,name:project.name,workspace,...(copiedFrom?{copiedFrom}:{})});
         atom(join(stage,"project.md"),project.markdown);
         for(const scene of project.scenes) {
-          const live=randomUUID(), record=recordOf(docOf({...scene,id:live,version:0},editions),[],editions);
+          const live=randomUUID(), record=recordOf({...scene,id:live,version:0},[],editions);
           this.writeScene(join(stage,"scenes",live+".json"),{portableId:scene.id,sourceRevision:scene.version},record,undefined,editions);
         }
         for(const record of fresh) this.writeScene(join(stage,"scenes",record.doc.id+".json"),{portableId:randomUUID(),sourceRevision:0},record,undefined,editions);
-        for(const v of project.versions) this.writeVersion(join(stage,"versions",v.id+".json"),v,docOf(v.scene,editions),editions);
+        for(const v of project.versions) this.writeVersion(join(stage,"versions",v.id+".json"),v,v.scene,editions);
         if(project.assessment!==undefined) write(join(stage,"assessment.json"),project.assessment);
         retainEmbedded(stage,deps);
         renameSync(stage,dest);
@@ -635,18 +634,18 @@ export class ProjectStore {
       const v={id:randomUUID(),name:name(a.name)}, doc:SceneDoc={...stored.record.doc,id:stored.portableId,version:stored.sourceRevision};
       this.writeVersion(join(p.dir,"versions",v.id+".json"),v,doc);
     } else if(command==="project.restore" || command==="project.compare") {
-      const stored_=this.storedVersions(p), versions=stored_.map(v=>({id:v.id,name:v.name,scene:packageSceneOf(v.record.doc,this.catalog.editions)})), key=id(a.version), version=versions.find(v=>v.id===key);
+      const versions=this.versions(p), key=id(a.version), version=versions.find(v=>v.id===key);
       if(!version) throw missing("named version");
       const stored=this.scenes(p).find(s=>s.portableId===version.scene.id);
       if(!stored) throw missing("scene");
       if(command==="project.compare") {
         const other=a.other!==undefined?versions.find(v=>v.id===id(a.other)):undefined;
         if(a.other!==undefined && (!other || other.scene.id!==version.scene.id)) throw invalid("Choose another version of the same scene.");
-        return compare(version.scene,other?.scene??source(stored,this.catalog.editions));
+        return compare(version.scene,other?.scene??portable(stored));
       }
       if(a.expectedVersion!==stored.record.doc.version) throw conflict("The scene changed or its revision was omitted.","Read its current revision before restoring.");
-      for(const pin of sceneReleases(version.scene.instances,version.scene.people)) if(!this.catalog.releases.some(r=>r.id===pin)) throw new ProjectError("missing_release","Missing "+pin,"Install its exact release before restoring.");
-      const doc=stored_.find(v=>v.id===key)!.record.doc, refused=pinNotice(doc.lock,this.catalog.editions,this.has)??this.notice(stored);
+      // a version whose releases do not open here, or a read-only scene, is not restored
+      const doc=version.scene, refused=pinNotice(doc.lock,this.catalog.editions,this.has)??this.notice(stored);
       if(refused) throw new ProjectError("read_only",refused,"Restore it on an installation that has those releases.",409);
       const next=stored.record.doc.version+1;
       // design mode's decisions are today's, not the version's: they stay (a confirmation whose value the version changes
@@ -662,8 +661,8 @@ export class ProjectStore {
   private async import(a:Record<string,unknown>) {
     const {project,dependencies}=inspectPackage(a.package);
     const assessment=project.assessment!==undefined?await import("./assessment.ts"):undefined;
-    const pins=assessment?assessment.validateAssessmentAttachment(project.assessment,project.scenes.map(s=>s.id)):[];
-    const prepared=resolvePackage(project,dependencies,pins,this.catalog);
+    if(assessment) assessment.validateAssessmentAttachment(project.assessment,project.scenes.map(s=>s.id));
+    const prepared=resolvePackage(project,dependencies,runLocks(project.assessment),this.catalog);
     if(assessment) assessment.verifyAssessmentReplay(project.assessment,prepared.catalog);
     if(a.separateCopy!==undefined && typeof a.separateCopy!=="boolean") throw invalid("separateCopy must be a boolean.");
     const folder=a.folder!==undefined?safeFolder(a.folder):undefined;
@@ -687,17 +686,27 @@ export class ProjectStore {
     return {status:existing?"copied":"imported",project:await this.detail(this.project(result.id))};
   }
 }
-function compare(left:RoomScene,right:RoomScene) {
+/** A scene of parts as compare reads it: every part by id at any depth with its own fields (its children apart), an
+ *  opening's offset along its wall and its two room ends (a, b) in place of its `at`, and the lock by release id. */
+function comparable(doc:SceneDoc) {
+  const parts:Record<string,Record<string,unknown>>={};
+  const walk=(of:Record<string,ScenePart>|undefined)=>{ for(const [key,part] of Object.entries(of??{})) { const {parts:children,...own}=part as ScenePart&{parts?:Record<string,ScenePart>}; parts[key]=own; walk(children); } };
+  walk(doc.parts);
+  for(const o of roomShape(doc.parts[ROOM] as RoomPart).openings) { const {at:_,...own}=parts[o.id]!; parts[o.id]={...own,offset:o.from,a:o.a,b:o.b}; }
+  return {parts,lock:Object.fromEntries(doc.lock.map(p=>[p.id,p.digest]))};
+}
+/** Two scenes of parts compared: `name`, `lighting/…`, `content/…`, `design/…`, `connections/<id>/…`, `lock/<release id>`
+ *  and `parts/<id>/<field>/…` for every part. */
+function compare(left:SceneDoc,right:SceneDoc) {
   const changes:{path:string;before:unknown;after:unknown}[]=[];
   const walk=(path:string,a:unknown,b:unknown)=>{
     if(isDeepStrictEqual(a,b)) return;
     if(object(a)&&object(b)) for(const key of [...new Set([...Object.keys(a),...Object.keys(b)])].sort()) walk(path+"/"+key,a[key],b[key]);
     else changes.push({path,before:a??null,after:b??null});
   };
-  for(const k of ["name","room","lighting","content","layers"] as const) walk(k,left[k],right[k]);
-  const people=(s:RoomScene)=>Object.fromEntries(s.people.map(p=>[p.id,p]));
-  walk("people",people(left),people(right));
-  const byId=(s:RoomScene)=>Object.fromEntries(s.instances.map(i=>[i.id,i]));
-  walk("instances",byId(left),byId(right));
+  for(const k of ["name","lighting","content","design","connections"] as const) walk(k,left[k],right[k]);
+  const l=comparable(left), r=comparable(right);
+  walk("lock",l.lock,r.lock);
+  walk("parts",l.parts,r.parts);
   return {scene:left.id,fromRevision:left.version,toRevision:right.version,changes};
 }

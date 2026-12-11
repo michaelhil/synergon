@@ -42,7 +42,13 @@ export interface Version {
  *  step 4) are none: the release before reads such a file as one without them, opens and restores it, and writes a scene back
  *  without them; it is then read by its builds' own pins and named again at the next round. One thing that release cannot do
  *  with them: a package it exports of such a project carries its named versions' `pins`, which its own import refuses (step 4's
- *  release imports it). Export is local only, and the public site has no named version (deployment.md, going back). */
+ *  release imports it). Export is local only, and the public site has no named version (deployment.md, going back).
+ *
+ *  One exception without a name (step 5, rooms made of parts; decision D-61's note): a release may keep its store in a folder the
+ *  release before never opens. Step 5 keeps it in <data>/scene-1 with <data>/store-facts.json beside it (server/store-facts.ts);
+ *  the release before reads and writes only <data>/rooms, which step 5 never writes. So a failed step 5 deploy can always go back
+ *  to a store as it was, and READS and WRITES stay empty. The old folder is wiped only by the one flag after the owner has
+ *  accepted the release (`bun run deploy --wipe-old-data`). */
 export const READS: string[] = [];
 /** The names of READS that this release may write. */
 export const WRITES: string[] = [];

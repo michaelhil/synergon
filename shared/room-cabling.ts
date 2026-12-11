@@ -8,7 +8,7 @@
 // reads them from the scene's view (CablingScene). A cable waits, always saying why, for an end the package's ends()
 // finds fault with, or for a port its build has but cannot place in the room ("no place for the port", DESIGN-v6
 // section 3). Derived, never stored: everything else. The edits (layer.set, layer.connect) and the templates' planner work
-// on the same words (Cabling). A synergon-project/1 package's flat cabling block is server/project-flat.ts's alone.
+// on the same words (Cabling). A project package carries the same scene of parts (synergon-project/2).
 // Ports belong to the releases (RoomRelease.ports, D_ datums with a port table); a port with count n is addressed D_id#k.
 // Numbers: assets/manikin/params/runtime-cabling.toml. The cable types' words (name, system, installed or cord) are below.
 import raw from "../assets/manikin/params/runtime-cabling.toml";

@@ -47,9 +47,6 @@ export async function keepHouse(o: { dataDir: string; catalog: RoomCatalog; stor
   if (!archive || !archive.folder.startsWith(dataDir + sep)) return { ...house, done: true };
   const aside = (path: string) => path === archive.folder || path === join(dataDir, "build");
   try {
-    // release B's one copy of the project folders from before the first move (its scenes have moved since and were looked at); goes
-    // with release E's first round, and this line with the release after it
-    for (const name of readdirSync(dataDir)) if (/^\.?before-/.test(name)) { rmSync(join(dataDir, name), { recursive: true, force: true }); log({ deleted: name }); }
     // the release records not yet read are read again first (REVIEW-D-2 m-g): one repaired while the server runs counts in
     // this round, for the scenes it opens as for the names it gives. While one cannot be read, nothing moves and nothing is
     // deleted (REVIEW-D-COMPLETE-2 m-d): a scene whose history carries its release would lose its undo there for good.

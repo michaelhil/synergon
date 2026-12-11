@@ -8,9 +8,8 @@ import { loadRoomLibrary } from "./room-library.ts";
 import { newRoom, parseRoom, roomCommand, type RoomRecord } from "./room-model.ts";
 import { viewOf } from "./test-stored.ts";
 import { SCENE_FORMAT } from "../shared/scene.ts";
-import { sceneShape } from "./project-package.ts";
-import { packageSceneOf } from "./project-flat.ts";
-import { ROOM_SCHEMA, type RoomCatalog } from "../shared/room.ts";
+import { packageScene } from "./project-package.ts";
+import type { RoomCatalog } from "../shared/room.ts";
 
 let tmp = "", catalog: RoomCatalog;
 beforeAll(async () => { tmp = mkdtempSync(join(tmpdir(), "room-people-")); catalog = (await loadRoomLibrary(join(tmp, "build"))).catalog; }, 120_000);   // not the folder itself: library-archive/ lies beside the build folder (T-01)
@@ -92,10 +91,14 @@ test("person commands: add seated and standing, move, aim at a screen and a pers
 });
 
 test("a scene of another format is refused, in storage and in a project file; one of a newer release is refused as that", () => {
-  const scene = packageSceneOf(newRoom("0f1e2d3c-4b5a-4968-8776-655443322110", "Now", catalog, "small").doc, catalog.editions), old = { ...scene, schema: "synergon-room/1" };
-  // a stored file of the flat form (any release before step 5) is refused as another format: there is no reader of it
-  for (const flat of [old, scene]) expect(() => parseRoom(JSON.stringify({ scene: flat, history: [] }), catalog.editions)).toThrow("Unsupported stored scene format");
-  expect(() => sceneShape(old)).toThrow("Unsupported scene format");
-  expect(sceneShape(structuredClone(scene)).schema).toBe(ROOM_SCHEMA);
-  expect(() => sceneShape({ ...scene, crowd: [] })).toThrow("newer Synergon");
+  const doc = newRoom("0f1e2d3c-4b5a-4968-8776-655443322110", "Now", catalog, "small").doc;
+  // a scene of the flat form (any release before step 5: synergon-room/1 or /2) has no reader, stored or in a project file
+  const flat = { schema: "synergon-room/2", id: doc.id, name: doc.name, version: 0, room: { width: 8, depth: 6, height: 2.8, door: { offset: 1, width: 1 }, window: null }, instances: [], people: [] };
+  for (const old of [{ ...flat, schema: "synergon-room/1" }, flat]) {
+    expect(() => parseRoom(JSON.stringify({ scene: old, history: [] }), catalog.editions)).toThrow("Unsupported stored scene format");
+    expect(() => packageScene(old)).toThrow("Unsupported scene format");
+  }
+  expect(() => packageScene({ ...structuredClone(doc), format: "synergon-room/2" })).toThrow("Unsupported scene format");
+  expect(packageScene(structuredClone(doc))).toEqual(doc);
+  expect(() => packageScene({ ...doc, crowd: [] })).toThrow("newer Synergon");
 });

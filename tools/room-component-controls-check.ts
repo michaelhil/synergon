@@ -10,8 +10,8 @@ import { serveRoom } from "./room-serve.ts";
 import { readScene } from "./scene-read.ts";
 
 /** The scene as the page reads it (its view), with the scene of parts it is the view of (`doc`: the whole stored scene). */
-type RoomScene = SceneView & { doc: SceneDoc };
-const sceneAt = async (url: string): Promise<RoomScene> => { const { doc, view } = await readScene(url); return { ...view, doc }; };
+type OpenScene = SceneView & { doc: SceneDoc };
+const sceneAt = async (url: string): Promise<OpenScene> => { const { doc, view } = await readScene(url); return { ...view, doc }; };
 
 type Point = { x: number; y: number };
 const inspector = ".rm-scroll .rm-component-card";
@@ -125,7 +125,7 @@ async function thumbPosition(page: Page): Promise<number[]> {
   })()`);
 }
 
-type ReadScene = () => Promise<RoomScene>;
+type ReadScene = () => Promise<OpenScene>;
 const poseSlider = ' input[type=range][data-joint="J_seat_slide"]';
 const frames = (page: Page) =>
   page.evaluate("new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))");
@@ -427,7 +427,7 @@ async function checkScope(page: Page, browser: Browser, base: string, path: stri
 
 // Place a browser camera above the demo so world X/Y project directly onto the canvas.
 // Two station labels give the projection scale at the actual viewport dimensions.
-async function checkOrbitPicks(browser: Browser, base: string, path: string, scene: RoomScene) {
+async function checkOrbitPicks(browser: Browser, base: string, path: string, scene: OpenScene) {
   // The picks below need Station B's seat and grips free: the demo seats Operator B there (several people), so stand her down.
   const removed = await (await fetch(base + sceneApi(path) + "/command", { method: "POST", headers: { "Content-Type": "application/json", "X-Synergon": "1" },
     body: JSON.stringify({ id: "person.remove", args: { person: "operator-b" } }) })).json();

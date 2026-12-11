@@ -2822,3 +2822,13 @@ go; then `bun run deploy --stored --copy-removed`.
 - The 3D view draws each wall with its own thickness (its own, else the room's, else the rule), the corners mitred
   where two walls' outer faces meet; with one thickness for every wall the picture is the one before, number for number.
   Each door and window takes its own height and sill ([room layout](50-implementation/room-layout.md)).
+
+## 2026-12-11 · Component library step 5: packages /2, the data folders and the one-time wipe (on the branch, not released)
+
+- Packages are `synergon-project/2`: scenes of parts, one dependency per release with its build pin and release digest,
+  and the embedded release records. A `/1` package is refused with a plain message, and the package flat converter is gone.
+- The store is `<data>/scene-1`, beside `<data>/store-facts.json`. The old store `rooms` is wiped once: by
+  `bun run deploy --wipe-old-data` on the accepted code, after the self-check, on proof by step 4's marker and under a
+  strict lock, or by the administrator's command. The health says `oldData` and `oldFolder`. The deploy checks each
+  target's command list from its `version.json`. Runbook in
+  [deployment](50-implementation/deployment.md#the-data-folders-and-the-wipe).

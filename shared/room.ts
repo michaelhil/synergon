@@ -4,15 +4,13 @@ import type { OperatorOptions,OperatorPatch } from "./room-person.ts";
 import type { ProjectTransfer } from "./project.ts";
 import type { PersonState } from "./person-state.ts";
 import type { JointValue, JointType } from "./pose.ts";
-import type { SceneContent, SurfaceInfo } from "./room-content.ts";
+import type { SurfaceInfo } from "./room-content.ts";
 import type { ChairAround } from "../viewer/src/person/chair-binding.ts";
 import type { ChairSeat, StandReport, StationReport } from "./person-report.ts";
 import type { Manifest } from "./manifest.ts";
 import type { KNode } from "./kinematics.ts";
 import type { Pin, Release } from "./components/src/release.ts";
 import { compose } from "./components/src/place.ts";
-
-export const ROOM_SCHEMA = "synergon-room/2" as const;
 
 /** An opening in a wall. Without `wall`: the door on the south wall and the window on the north wall, the offset measured
  *  east from the west corner. With `wall` (a wall number of the outline, see shared/room-shape.ts): on that wall, the
@@ -73,24 +71,6 @@ export const seatedAt = (scene: { people: readonly RoomPerson[] }, part: string)
  *  people on chairs. */
 export function sceneReleases(assets: readonly { release: string }[], people: readonly RoomPerson[] = []): string[] {
   return [...new Set([...assets.map(i => i.release), ...people.flatMap(p => p.stand ? [p.stand.release] : p.sit ? [p.sit.release] : [])])];
-}
-export interface RoomScene {
-  schema: typeof ROOM_SCHEMA;
-  id: string;
-  name: string;
-  version: number;
-  room: RoomDimensions;
-  instances: AssetPlace[];
-  /** The people in the scene, seated at stations or standing on the floor (at most ROOM_PEOPLE_MAX). */
-  people: RoomPerson[];
-  /** The scene's artificial lighting; absent means DEFAULT_LIGHTING. Changed with lighting.set (people, agents, simulations). */
-  lighting?: RoomLighting;
-  /** What the scene's flat screens show (pages and app views); absent means nothing. Kept, undone, transferred and
-   *  compared like `lighting`; a malformed block leaves the scene openable and only makes its screens wait. */
-  content?: SceneContent;
-  /** Information layers (cabling first): data drawn only while a viewer shows that layer. Each layer's block is read
-   *  leniently (a malformed block is kept and only that layer waits); see shared/room-cabling.ts. */
-  layers?: Record<string, unknown>;
 }
 /** Artificial lighting of a scene, shown when a viewer switches the lighting view on (daylight dimmed). Visual, not lux. */
 export interface RoomLighting {
