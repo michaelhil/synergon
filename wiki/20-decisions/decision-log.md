@@ -761,3 +761,13 @@ project's working files.
   unit's history is to be studied.
 - **Consequences.** Nothing to remove: no code or stored data was made for it. The programme spent about 11 agent-days
   on step 5 against 15 to 25 planned.
+
+### D-83 — Facility-planning leftovers closed: the statement log and the records reader dropped (2026-12-11)
+
+- **Decided by / status.** The owner, 2026-12-11, approving the simplest-resolution plan ("Yes, go ahead"). In force.
+- **What.** The statement log of 6 December is not built, the three-team data-model choice is closed, and the
+  `records-reader` branch (a reader of project records in format 4.4.2) is deleted. A copy of its commit stays in the
+  local working files.
+- **Reason.** The component library already records for each value who made it and on what evidence, which was the
+  log's purpose ([D-80](#d-80)); the reader reads a format written before the library and would be redone.
+- **Consequences.** If facility planning resumes, it starts as a new plan on the library's form, not as a resume.

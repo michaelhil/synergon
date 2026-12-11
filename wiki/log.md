@@ -2971,3 +2971,9 @@ go; then `bun run deploy --stored --copy-removed`.
   standard door height (L4: no sourced value in `runtime-scene.toml`; the head is `door_head_share` up to
   `door_head_max`, both invented), the one-pixel mitre spike (L-d), the Activity list's command ids (L-g). The scroll
   jump after a drag (L-f) did not reproduce.
+
+## 2026-12-11 · Facility-planning leftovers closed
+
+- The statement log of 6 December, the data-model choice and the `records-reader` branch are closed
+  ([D-83](20-decisions/decision-log.md#d-83)). Fieldwork's review closed the same day with its step 4 part 1 live
+  (Fieldwork 4df5952); the rest of that review is dropped.
