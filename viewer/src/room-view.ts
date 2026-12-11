@@ -300,7 +300,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
   let focused:string|null=null, paintedScope:string|null=null, focusEpoch=0;
   let roomReturn:RoomViewLink|undefined;
   const shownInstances=()=>focused ? scene?.assets.filter(i=>i.id===focused)??[] : scene?.assets??[];
-  let selected:string|null=null, member:string|null=null, measurement:RoomMeasurement|null=null;
+  let selected:string|null=null, member:string|null=null, measurement:RoomMeasurement|null=null, placeAlone=false;
   let mode:RoomViewMode="plan", orbit:RoomOrbit|undefined, disposed=false;
   let orbitLoading:Promise<void>|undefined;
   // One figure per person of the scene (by id): its avatar, the key of what it shows, the key it should show. People are
@@ -352,7 +352,7 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     const scene=shown;
     if (!scene || disposed) return;
     const showMeasurement=!focused || measurement?.parts?.every(id=>id===focused);
-    const data:Drawing={scene,releases,models,focused,selected,member,measurement:showMeasurement?measurement:null,hiddenParts,colours,lighting,layers,cabling,
+    const data:Drawing={scene,releases,models,focused,selected,member,placeAlone,measurement:showMeasurement?measurement:null,hiddenParts,colours,lighting,layers,cabling,
       overlay:assess && !focused ? assess.plan : null, design:layers.has(DESIGN) && designCode ? designCode.designShown(scene,releases,designOutline,selected,designShaded) : null};
     showLegend();
     for(const model of models.values())if(!focused || model.id===focused)model.applyDisplay(hiddenParts,colours);
@@ -691,6 +691,8 @@ export function mountRoomView(host: HTMLElement, callbacks: RoomViewCallbacks, o
     select(id:string|null,memberId?:string) {
       selected=focused??id; member=!focused || focused===id?memberId??null:null; paint("look");
     },
+    /** The selected part of a workstation moves alone in the plan (the panel's switch), outlined alone; Alt reverses it. */
+    setPlaceAlone(on:boolean) { if (on!==placeAlone) { placeAlone=on; paint("look"); } },
     setView, focusAsset, focusedAsset:()=>focused,
     getView():RoomViewMode { return mode; },
     setMeasurement(value:RoomMeasurement|null) { measurement=value; paint("look"); },

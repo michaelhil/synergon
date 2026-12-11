@@ -51,15 +51,17 @@ export function sliderRow(
   exact.dataset.focus = focusKey + "/value";
   exact.title = "Type an exact value";
 
-  const valueLabel = h("label", "rm-adjust-value", exact, h("span", null, spec.unit));
+  // a degree sign stands against its number ("75°"); other units after a space ("2.55 m")
+  const tight = spec.unit === "°", unitText = (tight ? "" : " ") + spec.unit;
+  const valueLabel = h("label", tight ? "rm-adjust-value rm-unit-tight" : "rm-adjust-value", exact, h("span", null, spec.unit));
   const row = h("div", "rm-adjust-row", label, range, valueLabel);
   let saved = spec.value;
   const text = (n: number) => fieldNumber(n, spec.unit, spec.step);
   /** The typed value, or null (and the field says why) when it is no number or out of the field's range. */
   function typed(): number | null {
     const n = readNumber(exact.value), low = spec.min, high = spec.max;
-    const why = n === null ? "Type a number" : low !== undefined && n < low - 1e-9 ? "At least " + text(low) + " " + spec.unit
-      : high !== undefined && n > high + 1e-9 ? "At most " + text(high) + " " + spec.unit : "";
+    const why = n === null ? "Type a number" : low !== undefined && n < low - 1e-9 ? "At least " + text(low) + unitText
+      : high !== undefined && n > high + 1e-9 ? "At most " + text(high) + unitText : "";
     exact.setCustomValidity(why);
     return why ? null : n;
   }
@@ -68,7 +70,7 @@ export function sliderRow(
     range.value = String(value);
     exact.value = text(value);
     exact.setCustomValidity("");
-    range.setAttribute("aria-valuetext", exact.value + " " + spec.unit);
+    range.setAttribute("aria-valuetext", exact.value + unitText);
   }
   function reset() { show(saved); }
 
@@ -111,7 +113,7 @@ export function sliderRow(
   const drag = wireDrag(range, cancel => begin(() => range.valueAsNumber, cancel), reset);
   range.oninput = () => {
     exact.value = text(range.valueAsNumber);
-    range.setAttribute("aria-valuetext", exact.value + " " + spec.unit);
+    range.setAttribute("aria-valuetext", exact.value + unitText);
     drag.input();
   };
   range.onchange = () => { if (!drag.handlesChange()) void commit(range.valueAsNumber); };

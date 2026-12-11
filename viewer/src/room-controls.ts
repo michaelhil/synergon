@@ -50,6 +50,9 @@ export const displayNumber = (n: number, precision = 3) => Number(n.toFixed(prec
 /** The one way a length in metres reads in the panel, its fields and the plan: to the centimetre, with a point ("3.90"). */
 export const metresNumber = (n: number) => (Math.abs(n) < .005 ? 0 : n).toFixed(2);
 export const metresText = (n: number) => metresNumber(n) + ' m';
+/** The key that reverses what a drag of a part of a workstation moves, as its keyboard labels it: "Option (Alt)" on a Mac,
+ *  where the key is labelled Option, else "Alt". */
+export const ALT_KEY = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Option (Alt)' : 'Alt';
 /** A number as a field shows it: metres to the centimetre (finer when the field steps finer, as a joint's millimetres),
  *  other units as before; always with a point, whatever the browser's language. */
 export function fieldNumber(n: number, unit: string, step = .01) {

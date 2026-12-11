@@ -2,7 +2,7 @@
 import { API, apiRoot, publicSite, sceneURL } from './room-paths.ts';
 import { earlyFetch } from './room-early.ts';
 import { h, link } from './dom.ts';
-import { action, brand, displayNumber, field, icon, iconAction, metresText, section, select, store, stored, wirePanel, type Glyph } from './room-controls.ts';
+import { action, ALT_KEY, brand, displayNumber, field, icon, iconAction, metresText, section, select, store, stored, wirePanel, type Glyph } from './room-controls.ts';
 import { sliderRow, type SliderSpec, type Drag } from "./room-slider.ts";
 import { componentCard, componentPanel, floatingCard, placeFloatingCard, replaceComponentCard, type BeginPoseGesture } from './room-component-card.ts';
 import {mountRoomWorkspaceTools} from './room-workspace-tools.ts';
@@ -220,7 +220,8 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     },
     // view-only: a drag on an asset or a person pans the plan
     onPersonPlace: readOnly ? undefined : (id, spot) => { void write('person.set', { person: id, stand: spot }, placementVersion).then(ok => { if (!ok) view.setScene(scene, releases); }); },
-    // a part of a workstation dragged with Alt held moves alone (its own place in the room), else its workstation moves
+    // a part of a workstation dragged alone (the panel's switch for the picked part, Alt reversing it) moves to its own place
+    // in the room, else its workstation moves
     onPlace: readOnly ? undefined : (id, placement, alone) => { void write('parts.move', alone ? { part: id, ...placement } : dragTo(id, placement), placementVersion).then(ok => { if (!ok) view.setScene(scene, releases); }); },
     onError: message => tell(message, true),
   }, { api: apiRoot(first.id) });
@@ -251,11 +252,20 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   }
   function helpText() {
     if (view.content.using()) return 'Click outside the screen or press Done to leave';
-    // a part of a workstation picked in the plan: what a drag moves, and how to move the part alone
+    // a part of a workstation picked in the plan: what a drag moves (as the panel's switch says), and what the key reverses
     const part = mode === 'plan' && !readOnly ? scene.byId.get(selected ?? '') : undefined;
-    if (part && part.path.length > 1) return 'Drag moves the workstation · Alt-drag moves the ' + partWord(part) + ' alone';
+    if (part && part.path.length > 1) return aloneNow() ? 'Drag moves the ' + partWord(part) + ' alone · Hold ' + ALT_KEY + ' to move the workstation'
+      : 'Drag moves the workstation · Hold ' + ALT_KEY + ' to move the ' + partWord(part) + ' alone';
     return mode === 'plan' ? 'Drag to place or pan · Scroll to zoom' : 'Drag to orbit · Scroll to zoom';
   }
+  /** The picked part of a workstation moves alone, in the panel's Placement and in the plan (its switch; not while the
+   *  workstation is picked by its row). */
+  function aloneNow() {
+    const a = scene.byId.get(selected ?? '');
+    return !!a && a.path.length > 1 && placeAlone && pickedGroup !== a.path[0];
+  }
+  /** What the switch says, everywhere it shows: the panel, the plan's drag and outline, the status line. */
+  function syncAlone() { view.setPlaceAlone(aloneNow()); viewHelp.textContent = helpText(); }
   /** A part of a workstation in a word: "desk", "chair", else its label. */
   function partWord(a: AssetPlace) {
     const r = byRelease.get(a.release);
@@ -525,14 +535,17 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     docked = id && part ? {asset:id,part} : null;
     if (docked) { if (tab === 'assessment') assessment?.deactivate(); tab='layout'; scroll.scrollTop=0; }
     if (tab === 'layout') library = false;
-    view.select(selected, member || undefined); renderPanel(); viewHelp.textContent = helpText();
+    view.select(selected, member || undefined); view.setPlaceAlone(aloneNow()); renderPanel(); viewHelp.textContent = helpText();
     // design mode: the picked object's fold brought into view
     if (other && tab === 'layout') { if (designPanel) designPanel.reveal(); else scroll.scrollTop = 0; }
   }
-  /** A refusal in the words of this page: no agent's hint, and the ids it names (wall-4, door-2, chair-a) as the panel
+  /** A refusal or a warning in the words of this page: no agent's hint, and the ids it names (wall-4, door-2, chair-a) as the panel
    *  names those parts ("north wall", "Door 2", "Chair, desk A"); its first letter a capital. */
   function userWords(text: string) {
-    const plain = text.replace(/\s*Use discover\b[^.]*(\.|$)/gi, '').replace(/\s*\(?see the command's argument schema\)?\.?/gi, '').trim();
+    // and the instructions for agents: "Move workstation-b to move …" (the switch and the drag say how), "or give an offset
+    // and width" (the panel places a new opening itself)
+    const plain = text.replace(/\s*Use discover\b[^.]*(\.|$)/gi, '').replace(/\s*\(?see the command's argument schema\)?\.?/gi, '')
+      .replace(/\s*Move [a-z][a-z0-9]*(?:-[a-z0-9]+)+ to move [^.]*\./g, '').replace(/,? or give an offset and width(?=\.)/g, '').trim();
     const named = plain.replace(/\b[a-z][a-z0-9]*(?:-[a-z0-9]+)+\b/g, id => {
       const wall = scene.walls.find(w => w.id === id); if (wall) return wallWords(wall, scene.walls);
       const opening = scene.openings.find(o => o.id === id); if (opening) return openingLabel(opening);
@@ -559,19 +572,22 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
   function command<T>(id: string, args: Args, expectedVersion?: number) {
     return request<Receipt<T>>(api + '/command', { id, args, ...(expectedVersion !== undefined ? { expectedVersion } : {}) });
   }
-  async function write(id: string, args: Args, base = scene.version) {
-    if (readOnly) { tell(readOnly, true); return false; }
+  async function write(id: string, args: Args, base = scene.version) { return !!await send(id, args, base); }
+  /** An edit: its receipt, or null after saying why it was refused. */
+  async function send(id: string, args: Args, base = scene.version): Promise<Receipt<unknown> | null> {
+    if (readOnly) { tell(readOnly, true); return null; }
     try {
       const reply = await command(id, args, base);
       await reached(reply.version);
       // nothing changed (a value held at its limit): the control that asked may still show what it asked for
       if (reply.recorded === null) kept.clear();
-      // what the server warns of (a part moved where it overlaps another, say): a notice, not an error
+      // what the server warns of (a chair moved away from its desk, say): a notice in this page's words, with Undo, as the
+      // edit may not be what was meant
       const warnings = (reply.result as { warnings?: unknown } | null)?.warnings;
-      if (Array.isArray(warnings) && warnings.length) tell(warnings.map(String).join(' '));
+      if (Array.isArray(warnings) && warnings.length) tell(userWords(warnings.map(String).join(' ')), false, reply.recorded ?? undefined);
       else notice.hidden = true;
-      return true;
-    } catch (error) { kept.clear(); tell(errorText(error), true); return false; }
+      return reply;
+    } catch (error) { kept.clear(); tell(errorText(error), true); return null; }
   }
   /** A content command: its receipt, or null after saying why it was refused. */
   async function contentWrite<T>(id: string, args: Args): Promise<Receipt<T> | null> {
@@ -845,7 +861,9 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     // a desk and its seat as one part (workstation.add), when the library has a desk with a front edge and a plain seat;
     // the row names the two it places
     const parts = workstationParts(releases), desks = !!parts;
-    if (parts) pick(WORKSTATION, 'Workstation', 'workstation', displayName(parts.desk) + ' v' + buildOf(parts.desk).version + ' and ' + inText(displayName(parts.seat)) + ' v' + buildOf(parts.seat).version);
+    // ("Desk and task chair · v1", in the shape of the other rows: the desk is its workstation's "Desk, Workstation 1")
+    if (parts) { const dv = buildOf(parts.desk).version, sv = buildOf(parts.seat).version;
+      pick(WORKSTATION, 'Workstation', 'workstation', 'Desk and ' + inText(displayName(parts.seat)) + ' · v' + dv + (sv === dv ? '' : ' and v' + sv)); }
     for (const r of offered) {
       const build = buildOf(r), name = displayName(r), kind = kindLabel(r);
       // where an asset is offered in more than one version, the newest says so
@@ -919,14 +937,16 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
       all===undefined?sourceLine('All walls · standard ('+metres(rule)+')'):sourceLine('All walls',['Use the standard ('+metres(rule)+')',patch('*',null)]));
     const doors=scene.openings.filter(o=>o.kind==='door').length;
     for(const wall of scene.walls){
-      const on=scene.openings.filter(o=>o.wall.index===wall.index);
+      // in order along the wall, from the end their places are told from
+      const on=scene.openings.filter(o=>o.wall.index===wall.index).sort((p,q)=>q.to-p.to);
       const source=wall.by==='rule'?sourceLine('Standard ('+metres(rule)+')'):wall.by==='room'?sourceLine('Same as all walls ('+metres(all!)+')')
         :sourceLine('',all!==undefined?['Use the all-walls thickness ('+metres(all)+')',patch(wall.id,null)]:['Use the standard ('+metres(rule)+')',patch(wall.id,null)]);
       body.push(details('room/'+wall.id,wallName(wall),[thickness(wall.id,wall.thickness,'Thickness'),source,...on.map(o=>openingBlock(o,resized,doors))],
         on.length?on.map(openingLabel).join(', '):metres(wall.thickness)));
     }
     // a new door or window on the chosen wall: the server places it (the middle of the wall's longest free stretch, clear of
-    // corners and other openings) or says why it cannot, and its message is shown as it is
+    // corners, other openings and other doors' swings) or says why it cannot; placed, its wall's fold opens on it and a
+    // notice says where it went, with Undo
     if(!scene.walls.some(w=>w.id===chosenWall))chosenWall=scene.walls[0]?.id??'';
     const wallPick=select('Wall for a new door or window',scene.walls.map(w=>({value:w.id,label:wallName(w)})),chosenWall);
     wallPick.onchange=()=>{chosenWall=wallPick.value;};
@@ -935,7 +955,8 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
       if(!wall)return;
       const ids=new Set([...scene.tree.parts.keys(),...scene.openings.map(o=>o.id)].map(k=>k.toLowerCase()));
       let n=1;while(ids.has(kind+'-'+n))n++;
-      void write('room.set',{openings:{[kind+'-'+n]:{kind,wall:wall.id}}},shownAt);
+      const id=kind+'-'+n;
+      void send('room.set',{openings:{[id]:{kind,wall:wall.id}}},shownAt).then(r=>{ if(r) added(id,r.recorded); });
     },'plus','rm-text-action');
     const door=add('door'),window=add('window');
     door.setAttribute('aria-label','Add a door');window.setAttribute('aria-label','Add a window');
@@ -943,6 +964,19 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
       h('div','rm-add-row',h('label','rm-add-on',h('span',null,'On'),wallPick),door,window)));
     const walls=section('Walls, doors and windows',...body);walls.classList.add('rm-walls');
     return walls;
+  }
+  /** A door or window just added: its wall's fold opened and scrolled to it, briefly marked, and a notice that says where
+   *  it went ("Door 2 added to the west wall, 3.75 m from its south end"), with Undo. */
+  function added(id:string,recorded:number|null) {
+    const o=scene.openings.find(x=>x.id===id);
+    if(!o)return;
+    const end=wallEndWords(o.wall,scene.walls), wall=wallWords(o.wall,scene.walls);
+    tell(openingLabel(o)+' added to '+(wall.startsWith('wall ')?wall:'the '+wall)+', '+metres(Math.max(0,clean(o.wall.length-o.to)))+' from '+(end.startsWith('the ')?end:'its '+end),false,recorded??undefined);
+    const block=[...scroll.querySelectorAll<HTMLElement>('.rm-opening')].find(b=>b.dataset.opening===id), fold=block?.closest('details');
+    if(!block||!fold)return;
+    fold.open=true; expanded.add('room/'+o.wall.id);
+    block.scrollIntoView({block:'nearest'}); block.classList.add('rm-just-added');
+    setTimeout(()=>block.classList.remove('rm-just-added'),2000);
   }
   /** A door or window, under its wall: its name and Remove on one line, its place from the wall's left end seen from inside
    *  (named by the compass, wallEndWords), width, height and sill, and where its height and sill come from. A room's only
@@ -967,6 +1001,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     const text=unset.length?'Standard '+unset.map(shownStd).join(' and '):'';
     const back:[string,RoomPatch]|undefined=set.length?['Use the standard '+set.join(' and ')+(set.length===1?' ('+metres(set[0]==='height'?std.height:std.sill)+')':''),change({...(o.set.height&&{height:null}),...(o.kind==='window'&&o.set.sill&&{sill:null})})]:undefined;
     const block=h('div','rm-opening',h('div','rm-opening-head',h('strong',null,openingLabel(o)),h('small',null,metres(o.width)+' wide'),remove),sliders,sourceLine(text,back));
+    block.dataset.opening=o.id;
     if(only)block.append(h('p','rm-help rm-only-door','A room needs at least one door.'));
     return block;
   }
@@ -1050,13 +1085,15 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
       const word = partWord(item), name = groupLabel(top);
       if (pickedGroup !== top) {
         // which of the two Placement moves: the whole workstation, or this part alone
-        const choice = (label: string, on: boolean) => { const b = action(label, () => { placeAlone = on; kept.delete('chosen'); renderPanel(); }, undefined, 'rm-segment'); b.setAttribute('aria-pressed', String(placeAlone === on)); return b; };
+        const choice = (label: string, on: boolean) => { const b = action(label, () => { placeAlone = on; kept.delete('chosen'); syncAlone(); renderPanel(); }, undefined, 'rm-segment'); b.setAttribute('aria-pressed', String(placeAlone === on)); return b; };
         const moves = h('div', 'rm-segmented', choice('Whole workstation', false), choice('The ' + word + ' alone', true));
         moves.setAttribute('role', 'group'); moves.setAttribute('aria-label', 'Placement moves');
         what.push(moves);
       }
-      what.push(h('p', 'rm-help rm-moves', alone ? 'Moves the ' + word + ' only; the rest of ' + name + ' stays.' : 'Moves ' + name + ' (' + groupWords(top) + ').'),
-        h('p', 'rm-help rm-hint', 'In the plan, a drag moves the whole workstation. Hold Alt while dragging to move the ' + (pickedGroup === top ? 'desk or chair' : word) + ' alone.'));
+      // one sentence that follows the switch: what the fields and a drag in the plan move, and what the key reverses
+      what.push(h('p', 'rm-help rm-moves', pickedGroup === top ? 'Drag in the plan to move all of ' + name + ' (' + groupWords(top) + '); hold ' + ALT_KEY + ' to move the desk or chair alone.'
+        : alone ? 'Drag in the plan to move the ' + word + ' alone; hold ' + ALT_KEY + ' to move the whole workstation.'
+        : 'Drag in the plan to move the whole workstation; hold ' + ALT_KEY + ' to move the ' + word + ' alone.'));
     }
     const inspector = section('Placement', ...what, placement);
     const controls = h('div', 'rm-detail-group');
@@ -1439,7 +1476,7 @@ function editor(first: SceneDoc, releases: RoomRelease[], where: Place, isPublic
     });
     const reset = action('Restore neutral position', () => void write('pose.set', { part: item.id, member: joint.id, value: null }), undefined, 'rm-text-action');
     reset.disabled = !(joint.id in item.pose);
-    return h('div', 'rm-joint-controls', form, h('p', 'rm-help', (joint.type === 'ball' ? 'From neutral ' : 'Range ') + displayNumber(joint.lower * scale, 2) + ' to ' + displayNumber(joint.upper * scale, 2) + ' ' + units), reset);
+    return h('div', 'rm-joint-controls', form, h('p', 'rm-help', (joint.type === 'ball' ? 'From neutral ' : 'Range ') + displayNumber(joint.lower * scale, 2) + ' to ' + displayNumber(joint.upper * scale, 2) + (angular ? '' : ' ') + units), reset);
   }
   function describeEdge(edge: string) {
     const [id, side] = edge.split('/');

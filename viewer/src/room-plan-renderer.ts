@@ -8,7 +8,7 @@ import type { JointValue } from "../../shared/pose.ts";
 import { CABLING, planCabling, shownRelease, type CablingList } from "./room-cabling.ts";
 import type { PadInput } from "./gamepad.ts";
 import { ROOM_OBJECT, roomMarkAt } from "../../shared/room-design-names.ts";
-import { metresText } from "./room-controls.ts";
+import { ALT_KEY, metresText } from "./room-controls.ts";
 import type { DesignLook, DesignStatus, WallGap } from "../../shared/room-design.ts";
 
 type Point = [number, number];
@@ -36,7 +36,8 @@ export interface RoomViewCallbacks {
   onFocusChange?(part:string|null, mode:"plan"|"3d", selected:string|null, member?:string):void;
   onSelect(partId: string | null, memberId?: string, additional?: boolean): void;
   /** An asset dragged to a new place or turned. Without it (a page for viewing only) a drag on an asset pans the plan.
-   *  `alone`: a part of a workstation dragged with Alt held, to move it without the rest of its workstation. */
+   *  `alone`: a part of a workstation moved without the rest of its workstation (the selected part with the panel's switch
+   *  on, else with Alt held; Alt reverses the switch for one drag). */
   onPlace?(partId: string, placement: RoomPlacement, alone?: boolean): void;
   /** A standing person dragged to a new spot on the floor (east, north metres). Without it a drag on a person pans the plan. */
   onPersonPlace?(personId: string, spot: { x: number; y: number }): void;
@@ -64,6 +65,9 @@ export interface Drawing {
   overlay?: ((at: (x: number, y: number) => Point, size: Point) => SVGElement | null) | null;
   /** Design mode, while it is on. */
   design?: DesignShown | null;
+  /** The selected part of a workstation moves alone (the panel's switch "The chair alone"): a drag moves it alone, an
+   *  Alt-drag its whole workstation; else the other way round. */
+  placeAlone?: boolean;
 }
 type Gesture = { pointer: number; start: Point; local: Point; pan: Point; moved: boolean; rotate: boolean; object?: ViewAsset; member?: string; person?: RoomPerson; alone?: boolean };
 
@@ -194,8 +198,9 @@ export class RoomPlan {
         this.preview = { ...i, yaw };
       } else this.preview = { ...i, x: meter(i.x + px - g.local[0]), y: meter(i.y + py - g.local[1]) };
       // a part of a workstation moves the workstation (the app sends the workstation's place): the rest of it follows
-      // by the same turn about the dragged part and the same shift; with Alt held, the part moves alone
-      g.alone = e.altKey && i.path.length > 1;
+      // by the same turn about the dragged part and the same shift; the selected part with the panel's switch on moves alone,
+      // and Alt held reverses that for this drag
+      g.alone = i.path.length > 1 && (i.id === this.drawing!.selected && !!this.drawing!.placeAlone) !== e.altKey;
       this.moving = g.alone ? new Map([[i.id, this.preview]]) : moveGroup(this.drawing!.scene.assets, i, this.preview);
     }
     this.paint();
@@ -342,10 +347,12 @@ export class RoomPlan {
     }
     const labels = element("g"), handles = element("g");
     const assets = scene.assets.map(i => this.moving.get(i.id) ?? i);
-    // the workstation a dragged or picked part belongs to, outlined as a whole (a part dragged alone, with Alt: that part)
-    const dragged = this.gesture?.moved ? this.gesture.object : undefined, alone = !!(dragged && this.gesture?.alone);
-    const groupOf = dragged ?? scene.assets.find(i => i.id === selected), groupTop = groupOf && groupOf.path.length > 1 ? groupOf.path[0] : undefined;
-    const outlinedGroup = groupTop === undefined ? [] : alone ? (dragged!.id === selected ? [] : [this.moving.get(dragged!.id) ?? dragged!])
+    // what a drag moves, outlined: the workstation a dragged or picked part belongs to as a whole, or the part alone (the
+    // panel's switch on for the picked part, or a drag that moves it alone)
+    const dragged = this.gesture?.moved ? this.gesture.object : undefined, picked = scene.assets.find(i => i.id === selected);
+    const groupOf = dragged ?? picked, groupTop = groupOf && groupOf.path.length > 1 ? groupOf.path[0] : undefined;
+    const alone = dragged ? !!this.gesture?.alone : !!(groupTop !== undefined && this.drawing.placeAlone);
+    const outlinedGroup = groupTop === undefined ? [] : alone ? (!dragged || dragged.id === selected ? [] : [this.moving.get(dragged.id) ?? dragged])
       : scene.assets.filter(a => a.path[0] === groupTop).map(a => this.moving.get(a.id) ?? a);
     for (const i of assets) {
       const rel = releases.find(r => r.id === i.release);
@@ -401,7 +408,7 @@ export class RoomPlan {
         // Keep a large transparent hit target on touch without covering a visible component.
         const grip = element("g", { "data-rotate": i.id, class: "rv-rotation", role: "button", "aria-label": "Rotate " + i.label });
         grip.append(element("circle", {cx:mid,cy:max[1]+handle,r:12/s,fill:"transparent"}), element("circle", {cx:mid,cy:max[1]+handle,r:4.2/s,class:"rv-handle"}),
-          element("title", {}, "Drag to rotate. Hold Shift for 15° steps." + (groupTop !== undefined ? " Hold Alt to turn it alone." : "")));
+          element("title", {}, "Drag to rotate. Hold Shift for 15° steps." + (groupTop !== undefined ? " Hold " + ALT_KEY + (this.drawing.placeAlone ? " to turn the whole workstation." : " to turn it alone.") : "")));
         const topHandle=element("g", { "data-instance":i.id, transform:group.getAttribute("transform")! });
         topHandle.append(grip);
         handles.append(topHandle);

@@ -23,6 +23,9 @@ export interface RoomRules {
   /** A door or window placed without an offset: the least wall it keeps from a corner and from another opening, and the
    *  narrowest it is made when the free stretch is shorter than a new one (it is refused below). */
   opening_return: number; door_min_width: number; window_min_width: number;
+  /** A door placed without an offset keeps clear of every other door's swing: the step by which it is moved from the middle
+   *  of its stretch, and the straight pieces a leaf's swept quarter disc is taken as (doorSwings). */
+  door_swing_step: number; door_swing_segments: number;
 }
 export const ROOM_RULES = (stripRuntime(raw) as { room: RoomRules }).room;
 /** The width of a door or window added on a wall without one given: as a new empty scene's ([empty_room] door, window). */
@@ -346,24 +349,75 @@ export function resizeRoom(room: RoomPart, patch: RoomPatch, rules: RoomRules = 
   return problems.length ? { problem: problems.join("; ") + "." } : { room: next, dropped };
 }
 
+/** The floor a door's leaves sweep as they open into the room: one quarter disc per leaf, hinged at the opening's first end
+ *  (and a double door's second leaf at its far end), from the leaf shut along the wall to the leaf open square to it, as
+ *  the plan draws it. Each is a convex polygon (its hinge, then door_swing_segments straight pieces along its arc, inside
+ *  the arc), in room metres. */
+export function doorSwings(o: { a: XY; b: XY; width: number; leaves: 1 | 2; wall: Pick<RoomWall, "along" | "inward"> }, rules: RoomRules = ROOM_RULES): XY[][] {
+  const { along, inward } = o.wall, r = o.leaves === 2 ? o.width / 2 : o.width, n = Math.max(2, Math.round(rules.door_swing_segments));
+  const leaf = (c: XY, shut: XY): XY[] => [c, ...Array.from({ length: n + 1 }, (_, k) => {
+    const t = (k / n) * Math.PI / 2, cs = Math.cos(t), sn = Math.sin(t);
+    return [c[0] + r * (cs * shut[0] + sn * inward[0]), c[1] + r * (cs * shut[1] + sn * inward[1])] as XY;
+  })];
+  return o.leaves === 2 ? [leaf(o.a, along), leaf(o.b, [-along[0], -along[1]])] : [leaf(o.a, along)];
+}
+/** Do two convex polygons share more than their edges (overlap deeper than the fit tolerance on every axis)? */
+export function swingsCross(p: readonly XY[], q: readonly XY[], rules: RoomRules = ROOM_RULES): boolean {
+  for (const poly of [p, q]) for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!, b = poly[(i + 1) % poly.length]!, nx = a[1] - b[1], ny = b[0] - a[0], len = Math.hypot(nx, ny);
+    if (!len) continue;
+    const span = (s: readonly XY[]) => { const d = s.map(v => (v[0] * nx + v[1] * ny) / len); return [Math.min(...d), Math.max(...d)]; };
+    const [p0, p1] = span(p), [q0, q1] = span(q);
+    if (Math.min(p1, q1) - Math.max(p0, q0) <= rules.fit_tolerance) return false;
+  }
+  return true;
+}
 /** Where a new door or window goes on a wall when no offset is given (step 5 designer gate M6): in the middle of the
  *  longest stretch of wall that keeps opening_return of wall to each corner and to each other opening; as wide as `width`
- *  when given, else as a new room's (NEW_OPENING), narrowed to the stretch down to the kind's minimum width. Refused, with
- *  the wall's name and the wall it needs, when no stretch is long enough: openings are never packed edge to edge into
- *  corners, nor squeezed below their minimum. The same rule for every wall of every room. */
+ *  when given, else as a new room's (NEW_OPENING), narrowed to the stretch down to the kind's minimum width. A door also
+ *  keeps clear of every other door's swing, on its own wall and the others (second design look S-a): its leaves and
+ *  theirs never sweep the same floor. It is moved from the middle by door_swing_step, then made as narrow as the least
+ *  door, then tried on the next longest stretch. Refused, with the wall's name and the wall it needs, when no stretch is
+ *  long enough, or every place is in another door's swing: openings are never packed edge to edge into corners, squeezed
+ *  below their minimum, nor swung into each other. The same rule for every wall of every room. */
 const onWall = (name: string) => name.startsWith("wall ") ? name : "the " + name;
-export function placeOpening(shape: Pick<RoomShape, "openings" | "walls">, wall: Pick<RoomWall, "index" | "length" | "name">, kind: "door" | "window", width?: number, rules: RoomRules = ROOM_RULES): { offset: number; width: number } | { problem: string } {
-  const keep = rules.opening_return, least = width ?? (kind === "door" ? rules.door_min_width : rules.window_min_width);
+export function placeOpening(shape: Pick<RoomShape, "openings" | "walls">, wall: Pick<RoomWall, "index" | "length" | "name" | "a" | "along" | "inward">, kind: "door" | "window", width?: number, rules: RoomRules = ROOM_RULES): { offset: number; width: number } | { problem: string } {
+  const keep = rules.opening_return, least = width ?? (kind === "door" ? rules.door_min_width : rules.window_min_width), tol = rules.fit_tolerance;
   const usable = shapeRuns(shape, wall, rules).map(([a, b]) => [a + keep, b - keep] as [number, number]).filter(([a, b]) => b > a);
-  const best = usable.reduce<[number, number] | undefined>((x, r) => !x || r[1] - r[0] > x[1] - x[0] + rules.fit_tolerance ? r : x, undefined);
-  const room = best ? best[1] - best[0] : 0;
-  if (!best || room < least - rules.fit_tolerance) {
-    const longest = Math.max(0, ...shapeRuns(shape, wall, rules).map(([a, b]) => b - a)), m = (n: number) => n.toFixed(2) + " m";
-    return { problem: "No room for another " + kind + " on " + onWall(wallWords(wall, shape.walls)) + ": it needs " + m(least + 2 * keep) + " of free wall (" + m(least) + " for the " + kind +
-      " and " + m(keep) + " each side), and its longest free stretch is " + m(longest) + ". Move or remove an opening, choose another wall, or give an offset and width." };
+  // the longest stretch first; of two as long, the first along the wall
+  const ordered = usable.map((r, k) => ({ r, k, n: r[1] - r[0] })).sort((p, q) => Math.abs(p.n - q.n) > tol ? q.n - p.n : p.k - q.k).map(x => x.r);
+  const m = (n: number) => n.toFixed(2) + " m", needs = m(least + 2 * keep) + " of free wall (" + m(least) + " for the " + kind + " and " + m(keep) + " each side)";
+  const tail = ". Move or remove an opening, choose another wall, or give an offset and width.";
+  if (!ordered.length || ordered[0]![1] - ordered[0]![0] < least - tol) {
+    const longest = Math.max(0, ...shapeRuns(shape, wall, rules).map(([a, b]) => b - a));
+    return { problem: "No room for another " + kind + " on " + onWall(wallWords(wall, shape.walls)) + ": it needs " + needs + ", and its longest free stretch is " + m(longest) + tail };
   }
-  const w = clean(width ?? Math.min(NEW_OPENING[kind], room));
-  return { offset: clean(best[0] + (room - w) / 2), width: w };
+  // the other doors' swings, and the doors that stood in the way of a place
+  const doors = kind === "door" ? shape.openings.filter(o => o.kind === "door").map(o => ({ o, swings: doorSwings(o, rules) })) : [], hit = new Set<string>();
+  const clear = (from: number, w: number) => {
+    if (!doors.length) return true;
+    const at = (t: number): XY => [wall.a[0] + wall.along[0] * t, wall.a[1] + wall.along[1] * t];
+    const mine = doorSwings({ a: at(from), b: at(from + w), width: w, leaves: w >= rules.double_door ? 2 : 1, wall }, rules);
+    const blocking = doors.filter(d => d.swings.some(p => mine.some(q => swingsCross(p, q, rules))));
+    for (const d of blocking) hit.add(openingLabel(d.o));
+    return !blocking.length;
+  };
+  const step = rules.door_swing_step;
+  for (const [a, b] of ordered) {
+    const room = b - a;
+    if (room < least - tol) continue;
+    const first = clean(width ?? Math.min(NEW_OPENING[kind], room));
+    for (const w of width === undefined && kind === "door" && least < first ? [first, clean(least)] : [first]) {
+      // from the middle of the stretch outward, a step at a time, and its two ends
+      const mid = a + (room - w) / 2, span = Math.max(0, (room - w) / 2);
+      const tries = [mid];
+      if (doors.length) { for (let d = step; d < span; d += step) tries.push(mid - d, mid + d); if (span > 0) tries.push(a, b - w); }
+      for (const at of tries) if (clear(at, w)) return { offset: clean(at), width: w };
+    }
+  }
+  const names = [...hit];
+  return { problem: "No room for another door on " + onWall(wallWords(wall, shape.walls)) + ": wherever it has " + needs + ", its leaf would hit " +
+    names.map(n => n + "'s").join(" or ") + " when both are open" + tail };
 }
 
 /** The smallest width (axis 0) or depth (axis 1) a room can take with every opening still on its wall: for a box, the

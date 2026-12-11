@@ -53,7 +53,7 @@ describe("F5: a workstation named where a part is", () => {
     const r = demo(), desk = run(r, "discover", { part: "desk-b" }).result.parts[0].placement;
     const away = run(r, "parts.move", { part: "desk-b", x: desk.x + 1 }).result;
     expect(away.warnings).toHaveLength(1);
-    expect(away.warnings[0]).toMatch(/^chair-b no longer stands at desk-b: .+ no longer sits at the desk\. Move workstation-b to move the desk and its seat together\.$/);
+    expect(away.warnings[0]).toMatch(/^chair-b is no longer at desk-b, so .+ no longer sits at the desk\. Move workstation-b to move the desk and its seat together\.$/);
     expect(run(r, "parts.move", { part: "desk-b", yaw: desk.yaw + 2 }).result.warnings).toBeUndefined();
     const ws = run(r, "discover", { part: "workstation-b" }).result.workstation.placement;
     expect(run(r, "parts.move", { part: "workstation-b", x: ws.x + 1 }).result.warnings).toBeUndefined();

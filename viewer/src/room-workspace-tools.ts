@@ -80,6 +80,13 @@ const PAD_HELP: [string, string][] = [
   ["View button (two squares)", "floor plan / 3D view"],
   ["Menu button (three lines)", "show these controls"],
 ];
+/** When a version was restored, after its name: " (11 Dec, 09:30)" in this browser's time, the year when not this year. */
+function whenText(iso?: string) {
+  const d = iso ? new Date(iso) : undefined;
+  if (!d || isNaN(+d)) return "";
+  const day = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
+  return " (" + day + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ")";
+}
 const section = (label: string, ...kids: Node[]) => h("details", "rw-section", h("summary", null, label), ...kids);
 function check(label: string, value: boolean, change: (on: boolean) => void) {
   const box = h("input");
@@ -466,7 +473,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
         const entries = [...r.result.entries].sort((a, b) => b.version - a.version);
         // a scene restored from a saved version says which, above its edits since
         body.replaceChildren(
-          ...(r.result.restored ? [h("p", "rw-restored", "Restored version " + r.result.restored.name)] : []),
+          ...(r.result.restored ? [h("p", "rw-restored", "Restored version “" + r.result.restored.name + "”" + whenText(r.result.restored.at))] : []),
           ...(entries.length
             ? entries.map((e) =>
                 h(

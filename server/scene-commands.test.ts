@@ -50,6 +50,10 @@ describe("a workstation: a desk and its seat as one part", () => {
     const ahead = (edge[0] - seat.x) * Math.cos(yaw) + (edge[1] - seat.y) * Math.sin(yaw), across = -(edge[0] - seat.x) * Math.sin(yaw) + (edge[1] - seat.y) * Math.cos(yaw);
     expect(ahead).toBeCloseTo(SETBACK, 9); expect(across).toBeCloseTo(0, 9);
     expect(seat.yaw).toBe(desk.yaw);
+    // its parts named by it, as the demo's are by their desk (second design look S-d)
+    expect([ws.label, desk.label, seat.label]).toEqual(["Workstation 1", "Desk, Workstation 1", "Chair, Workstation 1"]);
+    const named = run(r, "workstation.add", { label: "Bench" }).result.parts as AssetPlace[];
+    expect(named.map(p => p.label)).toEqual(["Desk, Bench", "Chair, Bench"]);
     const undone = run(r, "undo").record;
     expect([id in undone.doc.parts, v(undone).assets, undone.doc.lock]).toEqual([false, [], []]);
   });

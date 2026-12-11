@@ -2,7 +2,7 @@
 // lower limit (roomMinimum). Where they replace arithmetic of the release before step 5, they are compared with it.
 import { describe, expect, test } from "bun:test";
 import raw from "../assets/manikin/params/runtime-scene.toml";
-import { nullWithoutRule, outlineOutside, placeOpening, resizeRoom, ROOM_RULES, roomMinimum, roomShape, ruleThickness, shapeProblems, shapeRuns, wallEndWords, wallRunOn, wallWords, type XY } from "./room-shape.ts";
+import { doorSwings, nullWithoutRule, outlineOutside, placeOpening, swingsCross, resizeRoom, ROOM_RULES, roomMinimum, roomShape, ruleThickness, shapeProblems, shapeRuns, wallEndWords, wallRunOn, wallWords, type XY } from "./room-shape.ts";
 import { stripRuntime } from "./runtime-params.ts";
 import { openingDecision } from "./room-design.ts";
 import type { OpeningPart, RoomPart } from "./scene.ts";
@@ -20,11 +20,13 @@ const ok = (r: ReturnType<typeof resizeRoom>) => { if ("problem" in r) throw new
 
 describe("the rules", () => {
   test("the records hold the numbers the release before step 5 drew with", () => {
-    const { outline_points, opening_return, door_min_width, window_min_width, ...rest } = ROOM_RULES;
+    const { outline_points, opening_return, door_min_width, window_min_width, door_swing_step, door_swing_segments, ...rest } = ROOM_RULES;
     expect(rest).toEqual({ wall_thickness: 0.10, wall_thickness_share: 0.018, window_sill_share: 0.34, window_head_share: 0.77, door_head_share: 0.82, door_head_max: 2.4, window_sash_share: 0.34, double_door: 1.8, fit_tolerance: 1e-9, outline_side: 0.2 });
     expect(outline_points).toEqual([3, 32]);
     // the new opening placement (step 5 designer gate M6)
     expect([opening_return, door_min_width, window_min_width]).toEqual([0.3, 0.8, 0.5]);
+    // and its doors' swings kept apart (second design look S-a)
+    expect([door_swing_step, door_swing_segments]).toEqual([0.01, 16]);
   });
 });
 
@@ -285,6 +287,41 @@ describe("placeOpening: a new door or window without an offset (step 5 designer 
     expect(placeOpening(shape, west, "door", 2)).toEqual({ offset: 2, width: 2 });
     const no = placeOpening(shape, west, "door", 6);
     expect("problem" in no && no.problem).toBe("No room for another door on the west wall: it needs 6.60 m of free wall (6.00 m for the door and 0.30 m each side), and its longest free stretch is 6.00 m. Move or remove an opening, choose another wall, or give an offset and width.");
+  });
+  test("a door placed never swings across another door's leaf, on its own wall or the next: every wall of a box and of the demo's outline", () => {
+    const crossing = (room: RoomPart) => { const doors = roomShape(room).openings.filter(o => o.kind === "door"), out: string[] = [];
+      for (let i = 0; i < doors.length; i++) for (let j = i + 1; j < doors.length; j++)
+        if (doorSwings(doors[i]!).some(p => doorSwings(doors[j]!).some(q => swingsCross(p, q)))) out.push(doors[i]!.id + "/" + doors[j]!.id);
+      return out; };
+    for (const start of [box(), outlined()]) {
+      let r = start, placed = 0;
+      // round the room, wall by wall, until no wall takes another door
+      for (let k = 0, refused = 0; refused < roomShape(r).walls.length && k < 60; k++) {
+        const wall = roomShape(r).walls[k % roomShape(r).walls.length]!, got = resizeRoom(r, { openings: { ["new-" + k]: { kind: "door", wall: wall.id } } });
+        if ("problem" in got) { expect(got.problem).toStartWith("No room for another door on "); refused++; continue; }
+        r = got.room; placed++; refused = 0;
+        expect(crossing(r)).toEqual([]);
+      }
+      expect(placed).toBeGreaterThan(3);
+    }
+  });
+  test("the empty room's west wall: the third door moved clear of the south door's swing; a wall whose only place is in a swing is refused by the door's name", () => {
+    let r = box();
+    for (let k = 2; k <= 4; k++) r = ok(resizeRoom(r, { openings: { ["door-" + k]: { kind: "door", wall: "wall-3" } } })).room;
+    const west = roomShape(r).openings.filter(o => o.wall.id === "wall-3").sort((a, b) => a.from - b.from), south = roomShape(r).openings.find(o => o.id === "door-1")!;
+    expect(west.map(o => o.width)).toEqual([1.2, 1.2, 1.2]);
+    // without the swing it went 0.60 m from the south-west corner (DESIGN-LOOK-2 S-a); now its leaf clears door-1's
+    expect(6 - west.at(-1)!.to).toBeGreaterThan(0.6);
+    expect(doorSwings(west.at(-1)!).some(p => doorSwings(south).some(q => swingsCross(p, q)))).toBe(false);
+    // a door 0.4 m from the south-west corner sweeps the corner: the west wall's last stretch (4.5 to 5.7 m) is all in its swing
+    const tight = box(); tight.parts["wall-0"]!.parts!["door-1"] = door(0.4, 1.2); tight.parts["wall-3"]!.parts = { "door-2": door(0.3, 3.9) };
+    expect(resizeRoom(tight, { openings: { "door-3": { kind: "door", wall: "wall-3" } } })).toEqual({ problem: "No room for another door on the west wall: wherever it has 1.40 m of free wall (0.80 m for the door and 0.30 m each side), its leaf would hit Door 1's when both are open. Move or remove an opening, choose another wall, or give an offset and width." });
+    // with the south door further east, the narrowest door fits where a new room's width would not
+    const narrow = box(); narrow.parts["wall-3"]!.parts = { "door-2": door(0.3, 3.9) };
+    const placed = roomShape(ok(resizeRoom(narrow, { openings: { "door-3": { kind: "door", wall: "wall-3" } } })).room).openings.find(o => o.id === "door-3")!;
+    expect(placed.width).toBe(R.door_min_width);
+    // a window is not a door: it goes in the middle as before
+    expect(placeOpening(roomShape(tight), roomShape(tight).walls[3]!, "window")).toEqual({ offset: 4.5, width: 1.2 });
   });
   test("a field that has no rule refuses null by name; height and sill do not", () => {
     expect(nullWithoutRule({ openings: { "door-2": { width: null } } })).toBe("door-2: width takes a number in metres; only height and sill take null (the rule's value).");

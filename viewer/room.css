@@ -68,6 +68,9 @@
 .rm-source .rm-button.rm-text-action { min-height: 22px; font-size: 11.5px; font-weight: 500; }
 /* a door or window, indented under its wall: its name, width and Remove on one line */
 .rm-opening { display: grid; gap: 5px; margin: 6px 0 2px 14px; padding: 8px 0 2px 11px; border-left: 2px solid var(--rm-faint); }
+/* a door or window just added: marked a moment, its wall's fold opened on it */
+.rm-opening { transition: background-color .6s ease, border-color .6s ease; }
+.rm-opening.rm-just-added { background: var(--rm-tint); border-left-color: var(--rm-accent); }
 .rm-opening-head { display: flex; align-items: baseline; gap: 8px; min-height: 24px; }
 .rm-opening-head strong { font-size: 12px; font-weight: 600; color: #36483e; }
 .rm-opening-head small { flex: 1; font-size: 11px; color: var(--rm-muted); }
@@ -90,8 +93,7 @@
 .rm-button.rm-segment { min-height: 30px; padding: 4px 8px; border: 0; border-radius: 0; font-size: 12px; font-weight: 520; color: var(--rm-muted); background: #fff; }
 .rm-button.rm-segment + .rm-button.rm-segment { border-left: 1px solid #cdd5ca; }
 .rm-button.rm-segment[aria-pressed=true] { background: var(--rm-tint); color: #135649; font-weight: 620; }
-.rm-moves { color: var(--rm-ink); margin-bottom: 6px; }
-.rm-hint { font-size: 11.5px; margin-bottom: 10px; }
+.rm-moves { color: var(--rm-ink); margin-bottom: 10px; }
 .rm-nearest-door { margin-bottom: 4px; }
 .rm-selected-dot, .rm-connected::before { width: 6px; height: 6px; border-radius: 50%; background: var(--rm-accent); flex: none; }
 .rm-field { display: grid; gap: 5px; min-width: 0; }
@@ -221,6 +223,9 @@
 .rm-adjust-row { display:grid; grid-template-columns:minmax(55px,.95fr) minmax(48px,1.25fr) 7.8ch; align-items:center; column-gap:7px; min-height:28px; }
 .rm-adjust-name { font-size:12px; line-height:1.2; overflow-wrap:anywhere; }
 .rm-adjust-value { display:flex; justify-content:flex-end; align-items:baseline; gap:2px; color:var(--rm-muted); font-size:11px; }
+/* a degree sign against its number: "75°" */
+.rm-adjust-value.rm-unit-tight { gap:0; }
+.rm-adjust-value.rm-unit-tight > span { margin-left:-2px; }
 .rm-adjust-value input.rm-number { width:6.4ch; font-variant-numeric:tabular-nums; min-height:24px; padding:2px 1px; border:1px solid transparent; border-radius:3px;
   background:transparent; color:var(--rm-ink); text-align:right; line-height:1.2; font-family:inherit; font-size:12px; font-weight:500; }
 .rm-adjust-value:hover input,.rm-adjust-value input:focus { border-color:#a8b9af; background:#fff; }

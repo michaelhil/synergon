@@ -2885,3 +2885,24 @@ go; then `bun run deploy --stored --copy-removed`.
   assessed.
 - **Guidance:** the rehearsal's wording in the agent guide, the operating and assessing Skills and the remote-commands
   page; a refusal's message is for the person, its hint for the agent.
+
+## 2026-12-11 · Component library step 5: the last polish round (on the branch, not released)
+
+- **The switch decides the drag** (second design look N1): a desk or chair of a workstation, picked, offers **Whole
+  workstation** or **The chair alone**; that choice moves both the fields and a plain drag in the plan, and **Option (Alt)**
+  ("Alt" off a Mac) reverses it for one drag. The plan outlines only what will move, while picked and while dragged; the
+  card says it in one sentence that follows the switch, and the status line the same
+  ([room layout](50-implementation/room-layout.md)).
+- **The warning in words, with Undo** (N2): a desk or chair moved away from its partner reads "Chair, desk A is no longer
+  at Operator desk A, so Operator D no longer sits at the desk." with Undo; the server's warning is worded so
+  (`chair-a is no longer at desk-a, so …`), and the page leaves out the agent's "Move workstation-a to …".
+- **A door never swings across another** (S-a): a door the server places keeps clear of every other door's swept quarter
+  disc, on any wall; it is moved from the middle by `door_swing_step` (0.01 m), narrowed to the least door, or refused
+  ("… its leaf would hit Door 1's when both are open"); `door_swing_segments` (16) in runtime-scene.toml [room].
+- **Where a new opening went** (S-c): + Door or + Window opens that wall's fold on the new opening, marks it a moment and
+  says "Door 2 added to the west wall, 3.75 m from its south end" with Undo; the page leaves "or give an offset and width"
+  out of the wall-full refusal (S-b).
+- **Names and lines** (S-d, S-e, S-f, L-a, L-e): a new workstation's parts are "Desk, Workstation 1" and "Chair,
+  Workstation 1"; the Add object row reads "Desk and task chair · v1"; the Activity panel reads Restored version “Two doors
+  and a window” (11 Dec, 09:30); a wall's openings are listed in order along it; "75°" without a space.
+- After-screenshots in `work/component-library/step5/gate/designer/second/after/` (not committed).
