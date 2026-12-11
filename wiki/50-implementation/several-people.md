@@ -54,7 +54,9 @@ tags: [manikin, viewer, commands, scene-format, performance]
   target is `{part, member}` (an `S_` screen means its centre) or `{person}` (that person's eyes in its pose without
   aims). An aim at an asset or person the scene no longer has waits (the person looks ahead, the hand rests) and comes back
   with Undo, as a removed asset's screen content does.
-- **One format.** Only `synergon-room/2` is read, from storage, named versions and project files. Scenes of format /1 (one
+- **One format.** Only `synergon-room/2` is read, from storage, named versions and project files. (Component library
+  step 5, on its branch: stored scenes and named versions are scenes of parts, `synergon-scene/1`; project packages
+  keep `synergon-room/2` until their next format.) Scenes of format /1 (one
   `person`) were converted on every way in until 2026-12-02, and the stored ones were written as /2 by that day's housekeeping;
   an exported project file with such a scene needs a release before that day.
 - **Honest refusal.** An installation from before several people refuses a /2 scene: a stored one as `unsupported_format`,

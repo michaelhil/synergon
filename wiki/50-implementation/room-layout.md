@@ -22,7 +22,7 @@ A scene's floor is a rectangle by default, or any outline ([below](#rooms-of-any
 
 Since 2026-12-01 a room need not be a rectangle (built and *tested*; live since 2026-12-01;
 [D-65](../20-decisions/decision-log.md#d-65)). A rectangular room is stored exactly as before, and the scene format is
-unchanged (`synergon-room/2`).
+unchanged (`synergon-room/2`; component library step 5, on its branch, stores scenes of parts, `synergon-scene/1`).
 
 | Part | How it works |
 |---|---|
