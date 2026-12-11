@@ -305,7 +305,7 @@ export function mountRoomWorkspaceTools(o: ToolsOptions) {
   if (readLayersLink(location.hash).includes(DESIGN)) showDesign(true);
   camera.append(...(o.leading ?? []), viewMenu, lamp, cablingButton, designButton, eye, reset);
   for (const b of [viewMenu, trace, cog]) b.setAttribute("aria-expanded", "false");
-  /** The person whose eyes the operator's view takes: the one seated at the focused or selected station, else the first seated (by id). */
+  /** The person whose eyes the operator's view takes: the one seated at the focused or selected station, else the first seated, in the room's order. */
   function eyePerson(scene: SceneView) {
     const at = view.focusedAsset() ?? view.cameraState().selected;
     return (at ? seatedAt(scene, at) : undefined) ?? firstSeated(scene.people);

@@ -127,8 +127,8 @@ holds for every body. Numbers: `runtime-person.toml` `[standing.*]`.
   the heading, selectable (Enter or a click) and dragged to move it (one `person.set`).
 - **Panel:** a *People* list under the scene objects (a seated person opens its station's Operator card, a standing one its
   own panel: spot sliders, body, *Looks at*, the hands' *Points at*, *Sit down at*) and *Add a standing person*.
-- **Operator's eye view:** the person seated at the focused or selected station, else the first seated person by id
-  (the lowest; never by stored or listed order, `firstSeated` in `shared/room.ts`).
+- **Operator's eye view:** the person seated at the focused or selected station, else the person in the first seat
+  in the room's order (the order the parts were added; `firstSeated` in `shared/room.ts`).
 - Local installations expose `window.__synergonView` for checks and review pictures (`people()`, `eye(from, to, fov)`,
   `clearance()`, `bench()`).
 

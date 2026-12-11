@@ -74,7 +74,7 @@ function readRun(doc:SceneDoc,catalog:RoomCatalog,live=false):SceneView {
 export function evaluate(inputs:RunInputs,catalog:RoomCatalog,scene:SceneView=readRun(inputs.scene,catalog)):AssessmentReport {
   const {rules,bindings}=inputs;
   const findings=rules.flatMap(rule=>bindings.filter(b=>b.measure===rule.measure).map(b=>evaluateFinding(rule,b,inputs,catalog,scene)));
-  // the person the report names: the scene's first seated person by id, never by stored or walk order (firstSeated)
+  // the person the report names: the person in the first seat in the room's order (firstSeated)
   const person=firstSeated(scene.people)?.state;
   return {evaluator:EVALUATOR,sceneId:scene.id,revision:scene.version,profile:inputs.settings.profile,
     population:person ? person.preset??"Individual operator, custom body" : null,posture:person?.posture??null,geometryPins:geometryPins(scene),

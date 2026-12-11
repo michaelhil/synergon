@@ -67,11 +67,12 @@ export const PERSON_SELECTION = "@person/";
 export const PERSON_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 /** The person seated at a station, if any. */
 export const seatedAt = (scene: { people: readonly RoomPerson[] }, part: string) => scene.people.find(p => p.seat === part);
-/** The scene's first seated person, by a rule no stored or walk order changes: the lowest id (code-point order) among
- *  the seated people `which` keeps. The assessment reports this person, reads a display without its own operator from
- *  this person's eye, and the operator's view takes these eyes when nothing is focused or selected. */
+/** The scene's first seated person: the one in the first seat in the room's order (the order its parts were added, as
+ *  the object list shows it; a view lists the seated in their seats' order), among the seated people `which` keeps. The
+ *  assessment reports this person, reads a display without its own operator from this person's eye, and the operator's
+ *  view takes these eyes when nothing is focused or selected. */
 export const firstSeated = (people: readonly RoomPerson[], which: (p: RoomPerson) => boolean = () => true) =>
-  people.reduce<RoomPerson | undefined>((first, p) => p.seat !== undefined && which(p) && (!first || p.id < first.id) ? p : first, undefined);
+  people.find(p => p.seat !== undefined && which(p));
 /** The exact builds a scene depends on: its assets', and those whose person packages draw its standing people and its
  *  people on chairs. */
 export function sceneReleases(assets: readonly { release: string }[], people: readonly RoomPerson[] = []): string[] {

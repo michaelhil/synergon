@@ -57,7 +57,7 @@ export const runView = (scene:SceneDoc,catalog:Pick<RoomCatalog,"editions">):Sce
   view(scene,pin=>{ const r=catalog.editions.open(pin); return "release" in r ? r.release.build : undefined; });
 export function bindScene(scene:SceneView,catalog:RoomCatalog):Binding[] {
   // a station's own display is read from its own seated person; any other display from the scene's first seated person
-  // (firstSeated: the lowest id; a person in a task chair is not such a reader: this measurement solves the operating
+  // (firstSeated: the first seat in the room's order; a person in a task chair is not such a reader: this measurement solves the operating
   // posture of a station's seat)
   const first = firstSeated(scene.people,p=>!p.sit), eye = first ? {part:first.seat!,member:"eye"} : null;
   const bindings:Binding[] = [];

@@ -2837,9 +2837,10 @@ go; then `bun run deploy --stored --copy-removed`.
 
 - **Undo history:** `scene.reset` is recorded under the key `poses` again, as before step 5; its parts are the entry's
   keys ([remote commands](80-reference/remote-commands.md)).
-- **The screening's person:** `assessment.run` reports the population and posture of the first seated person by id (the
-  lowest), and a display without its own operator is read from the eye of the first operator seated at a station, by
-  id; the operator's eye view takes the same person when nothing is focused. No stored or listed order changes them.
+- **The screening's person:** `assessment.run` reports the population and posture of the person in the first seat in the
+  room's order (the order the parts were added, as the object list shows it), and a display without its own operator is
+  read from the eye of the operator at the first station in that order; the operator's eye view takes the same person
+  when nothing is focused.
 - **Comparing versions** reports room places, as `state` gives them: an asset's room `x`, `y` and `yaw` (a moved
   workstation shows as its desk's and seat's places), a person's `seat` and `sit` or `stand`; no stored `at`
   ([portable projects](50-implementation/portable-projects.md)).
