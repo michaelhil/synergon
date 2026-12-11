@@ -1352,7 +1352,7 @@ function simulationStart(draft: SceneDoc, v: SceneView, catalog: RoomCatalog, c:
 type Args = {
   allowAssumed?: boolean; part: string; member: string; x?: number; y?: number; yaw?: number; label?: string; release: string;
   values:Record<string,JointValue|null>; pose?: Record<string, JointValue>; value: JointValue | null; aims?: AimPatch;
-  person?: string; seat?: string; stand?: { x?: number; y?: number; heading?: number }; door?: string;
+  person?: string; seat?: string; stand?: { x?: number; y?: number; heading?: number }; door?: string; edition: string;
   version?: number; from: RoomRef; to: RoomRef; query?: string;
 };
 
@@ -1612,6 +1612,12 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     case "layer.list": return reply(layerList(scene, catalog, wire.args as LayerArgs));
     case "design.list": return reply(designList(scene, catalog, a.part));
     case "measure.distance": return reply(distance(located(scene, catalog, a.from), located(scene, catalog, a.to)));
+    // the build a new use of an edition would take in this scene: the locked one when the lock holds the edition, else the
+    // current one (DESIGN-v7 m9), the rule parts.add and workstation.add place by
+    case "library.for": {
+      const use = useOf(record.doc, catalog, a.edition), r = use.build;
+      return reply({ edition: use.pin.id, build: r.id, version: r.version, label: r.label, locked: record.doc.lock.some(p => p.id === use.pin.id) });
+    }
     case "measure.clearance": {
       // to the named door; without one, to every door, the nearest door's result first (DESIGN-v6 section 5)
       const doors = scene.openings.filter(o => o.kind === "door"), named = a.door === undefined ? doors : doors.filter(o => o.id === a.door);
@@ -1894,7 +1900,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     checkTree(draft, catalog);
     result = { part: bare(dv().byId.get(id)!), build: r.id };
   } else if (wire.id === "workstation.add") {
-    const W = wire.args as { part?: string; desk?: string; seat?: string; label?: string; x: number; y: number; yaw?: number };
+    const W = wire.args as { part?: string; desk?: string; seat?: string; label?: string; x?: number; y?: number; yaw?: number };
     const deskGiven = W.desk ?? operatorDesk(catalog, true)?.id;
     const seatGiven = W.seat ?? plainChair(catalog)?.id;
     if (!deskGiven || !seatGiven) throw new RoomError("missing_release", "This installation has no " + (!deskGiven ? "desk with a front edge (" + EDGE + ")" : "seat") + " for a workstation.", "Install one, or place assets one by one with parts.add.");
@@ -1910,11 +1916,21 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     // the desk at the workstation's origin; the seat's swivel axis [workstation] seat_setback behind the desk's front edge,
     // facing the desk: a desk's x axis points from its user to its screens, so behind is -x
     const edge = catalog.point({ id: deskId, label: "", release: desk.build.id, x: 0, y: 0, yaw: 0, pose: {} }, EDGE);
+    const seatAt: [number, number] = [clean(edge[0] - SCENE_NUMBERS.workstation.seat_setback), clean(edge[1])];
+    // without x and y, a free place for the desk and its seat together: the box around both footprints in the workstation's
+    // frame, placed as one asset would be (freePlace); a given x, y or yaw is kept
+    let spot = W.x !== undefined && W.y !== undefined ? { x: W.x, y: W.y, yaw: W.yaw ?? 0 } : null;
+    if (!spot) {
+      const d = desk.build.footprint, s = seat.build.footprint;
+      const box = { min: [Math.min(d.min[0], s.min[0] + seatAt[0]), Math.min(d.min[1], s.min[1] + seatAt[1])], max: [Math.max(d.max[0], s.max[0] + seatAt[0]), Math.max(d.max[1], s.max[1] + seatAt[1])] };
+      spot = freePlace(dv(), catalog, { ...desk.build, footprint: box as typeof d }, { x: W.x, y: W.y, yaw: W.yaw });
+      if (!spot) throw new RoomError("no_free_place", "The room has no free place for " + label + ".", "Give x and y to place it all the same, move or remove something, or enlarge the room with room.set.");
+    }
     const index = Object.keys(draft.parts).length;
     before = keys.map(k => ({ key: k, part: null, index }));
-    draft.parts[id] = { kind: "workstation", label, at: { pos: [W.x, W.y, 0], turn: W.yaw ?? 0 }, parts: {
+    draft.parts[id] = { kind: "workstation", label, at: { pos: [spot.x, spot.y, 0], turn: spot.yaw }, parts: {
       [deskId]: { is: desk.pin.id, label: desk.build.label, at: { pos: [0, 0, 0], frame: FLOOR }, pose: {} },
-      [seatId]: { is: seat.pin.id, label: "Chair, " + label, at: { pos: [clean(edge[0] - SCENE_NUMBERS.workstation.seat_setback), clean(edge[1]), 0], frame: FLOOR }, pose: {} },
+      [seatId]: { is: seat.pin.id, label: "Chair, " + label, at: { pos: [seatAt[0], seatAt[1], 0], frame: FLOOR }, pose: {} },
     } } satisfies WorkstationPart;
     lock = lockAfter(draft, [desk.pin, seat.pin]);
     checkTree(draft, catalog);

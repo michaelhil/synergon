@@ -23,6 +23,8 @@ export interface RoomRules {
   outline_points: [number, number]; outline_side: number;
 }
 export const ROOM_RULES = (stripRuntime(raw) as { room: RoomRules }).room;
+/** The width of a door or window added on a wall without one given: as a new empty scene's ([empty_room] door, window). */
+export const NEW_OPENING = (({ door, window }) => ({ door: door[1], window: window[1] }))((stripRuntime(raw) as { empty_room: { door: [number, number]; window: [number, number] } }).empty_room);
 export const OUTLINE_LIMITS = { points: ROOM_RULES.outline_points, side: ROOM_RULES.outline_side, snap: 1e-6 } as const;
 const COMPASS = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"];
 

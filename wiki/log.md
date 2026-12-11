@@ -2802,3 +2802,17 @@ go; then `bun run deploy --stored --copy-removed`.
   every opening; the screening binds each door's threshold (`door/<door id>`); design has one decision per opening, by
   its id ([remote commands](80-reference/remote-commands.md), [room layout](50-implementation/room-layout.md)).
 - The saved screening fixture was written again for the new binding names; every number is the same.
+
+## 2026-12-11 · Component library step 5: the scene page reads rooms made of parts (on the branch, not released)
+
+- **Add object offers a workstation** (a desk and its seat as one part, placed at a free place for both:
+  `workstation.add` without x and y), and each release row names the version this scene would place. **`library.for`**
+  answers the same for agents: the build a new part of an edition takes in the scene, the locked one when the scene
+  already stands on the edition ([remote commands](80-reference/remote-commands.md)).
+- **The object list nests** a workstation's desk and seat under it and a seat's person under the seat. **Dragging** a
+  desk or seat of a workstation in the plan moves the whole workstation; the panel's fields move that part alone. The
+  panel shows a turn wrapped to −180° to 180°.
+- **Walls, doors and windows** in the room's panel: the thickness of every wall at once and of each wall with openings,
+  each door and window with its place from the wall's left end seen from inside, its width, height and sill; what is not
+  set reads "by rule", with a way back to the rule; **Add door** and **Add window** on a chosen wall; any opening can be
+  removed but the last door ([room layout](50-implementation/room-layout.md)).

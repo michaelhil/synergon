@@ -16,6 +16,8 @@ import type { AssetPart, WorkstationPart } from "../shared/scene.ts";
 import runtimeScene from "../assets/manikin/params/runtime-scene.toml";
 import { windowOf } from "../shared/scene-view.ts";
 import { viewOf } from "./test-stored.ts";
+import { footprint } from "../shared/room-geometry.ts";
+import { insideRoom } from "../shared/room-shape.ts";
 
 type Library = Awaited<ReturnType<typeof loadRoomLibrary>>;
 const root = mkdtempSync(join(tmpdir(), "scene-commands-"));
@@ -50,6 +52,17 @@ describe("a workstation: a desk and its seat as one part", () => {
     expect(seat.yaw).toBe(desk.yaw);
     const undone = run(r, "undo").record;
     expect([id in undone.doc.parts, v(undone).assets, undone.doc.lock]).toEqual([false, [], []]);
+  });
+  test("without x and y it goes to a free place for the desk and its seat together, in the room and clear of every door", () => {
+    let r = run(empty(), "workstation.add", { part: "w1" }).record;
+    for (let k = 2; k <= 3; k++) r = run(r, "workstation.add", { part: "w" + k }).record;
+    const placed = v(r).assets, plan = (a: AssetPlace) => footprint(a, library.catalog.releases.find(x => x.id === a.release)!).vertices;
+    expect(placed.length).toBe(6);
+    for (const a of placed) for (const [x, y] of plan(a)) expect(insideRoom(v(r).room, x, y, 1e-6)).toBe(true);
+    // no two workstations' desks and seats overlap: their boxes are apart along some axis of one of them
+    const ws = (k: number) => placed.filter(a => a.path[0] === "w" + k).flatMap(plan);
+    for (const [p, q] of [[1, 2], [1, 3], [2, 3]] as const) expect(Math.max(...ws(p).map(c => c[0])) <= Math.min(...ws(q).map(c => c[0])) + 1e-9 || Math.max(...ws(q).map(c => c[0])) <= Math.min(...ws(p).map(c => c[0])) + 1e-9
+      || Math.max(...ws(p).map(c => c[1])) <= Math.min(...ws(q).map(c => c[1])) + 1e-9 || Math.max(...ws(q).map(c => c[1])) <= Math.min(...ws(p).map(c => c[1])) + 1e-9).toBe(true);
   });
   test("moves with all it holds; its assets move in room coordinates; its last asset takes it along, as one entry, and undo brings both", () => {
     let r = run(empty(), "workstation.add", { x: 4, y: 3, yaw: 90, part: "ws" }).record;
@@ -109,6 +122,10 @@ describe("the lock through edits", () => {
     }
     // in a scene that does not stand on it, the earlier pin means the edition's current build
     expect(run(empty(), "parts.add", { release: old.pin, x: 3, y: 3 }).result.build).toBe(desk.id);
+    // library.for answers the same rule, read only: the locked build here, the current one where the lock lacks the edition
+    expect(run(r, "library.for", { edition: editionOf(desk.id) }).result).toMatchObject({ edition: editionOf(desk.id), build: old.pin, locked: true });
+    expect(run(empty(), "library.for", { edition: old.pin }).result).toMatchObject({ build: desk.id, locked: false });
+    expect(run(r, "library.for", { edition: editionOf(desk.id) }).record).toBe(r);
   });
   test("undo restores what the history carried, and refuses when that release does not open here", () => {
     const chair = pick("task-chair");

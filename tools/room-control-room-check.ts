@@ -3,7 +3,9 @@
 // person is drawn, the supervisor and the two desk operators seated in task chairs (the chair binding; probed); turning
 // their chairs a little and back leaves every joint of everybody as it was, the fingers too; the plan draws the eight walls with the doorway open in the rear wall, two door leaves and no window;
 // the 3D view builds one wall per side of the outline and cuts away those toward the camera; the room panel offers the
-// doorway on its wall and no window; a width typed in the panel scales the outline and the walls are rebuilt.
+// doorway on its wall and no window; a width typed in the panel scales the outline and the walls are rebuilt. The object list
+// nests each workstation's desk and chair and the person in the chair; a door added in the panel is drawn with its own swing;
+// a drag of a chair in the plan moves its workstation, desk and chair together (step 5, pieces F and G).
 import { strict as assert } from "node:assert";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +14,7 @@ import { Browser, type Page } from "./render.ts";
 import { serveRoom } from "./room-serve.ts";
 import { readScene } from "./scene-read.ts";
 import { windowOf } from "../shared/scene-view.ts";
+import type { WorkstationPart } from "../shared/scene.ts";
 
 const temp = mkdtempSync(join(tmpdir(), "synergon-control-room-"));
 const service = await serveRoom({ port: 0, dataDir: temp }), site = service.url.origin;
@@ -20,6 +23,7 @@ async function wait(page: Page, test: string, ms = 120_000) {
   const t0 = Date.now();
   for (;;) { if (await page.evaluate(test).catch(() => false)) return; if (Date.now() - t0 > ms) throw new Error("Failed waiting for " + test + "; " + page.errors.slice(0, 3).join(" | ")); await Bun.sleep(100); }
 }
+const mouse = (page: Page, type: string, x: number, y: number, buttons = 1) => page.call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
 const post = async (path: string, body: object) => (await fetch(site + path, { method: "POST", headers: { "content-type": "application/json", "x-synergon": "1", origin: site }, body: JSON.stringify(body) })).json() as Promise<any>;
 try {
   const { scene } = await post("/api/projects/command", { id: "demo.open", args: {} });
@@ -94,7 +98,28 @@ try {
   await page.evaluate("[...document.querySelectorAll('.rm-object-row, .rm-row, button')].find(b => b.textContent.trim().startsWith('Room envelope'))?.click()");
   await wait(page, "[...document.querySelectorAll('.rm-help')].some(p => p.textContent.includes('8 walls'))", 20_000);
   const panel = await page.evaluate("document.querySelector('.rm-panel, aside, #panel, body').innerText") as string;
-  assert(/Doorway/.test(panel) && !/\bWindow\b/.test(panel), "the panel offers the doorway and no window");
+  assert(/Walls, doors and windows/i.test(panel) && /\bDoor 1\b/.test(panel) && !/\bWindow 1\b/.test(panel), "the panel offers the door on its wall and no window: " + panel.slice(0, 600));
+  // the object list nests: the workstation, its desk and chair under it, the person in the chair under the chair
+  const nested = await page.evaluate(`[...document.querySelectorAll('.rm-object-list')][0].innerText`) as string;
+  assert(/Workstation A\s+Operator desk A\s+Chair, desk A\s+Operator D/.test(nested), "the object list nests workstation A: " + nested.slice(0, 300));
+  // a second door, added in the panel on wall-4 (the front wall): drawn with its own swing, listed in the panel
+  await page.evaluate(`(() => { const s = [...document.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === 'wall-4')); s.value = 'wall-4'; s.dispatchEvent(new Event('change')); [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add door').click(); })()`);
+  await wait(page, "document.querySelectorAll('.rv-plan .rv-swing').length === 3", 20_000);
+  const two = await read();
+  assert.deepEqual(two.view.openings.map((o: { id: string; wall: { id: string } }) => [o.id, o.wall.id]), [["door-1", "wall-0"], ["door-2", "wall-4"]], "the new door is door-2 on wall-4");
+  await wait(page, "/\\bDoor 2\\b/.test(document.body.innerText)", 20_000);
+  // a drag of chair A in the plan moves workstation A: desk and chair keep their places in it
+  const ws = (v: any) => ["desk-a", "chair-a"].map(id => v.assets.find((a: { id: string }) => a.id === id)) as { x: number; y: number }[];
+  const [desk0, chair0] = ws(two.view);
+  const box = await page.evaluate(`(() => { const r = document.querySelector('.rv-plan [data-instance="chair-a"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`) as { x: number; y: number };
+  await mouse(page, "mousePressed", box.x, box.y);
+  for (let k = 1; k <= 10; k++) { await mouse(page, "mouseMoved", box.x + 4 * k, box.y); await Bun.sleep(16); }
+  await mouse(page, "mouseReleased", box.x + 40, box.y, 0);
+  for (let n = 0; ; n++) { const now = await read(); if (ws(now.view)[0]!.x !== desk0!.x) break; assert(n < 100, "the drag of chair A moved nothing"); await Bun.sleep(100); }
+  const moved = await read(), [desk1, chair1] = ws(moved.view);
+  assert(desk1!.x - desk0!.x > 0.1 && Math.abs(desk1!.y - desk0!.y) < 1e-6, "the desk moved east with its chair");
+  assert(Math.abs((chair1!.x - desk1!.x) - (chair0!.x - desk0!.x)) < 1e-6 && Math.abs((chair1!.y - desk1!.y) - (chair0!.y - desk0!.y)) < 1e-6, "the chair kept its place at the desk");
+  assert.deepEqual((moved.doc.parts["workstation-a"] as WorkstationPart).parts["chair-a"]!.at, (two.doc.parts["workstation-a"] as WorkstationPart).parts["chair-a"]!.at, "the chair's place in its workstation is unchanged");
   // a wider room: the outline follows its box, the walls are rebuilt
   const wider = await post("/api/scenes/" + scene + "/command", { id: "room.set", args: { width: 14.2 } });
   assert.equal(wider.ok ?? true, true, JSON.stringify(wider).slice(0, 300));
@@ -108,7 +133,7 @@ try {
   assert(/Looks at/.test(card) && /Right hand/.test(card) && /Stand up beside the chair/.test(card) && !/joystick|pedal/i.test(card), "the panel of a person on a chair: gaze, hands, stand up; no joystick or pedal");
   const noise = page.errors.filter(e => !/favicon|ERR_|net::/i.test(e));
   assert.deepEqual(noise.slice(0, 3), [], "the page logged errors or warnings");
-  console.log(`the control-room demo: ${people.length} people drawn (three seated in task chairs at desks: no skin inside a part of a desk or chair beyond the cushion's and backrest's designed sink, feet on the floor, hands at the keyboard; every joint as it was after four turns of the chairs and back), eight walls in 3D (${built.shown} drawn, the others cut away), ${built.lampShadows} of ${built.lampSpots} lamps with a shadow of their own, the plan's nine wall parts and double door, the panel's doorway and no window, a wider room scales the outline, no error or warning on the page`);
+  console.log(`the control-room demo: ${people.length} people drawn (three seated in task chairs at desks: no skin inside a part of a desk or chair beyond the cushion's and backrest's designed sink, feet on the floor, hands at the keyboard; every joint as it was after four turns of the chairs and back), eight walls in 3D (${built.shown} drawn, the others cut away), ${built.lampShadows} of ${built.lampSpots} lamps with a shadow of their own, the plan's nine wall parts and double door, the panel's door and no window, the object list nested, a door added in the panel drawn with its swing, a chair dragged moves its workstation, a wider room scales the outline, no error or warning on the page`);
 } finally {
   await browser.close(); service.close(); rmSync(temp, { recursive: true, force: true });
 }

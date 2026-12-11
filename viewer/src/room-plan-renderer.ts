@@ -1,7 +1,7 @@
 // A dimensioned, north-up floor drawing in CSS pixels. Its geometry is in room metres.
 import { openingLabel, roomArea, roomOutline, shapeRuns, type OpeningSpan } from "../../shared/room-shape.ts";
 import { PERSON_SELECTION, roomPoint, seatedAt, type AssetPlace, type RoomPerson, type RoomPoint, type RoomRelease } from "../../shared/room.ts";
-import type { SceneView } from "../../shared/scene-view.ts";
+import type { SceneView, ViewAsset } from "../../shared/scene-view.ts";
 import type { PlanCamera } from "./room-camera-state.ts";
 import type { PlacedAsset } from "./room-assets-renderer.ts";
 import type { JointValue } from "../../shared/pose.ts";
@@ -63,7 +63,7 @@ export interface Drawing {
   /** Design mode, while it is on. */
   design?: DesignShown | null;
 }
-type Gesture = { pointer: number; start: Point; local: Point; pan: Point; moved: boolean; rotate: boolean; object?: AssetPlace; member?: string; person?: RoomPerson };
+type Gesture = { pointer: number; start: Point; local: Point; pan: Point; moved: boolean; rotate: boolean; object?: ViewAsset; member?: string; person?: RoomPerson };
 
 let diagramIndex = 0;
 export class RoomPlan {
@@ -78,6 +78,8 @@ export class RoomPlan {
   private pan: Point = [0, 0];
   private gesture: Gesture | null = null;
   private preview: AssetPlace | null = null;
+  /** The dragged asset's preview and, for a part of a workstation, the rest of the workstation moved with it. */
+  private moving = new Map<string, AssetPlace>();
   private personPreview: { id: string; x: number; y: number } | null = null;
 
   constructor(host: HTMLElement, private callbacks: RoomViewCallbacks) {
@@ -143,7 +145,7 @@ export class RoomPlan {
   }
   cancel = () => {
     if (this.gesture && this.svg.hasPointerCapture(this.gesture.pointer)) this.svg.releasePointerCapture(this.gesture.pointer);
-    this.gesture = null; this.preview = null; this.personPreview = null; this.svg.classList.remove("rv-dragging"); this.paint();
+    this.gesture = null; this.preview = null; this.moving.clear(); this.personPreview = null; this.svg.classList.remove("rv-dragging"); this.paint();
   };
 
   private local([x, y]: Point): Point { return [(x - this.origin[0]) / this.scale, (this.origin[1] - y) / this.scale]; }
@@ -180,6 +182,11 @@ export class RoomPlan {
         const yaw = ((Math.round((i.yaw + delta * 180 / Math.PI) / step) * step) % 360 + 360) % 360;
         this.preview = { ...i, yaw };
       } else this.preview = { ...i, x: meter(i.x + px - g.local[0]), y: meter(i.y + py - g.local[1]) };
+      // a part of a workstation moves the workstation (the app sends the workstation's place): the rest of it follows
+      // by the same turn about the dragged part and the same shift
+      const q = this.preview, top = i.path.length > 1 ? i.path[0] : undefined, d = q.yaw - i.yaw, r = d * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+      this.moving = new Map(this.drawing!.scene.assets.filter(a => a.id === i.id || (top !== undefined && a.path[0] === top)).map(a => [a.id, a.id === i.id ? q :
+        { ...a, x: q.x + c * (a.x - i.x) - s * (a.y - i.y), y: q.y + s * (a.x - i.x) + c * (a.y - i.y), yaw: a.yaw + d }]));
     }
     this.paint();
   };
@@ -311,7 +318,7 @@ export class RoomPlan {
         label([mid[0],mid[1]+12], Math.round(roomArea(room)*100)/100 + " m²", "rv-area"));
     }
     const labels = element("g"), handles = element("g");
-    const assets = scene.assets.map(i => i.id === this.preview?.id ? this.preview : i);
+    const assets = scene.assets.map(i => this.moving.get(i.id) ?? i);
     for (const i of assets) {
       const rel = releases.find(r => r.id === i.release);
       if (!rel || !shownRelease(rel, this.drawing.layers)) continue;

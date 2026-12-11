@@ -53,6 +53,13 @@
 .rm-object-row .rm-icon { color: #67766a; width: 17px; height: 17px; }
 .rm-button.rm-object-row[aria-pressed=true] { background: var(--rm-tint); color: #135649; font-weight: 600; }
 .rm-button.rm-object-row[aria-pressed=true] .rm-icon { color: var(--rm-accent); }
+/* a workstation's desk and seat under it, a seat's person under the seat (the object list nests as the scene holds them) */
+.rm-object-group { display: flex; align-items: center; gap: 8px; padding: 6px 9px 2px; font-size: 12px; font-weight: 600; color: #4d5c51; }
+.rm-object-group .rm-icon { color: #67766a; width: 15px; height: 15px; }
+.rm-object-group > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rm-button.rm-object-row.rm-object-nested { padding-left: 25px; }
+.rm-button.rm-object-row.rm-object-nested2 { padding-left: 41px; }
+.rm-opening-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
 .rm-selected-dot, .rm-connected::before { width: 6px; height: 6px; border-radius: 50%; background: var(--rm-accent); flex: none; }
 .rm-field { display: grid; gap: 5px; min-width: 0; }
 .rm-field-label, .rm-endpoint legend { color: #516358; font-size: 11px; font-weight: 550; }
