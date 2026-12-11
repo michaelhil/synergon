@@ -33,6 +33,7 @@ release() {
   REV=$2 SRV=$3 MORE=${4:-"{}"} bun -e '
     const v = JSON.parse(await Bun.file(process.argv[1]).text());
     v.revision = process.env.REV; v.dirty = false; v.short = "test " + process.env.REV;
+    delete v.wipe; // these stand-ins test the switch back, not the wipe (its own test: tools/deploy-tests/wipe-checks.ts)
     if (process.env.SRV !== "1") delete v.server;
     // today'"'"'s form (the live release before rooms were made of parts): no command list, the flat format word
     else if (JSON.parse(process.env.MORE).today) { delete v.server.commands; v.server.format = "synergon-room/2"; }
