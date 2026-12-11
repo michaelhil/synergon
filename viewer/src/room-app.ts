@@ -112,6 +112,9 @@ export async function startRoomApp() {
     editor(scene, releases, { workspace: where.workspace, project: where.project, scene: { id: scene.id, name: scene.name } }, isPublic, demo, where.readOnly);
   } catch (error) {
     if (id && error instanceof RoomApiError && [400, 404].includes(error.status)) {
+      // One address for a workspace, project or scene: an id that is not a scene asks the server which scene it opens.
+      const opens = await request<{ opens: { scene: { id: string } } }>(API + '/projects/command', { id: 'link.for', args: { id } }).then(r => r.opens.scene.id, () => '');
+      if (opens && opens !== id) { location.replace(sceneURL(opens)); return; }
       forgetScene(id);
       page('This scene no longer exists.', h('p', 'rm-help rm-start-text', 'Its link may be mistyped, or the scene was removed.'), startButton('Open demo', link('Homepage', '/', 'rm-link')));
       return;

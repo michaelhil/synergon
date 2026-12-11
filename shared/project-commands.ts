@@ -26,6 +26,12 @@ export const projectCommands = [
     { name: text, template },
   ),
   command("workspace.rename", "Rename a workspace.", { workspace: uuid, name: text }, ["workspace", "name"]),
+  command(
+    "link.for",
+    "The shareable address of a workspace, project or scene by its ID: {url, kind, name, opens}. Opening /workspaces/{id} lands in that scene, or in the most recently changed scene of that project or workspace; opens names where.",
+    { id: uuid },
+    ["id"],
+  ),
   command("list", "List projects with their workspace and folder.", {}),
   command(
     "open",

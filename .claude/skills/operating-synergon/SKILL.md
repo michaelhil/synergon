@@ -28,7 +28,7 @@ description: >-
 
 1. Read `/llms.txt` on the installation (locally `http://127.0.0.1:4173/llms.txt`, publicly
    `https://synergon.mightwork.ai/llms.txt`). It is written for agents and is the source of truth for paths.
-2. A link `/workspaces/<id>` names the scene. Otherwise `GET /api/workspaces` → `GET /api/workspaces/<id>` gives
+2. A link `/workspaces/<id>` names a workspace, project or scene (`link.for` or `bun run rig link <id>` makes one, to send to partners; a workspace or project opens its most recently changed scene). Otherwise `GET /api/workspaces` → `GET /api/workspaces/<id>` gives
    projects and scenes. On the public sandbox only the shared workspace is listed: ask the owner for the link.
 3. `GET /api/scenes/<id>/meta` confirms the scene's name, workspace and project. Say which scene you changed (its link).
 

@@ -1,6 +1,6 @@
 import { testEditions } from "./test-editions.ts";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NO_EDITIONS, type RoomCatalog, type RoomRelease } from "../shared/room.ts";
@@ -338,5 +338,25 @@ describe("the catalogue", () => {
     const api = createRoomApi({ dataDir: dir, catalog: { ...catalog, editions: { ...catalog.editions, digests: b => b === station.id ? ["e".repeat(64)] : [] } } }); servers.push(api);
     const { releases } = await (await api.fetch(new Request("http://localhost/api/catalog"))).json() as { releases: RoomRelease[] };
     expect(releases.map(r => [r.id, r.releases ?? null])).toEqual([[station.id, ["e".repeat(64)]], [display.id, null], [wide.id, null], [wall.id, null]]);
+  });
+});
+
+describe("link.for: one address for a workspace, project or scene", () => {
+  test("each kind resolves to a scene; the newest scene wins; an unknown id is refused; the answer carries the absolute address", async () => {
+    const { post, dir } = setup();
+    const made = await (await post("projects/command", { id: "workspace.create", args: { name: "Partners" } })).json() as { workspace: string; project: string; scene: string };
+    const link = (id: string) => post("projects/command", { id: "link.for", args: { id } });
+    const scene = await (await link(made.scene)).json() as any;
+    expect(scene).toMatchObject({ kind: "scene", url: "http://localhost/workspaces/" + made.scene, opens: { scene: { id: made.scene }, project: { id: made.project }, workspace: { id: made.workspace, name: "Partners" } } });
+    const newer = (await (await post("projects/command", { id: "project.scene", args: { project: made.project, name: "Option B", template: "empty" } })).json() as any).scene as string;
+    const find = (d: string): string | undefined => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) { const r = find(p); if (r) return r; } else if (e.name === newer + ".json") return p; } };
+    const stored = find(dir)!, later = new Date(Date.now() + 60_000);
+    expect(stored).toBeTruthy();
+    utimesSync(stored, later, later);
+    for (const [id, kind] of [[made.project, "project"], [made.workspace, "workspace"]]) {
+      const r = await (await link(id)).json() as any;
+      expect([r.kind, r.opens.scene.id, r.url]).toEqual([kind, newer, "http://localhost/workspaces/" + id]);
+    }
+    expect((await link("11111111-1111-4111-8111-111111111111")).status).toBe(404);
   });
 });

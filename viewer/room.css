@@ -269,6 +269,7 @@
 .hy-editor .hy-item[aria-current] {font-weight:600;color:#214f40}
 .hy-editor .hy-item .rm-icon {width:15px;height:15px;color:var(--rm-accent)}
 .hy-editor .hy-action {color:var(--rm-accent)}
+.hy-link-field {font:inherit;width:100%;box-sizing:border-box;user-select:all}
 .hy-editor .hy-divider {border-top:1px solid var(--rm-faint);margin:4px 2px}
 .hy-editor .hy-note {padding:7px 8px;color:var(--rm-muted);font-size:12px}
 

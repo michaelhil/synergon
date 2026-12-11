@@ -11,6 +11,7 @@ tags: [reference, agents, mcp, commands, discovery]
 ## TL;DR
 
 - Start at `/llms.txt`, the guide written for agents. It describes the hierarchy Workspace → Project → Scene and every path below.
+- A shareable link: `link.for {id}` (project command, or `bun run rig link <id>`) of a workspace, project or scene id gives `{url,kind,name,opens}`; `/workspaces/{id}` lands in that scene, or in the most recently changed scene of the project or workspace.
 - A scene opens at `/workspaces/{scene}`; its commands go to `POST /api/scenes/{scene}/command` or the MCP endpoint `/api/scenes/{scene}/mcp`.
 - Workspaces, projects and scenes are created and renamed through `POST /api/projects/command` (MCP: `/api/projects/mcp`).
 - Act by ID; names repeat. Check `ok` on every scene command reply; a project command reply has `ok: false` only when refused. An edit returns the `recorded` number that undoes it.

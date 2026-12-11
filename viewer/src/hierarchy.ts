@@ -6,7 +6,7 @@
 import { h, link } from './dom.ts';
 import { ask } from './dialog.ts';
 import { icon } from './room-controls.ts';
-import { API, PUBLIC_ROOM, publicSite, sceneURL } from './room-paths.ts';
+import { API, linkURL, PUBLIC_ROOM, publicSite, sceneURL } from './room-paths.ts';
 
 export interface Named { id: string; name: string }
 export interface Tree extends Named { projects: (Named & { scenes: Named[] })[] }
@@ -170,10 +170,25 @@ export function hierarchy(o: { place: 'home' | 'editor'; here?: Place; renamed?:
     const b = h('button', 'hy-item hy-action', plus ? icon('plus') : null, h('span', null, label));
     b.type = 'button'; b.onclick = run; return b;
   }
+  /** "Copy link to this …": the universal address /workspaces/{id}, which lands a partner in that scene (room-paths.ts). When the
+   *  clipboard is refused, the address shows in a selectable field instead. */
+  function copyLink(m: typeof menus[number], target: Named) {
+    const word = WORDS[m.level].one.toLowerCase(), text = 'Copy link to this ' + word, url = linkURL(target.id);
+    const b = act(text, () => {
+      void Promise.resolve().then(() => navigator.clipboard.writeText(url)).then(() => { label.textContent = 'Link copied'; setTimeout(() => { label.textContent = text; }, 1600); }, () => {
+        const field = h('input', 'hy-item hy-link-field'); field.value = url; field.readOnly = true; field.setAttribute('aria-label', 'Link to this ' + word);
+        b.replaceWith(field); field.focus(); field.select();
+      });
+    });
+    const label = b.querySelector('span')!;
+    b.title = url;
+    return b;
+  }
   function render(m: typeof menus[number], entries: Named[] | null, error?: string) {
     const w = WORDS[m.level], picked = chosen(m.level), orphan = m.level === 'scene' && !project;
     // The demo takes no new projects or scenes and keeps its names; a new workspace is always possible.
     const actions: HTMLElement[] = orphan || (demo() && m.level !== 'workspace') ? [] : [act('New ' + w.one.toLowerCase(), () => void create(m), true)];
+    if (picked && !demo()) actions.push(copyLink(m, picked));
     if (picked && editor && !demo()) actions.push(act('Rename ' + w.one.toLowerCase() + '…', () => rename(m, picked)));
     if (m.level === 'project' && project && local && !demo()) actions.push(link('Project details…', '/projects/' + encodeURIComponent(project.id), 'hy-item hy-action'));
     const body = error ? [note(error)] : !entries ? [note('Loading…')]

@@ -3005,3 +3005,9 @@ configuration photo B shows; where it was taken) were wrong and were caught by t
 owner's word ("add people, then release, push and deploy. Keep the current default demo room, and put this room under
 workspace Michael and project RemoteRig") an operator was seated at each rig, the work released, and the scene made on
 the public site in workspace Michael, project RemoteRig; the default demo room is unchanged.
+
+## 2026-12-11 · One link for a workspace, project or scene
+
+- `/workspaces/{id}` now takes a workspace or project id as well as a scene id, and opens the most recently changed scene;
+  "Copy link to this …" in each breadcrumb menu; `link.for` and `bun run rig link <id>` for agents. First built as `/open/{id}`,
+  changed to the existing address so that no web-server configuration changes (Caddy already serves `/workspaces/*`). See workspaces-projects-scenes.md, "Links".
