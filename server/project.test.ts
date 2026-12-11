@@ -413,6 +413,28 @@ test("export, then import into a new installation: the demo and the small room c
   }
 }, 60000);
 
+test("a room with two doors and two windows travels whole: every opening, on its wall, by its id, there and back", async () => {
+  const src = installation("openings-source", library);
+  const p: ProjectDetail = await src.run("create", { name: "Openings", sceneName: "Small room", template: "small" });
+  const pkg: ProjectPackage = await src.run("export", { project: p.id });
+  // a second door on the east wall and a second window on the west wall, beside the template's door-1 and window-1
+  const walls = (d: SceneDoc) => (d.parts.room as { parts: Record<string, WallPart> }).parts;
+  const doc = pkg.project.scenes[0]!;
+  (walls(doc)["wall-1"]!.parts ??= {})["door-2"] = { kind: "door", at: { pos: [0.4, 0, 0] }, width: 0.9 };
+  (walls(doc)["wall-3"]!.parts ??= {})["window-2"] = { kind: "window", at: { pos: [0.6, 0, 0] }, width: 1.2 };
+  const openings = (d: SceneDoc) => Object.entries(walls(d)).flatMap(([w, wall]) => Object.entries(wall.parts ?? {}).map(([id, o]) => w + "/" + id + ":" + o.kind)).sort();
+  expect(openings(doc)).toEqual(["wall-0/door-1:door", "wall-1/door-2:door", "wall-2/window-1:window", "wall-3/window-2:window"]);
+  const receiver = installation("openings-target", createRoomLibrary({ roles }));
+  const received: ProjectDetail = (await receiver.run("import", { package: pkg })).project;
+  const stored = (await receiver.room(received.scenes[0]!.id, "state")).scene as SceneDoc;
+  const bare = (d: SceneDoc) => ({ ...d, id: "", version: 0 });
+  expect(bare(stored)).toEqual(bare(doc));
+  // and out again from the receiving side: the same four openings, the same doc
+  const again: ProjectPackage = await receiver.run("export", { project: received.id });
+  expect(openings(again.project.scenes[0]!)).toEqual(openings(doc));
+  expect(bare(again.project.scenes[0]!)).toEqual(bare(doc));
+}, 60000);
+
 test("a package of another format is refused: synergon-project/1 as an earlier Synergon's", async () => {
   const src = installation("format-source", library), p = await src.run("create", { name: "Formats" });
   await src.room(p.scenes[0].id, "parts.add", { part: "screen", release: one });
