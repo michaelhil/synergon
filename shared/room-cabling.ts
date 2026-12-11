@@ -8,13 +8,12 @@
 // reads them from the scene's view (CablingScene). A cable waits, always saying why, for an end the package's ends()
 // finds fault with, or for a port its build has but cannot place in the room ("no place for the port", DESIGN-v6
 // section 3). Derived, never stored: everything else. The edits (layer.set, layer.connect) and the templates' planner work
-// on the same words (Cabling). CablingLayer below is the flat scene's block, TEMPORARY for the synergon-project/1
-// packages only (server/project-package.ts, server/scene-bridge.ts; E6 moves it to the package path).
+// on the same words (Cabling). A synergon-project/1 package's flat cabling block is server/project-flat.ts's alone.
 // Ports belong to the releases (RoomRelease.ports, D_ datums with a port table); a port with count n is addressed D_id#k.
 // Numbers: assets/manikin/params/runtime-cabling.toml. The cable types' words (name, system, installed or cord) are below.
 import raw from "../assets/manikin/params/runtime-cabling.toml";
 import { stripRuntime } from "./runtime-params.ts";
-import type { RoomInstance, RoomPoint, RoomPort, RoomRelease, RoomScene } from "./room.ts";
+import type { RoomInstance, RoomPoint, RoomPort, RoomRelease } from "./room.ts";
 import { PART_ID, type RoomPart, type SceneConnection, type TrayPart } from "./scene.ts";
 import { socket } from "./components/src/place.ts";
 
@@ -59,12 +58,6 @@ export type PortEnd = SceneConnection["a"];
  *  room's raised floor, the tray parts by id and the connections by id. */
 export interface Cabling { raised_floor?: { void: number }; trays: Record<string, TrayPart>; connections: Record<string, SceneConnection> }
 
-// TEMPORARY (until E6): the flat scene's cabling block, read and written only for synergon-project/1 packages
-// (cablingOf in server/project-package.ts; roomSceneOf and sceneDocOf in server/scene-bridge.ts).
-export interface CablingPath { kind: string; points: RoomPoint[]; section: [number, number]; carries: string[]; label?: string }
-export interface CablingLink { from: { instance: string; port: string }; to: { instance: string; port: string }; cable: string; via?: string[] }
-export interface CablingLayer { floor?: { void: number }; paths?: Record<string, CablingPath>; links?: Record<string, CablingLink> }
-
 export const CABLING_LIMITS = { bytes: 128 * 1024, trays: 64, connections: 400, points: 64, carries: 8 } as const;
 export const CABLING_PATTERNS = { tray: /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/, connection: /^W[0-9]{3,5}$/, way: /^[a-z][a-z0-9-]{0,31}$/, system: /^[a-z][a-z0-9]{0,15}$/,
   port: /^D_[A-Za-z0-9_]{1,78}(#[1-9][0-9]{0,2})?$/, part: PART_ID } as const;
@@ -76,16 +69,6 @@ const point = (x: unknown): x is RoomPoint => Array.isArray(x) && x.length === 3
 /** A label as one line: control characters, line breaks and invisible direction marks become spaces. A path's label with
  *  line breaks could forge whole lines of an agent's answer (data review S10, 2026-12-02). */
 export const oneLine = (label: string) => label.replace(/[\p{Cc}\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, " ").replace(/ {2,}/g, " ").trim();
-
-/** Lenient: the stored cabling block of a scene, or {} when there is none. A malformed block is null (kept in the scene,
- *  shown as a problem, never edited until replaced). */
-export function cablingOf(scene: Pick<RoomScene, "layers">): CablingLayer | null {
-  const block = scene.layers?.[CABLING];
-  if (block === undefined) return {};
-  if (!plain(block) || (block.paths !== undefined && !plain(block.paths)) || (block.links !== undefined && !plain(block.links))) return null;
-  try { if (new TextEncoder().encode(JSON.stringify(block)).length > CABLING_LIMITS.bytes) return null; } catch { return null; }
-  return block as CablingLayer;
-}
 
 /** Strict: every problem with the cabling a command would leave (Cabling: the raised floor, the trays, the connections):
  *  shape, ids, numbers, sizes, cable types, via ids. */

@@ -11,8 +11,9 @@ import { NO_EDITIONS, type RoomCatalog, type RoomRelease } from "../shared/room.
 import { contentShapeOk, LIVE, type SceneContent } from "../shared/room-content.ts";
 import { FLOOR, type SceneDoc } from "../shared/scene.ts";
 import { createRoomApi } from "./room-api.ts";
-import { flatOf, newRoom, parseRoom, recordOf, storedRecord, roomCommand, type RoomRecord } from "./room-model.ts";
+import { newRoom, parseRoom, recordOf, storedRecord, roomCommand, type RoomRecord } from "./room-model.ts";
 import { sceneShape } from "./project-package.ts";
+import { packageSceneOf } from "./project-flat.ts";
 
 function release(asset: string, member: string, station: boolean): RoomRelease {
   const digest = (station ? "a" : "b").repeat(64);
@@ -141,7 +142,7 @@ test("a scene with a malformed content block opens, edits and keeps the block; a
   expect((await at.room(ws, "undo")).undone).toBe(opened.version);
   expect("content" in (await at.state(ws))).toBe(false);
   // the project file's strict reader takes the scene as a package carries it (flat)
-  expect(() => sceneShape({ ...flatOf(opened, catalog.editions), content: malformed })).toThrow("Invalid live screen content");
+  expect(() => sceneShape({ ...packageSceneOf(opened, catalog.editions), content: malformed })).toThrow("Invalid live screen content");
 });
 
 test("export, import, named version, assessment save and replay of a scene with lighting and content", async () => {

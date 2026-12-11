@@ -5,9 +5,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRoomLibrary } from "./room-library.ts";
-import { cablingView, flatOf, newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
+import { cablingView, newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 import { viewOf } from "./test-stored.ts";
 import { sceneShape } from "./project-package.ts";
+import { packageSceneOf } from "./project-flat.ts";
 import { roomToolList } from "../shared/room-commands.ts";
 import type { RoomCatalog } from "../shared/room.ts";
 import type { TrayPart } from "../shared/scene.ts";
@@ -109,7 +110,7 @@ describe("editing", () => {
     expect(refused(r, "layer.set", { trays: { T9: null } })).toBe("unknown_tray");
     expect(refused(r, "layer.connect", { from: "station-a", via: ["T9"] })).toBe("unknown_tray");
     expect(refused(r, "layer.connect", { from: "station-a", carrier: "rope" })).toBe("unknown_cable_type");
-    expect(refused(r, "layer.set", { connections: { W011: { ...W011, a: { part: "nobody", port: "D_port_video#1" }, carrier: "video-hdmi" } } })).toBe("unknown_instance");
+    expect(refused(r, "layer.set", { connections: { W011: { ...W011, a: { part: "nobody", port: "D_port_video#1" }, carrier: "video-hdmi" } } })).toBe("unknown_part");
     // the words before the tree's are refused by the command's arguments
     expect(refused(r, "layer.set", { links: { W011: null } })).toBe("invalid_args");
     expect(refused(r, "layer.connect", { from: { part: "station-a", port: "nothing" } , to: "floor-box-2" })).toBe("unknown_port");
@@ -165,7 +166,7 @@ describe("storage, transfer and agents", () => {
     expect(() => parseRoom(JSON.stringify(stored), catalog.editions)).toThrow(expect.objectContaining({ code: "invalid_scene", message: expect.stringContaining(tray + ": points are 2 to") }));
   });
   test("a project transfer keeps the layers block and refuses a malformed one", () => {
-    const scene = flatOf(demo().doc, catalog.editions);   // a project's scene travels flat (TEMPORARY, the bridge)
+    const scene = packageSceneOf(demo().doc, catalog.editions);   // a project's scene travels flat (server/project-flat.ts)
     expect(sceneShape(structuredClone(scene)).layers).toEqual(scene.layers);
     expect(() => sceneShape({ ...structuredClone(scene), layers: { cabling: { links: 3 } } })).toThrow(/layers/);
   });

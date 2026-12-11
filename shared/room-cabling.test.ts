@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { RoomPoint, RoomPort, RoomRelease } from "./room.ts";
 import type { SceneConnection, TrayPart } from "./scene.ts";
-import { CABLING_RULES, cablingErrors, cablingOf, cableNumbers, nextCableId, planConnections, portOf, resolveCabling, type CablingScene, type CablingWorld } from "./room-cabling.ts";
+import { CABLING_RULES, cablingErrors, cableNumbers, nextCableId, planConnections, portOf, resolveCabling, type CablingScene, type CablingWorld } from "./room-cabling.ts";
 
 // A made-up room: a board on the west wall, a floor box, a device beside it, a second device far away.
 const port = (id: string, cls: string, dir: RoomPort["dir"], wiring: RoomPort["wiring"], extra: Partial<RoomPort> = {}): RoomPort =>
@@ -32,9 +32,7 @@ const TRAYS: Record<string, TrayPart> = {
 const end = (part: string, port: string) => ({ part, port });
 
 describe("reading and checking the cabling", () => {
-  test("lenient read of a /1 package's flat block: none is empty, a malformed block is null; a scene without cabling resolves to no connections", () => {
-    expect(cablingOf({})).toEqual({});
-    expect(cablingOf({ layers: { cabling: { paths: 3 } } })).toBeNull();
+  test("a scene without cabling resolves to no connections", () => {
     const v = resolveCabling(scene(), world(scene()));
     expect(v.connections).toEqual([]);
   });

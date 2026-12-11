@@ -8,8 +8,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRoomLibrary } from "./room-library.ts";
-import { flatOf, newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
+import { newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 import { sceneShape } from "./project-package.ts";
+import { packageSceneOf } from "./project-flat.ts";
 import { roomToolList } from "../shared/room-commands.ts";
 import { wallGaps } from "../shared/room-design.ts";
 import { roomWalls } from "../shared/room-shape.ts";
@@ -143,7 +144,7 @@ describe("design.set", () => {
   test("unknown decisions, objects and malformed arguments are refused", () => {
     const r = demo(), item = view(r).assets[0]!;
     expect(refused(r, "design.set", { object: item.id, decisions: ["colour"], to: "confirmed" })).toBe("unknown_decision");
-    expect(refused(r, "design.set", { object: "no such desk", to: "confirmed" })).toBe("unknown_instance");
+    expect(refused(r, "design.set", { object: "no such desk", to: "confirmed" })).toBe("unknown_part");
     expect(refused(r, "design.set", { object: item.id, to: "maybe" })).toBe("invalid_args");
     expect(refused(r, "design.set", { object: item.id })).toBe("invalid_args");
     expect(refused(r, "design.set", { object: item.id, to: "delegated", owner: "x".repeat(81) })).toBe("invalid_args");
@@ -266,7 +267,7 @@ describe("storage, transfer and agents", () => {
     let r = demo();
     r = run(r, "design.set", { object: "room", decisions: ["door"], to: "delegated", owner: "Architect" }).record;
     // a project transfers its scenes flat (project-store.ts source), the design block in its layers
-    const flat = flatOf(r.doc, catalog.editions);
+    const flat = packageSceneOf(r.doc, catalog.editions);
     expect(flat.layers?.design).toEqual(r.doc.design);
     expect(sceneShape(structuredClone(flat)).layers).toEqual(flat.layers);
   });

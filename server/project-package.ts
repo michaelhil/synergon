@@ -1,5 +1,4 @@
 // Validate the whole archive before opening its destination folder or publishing files to the library.
-import { cablingOf } from "../shared/room-cabling.ts";
 import { isDeepStrictEqual } from "node:util";
 import {
   PROJECT_FORMAT,
@@ -12,7 +11,8 @@ import {
 } from "../shared/project.ts";
 import { ROOM_SCHEMA, ROOM_PEOPLE_MAX, PERSON_ID, sceneReleases, type RoomCatalog, type RoomLighting, type RoomScene } from "../shared/room.ts";
 import { contentShapeOk } from "../shared/room-content.ts";
-import { checkFlatScene, validateInstance, validatePeople, validateLighting } from "./room-model.ts";
+import { validateInstance, validatePeople, validateLighting } from "./room-model.ts";
+import { cablingOf, checkFlatScene } from "./project-flat.ts";
 import { cleanName, isId } from "./names.ts";
 
 export class ProjectError extends Error {

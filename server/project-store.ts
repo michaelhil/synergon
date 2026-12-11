@@ -7,8 +7,8 @@ import { sceneReleases, type RoomCatalog, type RoomScene } from "../shared/room.
 import type { Pin } from "../shared/components/src/index.ts";
 import { currentBuilds, followDoc } from "./room-builds.ts";
 import { dropEmbedded, pinNotice } from "./room-releases.ts";
-import { flatOf, newRoom, parseRoom, recordOf, RoomError, sceneView, storedRecord, withDoc, type RoomRecord, type RoomTemplate } from "./room-model.ts";
-import { sceneDocOf } from "./scene-bridge.ts";
+import { newRoom, parseRoom, recordOf, RoomError, sceneView, storedRecord, withDoc, type RoomRecord, type RoomTemplate } from "./room-model.ts";
+import { packageDocOf, packageSceneOf } from "./project-flat.ts";
 import type { SceneDoc } from "../shared/scene.ts";
 import { isId } from "./names.ts";
 import { LIMITS } from "./limits.ts";
@@ -36,9 +36,9 @@ function nextName(first:string, stem:string, used:string[]) {
   for (let i=used.length+1;;i++) if (!used.includes(stem+" "+i)) return stem+" "+i;
 }
 type EmbeddedRelease = { pin: string; files: ReleaseFiles; release?: unknown };
-/** A flat scene a package or a template still carries, as a scene of parts (TEMPORARY, the bridge, until K's /2 and E). */
+/** A package's flat scene as a scene of parts (server/project-flat.ts, until K's /2). */
 function docOf(scene:RoomScene, editions:RoomCatalog["editions"]):SceneDoc {
-  try { return sceneDocOf(scene,editions); }
+  try { return packageDocOf(scene,editions); }
   catch(e) { throw new RoomError("no_release",e instanceof Error?e.message:String(e),"Place assets of editions this installation has a release of."); }
 }
 function sameFolder(p:Location) {
@@ -92,9 +92,8 @@ const fileIds = (dir:string) => {
 };
 /** A scene file's text around the record's own (storedRecord). */
 const storedText = ({portableId,sourceRevision}:Omit<StoredScene,"record">, record:string) => JSON.stringify({portableId,sourceRevision}).slice(0,-1)+",\"record\":"+record+"}";
-/** TEMPORARY (the bridge, until compare reads the view and packages hold scenes of parts, piece K): a stored scene as a
- *  synergon-project/1 package and compare take it, flat. */
-function source(s:StoredScene, editions:RoomCatalog["editions"]):RoomScene { return {...flatOf(s.record.doc,editions), id:s.portableId,version:s.sourceRevision}; }
+/** A stored scene as a synergon-project/1 package and compare take it, flat (server/project-flat.ts, until K's /2). */
+function source(s:StoredScene, editions:RoomCatalog["editions"]):RoomScene { return {...packageSceneOf(s.record.doc,editions), id:s.portableId,version:s.sourceRevision}; }
 const notInDemo = () => new ProjectError("not_here","The demo workspace holds only each browser's own demo scene.","Make a workspace with workspace.create and work there.",403);
 const missing = (what:string) => new ProjectError("not_found","Unknown " + what + ".","Open the project and choose one of its current IDs.",404);
 const conflict = (message:string,hint:string) => new ProjectError("conflict",message,hint,409);
@@ -357,7 +356,7 @@ export class ProjectStore {
   /** The named versions as a package carries them: {id, name, scene} with the flat scene (until K's /2), without the releases
    *  they name. */
   private versions(p:Location):NamedVersion[] {
-    return this.storedVersions(p).map(v=>({id:v.id,name:v.name,scene:flatOf(v.record.doc,this.catalog.editions)}));
+    return this.storedVersions(p).map(v=>({id:v.id,name:v.name,scene:packageSceneOf(v.record.doc,this.catalog.editions)}));
   }
   private attachment(p:Location) {
     const path=join(p.dir,"assessment.json");
@@ -540,8 +539,8 @@ export class ProjectStore {
   private createProject(workspace:string, title:string|undefined, sceneName:string|undefined, template:RoomTemplate, folder?:unknown, record?:unknown) {
     const used=[...this.index.values()].filter(p=>p.workspace===workspace).map(p=>p.name);
     const projectName=title===undefined?nextName("My project","Project",used):name(title);
-    // TEMPORARY (the bridge): a new project is installed as a package's flat scene is, until piece K
-    const scene=flatOf(newRoom(randomUUID(),name(sceneName??"Scene 1"),this.catalog,template).doc,this.catalog.editions);
+    // a new project is installed as a package's flat scene is (server/project-flat.ts), until piece K
+    const scene=packageSceneOf(newRoom(randomUUID(),name(sceneName??"Scene 1"),this.catalog,template).doc,this.catalog.editions);
     const p:ProjectSnapshot={id:randomUUID(),name:projectName,markdown:markdown(record??("# "+projectName+"\n")),scenes:[scene],versions:[]};
     this.install(p,folder===undefined?this.defaultFolder(projectName):safeFolder(folder),[],undefined,workspace);
     this.refresh();
@@ -634,7 +633,7 @@ export class ProjectStore {
       const v={id:randomUUID(),name:name(a.name)}, doc:SceneDoc={...stored.record.doc,id:stored.portableId,version:stored.sourceRevision};
       this.writeVersion(join(p.dir,"versions",v.id+".json"),v,doc);
     } else if(command==="project.restore" || command==="project.compare") {
-      const stored_=this.storedVersions(p), versions=stored_.map(v=>({id:v.id,name:v.name,scene:flatOf(v.record.doc,this.catalog.editions)})), key=id(a.version), version=versions.find(v=>v.id===key);
+      const stored_=this.storedVersions(p), versions=stored_.map(v=>({id:v.id,name:v.name,scene:packageSceneOf(v.record.doc,this.catalog.editions)})), key=id(a.version), version=versions.find(v=>v.id===key);
       if(!version) throw missing("named version");
       const stored=this.scenes(p).find(s=>s.portableId===version.scene.id);
       if(!stored) throw missing("scene");

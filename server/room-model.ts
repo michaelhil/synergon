@@ -3,11 +3,10 @@ import { check, Refusal } from "../shared/schema.ts";
 import { AIM_LIMBS, AIM_TARGETS, type PersonAims } from "../shared/person-aims.ts";
 import { limitViolation, type JointValue } from "../shared/pose.ts";
 import { doorClearance, footprint } from "../shared/room-geometry.ts";
-import { clean, insideRoom, openingProblem, openingSpan, outlineProblem, resizeRoom, roomShape, roomWalls, type RoomPatch } from "../shared/room-shape.ts";
+import { clean, insideRoom, resizeRoom, roomShape, roomWalls, type RoomPatch } from "../shared/room-shape.ts";
 import { FLOOR, isAsset, isPerson, lockOrder, PART_ID, plain, PART_ID_MAX, partKind, reserved, room as roomOf, ROOM, SCENE_FORMAT, sceneTree, wallId, type AssetPart, type RoomPart, type SceneDoc, type SceneConnection, type ScenePart, type TrayPart, type WorkstationPart } from "../shared/scene.ts";
 import { ends, IDENTITY, relative } from "../shared/components/src/place.ts";
 import type { Pin } from "../shared/components/src/release.ts";
-import { roomSceneOf } from "./scene-bridge.ts";
 import { lockBuild, lockOffers, sceneProblems } from "./scene-lock.ts";
 import { view, type SceneView, type ViewAsset } from "../shared/scene-view.ts";
 import { byFoldedId, cablingClash, cablingIn, trayClash, cablingPrior, foldedIds, held, idOfKey, insertAt, isCablingPrior, keyOf, lockChanged, lockChangeOf, own, priorOf, relock, removePart, restoreCabling, spotOf, tableOf, treePriors,
@@ -15,7 +14,7 @@ import { byFoldedId, cablingClash, cablingIn, trayClash, cablingPrior, foldedIds
 import { operatorFields,type OperatorPatch } from "../shared/room-person.ts";
 import { roomCommands } from "../shared/room-commands.ts";
 import { editionOf, hasRole, ROOM_PEOPLE_MAX, PERSON_ID, STANDING, SEATED, seatedAt, roomPoint, effectiveLighting, DEFAULT_LIGHTING, LIGHTING_LIMITS,
-  type RoomLighting, type RoomCatalog, type RoomEditions, type RoomDimensions, type RoomInstance, type RoomPerson, type RoomPoint, type RoomPort, type RoomRef, type RoomRelease, type RoomScene,
+  type RoomLighting, type RoomCatalog, type RoomEditions, type RoomDimensions, type RoomInstance, type RoomPerson, type RoomPoint, type RoomPort, type RoomRef, type RoomRelease,
   type RoomTarget, type SitAims, type StandAims, type StandHand, type StandPoints, type StandSpot } from "../shared/room.ts";
 import { sitAround, type SitSource } from "../shared/room-sit.ts";
 import { chairFindings, MEASURED_FROM, REPORT_BY, REPORT_PARTS, standFindings, stationFindings, type Findings, type Solved } from "../shared/person-report.ts";
@@ -77,9 +76,6 @@ export function sceneView(doc: SceneDoc, editions: RoomEditions): SceneView {
 const bare = ({ parent: _p, path: _q, ...i }: ViewAsset): RoomInstance => ({ ...i, pose: { ...i.pose } });
 /** The view of a command's draft, built fresh every time it is read (DESIGN-v6 section 6). */
 export const draftView = (doc: SceneDoc, editions: RoomEditions): SceneView => view(doc, lockBuild(editions));
-/** The flat scene of a scene of parts on this installation (TEMPORARY, the bridge): a copy, so that nothing a reader or a
- *  command's flat logic changes reaches the tree. */
-export const flatOf = (doc: SceneDoc, editions: RoomEditions): RoomScene => structuredClone(roomSceneOf(doc, lockBuild(editions)));
 /** A record of a scene of parts. */
 export function recordOf(doc: SceneDoc, history: Change[], _editions?: RoomEditions, historyStart?: number): RoomRecord {
   return { doc, history, ...(historyStart !== undefined && { historyStart }) };
@@ -366,7 +362,7 @@ function controlRoomPeople(catalog: RoomCatalog, station: RoomRelease, deskSeats
   return people;
 }
 
-function validPose(value: unknown): boolean {
+export function validPose(value: unknown): boolean {
   return value !== null && typeof value === "object" && !Array.isArray(value) &&
     Object.values(value).every(v => Array.isArray(v) ? v.length === 3 && v.every(Number.isFinite) : Number.isFinite(v));
 }
@@ -404,37 +400,8 @@ const layerKey = (layer: string) => "layer/" + layer;
 /** Design mode keeps one history key per object, so that its undo entries stay small and edits of different objects never meet. */
 const DESIGN_PREFIX = layerKey(DESIGN) + "/", designKey = (object: string) => DESIGN_PREFIX + object;
 
-/** The placed assets and people of a scene as every reader of them needs them: each asset an object with an ID of its own, a
- *  build (`release`, a string), a label, a place and a valid pose; each person an object with an ID of its own, a label, a
- *  body and a posture, either at a seat (a placed asset no one else sits at) or standing, and the build it stands or sits on a
- *  string. The one test of a scene's parts: a stored scene (parseRoom), a named version (server/project-store.ts renewVersion
- *  and its self-check). A scene that fails it is not read, never half read. */
-export function sceneShapeOk(d: unknown): d is Pick<RoomScene, "instances" | "people"> {
-  const s = d as { instances?: unknown; people?: unknown } | null;
-  if (!s || typeof s !== "object" || !Array.isArray(s.instances) || !Array.isArray(s.people) || s.people.length > ROOM_PEOPLE_MAX) return false;
-  const ids = new Set<string>();
-  for (const i of s.instances) {
-    if (!i || typeof i !== "object" || typeof i.id !== "string" || ids.has(i.id) || typeof i.release !== "string" || typeof i.label !== "string" ||
-      ![i.x, i.y, i.yaw].every(Number.isFinite) || !validPose(i.pose))
-      return false;
-    ids.add(i.id);
-  }
-  const people = new Set<string>(), seats = new Set<string>();
-  for (const p of s.people) {
-    if (!p || typeof p !== "object" || typeof p.id !== "string" || !PERSON_ID.test(p.id) || people.has(p.id) || typeof p.label !== "string" ||
-      !p.state || typeof p.state !== "object" || !p.state.body || typeof p.state.posture !== "string") return false;
-    people.add(p.id);
-    if ((p.seat === undefined) === (p.stand === undefined)) return false;
-    if (p.seat !== undefined && (!ids.has(p.seat) || seats.has(p.seat))) return false;
-    if (p.seat !== undefined) seats.add(p.seat);
-    if (p.stand !== undefined && (!p.stand || typeof p.stand !== "object" || ![p.stand.x, p.stand.y, p.stand.heading].every(Number.isFinite) || typeof p.stand.release !== "string")) return false;
-    if (p.sit !== undefined && (p.seat === undefined || !p.sit || typeof p.sit !== "object" || typeof p.sit.release !== "string")) return false;
-  }
-  return true;
-}
 /** A stored scene: its scene of parts (synergon-scene/1: the format word, the form's rules, the frames its locked releases
- *  offer, the room's walls and openings) and its undo history. The record also holds the flat scene readers take, derived
- *  from it (server/scene-bridge.ts) and never stored. A lock entry that does not open here is no reason not to read it: the
+ *  offer, the room's walls and openings) and its undo history. A lock entry that does not open here is no reason not to read it: the
  *  store opens such a scene read-only, with the reason (ProjectStore.notice). */
 export function parseRoom(text: string, editions: RoomEditions): RoomRecord {
   let raw: { scene?: SceneDoc; history?: Change[]; historyStart?: number } | null;
@@ -455,16 +422,6 @@ export function parseRoom(text: string, editions: RoomEditions): RoomRecord {
   if (d.lighting !== undefined) try { validateLighting(d.lighting, roomOf(d).height); } catch { throw malformed(); }
   return record;
 }
-/** The checks of a flat scene (a synergon-project/1 package's, until piece K's /2). A failing one is malformed. */
-export function checkFlatScene(d: RoomScene) {
-  const malformed = () => new RoomError("invalid_scene", "The stored room or its history is incomplete.", "Recover a complete copy of this scene.");
-  if (typeof d.id !== "string" || typeof d.name !== "string" || !d.room?.door || d.room.window === undefined || !Array.isArray(d.instances)) throw malformed();
-  try { validateRoom(d.room); } catch { throw malformed(); }
-  if (!sceneShapeOk(d)) throw malformed();
-  if (d.lighting !== undefined) try { validateLighting(d.lighting, d.room.height); } catch { throw malformed(); }
-  // A malformed `content` block (contentShapeOk false) is kept as it is: the scene opens and its screens wait.
-}
-
 function releaseFor(catalog: RoomCatalog, pin: string) {
   const r = catalog.releases.find(r => r.id === pin);
   if (!r) throw new RoomError("missing_release", "Exact release is not installed: " + pin, "Read the installed pins with discover. Supply the exact pin.");
@@ -473,7 +430,7 @@ function releaseFor(catalog: RoomCatalog, pin: string) {
 const fold = (s: string) => s.toLowerCase().replace(/[-_]+/g, " ").trim();
 const instanceKey = (id: string) => "instance/" + id;
 function describe(i: RoomInstance) { return { id: i.id, label: i.label, release: i.release }; }
-function getInstance(scene: SceneView, catalog: RoomCatalog, name: string) {
+function getAsset(scene: SceneView, catalog: RoomCatalog, name: string) {
   const exact = scene.assets.find(i => i.id === name);
   if (exact) return exact;
   const q = fold(name);
@@ -483,8 +440,8 @@ function getInstance(scene: SceneView, catalog: RoomCatalog, name: string) {
     return [i.id, i.label, r.asset, r.label, r.kind].some(s => fold(s).includes(q));
   });
   if (found.length === 1) return found[0];
-  if (found.length > 1) throw new RoomError("ambiguous", "More than one instance matches " + name + ".", "Choose an instance by its exact ID.", found.map(describe));
-  throw new RoomError("unknown_instance", "No instance matches " + name + ".", "Use discover to find its scene-local ID.");
+  if (found.length > 1) throw new RoomError("ambiguous", "More than one part matches " + name + ".", "Choose a part by its exact ID.", found.map(describe));
+  throw new RoomError("unknown_part", "No part matches " + name + ".", "Read state or discover for the parts' ids.");
 }
 const floor = { id: "floor", label: "Floor anchor", kind: "datum" as const };
 const members = (r: RoomRelease) => [floor, ...r.members.filter(m => m.id !== floor.id)];
@@ -585,7 +542,7 @@ function peopleRelease(scene: SceneView, catalog: RoomCatalog): string | undefin
 }
 /** Where a person seated at a station stands up: beside the station, facing as it faces (a starting spot for stand). */
 function seatSpot(scene: SceneView, catalog: RoomCatalog, seat: string) {
-  const i = getInstance(scene, catalog, seat), r = releaseFor(catalog, i.release), [x, y] = roomPoint(i, [r.footprint.min[0] - 0.4, (r.footprint.min[1] + r.footprint.max[1]) / 2, 0]);
+  const i = getAsset(scene, catalog, seat), r = releaseFor(catalog, i.release), [x, y] = roomPoint(i, [r.footprint.min[0] - 0.4, (r.footprint.min[1] + r.footprint.max[1]) / 2, 0]);
   return { x, y, heading: i.yaw };
 }
 /** A target's room point: a member's frame origin, an S_ screen's centre, or a person's eyes in its pose without aims. */
@@ -609,13 +566,13 @@ function sitSource(scene: SceneView, catalog: RoomCatalog, self: string): SitSou
 /** The eyes of a person on a chair in the room: the chair binding with the scene around the chair resolved. */
 function chairEyeInRoom(scene: SceneView, catalog: RoomCatalog, p: RoomPerson, aims: SitAims | undefined): RoomPoint {
   if (!catalog.chairEye) throw new RoomError("no_person", "This installation cannot measure a person on a chair.", "Install a station release with person packages.");
-  const chair = getInstance(scene, catalog, p.seat!);
+  const chair = getAsset(scene, catalog, p.seat!);
   return roomPoint(chair, catalog.chairEye(chair, p.sit!.release, p.state, sitAround(scene.assets, sitSource(scene, catalog, p.id), chair, aims)));
 }
 function baseEye(scene: SceneView, catalog: RoomCatalog, p: RoomPerson): RoomPoint {
   if (p.stand) return catalog.standEye!(p.stand, p.state, {});
   if (p.sit) return chairEyeInRoom(scene, catalog, p, { left_hand: { mode: "armrest" }, right_hand: { mode: "armrest" } });
-  const host = getInstance(scene, catalog, p.seat!);
+  const host = getAsset(scene, catalog, p.seat!);
   return roomPoint(host, catalog.eye!(host, { ...p.state, aims: undefined }));
 }
 /** A person's eyes' midpoint in the room, as the page draws them (seated: the operating solve; standing: the standing solve). */
@@ -627,14 +584,14 @@ function personEye(scene: SceneView, catalog: RoomCatalog, p: RoomPerson): RoomP
   if (p.sit) return chairEyeInRoom(scene, catalog, p, p.sit.aims);
   if (!catalog.eye) throw new RoomError("no_person", "This installation cannot measure a seated person.", "Install a station release with person packages.");
   if (p.state.posture !== "operating") throw new RoomError("unsupported_posture", "The eye of a seated person is solved in the operating posture only.", "Set posture operating with person.set, or measure a standing person.");
-  const host = getInstance(scene, catalog, p.seat!);
+  const host = getAsset(scene, catalog, p.seat!);
   return roomPoint(host, catalog.eye(host, p.state));
 }
 
 /** What one person sees, reaches and has room for, where it sits or stands (shared/person-report.ts): every number from the
  *  solve the page draws, each group with its source, and the groups nothing computes there with the reason. */
 function personReport(scene: SceneView, catalog: RoomCatalog, p: RoomPerson, what: string, numbers: boolean) {
-  const host = p.seat ? getInstance(scene, catalog, p.seat) : undefined, aims = p.sit ? p.sit.aims ?? {} : {};
+  const host = p.seat ? getAsset(scene, catalog, p.seat) : undefined, aims = p.sit ? p.sit.aims ?? {} : {};
   const label = (i: RoomInstance, member: string) => releaseFor(catalog, i.release).members.find(m => m.id === member)?.label ?? member;
   const nameOf = (target: string) => {
     const [first, member] = target.split("/"), i = scene.assets.find(x => x.id === first);
@@ -684,19 +641,6 @@ export function validateLighting(l: RoomLighting, roomHeight: number) {
       throw invalid("An asset's lamps: on, intensity 0–3, colour #rrggbb or null.");
   }
 }
-function validateRoom(r: RoomDimensions) {
-  if ([r.width, r.depth, r.height].some(n => !(n > 0) || !Number.isFinite(n))) throw invalid("Room dimensions must be positive and finite.");
-  if (r.outline !== undefined) { const why = outlineProblem(r.outline, r.width, r.depth); if (why) throw invalid(why); }
-  if (!r.door || typeof r.door !== "object") throw invalid("A room needs a door.");
-  for (const key of ["door", "window"] as const) {
-    const o = r[key];
-    if (o === null && key === "window") continue;
-    const why = o && typeof o === "object" ? openingProblem(r, key, o) : "The " + key + " needs an offset and a width.";
-    if (why) throw invalid(why);
-  }
-  const door = openingSpan(r, "door")!, win = openingSpan(r, "window");
-  if (win && win.wall.index === door.wall.index && win.from < door.to - 1e-9 && door.from < win.to - 1e-9) throw invalid("The door and the window overlap on their wall.");
-}
 /** Refuses a place where no part of the asset is in the room (a mistyped number, or a drag far past a wall). Partly outside
  *  is allowed: an asset may stand in a doorway or be dragged along a wall. */
 function refuseOutside(room: Pick<RoomPart, "width" | "depth" | "outline">, i: RoomInstance, r: RoomRelease) {
@@ -705,7 +649,7 @@ function refuseOutside(room: Pick<RoomPart, "width" | "depth" | "outline">, i: R
     "The room is " + room.width + " m wide (x 0 to " + room.width + ") and " + room.depth + " m deep (y 0 to " + room.depth + "). Choose a place inside it, or enlarge the room with room.set.");
 }
 function located(scene: SceneView, c: RoomCatalog, ref: RoomRef) {
-  const i = getInstance(scene, c, ref.part), r = releaseFor(c, i.release), member = memberOf(r, ref.member);
+  const i = getAsset(scene, c, ref.part), r = releaseFor(c, i.release), member = memberOf(r, ref.member);
   const local: RoomPoint = member === "floor" ? [0, 0, 0] : c.point(i, member);
   return { part: i.id, member, point: roomPoint(i, local) };
 }
@@ -715,7 +659,7 @@ function distance(from: Located, to: Located) {
 }
 function discover(scene: SceneView, c: RoomCatalog, args: { query?: string; part?: string }) {
   const q = fold(args.query ?? ""), matches = (...names: string[]) => names.some(s => fold(s).includes(q));
-  const items = args.part ? [getInstance(scene, c, args.part)] : scene.assets;
+  const items = args.part ? [getAsset(scene, c, args.part)] : scene.assets;
   const instances = items.flatMap(i => {
     const r = releaseFor(c, i.release);
     const selectedMembers = args.part || q ? members(r).filter(m => matches(m.id, m.label)).map(m => ({ ...m, instance: i.id })) : [];
@@ -771,7 +715,7 @@ function editStandAims(scene: SceneView, catalog: RoomCatalog, person: RoomPerso
       throw invalid("A standing person's target is {\"part\", \"member\"} or {\"person\"}: " + given + " is neither a person nor qualified by a part.");
     }
     if ("person" in given) { const p = getPerson(scene, catalog, given.person); if (p.id === person.id) throw invalid("A person cannot aim at itself."); return { person: p.id }; }
-    const i = getInstance(scene, catalog, given.part), member = memberOf(releaseFor(catalog, i.release), given.member);
+    const i = getAsset(scene, catalog, given.part), member = memberOf(releaseFor(catalog, i.release), given.member);
     if (member === "floor") throw invalid("A standing person aims at a part, screen or datum, not the floor anchor.");
     return { part: i.id, member };
   };
@@ -795,7 +739,7 @@ function editSitAims(scene: SceneView, catalog: RoomCatalog, person: RoomPerson,
   if (patch.left_foot !== undefined || patch.right_foot !== undefined) throw invalid("A person on a chair keeps its feet on the floor; foot targets are for the seat of a station.");
   const member = (given: AimTarget): RoomRef => {
     if (typeof given === "string" || "person" in given) throw invalid("A target of a person on a chair is {\"part\", \"member\"} (a part, screen or reference point of a placed asset); a person is a target for the gaze only.");
-    const i = getInstance(scene, catalog, given.part), id = memberOf(releaseFor(catalog, i.release), given.member);
+    const i = getAsset(scene, catalog, given.part), id = memberOf(releaseFor(catalog, i.release), given.member);
     if (id === "floor" || releaseFor(catalog, i.release).joints.some(j => j.id === id)) throw invalid("A person's aim needs a part, screen or reference point, not the floor anchor or a joint.");
     return { part: i.id, member: id };
   };
@@ -840,7 +784,7 @@ export function storedRecord(record: RoomRecord): { record: RoomRecord; text: st
   let bytes = 0, from = entries.length;
   while (from > 0 && ((bytes += Buffer.byteLength(entries[from - 1]!)) <= HISTORY_BYTES || entries.length - from < HISTORY_KEEP)) from--;
   const kept: RoomRecord = from ? { ...record, history: record.history.slice(from), historyStart: record.doc.version - (entries.length - from) } : record;
-  // what is stored is the scene of parts; the flat scene in memory is never written (server/scene-bridge.ts)
+  // what is stored is the scene of parts
   const head = { scene: kept.doc, ...(kept.historyStart !== undefined && { historyStart: kept.historyStart }) };
   // the entries' texts are used again: a scene with a long history is written out once, not twice
   return { record: kept, text: JSON.stringify(head).slice(0, -1) + ",\"history\":[" + entries.slice(from).join(",") + "]}" };
@@ -890,7 +834,7 @@ type DesignArgs = { object: string; decisions?: string[]; to: "confirmed" | "def
 function designObject(scene: SceneView, catalog: RoomCatalog, name: string) {
   if (name === ROOM_OBJECT) return ROOM_OBJECT;
   if (!scene.byId.has(name) && designOf(scene.design)[name]) return name;
-  return getInstance(scene, catalog, name).id;
+  return getAsset(scene, catalog, name).id;
 }
 /** An object's stored block as it is in the scene (an undo entry's before): null when it has none. */
 function designStored(scene: SceneView, object: string): Prior {
@@ -960,7 +904,7 @@ function designSet(scene: SceneView, catalog: RoomCatalog, object: string, args:
 function layerList(scene: SceneView, catalog: RoomCatalog, args: LayerArgs = {}) {
   layerName(args);
   const view = cablingView(scene, catalog);
-  const only = args.part !== undefined ? getInstance(scene, catalog, args.part).id : undefined;
+  const only = args.part !== undefined ? getAsset(scene, catalog, args.part).id : undefined;
   const mine = (e: { part: string }) => only === undefined || e.part === only;
   const connections = view.connections.filter(c => mine(c.a) || mine(c.b)), ids = new Set(connections.map(c => c.id));
   return { version: scene.version, layer: CABLING,
@@ -978,7 +922,7 @@ function layerList(scene: SceneView, catalog: RoomCatalog, args: LayerArgs = {})
  *  its label); the port may be left out for planning. */
 function namedEnd(v: SceneView, catalog: RoomCatalog, connections: Record<string, SceneConnection>, given: LayerArgs["from"], install?: "fixed" | "cord"): { part: string; port?: string } {
   const end = typeof given === "string" ? { part: given } : given!;
-  const i = getInstance(v, catalog, end.part), r = releaseFor(catalog, i.release);
+  const i = getAsset(v, catalog, end.part), r = releaseFor(catalog, i.release);
   if (end.port === undefined) return { part: i.id };
   if (!r.ports?.length) throw new RoomError("no_ports", i.label + " has no ports.", "Read layer.list for the assets with ports.");
   if (portOf(r, end.port)) return { part: i.id, port: end.port };
@@ -997,7 +941,7 @@ function checkConnection(v: SceneView, catalog: RoomCatalog, connections: Record
   const world = cablingWorld(v.assets, catalog), type = CABLE_TYPES[c.carrier]!;
   const end = (e: PortEnd) => {
     const i = v.byId.get(e.part);
-    if (!i) throw new RoomError("unknown_instance", id + ": no asset " + e.part + " in the scene.", layerHint);
+    if (!i) throw new RoomError("unknown_part", id + ": no asset " + e.part + " in the scene.", layerHint);
     const p = portOf(world.release(i.id), e.port);
     if (!p) throw new RoomError("unknown_port", id + ": " + i.label + " has no port " + e.port + ".", "Read layer.list {\"part\": \"" + i.id + "\"} for its ports.");
     return { i, p: p.port };
@@ -1163,7 +1107,7 @@ function notOffered(i: RoomInstance, screen: string, why: string) {
 }
 /** A named screen that can show content, or a refusal with its reason. */
 function offeredScreen(scene: SceneView, catalog: RoomCatalog, ref: { part: string; screen: string }) {
-  const i = getInstance(scene, catalog, ref.part), r = releaseFor(catalog, i.release), screen = screenOf(i, r, ref.screen);
+  const i = getAsset(scene, catalog, ref.part), r = releaseFor(catalog, i.release), screen = screenOf(i, r, ref.screen);
   const surface = surfacesOf(catalog, i).find(s => s.screen === screen);
   const why = surface ? screenWhy(surface) : "not a screen with its own geometry";
   if (why) throw notOffered(i, screen, why);
@@ -1184,7 +1128,7 @@ function contentList(scene: SceneView, catalog: RoomCatalog, ctx: ContentCtx, in
   if (instance !== undefined) {
     // A removed instance's id still answers with its waiting shows.
     if (c.shows[instance] && !scene.assets.some(i => i.id === instance)) { items = []; only = instance; }
-    else { const i = getInstance(scene, catalog, instance); items = [i]; only = i.id; }
+    else { const i = getAsset(scene, catalog, instance); items = [i]; only = i.id; }
   }
   const fresh = [...ctx.seen.values()].filter(v => now - v.at < LIVE.seenTtlMs);
   const uses = (id: string) => allShows(c).filter(s => s.show.source === id).length;
@@ -1218,7 +1162,7 @@ function contentEdit(draft: SceneDoc, v: SceneView, catalog: RoomCatalog, wire: 
     case "content.show": {
       if ([a.item, a.url, a.source].filter(v => v !== undefined).length !== 1) throw invalid("Give one of item, url or source.");
       if (a.view !== undefined && a.screen === undefined) throw invalid("A view goes with a screen; without screen an item's views are distributed over the asset's screens.");
-      const i = getInstance(v, catalog, a.part!), screens = surfacesOf(catalog, i);
+      const i = getAsset(v, catalog, a.part!), screens = surfacesOf(catalog, i);
       const target = a.screen !== undefined ? offeredScreen(v, catalog, { part: i.id, screen: a.screen }).screen : undefined;
       if (!orderScreens(screens).length)
         throw new RoomError("no_screens", i.label + " has no screen that can show content (only screens facing the operator can).", "Choose another asset; content.list lists the offered screens.");
@@ -1305,7 +1249,7 @@ function contentEdit(draft: SceneDoc, v: SceneView, catalog: RoomCatalog, wire: 
       let instance: string | undefined, screen: string | undefined;
       if (a.part !== undefined) {
         const gone = c.shows[a.part] && !v.assets.some(i => i.id === a.part);
-        const i = gone ? undefined : getInstance(v, catalog, a.part);
+        const i = gone ? undefined : getAsset(v, catalog, a.part);
         instance = i?.id ?? a.part;
         if (a.screen !== undefined) {
           screen = i ? screenOf(i, releaseFor(catalog, i.release), a.screen) : a.screen;
@@ -1415,7 +1359,7 @@ type Args = {
 // ---- parts of the tree (parts.*, workstation.add; DESIGN-v6 sections 1 and 7) --------------------------------------------
 const partKey = (id: string) => "part/" + id;
 const labelOf = (part: ScenePart, id: string) => (part as { label?: unknown }).label as string | undefined ?? id;
-/** A part named by an agent: its exact id, else a workstation by its label, else an asset as getInstance finds it. */
+/** A part named by an agent: its exact id, else a workstation by its label, else an asset as getAsset finds it. */
 function partNamed(doc: SceneDoc, scene: SceneView, catalog: RoomCatalog, name: string) {
   const exact = spotOf(doc, name);
   if (exact) return exact;
@@ -1423,8 +1367,7 @@ function partNamed(doc: SceneDoc, scene: SceneView, catalog: RoomCatalog, name: 
   if (stations.length === 1) return spotOf(doc, stations[0]!.id)!;
   const person = scene.people.filter(p => fold(p.label) === q);
   if (person.length === 1) return spotOf(doc, person[0]!.id)!;
-  try { return spotOf(doc, getInstance(scene, catalog, name).id)!; }
-  catch (e) { if (e instanceof RoomError && e.code === "unknown_instance") throw new RoomError("unknown_part", "No part matches " + name + ".", "Read state or discover for the parts' ids."); throw e; }
+  return spotOf(doc, getAsset(scene, catalog, name).id)!;
 }
 /** The assets a workstation holds, for a refusal that names them. */
 const assetsOf = (part: ScenePart) => held(part).filter(h => isAsset(h.part)).map(h => h.id);
@@ -1676,12 +1619,12 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
       const s = partNamed(record.doc, scene, catalog, a.part);
       notWorkstation(s.part, s.id, "measure");
       onlyParts(s.part, s.id, wire.id);
-      return reply({ ...doorClearance(door, scene.assets, getInstance(scene, catalog, s.id), catalog.releases), door: door.id });
+      return reply({ ...doorClearance(door, scene.assets, getAsset(scene, catalog, s.id), catalog.releases), door: door.id });
     }
     case "person.options": {
       // for a person (its package), for a station's seat, or for the library's first station with people
       const who = a.person !== undefined ? getPerson(scene, catalog, a.person) : undefined;
-      const seat = a.seat !== undefined ? getInstance(scene, catalog, a.seat) : undefined;
+      const seat = a.seat !== undefined ? getAsset(scene, catalog, a.seat) : undefined;
       const chair = seat && !releaseFor(catalog, seat.release).people;                       // a plain chair: the packages come from a station release
       if (chair && !releaseFor(catalog, seat.release).seat) throw invalid(seat.label + " has no seat for a person: choose a station, or a chair a person can be seated in.");
       const release = who ? personRelease(scene, who) : seat && !chair ? seat.release : (seat && seatedAt(scene, seat.id)?.sit?.release) ?? peopleRelease(scene, catalog);
@@ -1798,7 +1741,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     const after = dv();
     result = designList(after, catalog, object === ROOM_OBJECT || after.byId.has(object) ? object : undefined).objects.find(o => o.id === object) ?? { id: object, discarded: true };
   } else if (wire.id === "scene.reset") {
-    const items = a.part ? [getInstance(scene, catalog, a.part)] : scene.assets;
+    const items = a.part ? [getAsset(scene, catalog, a.part)] : scene.assets;
     guard(record, wire.expectedVersion, items.map(i => partKey(i.id)));
     const changed = items.filter(i => Object.keys(i.pose).length);
     keys = changed.map(i => partKey(i.id)); key = keys[0] ?? "poses";
@@ -1811,7 +1754,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     const patch = wire.args as Patch, next = structuredClone(effectiveLighting(scene));
     Object.assign(next.ceiling, patch.ceiling ?? {}); Object.assign(next.screens, patch.screens ?? {});
     if (patch.part !== undefined) {
-      const item = getInstance(scene, catalog, patch.part), own = { ...next.instances?.[item.id] } as Record<string, unknown>;
+      const item = getAsset(scene, catalog, patch.part), own = { ...next.instances?.[item.id] } as Record<string, unknown>;
       for (const [k, v] of Object.entries(patch.lamps ?? {})) { if (v === null) delete own[k]; else own[k] = v; }
       const instances = { ...next.instances };
       if (Object.keys(own).length) instances[item.id] = own; else delete instances[item.id];
@@ -1853,7 +1796,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
       // a person's id by the rule of every part's (the command's schema holds it to PERSON_ID too, until piece E)
       const named = historyIds(record);
       const id = a.person !== undefined ? newId(record, record.doc, named, a.person) : freeId(record.doc, named, "person", { numbered: true, from: v0.people.length + 1 });
-      const seatRelease = a.seat !== undefined ? releaseFor(catalog, getInstance(v0, catalog, a.seat).release) : undefined;
+      const seatRelease = a.seat !== undefined ? releaseFor(catalog, getAsset(v0, catalog, a.seat).release) : undefined;
       const release = addRelease = seatRelease?.people ? seatRelease.id : peopleRelease(v0, catalog);
       if (!release || !catalog.defaultPerson) throw new RoomError("incompatible", "No installed station release has person packages.", "Install a station release with its operator package.");
       let label: string;
@@ -1866,7 +1809,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
       if (wire.id === "person.remove" && (a.seat !== undefined || a.stand !== undefined || a.aims || Object.keys(patch).length)) throw invalid("person.remove takes only person.");
     }
     key = "person/" + person.id;
-    const seatHost = wire.id !== "person.remove" && a.seat !== undefined ? getInstance(v0, catalog, a.seat) : undefined;
+    const seatHost = wire.id !== "person.remove" && a.seat !== undefined ? getAsset(v0, catalog, a.seat) : undefined;
     guard(record, wire.expectedVersion, seatHost ? [key, partKey(seatHost.id)] : [key]);
     if (wire.id !== "person.remove") {
       if (supplied.label !== undefined) try { person.label = cleanName(supplied.label, person.label); } catch (e) { throw invalid(String(e)); }
@@ -1914,7 +1857,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
         else if (person.sit) editSitAims(v0, catalog, person, a.aims);
         else {
           if (person.state.posture !== "operating") throw invalid("Gaze and limb targets of a seated person require the operating posture.");
-          const host = getInstance(v0, catalog, person.seat!);
+          const host = getAsset(v0, catalog, person.seat!);
           editAims(person, a.aims, releaseFor(catalog, host.release), host);
         }
       }
@@ -1928,7 +1871,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
     lock = lockAfter(draft, [pin]);
     checkTree(draft, catalog);
     const after = dv();
-    if (wire.id !== "person.remove" && person.seat !== undefined) validateInstance(after, catalog, getInstance(after, catalog, person.seat));
+    if (wire.id !== "person.remove" && person.seat !== undefined) validateInstance(after, catalog, getAsset(after, catalog, person.seat));
     validatePeople(after, catalog);
     result = { person: wire.id === "person.remove" ? { id: person.id, removed: true } : after.people.find(p => p.id === person.id) };
   } else if (wire.id === "parts.add") {
@@ -2038,7 +1981,7 @@ export function roomCommand(record: RoomRecord, catalog: RoomCatalog, wire: Room
   } else if (wire.id === "pose.set" || wire.id === "pose.apply") {
     const named = spotOf(draft, a.part);
     if (named) notWorkstation(named.part, named.id, "adjust");
-    const i = bare(getInstance(scene, catalog, a.part)), r = releaseFor(catalog, i.release);
+    const i = bare(getAsset(scene, catalog, a.part)), r = releaseFor(catalog, i.release);
     key = partKey(i.id); guard(record, wire.expectedVersion, [key]);
     const changes = wire.id === "pose.set" ? { [a.member]: a.value } : a.values;
     for (const [member, value] of Object.entries(changes)) {

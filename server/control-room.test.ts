@@ -5,9 +5,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadRoomLibrary } from "./room-library.ts";
-import { flatOf, newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
+import { newRoom, parseRoom, storedRecord, RoomError, roomCommand, type RoomRecord } from "./room-model.ts";
 import { viewOf } from "./test-stored.ts";
 import { sceneShape } from "./project-package.ts";
+import { packageSceneOf } from "./project-flat.ts";
 import { createViewingCheck } from "./assess.ts";
 import { footprint } from "../shared/room-geometry.ts";
 import { insideRoom, roomWalls } from "../shared/room-shape.ts";
@@ -48,7 +49,7 @@ describe("the demo: a control room", () => {
     expect(windowOf(v)).toBeUndefined();
     expect(view(parseRoom(storedRecord(demo()).text, catalog.editions)).room).toEqual(room);
     // a project transfers its scenes flat (project-store.ts source)
-    const flat = flatOf(record.doc, catalog.editions);
+    const flat = packageSceneOf(record.doc, catalog.editions);
     expect(sceneShape(JSON.parse(JSON.stringify(flat))).room).toEqual(flat.room);
   });
   test("everything stands where the owner's clock puts it", () => {
@@ -216,7 +217,7 @@ describe("the demo: a control room", () => {
     // (in the room's order: seats in the tree's order, then the standing; step 5's declared difference)
     const byId = (people: typeof moved.people) => [...people].sort((x, y) => x.id < y.id ? -1 : 1);
     expect(byId(view(parseRoom(storedRecord(record).text, catalog.editions)).people)).toEqual(byId(view(record).people));
-    const flat = flatOf(record.doc, catalog.editions);
+    const flat = packageSceneOf(record.doc, catalog.editions);
     expect(sceneShape(structuredClone(flat)).people).toEqual(flat.people);
   });
   test("the small room is still there as a template of its own", () => {

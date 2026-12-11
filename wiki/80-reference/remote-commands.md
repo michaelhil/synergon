@@ -186,7 +186,7 @@ an object added with that id is refused until then).
 - **A confirmation and a deficiency keep their value.** When the value is different later the decision is `open` with
   `was` and `had` (the status `changed`); confirm again to accept the new one. Values are rounded to centimetres and
   degrees, which is the tolerance.
-- **Refusals:** `unknown_decision`, `unknown_instance` (or `ambiguous`), `invalid_args` (a due date that is not a
+- **Refusals:** `unknown_decision`, `unknown_part` (or `ambiguous`), `invalid_args` (a due date that is not a
   day), `stale` (the object was changed since `expectedVersion`).
 
 ## Cabling layer
@@ -213,7 +213,7 @@ cord and it has the trays T1 and T2. In the control-room demo the too-long cord 
 
 - **Trays are parts** of the scene (at its top level, `kind: "tray"`), written only by `layer.set`; `parts.*` refuse them. A
   tray's id is no other part's (ignoring case), nor one the undo history names as another kind (`duplicate_part`).
-- **Refusals:** `unknown_layer`, `unknown_instance` (a connection's part), `unknown_port`, `unknown_tray`, `unknown_connection`,
+- **Refusals:** `unknown_layer`, `unknown_part` (a connection's part), `unknown_port`, `unknown_tray`, `unknown_connection`,
   `unknown_cable_type` (a carrier that is no cable type), `port_in_use`, `incompatible` (two systems, directions that do not
   meet, or a carrier of another system), `tray_in_use` (a removed tray still named in a connection's `via`),
   `invalid_cabling` (the shape of what the edit would leave). A stored scene with a malformed cabling part does not open (the tree's rules), so `layer.list` no longer reports `malformed`.
