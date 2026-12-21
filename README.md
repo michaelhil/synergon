@@ -1,3 +1,8 @@
+> **Moved, 21 December 2026.** Synergon now lives in Leitbild's repository as
+> [`apps/synergon`](https://github.com/michaelhil/leitbild/tree/main/apps/synergon), with its whole history, and is released
+> from there (https://synergon.mightwork.ai). This repository is read-only and stays as it was at the last release made from it
+> (bd5c5697, 20 December 2026).
+
 # Synergon
 
 Synergon is a work environment layout, design and evaluation tool. Open the furnished Control room to arrange the stations, click their components and operator to edit them, and run ergonomic screening. Run `bun run serve` locally to create and transfer private projects. The [room editor guide](wiki/50-implementation/room-layout.md) covers placement, asset releases, measurements and remote commands.
